@@ -46,6 +46,7 @@ fn engine_with(secrets: Secrets) -> TestEngine {
         transfers: TransferSettings::default(),
         bookmarks: Bookmarks::default(),
         tunnels: crate::config::tunnels::Tunnels::default(),
+        snippets: crate::config::snippets::Snippets::default(),
         secrets,
         history,
         last_used,

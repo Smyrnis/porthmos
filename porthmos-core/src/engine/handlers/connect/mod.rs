@@ -163,6 +163,7 @@ impl Engine {
         self.tunnels_connected(&name);
         self.remember_open_connections();
         self.reopen_progressed(&self.book.sessions[&session].name.clone());
+        self.snippet_connected(&self.book.sessions[&session].name.clone(), session);
     }
 
     fn keep_typed_password(&mut self, entry: &ConnectionEntry, typed: TypedPassword) {
@@ -201,6 +202,7 @@ impl Engine {
         self.stop_ports(session);
         self.stop_services(session);
         self.lose_logs_of(session);
+        self.lose_snippets_of(session);
         self.stop_tunnels_of(session);
         let was_lost = self.book.lost_sessions.remove(&session);
         self.keep_folder_for_reconnect(session, &live.name, was_lost);

@@ -121,6 +121,7 @@ pub enum DrawerView {
     Services,
     Ports,
     Logs,
+    Snippets,
 }
 
 #[derive(Default)]

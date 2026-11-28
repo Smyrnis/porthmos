@@ -169,6 +169,7 @@ pub fn strip_labels(app: &App) -> Vec<String> {
         app.services_tab_label(),
         app.ports_tab_label(),
         app.logs_tab_label(),
+        app.snippets_tab_label(),
     ];
     labels.extend(tab_entries(app.drawer()).into_iter().map(|entry| entry.label));
     labels
@@ -194,6 +195,7 @@ fn view_entries<'a>(app: &App, palette: &Palette) -> iced::widget::Row<'a, Messa
         view_entry(app.services_tab_label(), view == DrawerView::Services, Message::ServicesViewSelected, palette),
         view_entry(app.ports_tab_label(), view == DrawerView::Ports, Message::PortsViewSelected, palette),
         view_entry(app.logs_tab_label(), view == DrawerView::Logs, Message::LogsViewSelected, palette),
+        view_entry(app.snippets_tab_label(), view == DrawerView::Snippets, Message::SnippetsViewSelected, palette),
     ]
 }
 
@@ -306,6 +308,7 @@ pub fn view(app: &App) -> Option<Element<'_, Message>> {
         None if drawer.view == DrawerView::Services => super::services::view(app),
         None if drawer.view == DrawerView::Ports => super::ports::view(app),
         None if drawer.view == DrawerView::Logs => super::logs::view(app),
+        None if drawer.view == DrawerView::Snippets => super::snippets::view(app),
         None => container(label(empty_hint(app), palette.fg_dim))
             .width(Length::Fill)
             .height(Length::Fill)

@@ -42,14 +42,18 @@ pub mod update;
 use std::{path::PathBuf, sync::Arc};
 
 use anyhow::{Context, Result};
+pub use config::snippets::{
+    MAX_COMMAND_BYTES as SNIPPET_MAX_COMMAND_BYTES, Snippet, SnippetProblem, problem_text as snippet_problem_text,
+    runs_commands as snippet_protocol_runs_commands, template as snippet_template,
+};
 pub use config::{
     ConnectionSettings, LogsSettings, RefreshSetting, RefreshSettings, RefreshTab, ReopenMode, SearchSettings,
     StartupSettings, UpdateMode, UpdateSettings,
 };
 pub use connection_state::ConnectionState;
 pub use engine::{
-    Command, Event, Location, LogId, LogState, MonitorState, PortsState, RequestId, ServicesState, SessionId,
-    TerminalId, TunnelInfo, TunnelStatus,
+    Command, Event, Location, LogId, LogState, MonitorState, PortsState, RequestId, RunId, ServicesState, SessionId,
+    SnippetOutcome, SnippetResult, TerminalId, TunnelInfo, TunnelStatus,
 };
 pub use error::{
     Severity, connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message,
@@ -347,6 +351,7 @@ impl CoreBuilder {
         let (update_record, update_warning) = update::record::UpdateRecord::load(&paths, product_id);
         let (bookmarks, bookmark_warnings) = config::bookmarks::load(&paths)?;
         let (tunnels, tunnel_warnings) = config::tunnels::load(&paths)?;
+        let (snippets, snippet_warnings) = config::snippets::load(&paths)?;
         #[cfg(feature = "update")]
         let (updater, updater_warning) =
             choose_updater(self.updater, self.release_updates, self.settings.update.mode, &paths, &identity);
@@ -364,6 +369,7 @@ impl CoreBuilder {
             transfers: self.settings.transfers,
             bookmarks,
             tunnels,
+            snippets,
             secrets: self.secrets.unwrap_or_else(secrets::Secrets::native),
             history,
             last_used,
@@ -397,11 +403,12 @@ impl CoreBuilder {
         for warning in update_warning.into_iter().chain(updater_warning) {
             engine.report(Severity::Warning, warning);
         }
-        for warning in bookmark_warnings.into_iter().chain(tunnel_warnings) {
+        for warning in bookmark_warnings.into_iter().chain(tunnel_warnings).chain(snippet_warnings) {
             engine.report(Severity::Warning, warning.0);
         }
         engine.publish_bookmarks();
         engine.publish_tunnels();
+        engine.publish_snippets();
         engine.publish_last_used();
         engine.load_ui_state();
         engine.restore_unfinished_transfers();

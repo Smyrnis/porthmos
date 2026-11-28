@@ -184,6 +184,7 @@ impl App {
                 None => self.push_notice(Severity::Warning, porthmos_core::i18n::text("gui.terminal.folder_unsafe")),
             }
         }
+        self.deliver_pending_snippet_text(wanted.source, &session);
         self.drawer.panes.push(TerminalPane {
             id: wanted.id,
             source: wanted.source,

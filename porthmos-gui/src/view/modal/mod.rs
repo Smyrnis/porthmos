@@ -3,6 +3,8 @@ mod edit_diff;
 mod health;
 mod properties;
 mod services;
+mod snippet_form;
+mod snippet_run;
 mod sync_options;
 mod tunnel_form;
 
@@ -25,6 +27,7 @@ const DIALOG_WIDTH: f32 = 440.0;
 const CONFLICT_WIDTH: f32 = 720.0;
 const DIFF_WIDTH: f32 = 860.0;
 const TUNNEL_WIDTH: f32 = 560.0;
+const SNIPPET_WIDTH: f32 = 600.0;
 const NAME_CELLS: usize = 60;
 
 pub(super) fn button<'a>(title: &str, message: Message, palette: &Palette) -> Element<'a, Message> {
@@ -299,6 +302,25 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             tunnel_form::body(draft, connections, errors, palette),
             buttons(&tunnel_form::accept_title(draft), &tr("Cancel"), palette),
         ),
+        Modal::Snippet { draft, problem } => (
+            snippet_form::title(draft),
+            snippet_form::body(draft, *problem, palette),
+            buttons(&snippet_form::accept_title(draft), &tr("Cancel"), palette),
+        ),
+        Modal::SnippetRun(dialog) => {
+            (snippet_run::title(dialog), snippet_run::body(dialog, palette), snippet_run::buttons(dialog, palette))
+        }
+        Modal::ConfirmDeleteSnippet { name } => (
+            tr("Delete snippet"),
+            body_text(
+                porthmos_core::i18n::text_with(
+                    "gui.snippets.delete_question",
+                    &[("name", &fit(&printable(name), NAME_CELLS))],
+                ),
+                palette,
+            ),
+            cautious_buttons(&tr("Delete"), &tr("Cancel"), palette),
+        ),
         Modal::ConfirmRestartTunnel { key } => (
             tr("Restart tunnel?"),
             body_text(
@@ -346,6 +368,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Some(Modal::EditQuestion { diff, .. }) => question_width(diff),
         Some(Modal::Properties { .. }) => properties::WIDTH,
         Some(Modal::Tunnel { .. }) => TUNNEL_WIDTH,
+        Some(Modal::Snippet { .. } | Modal::SnippetRun(_)) => SNIPPET_WIDTH,
         _ => DIALOG_WIDTH,
     };
     let border = Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };

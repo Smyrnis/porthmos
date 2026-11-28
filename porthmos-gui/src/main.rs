@@ -43,6 +43,8 @@ mod services_view;
 mod sessions;
 mod settings_view;
 mod shortcuts;
+mod snippet_form;
+mod snippets_view;
 mod staging;
 mod sync_view;
 mod terminal;

@@ -92,6 +92,10 @@ impl Paths {
         self.config_dir.join("tunnels.toml")
     }
 
+    pub fn snippets_file(&self) -> PathBuf {
+        self.config_dir.join("snippets.toml")
+    }
+
     pub fn state_file(&self) -> PathBuf {
         self.state_dir.join("state.toml")
     }

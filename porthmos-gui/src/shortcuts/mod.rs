@@ -54,6 +54,8 @@ pub enum Action {
     TerminalChangeDirectory,
     ShowTunnels,
     NewTunnel,
+    ShowSnippets,
+    NewSnippet,
     ShowHealth,
     ShowServices,
     ShowPorts,
@@ -70,7 +72,7 @@ pub enum Action {
     Quit,
 }
 
-const NAMES: [(Action, &str); 64] = [
+const NAMES: [(Action, &str); 66] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -121,6 +123,8 @@ const NAMES: [(Action, &str); 64] = [
     (Action::TerminalChangeDirectory, "terminal_change_directory"),
     (Action::ShowTunnels, "show_tunnels"),
     (Action::NewTunnel, "new_tunnel"),
+    (Action::ShowSnippets, "show_snippets"),
+    (Action::NewSnippet, "new_snippet"),
     (Action::ShowHealth, "show_health"),
     (Action::ShowServices, "show_services"),
     (Action::ShowPorts, "show_ports"),
@@ -235,6 +239,8 @@ impl Action {
             Action::TerminalChangeDirectory => tr("Move terminal to file pane folder"),
             Action::ShowTunnels => tr("Show tunnels"),
             Action::NewTunnel => tr("New tunnel\u{2026}"),
+            Action::ShowSnippets => tr("Show snippets"),
+            Action::NewSnippet => tr("New snippet\u{2026}"),
             Action::ShowHealth => tr("Show health"),
             Action::ShowServices => tr("Show services"),
             Action::ShowPorts => tr("Show ports"),

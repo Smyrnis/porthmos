@@ -5,10 +5,10 @@ use chrono::{DateTime, Utc};
 use porthmos_tunnel::{StatsSnapshot, TunnelKey, TunnelSpec};
 use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 
-use super::{Location, LogId, RequestId, SessionId, TerminalId};
+use super::{Location, LogId, RequestId, RunId, SessionId, TerminalId};
 use crate::{
     Completion, ConnectionState, Handover, Message, Severity,
-    config::bookmarks::Bookmark,
+    config::{bookmarks::Bookmark, snippets::Snippet},
     delete_prompt::count::Contents,
     diff::DiffOutcome,
     edit::{EditQuestionKind, EditorCommand},
@@ -38,6 +38,29 @@ pub struct TunnelInfo {
     pub spec: TunnelSpec,
     pub status: TunnelStatus,
     pub stats: StatsSnapshot,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnippetResult {
+    pub status: Option<u32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub stdout_hidden: usize,
+    pub stderr_hidden: usize,
+    pub elapsed: std::time::Duration,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SnippetOutcome {
+    Connecting,
+    Started,
+    Finished(SnippetResult),
+    TimedOut,
+    Cancelled,
+    Unsupported(Message),
+    ConnectFailed(Message),
+    ConnectionLost,
+    Failed(Message),
 }
 
 #[derive(Debug, Clone)]
@@ -126,6 +149,8 @@ pub enum Event {
     ImportReadFailed { import_id: u64, message: Message },
     ImportDone { import_id: u64, added: usize, skipped: usize },
     Update(UpdateState),
+    Snippets(Vec<Snippet>),
+    SnippetRan { run: RunId, connection: String, outcome: SnippetOutcome },
     Tunnels(Vec<TunnelInfo>),
     TunnelStatus { key: TunnelKey, status: TunnelStatus },
     TunnelStats(Vec<(TunnelKey, StatsSnapshot)>),

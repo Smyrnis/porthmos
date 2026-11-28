@@ -45,7 +45,7 @@ pub(crate) struct TunnelRun {
 }
 
 impl Engine {
-    fn session_for(&self, connection: &str) -> Option<SessionId> {
+    pub(crate) fn session_for(&self, connection: &str) -> Option<SessionId> {
         self.book.sessions.iter().rev().find(|(_, live)| live.name == connection).map(|(&id, _)| id)
     }
 

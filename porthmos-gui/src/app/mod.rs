@@ -276,6 +276,20 @@ pub enum Message {
     TerminalTabClosed(porthmos_core::TerminalId),
     TerminalNewTab,
     TunnelsViewSelected,
+    SnippetsViewSelected,
+    SnippetSearchChanged(String),
+    SnippetFormRequested(Option<String>),
+    SnippetDraftChanged(crate::snippet_form::DraftChange),
+    SnippetRunRequested(String),
+    SnippetValueChanged(String, String),
+    SnippetTargetModeChanged(crate::snippets_view::TargetMode),
+    SnippetTargetToggled(String),
+    SnippetPickerToggled,
+    SnippetSendRequested,
+    SnippetRunCancelled(Option<String>),
+    SnippetRowToggled(String),
+    SnippetCopyAll,
+    SnippetDeleteRequested(String),
     HealthViewSelected,
     HealthSessionChosen(String),
     HealthFilterChanged(String),
@@ -363,6 +377,7 @@ struct Shown {
 pub struct App {
     drawer: crate::drawer::Drawer,
     tunnel_feed: tunnels::TunnelFeed,
+    snippet_feed: snippets::SnippetFeed,
     health: crate::health_view::HealthState,
     services: crate::services_view::ServicesState,
     ports: crate::ports_view::PortsState,
@@ -455,6 +470,7 @@ impl App {
             core,
             drawer: crate::drawer::Drawer::default(),
             tunnel_feed: tunnels::TunnelFeed::new(),
+            snippet_feed: snippets::SnippetFeed::default(),
             health: crate::health_view::HealthState::default(),
             services: crate::services_view::ServicesState::default(),
             ports: crate::ports_view::PortsState::default(),
@@ -1016,6 +1032,8 @@ impl App {
                 self.modals.push(Modal::Question(Dialog::from_question(request_id, question, save)));
             }
             Event::Update(state) => self.update_arrived(state),
+            Event::Snippets(rows) => self.snippets_arrived(rows),
+            Event::SnippetRan { run, connection, outcome } => self.snippet_outcome_arrived(run, &connection, outcome),
             Event::Tunnels(rows) => self.tunnels_arrived(rows),
             Event::TunnelStatus { key, status } => self.tunnel_status_arrived(&key, status),
             Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),
@@ -1613,6 +1631,20 @@ impl App {
             Message::TerminalTabClosed(id) => self.close_terminal_tab(id),
             Message::TerminalNewTab => self.new_terminal_tab(),
             Message::TunnelsViewSelected => self.show_tunnels(),
+            Message::SnippetsViewSelected => self.show_snippets(),
+            Message::SnippetSearchChanged(text) => self.snippet_feed.state.search = text,
+            Message::SnippetFormRequested(original) => self.snippet_form_requested(original),
+            Message::SnippetDraftChanged(change) => self.snippet_draft_changed(change),
+            Message::SnippetRunRequested(name) => self.snippet_run_requested(&name),
+            Message::SnippetValueChanged(name, value) => self.snippet_value_changed(&name, value),
+            Message::SnippetTargetModeChanged(mode) => self.snippet_target_mode_changed(mode),
+            Message::SnippetTargetToggled(name) => self.snippet_target_toggled(&name),
+            Message::SnippetPickerToggled => self.snippet_picker_toggled(),
+            Message::SnippetSendRequested => self.snippet_send_requested(),
+            Message::SnippetRunCancelled(connection) => self.snippet_run_cancelled(connection),
+            Message::SnippetRowToggled(name) => self.snippet_row_toggled(&name),
+            Message::SnippetCopyAll => return self.snippet_copy_all(),
+            Message::SnippetDeleteRequested(name) => self.modals.push(Modal::ConfirmDeleteSnippet { name }),
             Message::HealthViewSelected => self.show_health(),
             Message::HealthSessionChosen(name) => self.health_session_chosen(name),
             Message::HealthFilterChanged(text) => self.health.filter = text,
@@ -1997,7 +2029,13 @@ impl App {
             }
             return;
         }
-        if accepted && (self.sync_options_rejected() || self.tunnel_form_rejected() || self.renice_rejected()) {
+        if accepted
+            && (self.sync_options_rejected()
+                || self.tunnel_form_rejected()
+                || self.snippet_form_rejected()
+                || self.snippet_run_rejected()
+                || self.renice_rejected())
+        {
             return;
         }
         if !accepted && matches!(self.modals.front(), Some(Modal::EditWaiting { .. })) {
@@ -2047,6 +2085,9 @@ impl App {
             }
             (true, Modal::ConfirmSyncDelete { sync_id, choices, .. }) => self.send_sync_run(sync_id, choices),
             (true, Modal::Tunnel { draft, .. }) => self.save_tunnel_draft(&draft),
+            (true, Modal::Snippet { draft, .. }) => self.save_snippet_draft(&draft),
+            (true, Modal::SnippetRun(dialog)) => self.start_snippet_run(*dialog),
+            (true, Modal::ConfirmDeleteSnippet { name }) => self.core.send(Command::DeleteSnippet { name }),
             (true, Modal::ConfirmRestartTunnel { key }) => self.tunnel_command(Command::RestartTunnel { key }),
             (true, Modal::ConfirmDeleteTunnel { key }) => self.tunnel_command(Command::DeleteTunnel { key }),
             (true, Modal::ConfirmSignal { session, pid, name, signal }) => {
@@ -2464,6 +2505,8 @@ impl App {
             Action::TerminalFocusUp => self.focus_pane_toward(crate::drawer::layout::Toward::Up),
             Action::TerminalFocusDown => self.focus_pane_toward(crate::drawer::layout::Toward::Down),
             Action::ShowTunnels => self.show_tunnels(),
+            Action::ShowSnippets => self.show_snippets(),
+            Action::NewSnippet => self.snippet_form_requested(None),
             Action::ShowHealth => self.show_health(),
             Action::ShowServices => self.show_services(),
             Action::ShowPorts => self.show_ports(),
@@ -2601,6 +2644,7 @@ mod reopen;
 mod search_window;
 mod services;
 mod settings;
+mod snippets;
 mod sync;
 mod terminal;
 mod tools;

@@ -14,8 +14,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub use command::{Command, Location, LogId, RequestId, SessionId, TerminalId};
-pub use event::{Event, LogState, MonitorState, PortsState, ServicesState, TunnelInfo, TunnelStatus};
+pub use command::{Command, Location, LogId, RequestId, RunId, SessionId, TerminalId};
+pub use event::{
+    Event, LogState, MonitorState, PortsState, ServicesState, SnippetOutcome, SnippetResult, TunnelInfo, TunnelStatus,
+};
 use host::Host;
 use porthmos_vfs::{Environment, FileSystem, Protocol, VfsPath};
 use prompter::PendingQuestions;
@@ -110,6 +112,11 @@ pub(crate) enum Internal {
         result: Result<porthmos_tunnel::RunningTunnel, porthmos_tunnel::StartError>,
     },
     TunnelTick,
+    SnippetRan {
+        run: RunId,
+        connection: String,
+        outcome: SnippetOutcome,
+    },
     Monitor {
         session: SessionId,
         generation: u64,
@@ -241,11 +248,13 @@ pub(crate) struct Engine {
     search: SearchState,
     bookmarks: Bookmarks,
     pub(crate) tunnels: crate::config::tunnels::Tunnels,
+    pub(crate) snippets: crate::config::snippets::Snippets,
     secrets: Secrets,
     last_used: handlers::LastUsedLog,
     reopen: handlers::ReopenState,
     reconnect: handlers::ReconnectState,
     tunnel_run: handlers::TunnelRun,
+    snippet_run: handlers::SnippetRun,
     monitor_run: handlers::MonitorRun,
     ports_run: handlers::Fetches<()>,
     services_run: handlers::Fetches<porthmos_monitor::ServicesSnapshot>,
@@ -269,6 +278,7 @@ pub(crate) struct EngineParts {
     pub(crate) transfers: TransferSettings,
     pub(crate) bookmarks: Bookmarks,
     pub(crate) tunnels: crate::config::tunnels::Tunnels,
+    pub(crate) snippets: crate::config::snippets::Snippets,
     pub(crate) secrets: Secrets,
     pub(crate) history: History,
     pub(crate) last_used: crate::last_used::LastUsed,
@@ -333,11 +343,13 @@ impl Engine {
             },
             bookmarks: parts.bookmarks,
             tunnels: parts.tunnels,
+            snippets: parts.snippets,
             secrets: parts.secrets,
             last_used: handlers::LastUsedLog::new(parts.last_used),
             reopen: handlers::ReopenState::new(parts.reopen),
             reconnect: handlers::ReconnectState::new(parts.reconnect),
             tunnel_run: handlers::TunnelRun::default(),
+            snippet_run: handlers::SnippetRun::default(),
             monitor_run: handlers::MonitorRun::default(),
             ports_run: handlers::Fetches::default(),
             services_run: handlers::Fetches::default(),
@@ -440,6 +452,10 @@ impl Engine {
             Command::PrepareShell { session, directory } => self.prepare_shell(session, directory),
             Command::PrepareLocalShell { directory } => self.prepare_local_shell(&directory),
             Command::OpenTerminal { id, session, size } => self.open_terminal(id, session, size),
+            Command::SaveSnippet { original, snippet } => self.save_snippet(original, *snippet),
+            Command::DeleteSnippet { name } => self.delete_snippet(&name),
+            Command::RunSnippet { run, command, connections } => self.run_snippet(run, command, connections),
+            Command::CancelSnippetRun { run, connection } => self.cancel_snippet_run(run, connection),
             Command::SaveTunnel { original, spec } => self.save_tunnel(original, *spec),
             Command::DeleteTunnel { key } => self.delete_tunnel(&key),
             Command::StartTunnel { key } => self.start_tunnel(&key),
@@ -556,6 +572,7 @@ impl Engine {
             Internal::ReconnectDue { name, attempt } => self.reconnect_due(name, attempt),
             Internal::ConnectFailed { name, message, retryable } => {
                 self.book.connecting.remove(&name);
+                self.snippet_connect_failed(&name, &message);
                 self.connect_failed(name.clone(), message);
                 self.reconnect_failed(&name, retryable);
                 self.reopen_progressed(&name);
@@ -571,6 +588,7 @@ impl Engine {
             Internal::KeyringProbed { available } => self.emit(Event::KeyringStatus { available }),
             Internal::TunnelStarted { key, session, start, result } => self.tunnel_started(key, session, start, result),
             Internal::TunnelTick => self.tunnel_tick(),
+            Internal::SnippetRan { run, connection, outcome } => self.snippet_ran(run, connection, outcome),
             Internal::Monitor { session, generation, update } => self.monitor_update(session, generation, update),
             Internal::Ports { session, generation, update } => self.ports_update(session, generation, update),
             Internal::Services { session, generation, update } => self.services_update(session, generation, update),

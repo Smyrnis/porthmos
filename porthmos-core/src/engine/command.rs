@@ -5,7 +5,10 @@ use porthmos_tunnel::{TunnelKey, TunnelSpec};
 use porthmos_vfs::{Answer, Entry, ShellSize, VfsPath};
 
 use crate::{
-    config::settings::{PanelSettings, ReopenMode},
+    config::{
+        settings::{PanelSettings, ReopenMode},
+        snippets::Snippet,
+    },
     edit::{EditChoice, EditorExit},
     import::ImportSource,
     panel_memory::PanelKind,
@@ -19,6 +22,7 @@ pub type SessionId = u64;
 pub type TerminalId = u64;
 pub type RequestId = u64;
 pub type LogId = u64;
+pub type RunId = u64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Location {
@@ -95,6 +99,10 @@ pub enum Command {
     RunImport { import_id: u64, rows: Vec<u32> },
     CancelImport { import_id: u64 },
     CheckForUpdate { manual: bool },
+    SaveSnippet { original: Option<String>, snippet: Box<Snippet> },
+    DeleteSnippet { name: String },
+    RunSnippet { run: RunId, command: String, connections: Vec<String> },
+    CancelSnippetRun { run: RunId, connection: Option<String> },
     SaveTunnel { original: Option<TunnelKey>, spec: Box<TunnelSpec> },
     DeleteTunnel { key: TunnelKey },
     StartTunnel { key: TunnelKey },

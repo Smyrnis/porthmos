@@ -64,6 +64,8 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::TerminalChangeDirectory, App::terminal_directory_changeable),
     (Action::ShowTunnels, |_| true),
     (Action::NewTunnel, |_| true),
+    (Action::ShowSnippets, |_| true),
+    (Action::NewSnippet, |_| true),
     (Action::ShowHealth, |_| true),
     (Action::ShowServices, |_| true),
     (Action::ShowPorts, |_| true),

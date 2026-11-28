@@ -12,6 +12,8 @@ use porthmos_core::{Entry, Location, Message, SessionId, TunnelKey, VfsPath};
 use crate::app::PanelSide;
 use crate::conflicts::ConflictView;
 use crate::dialogs::Dialog;
+use crate::snippet_form::SnippetDraft;
+use crate::snippets_view::RunDialog;
 use crate::tunnel_form::{DraftError, Field, TunnelDraft};
 use crate::view::text_fit::fit;
 
@@ -122,6 +124,14 @@ pub enum Modal {
     ConfirmRestartTunnel {
         key: TunnelKey,
     },
+    Snippet {
+        draft: Box<SnippetDraft>,
+        problem: Option<porthmos_core::SnippetProblem>,
+    },
+    SnippetRun(Box<RunDialog>),
+    ConfirmDeleteSnippet {
+        name: String,
+    },
     ConfirmDeleteTunnel {
         key: TunnelKey,
     },
@@ -157,6 +167,7 @@ impl Modal {
                 | Modal::OpenLink { .. }
                 | Modal::ConfirmQuit { .. }
                 | Modal::ConfirmDeleteTunnel { .. }
+                | Modal::ConfirmDeleteSnippet { .. }
                 | Modal::ConfirmSignal { .. }
                 | Modal::ConfirmServiceAction { .. }
         )
