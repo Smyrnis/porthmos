@@ -308,3 +308,115 @@ async fn the_drawer_builds_in_every_state_of_the_keys_view() {
     harness.press(Message::KeyGenerateRequested);
     assert!(crate::view::modal_overlay(&harness.app).is_some());
 }
+
+#[tokio::test]
+async fn importing_opens_a_form_for_the_picked_file_and_sends_the_command_with_the_passphrase() {
+    let mut harness = ready();
+
+    harness.press(Message::KeyImportPicked(None));
+    assert!(harness.app.modal().is_none());
+    harness.press(Message::KeyImportPicked(Some(PathBuf::from("/home/u/laptop.ppk"))));
+    let Some(Modal::KeyImport { draft, .. }) = harness.app.modal() else {
+        panic!("the form should open");
+    };
+    assert_eq!(draft.name, "laptop");
+    harness.sent();
+    harness.press(Message::KeyImportDraftChanged(crate::keys_view::ImportChange::Name("../bad".into())));
+    harness.press(Message::ModalAccepted);
+    assert!(matches!(harness.app.modal(), Some(Modal::KeyImport { problem: Some(_), .. })));
+    assert!(harness.sent().is_empty());
+    harness.press(Message::KeyImportDraftChanged(crate::keys_view::ImportChange::Name("work2".into())));
+    harness.press(Message::KeyImportDraftChanged(crate::keys_view::ImportChange::Passphrase("pw".into())));
+    harness.press(Message::ModalAccepted);
+
+    let sent = harness.sent();
+    let [Command::ImportKey { path, name, passphrase }] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!((path, name.as_str(), passphrase.as_str()), (&PathBuf::from("/home/u/laptop.ppk"), "work2", "pw"));
+    assert!(!format!("{sent:?}").contains("\"pw\""));
+}
+
+#[tokio::test]
+async fn an_imported_key_is_a_calm_notice() {
+    let mut harness = ready();
+
+    harness.feed(Event::KeyImported { name: "work".into(), fingerprint: "SHA256:x".into() });
+
+    let notice = harness.app.notices().last().unwrap();
+    assert_eq!(
+        (notice.severity, notice.message.to_string().as_str()),
+        (Severity::Info, "Key \"work\" imported · SHA256:x")
+    );
+}
+
+#[tokio::test]
+async fn using_a_key_offers_only_saved_connections_that_log_in_with_keys() {
+    let mut harness = Harness::new();
+    harness.feed(Event::Keys(vec![key("work")]));
+    let mut ssh_config = saved("fromconfig", "sftp");
+    ssh_config.source = ConnectionSource::SshConfig;
+    harness.feed(Event::Profiles(vec![
+        saved("alpha", "sftp"),
+        saved("files", "ftp"),
+        ssh_config,
+        saved("beta", "scp"),
+    ]));
+    harness.sent();
+
+    harness.press(Message::KeyUseRequested("work".into()));
+    let Some(Modal::KeyUse(dialog)) = harness.app.modal() else {
+        panic!("the dialog should open");
+    };
+    assert_eq!(dialog.targets, ["alpha", "beta"]);
+    harness.press(Message::ModalAccepted);
+    assert!(harness.sent().is_empty(), "nothing is chosen yet");
+    harness.press(Message::KeyUseTargetChosen("ghost".into()));
+    harness.press(Message::KeyUseTargetChosen("beta".into()));
+    harness.press(Message::ModalAccepted);
+
+    assert!(matches!(
+        harness.sent().as_slice(),
+        [Command::SetConnectionIdentity { connection, path: Some(path) }] if connection == "beta" && path == "work"
+    ));
+}
+
+#[tokio::test]
+async fn a_key_with_no_private_file_cannot_be_used_and_no_saved_connection_says_so() {
+    let mut harness = Harness::new();
+    harness.feed(Event::Keys(vec![key("work")]));
+
+    harness.press(Message::KeyUseRequested("work".into()));
+    assert!(harness.app.modal().is_none());
+    assert_eq!(harness.app.notices().last().map(|notice| notice.severity), Some(Severity::Warning));
+    harness.press(Message::KeyUseRequested("ghost".into()));
+
+    assert!(harness.app.modal().is_none());
+}
+
+#[tokio::test]
+async fn clearing_the_chosen_key_sends_none_and_closes_the_dialog() {
+    let mut harness = ready();
+    harness.press(Message::KeyUseRequested("work".into()));
+    harness.press(Message::KeyIdentityCleared);
+    assert!(harness.app.modal().is_some(), "needs a connection first");
+    harness.press(Message::KeyUseTargetChosen("alpha".into()));
+    harness.sent();
+
+    harness.press(Message::KeyIdentityCleared);
+
+    assert!(harness.app.modal().is_none());
+    assert!(matches!(
+        harness.sent().as_slice(),
+        [Command::SetConnectionIdentity { connection, path: None }] if connection == "alpha"
+    ));
+}
+
+#[tokio::test]
+async fn the_import_action_starts_a_file_pick() {
+    let mut harness = ready();
+
+    let _ = harness.app.update(Message::ActionRequested(Action::ImportKey));
+
+    assert!(harness.app.modal().is_none(), "the form opens after a file is picked");
+}

@@ -152,6 +152,7 @@ pub enum Event {
     Update(UpdateState),
     Keys(Vec<LocalKey>),
     KeyGenerated { name: String, fingerprint: String },
+    KeyImported { name: String, fingerprint: String },
     KeyFailed(Message),
     AuthorizedKeys { connection: String, outcome: Result<Vec<AuthorizedEntry>, Message> },
     KeyInstalled { connection: String, fingerprint: String, added: bool },

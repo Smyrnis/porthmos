@@ -12,7 +12,7 @@ use porthmos_core::{Entry, Location, Message, SessionId, TunnelKey, VfsPath};
 use crate::app::PanelSide;
 use crate::conflicts::ConflictView;
 use crate::dialogs::Dialog;
-use crate::keys_view::{DraftProblem, InstallDialog, KeyDraft};
+use crate::keys_view::{DraftProblem, ImportDraft, InstallDialog, KeyDraft};
 use crate::snippet_form::SnippetDraft;
 use crate::snippets_view::RunDialog;
 use crate::tunnel_form::{DraftError, Field, TunnelDraft};
@@ -135,6 +135,11 @@ pub enum Modal {
         problem: Option<DraftProblem>,
     },
     KeyInstall(Box<InstallDialog>),
+    KeyImport {
+        draft: Box<ImportDraft>,
+        problem: Option<DraftProblem>,
+    },
+    KeyUse(Box<InstallDialog>),
     ConfirmRemoveKey {
         connection: String,
         fingerprint: String,

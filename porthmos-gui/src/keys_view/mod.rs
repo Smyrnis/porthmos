@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::{Path, PathBuf};
 
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{AuthorizedEntry, KeyKind, KeyNameProblem, LocalKey, Message, Passphrase};
@@ -93,6 +94,71 @@ impl KeyDraft {
 
     pub fn encrypted(&self) -> bool {
         !self.passphrase.as_str().is_empty()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum ImportChange {
+    Name(String),
+    Passphrase(String),
+}
+
+#[derive(Clone)]
+pub struct ImportDraft {
+    pub path: PathBuf,
+    pub name: String,
+    pub passphrase: Passphrase,
+}
+
+impl fmt::Debug for ImportDraft {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ImportDraft")
+            .field("path", &self.path)
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+pub fn name_from_file(path: &Path, existing: &[LocalKey]) -> String {
+    let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+    let cleaned: String =
+        stem.chars()
+            .map(|character| {
+                if character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.') { character } else { '_' }
+            })
+            .collect::<String>()
+            .trim_start_matches(['.', '-'])
+            .to_string();
+    let taken = |name: &str| existing.iter().any(|key| key.name == name);
+    if cleaned.is_empty() || porthmos_core::key_name_problem(&cleaned).is_some() {
+        return suggest_name(existing);
+    }
+    if !taken(&cleaned) {
+        return cleaned;
+    }
+    (2..NAME_ATTEMPTS).map(|number| format!("{cleaned}_{number}")).find(|name| !taken(name)).unwrap_or(cleaned)
+}
+
+impl ImportDraft {
+    pub fn new(path: PathBuf, existing: &[LocalKey]) -> Self {
+        let name = name_from_file(&path, existing);
+        Self { path, name, passphrase: Passphrase::default() }
+    }
+
+    pub fn apply(&mut self, change: ImportChange) {
+        match change {
+            ImportChange::Name(text) => self.name = text,
+            ImportChange::Passphrase(text) => self.passphrase = Passphrase::new(text),
+        }
+    }
+
+    pub fn problem(&self) -> Option<DraftProblem> {
+        porthmos_core::key_name_problem(&self.name).map(DraftProblem::Name)
+    }
+
+    pub fn is_putty(&self) -> bool {
+        self.path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("ppk"))
     }
 }
 

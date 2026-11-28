@@ -508,3 +508,168 @@ fn a_real_shell_reports_failure_when_the_ssh_folder_cannot_be_made() {
     assert!(!written.status.success());
     assert_eq!(std::fs::read_to_string(home.path().join(".ssh")).unwrap(), "i am a file");
 }
+
+const PLAIN_PPK: &str = include_str!("../../../../../porthmos-keys/src/import/fixtures/plain_v2.ppk");
+const LOCKED_PPK: &str = include_str!("../../../../../porthmos-keys/src/import/fixtures/locked_v2.ppk");
+const PPK_FINGERPRINT: &str = "SHA256:eVkCKHnc5RjanBduU2vmOecbFl3M9wOgHdk24INJytY";
+
+fn import(t: &mut TestEngine, path: std::path::PathBuf, name: &str, passphrase: &str) {
+    t.engine.handle_command(Command::ImportKey {
+        path,
+        name: name.into(),
+        passphrase: Passphrase::new(passphrase.into()),
+    });
+}
+
+#[tokio::test]
+async fn importing_a_putty_key_writes_an_openssh_pair_and_announces_it() {
+    let mut t = test_engine();
+    let home = with_home(&mut t);
+    let source = t.dir.path().join("work.ppk");
+    std::fs::write(&source, PLAIN_PPK).unwrap();
+
+    import(&mut t, source.clone(), "work", "");
+    let events = pump(&mut t, |events| has(events, |event| matches!(event, Event::Keys(_)))).await;
+
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::KeyImported { fingerprint, .. } if fingerprint == PPK_FINGERPRINT))
+    );
+    let keys = porthmos_keys::local::scan(&home.join(".ssh"));
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].info.fingerprint, PPK_FINGERPRINT);
+    assert_eq!(keys[0].private, porthmos_keys::local::PrivateState::Plain);
+    assert_eq!(std::fs::read_to_string(&source).unwrap(), PLAIN_PPK, "the original is left alone");
+}
+
+#[tokio::test]
+async fn a_protected_putty_key_asks_for_its_passphrase_then_stays_protected() {
+    let mut t = test_engine();
+    let home = with_home(&mut t);
+    let source = t.dir.path().join("locked.ppk");
+    std::fs::write(&source, LOCKED_PPK).unwrap();
+
+    import(&mut t, source.clone(), "locked", "");
+    import(&mut t, source.clone(), "locked", "wrong");
+    import(&mut t, source, "locked", "hunter2");
+    let events = pump(&mut t, |events| has(events, |event| matches!(event, Event::Keys(_)))).await;
+
+    let failures: Vec<String> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::KeyFailed(message) => Some(message.to_string()),
+            _ => None,
+        })
+        .collect();
+    assert!(failures.iter().any(|text| text.contains("Type its passphrase")), "{failures:?}");
+    assert!(failures.iter().any(|text| text.contains("doesn't open")), "{failures:?}");
+    let keys = porthmos_keys::local::scan(&home.join(".ssh"));
+    assert_eq!(keys[0].private, porthmos_keys::local::PrivateState::Encrypted);
+}
+
+#[tokio::test]
+async fn importing_refuses_bad_names_missing_files_folders_non_keys_and_existing_names() {
+    let mut t = test_engine();
+    let home = with_home(&mut t);
+    let good = generate(KeyKind::Ed25519, "g", None).unwrap();
+    let source = t.dir.path().join("id");
+    std::fs::write(&source, good.private_openssh.as_bytes()).unwrap();
+    let junk = t.dir.path().join("junk");
+    std::fs::write(&junk, "hello").unwrap();
+    std::fs::create_dir_all(home.join(".ssh")).unwrap();
+    std::fs::write(home.join(".ssh/taken"), "mine").unwrap();
+
+    let (missing, folder) = (t.dir.path().join("missing"), t.dir.path().to_path_buf());
+    import(&mut t, source.clone(), "../evil", "");
+    import(&mut t, missing, "a", "");
+    import(&mut t, folder, "b", "");
+    import(&mut t, junk, "c", "");
+    import(&mut t, source, "taken", "");
+    let events =
+        pump(&mut t, |events| events.iter().filter(|event| matches!(event, Event::KeyFailed(_))).count() == 5).await;
+
+    assert!(!events.iter().any(|event| matches!(event, Event::KeyImported { .. })));
+    assert_eq!(std::fs::read_to_string(home.join(".ssh/taken")).unwrap(), "mine");
+    assert_eq!(std::fs::read_dir(home.join(".ssh")).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn the_import_command_never_shows_its_passphrase_in_debug_output() {
+    let command = Command::ImportKey {
+        path: "/x".into(),
+        name: "n".into(),
+        passphrase: Passphrase::new("hunter2-secret".into()),
+    };
+
+    assert!(!format!("{command:?}").contains("hunter2"));
+}
+
+fn with_sftp_profile(t: &mut TestEngine, extra: &str) {
+    std::fs::create_dir_all(&t.engine.host.paths.config_dir).unwrap();
+    std::fs::write(
+        t.engine.host.paths.connections_file(),
+        format!(
+            "[connections.prod]\nprotocol = \"sftp\"\nhost = \"h.example.com\"\nport = 2222\nusername = \"deploy\"\n\
+             group = \"work\"\ntags = [\"a\", \"b\"]\nremote_path = \"/srv\"\n{extra}\n\
+             [connections.plain]\nprotocol = \"ftp\"\nhost = \"f\"\nusername = \"u\"\n"
+        ),
+    )
+    .unwrap();
+    t.engine.host.protocols = crate::builtin_protocols(&t.engine.host.paths);
+}
+
+fn saved(t: &TestEngine, name: &str) -> crate::profiles::ConnectionEntry {
+    t.engine.all_profiles().unwrap().into_iter().find(|entry| entry.name == name).unwrap()
+}
+
+#[tokio::test]
+async fn choosing_a_key_for_a_connection_sets_only_its_identity_file() {
+    let mut t = test_engine();
+    with_sftp_profile(&mut t, "proxy_jump = \"bastion\"");
+    let before = saved(&t, "prod");
+
+    t.engine.handle_command(Command::SetConnectionIdentity {
+        connection: "prod".into(),
+        path: Some("/home/u/.ssh/work".into()),
+    });
+
+    let after = saved(&t, "prod");
+    assert_eq!(after.options.get("identity_file").map(String::as_str), Some("/home/u/.ssh/work"));
+    let mut expected = before.options.clone();
+    expected.insert("identity_file".into(), "/home/u/.ssh/work".into());
+    assert_eq!(after.options, expected, "every other option, including the remote path, survives");
+    assert_eq!((after.host.as_str(), after.port, after.username.as_str()), ("h.example.com", 2222, "deploy"));
+    assert_eq!(
+        (after.group.as_deref(), after.tags.as_slice()),
+        (Some("work"), ["a".to_string(), "b".to_string()].as_slice())
+    );
+}
+
+#[tokio::test]
+async fn clearing_the_key_removes_the_option_and_keeps_the_rest() {
+    let mut t = test_engine();
+    with_sftp_profile(&mut t, "identity_file = \"/old\"");
+
+    t.engine.handle_command(Command::SetConnectionIdentity { connection: "prod".into(), path: None });
+
+    let after = saved(&t, "prod");
+    assert!(!after.options.contains_key("identity_file"));
+    assert_eq!(after.options.get("remote_path").map(String::as_str), Some("/srv"));
+}
+
+#[tokio::test]
+async fn a_connection_that_does_not_use_key_files_or_does_not_exist_is_refused_and_unchanged() {
+    let mut t = test_engine();
+    with_sftp_profile(&mut t, "");
+    let ftp_before = saved(&t, "plain");
+    t.drain();
+
+    t.engine.handle_command(Command::SetConnectionIdentity { connection: "plain".into(), path: Some("/k".into()) });
+    t.engine.handle_command(Command::SetConnectionIdentity { connection: "ghost".into(), path: Some("/k".into()) });
+
+    let errors =
+        t.drain().into_iter().filter(|event| matches!(event, Event::Notice { severity: Severity::Error, .. })).count();
+    assert_eq!(errors, 2);
+    assert_eq!(saved(&t, "plain").options, ftp_before.options);
+}

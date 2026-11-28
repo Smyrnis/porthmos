@@ -456,6 +456,8 @@ impl Engine {
             Command::GenerateKey { kind, name, comment, passphrase } => {
                 self.generate_key(kind, name, comment, passphrase)
             }
+            Command::ImportKey { path, name, passphrase } => self.import_key(path, name, passphrase),
+            Command::SetConnectionIdentity { connection, path } => self.set_connection_identity(&connection, path),
             Command::InstallKey { connection, public_line } => self.install_key(connection, public_line),
             Command::ListAuthorizedKeys { connection } => self.list_authorized_keys(connection),
             Command::RemoveAuthorizedKey { connection, fingerprint } => {

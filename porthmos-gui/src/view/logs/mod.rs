@@ -246,7 +246,13 @@ fn filter_row<'a>(state: &LogsState, palette: &Palette) -> Element<'a, Message> 
         .size(13.0)
         .font(Font::DEFAULT)
         .width(Length::Fill);
-    let mut line = row![input].spacing(SM).align_y(Alignment::Center);
+    let regex_look = if state.filter.regex { Look::Chosen } else { Look::Normal };
+    let mut line = row![input, text_button(&tr("Regex"), Some(Message::LogsRegexToggled), regex_look, palette)]
+        .spacing(SM)
+        .align_y(Alignment::Center);
+    if state.filter.pattern_invalid() {
+        line = line.push(label(i18n::text("gui.logs.regex_invalid"), palette.err));
+    }
     for level in [LogLevel::Error, LogLevel::Warn, LogLevel::Info, LogLevel::Debug] {
         let look = if state.filter.level_on(level) { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&level_title(level), Some(Message::LogsLevelToggled(level)), look, palette));

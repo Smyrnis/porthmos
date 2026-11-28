@@ -5019,6 +5019,7 @@ dependencies = [
  "porthmos-ssh",
  "porthmos-term",
  "raw-window-handle",
+ "regex",
  "rfd",
  "rustix 1.1.4",
  "serde",

@@ -121,6 +121,8 @@ pub enum Command {
     CheckForUpdate { manual: bool },
     ListKeys,
     GenerateKey { kind: KeyKind, name: String, comment: String, passphrase: Passphrase },
+    ImportKey { path: PathBuf, name: String, passphrase: Passphrase },
+    SetConnectionIdentity { connection: String, path: Option<String> },
     InstallKey { connection: String, public_line: String },
     ListAuthorizedKeys { connection: String },
     RemoveAuthorizedKey { connection: String, fingerprint: String },

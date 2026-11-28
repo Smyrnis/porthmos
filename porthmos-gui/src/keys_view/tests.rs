@@ -121,3 +121,33 @@ fn a_result_for_a_connection_nobody_chose_yet_opens_the_panel() {
 
     assert_eq!(state.server.as_ref().unwrap().connection, "alpha");
 }
+
+#[test]
+fn an_imported_files_name_is_made_safe_and_unique() {
+    use super::name_from_file;
+    use std::path::Path;
+
+    assert_eq!(name_from_file(Path::new("/x/work.ppk"), &[]), "work");
+    assert_eq!(name_from_file(Path::new("/x/my key (old).ppk"), &[]), "my_key__old_");
+    assert_eq!(name_from_file(Path::new("/x/work.ppk"), &[key("work")]), "work_2");
+    assert_eq!(name_from_file(Path::new("/x/.hidden"), &[]), "hidden");
+    assert_eq!(name_from_file(Path::new("/x/---"), &[]), "id_ed25519");
+    assert_eq!(name_from_file(Path::new("/x/\u{3b1}\u{3b2}.ppk"), &[]), "__");
+    assert_eq!(name_from_file(Path::new("/"), &[]), "id_ed25519");
+}
+
+#[test]
+fn an_import_draft_checks_only_the_name_and_hides_its_passphrase_from_debug() {
+    use super::{ImportChange, ImportDraft};
+    let mut draft = ImportDraft::new(PathBuf::from("/x/a.ppk"), &[]);
+
+    assert!(draft.is_putty());
+    draft.apply(ImportChange::Name("../x".into()));
+    assert!(draft.problem().is_some());
+    draft.apply(ImportChange::Name("ok".into()));
+    draft.apply(ImportChange::Passphrase("hunter2-secret".into()));
+
+    assert_eq!(draft.problem(), None);
+    assert!(!format!("{draft:?} {:?}", ImportChange::Name("n".into())).contains("hunter2"));
+    assert!(!ImportDraft::new(PathBuf::from("/x/id_rsa"), &[]).is_putty());
+}

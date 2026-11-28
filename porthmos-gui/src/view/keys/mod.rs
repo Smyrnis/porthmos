@@ -60,6 +60,11 @@ fn key_row<'a>(key: &'a LocalKey, palette: &Palette) -> Element<'a, Message> {
             &tr("Install on server\u{2026}"),
             Some(Message::KeyInstallRequested(key.name.clone())),
             palette,
+        ))
+        .push(compact_button(
+            &tr("Use for connection\u{2026}"),
+            (key.private != KeyPrivateState::Missing).then(|| Message::KeyUseRequested(key.name.clone())),
+            palette,
         ));
     container(line)
         .padding([0.0, MD])
@@ -167,10 +172,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let generating = app.keys().generating;
     let title = if generating { tr("Generating\u{2026}") } else { tr("Generate key\u{2026}") };
     let generate = text_button(&title, (!generating).then_some(Message::KeyGenerateRequested), Look::Primary, palette);
+    let import = text_button(&tr("Import key\u{2026}"), Some(Message::KeyImportRequested), Look::Normal, palette);
     let refresh = text_button(&tr("Refresh"), Some(Message::KeysViewSelected), Look::Normal, palette);
-    let top = container(row![generate, refresh, space().width(Length::Fill)].spacing(SM).align_y(Alignment::Center))
-        .padding([SM, MD])
-        .width(Length::Fill);
+    let top =
+        container(row![generate, import, refresh, space().width(Length::Fill)].spacing(SM).align_y(Alignment::Center))
+            .padding([SM, MD])
+            .width(Length::Fill);
     column![
         top,
         container(local_list(app, palette)).height(Length::FillPortion(LIST_PORTION)),

@@ -2,7 +2,9 @@ mod conflict;
 mod edit_diff;
 mod health;
 mod key_generate;
+mod key_import;
 mod key_install;
+mod key_use;
 mod properties;
 mod services;
 mod snippet_form;
@@ -322,6 +324,16 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             key_install::body(dialog, palette),
             buttons(&key_install::accept_title(), &tr("Cancel"), palette),
         ),
+        Modal::KeyImport { draft, problem } => (
+            key_import::title(),
+            key_import::body(draft, problem.as_ref(), palette),
+            buttons(&key_import::accept_title(), &tr("Cancel"), palette),
+        ),
+        Modal::KeyUse(dialog) => (
+            key_use::title(dialog),
+            key_use::body(dialog, palette),
+            buttons(&key_use::accept_title(), &tr("Cancel"), palette),
+        ),
         Modal::ConfirmRemoveKey { connection, label, .. } => (
             tr("Remove key"),
             body_text(
@@ -394,7 +406,9 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Some(Modal::EditQuestion { diff, .. }) => question_width(diff),
         Some(Modal::Properties { .. }) => properties::WIDTH,
         Some(Modal::Tunnel { .. }) => TUNNEL_WIDTH,
-        Some(Modal::Snippet { .. } | Modal::SnippetRun(_) | Modal::KeyGenerate { .. }) => SNIPPET_WIDTH,
+        Some(Modal::Snippet { .. } | Modal::SnippetRun(_) | Modal::KeyGenerate { .. } | Modal::KeyImport { .. }) => {
+            SNIPPET_WIDTH
+        }
         _ => DIALOG_WIDTH,
     };
     let border = Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };

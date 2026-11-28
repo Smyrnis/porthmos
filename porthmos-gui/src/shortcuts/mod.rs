@@ -58,6 +58,7 @@ pub enum Action {
     NewSnippet,
     ShowKeys,
     GenerateKey,
+    ImportKey,
     ShowHealth,
     ShowServices,
     ShowPorts,
@@ -74,7 +75,7 @@ pub enum Action {
     Quit,
 }
 
-const NAMES: [(Action, &str); 68] = [
+const NAMES: [(Action, &str); 69] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -129,6 +130,7 @@ const NAMES: [(Action, &str); 68] = [
     (Action::NewSnippet, "new_snippet"),
     (Action::ShowKeys, "show_keys"),
     (Action::GenerateKey, "generate_key"),
+    (Action::ImportKey, "import_key"),
     (Action::ShowHealth, "show_health"),
     (Action::ShowServices, "show_services"),
     (Action::ShowPorts, "show_ports"),
@@ -247,6 +249,7 @@ impl Action {
             Action::NewSnippet => tr("New snippet\u{2026}"),
             Action::ShowKeys => tr("Show SSH keys"),
             Action::GenerateKey => tr("Generate SSH key\u{2026}"),
+            Action::ImportKey => tr("Import SSH key\u{2026}"),
             Action::ShowHealth => tr("Show health"),
             Action::ShowServices => tr("Show services"),
             Action::ShowPorts => tr("Show ports"),

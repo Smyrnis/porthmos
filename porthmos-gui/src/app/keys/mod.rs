@@ -5,8 +5,17 @@ use porthmos_core::{AuthorizedEntry, Command, Message as CoreMessage, Passphrase
 
 use super::{App, Message};
 use crate::drawer::DrawerView;
-use crate::keys_view::{DraftChange, InstallDialog, KeyDraft, KeysState};
+use crate::keys_view::{DraftChange, ImportChange, ImportDraft, InstallDialog, KeyDraft, KeysState};
 use crate::modal::Modal;
+
+async fn pick_key_file() -> Option<std::path::PathBuf> {
+    let start = std::env::home_dir().map(|home| home.join(".ssh")).filter(|path| path.is_dir());
+    let mut dialog = rfd::AsyncFileDialog::new();
+    if let Some(start) = start {
+        dialog = dialog.set_directory(start);
+    }
+    dialog.pick_file().await.map(|handle| handle.path().to_path_buf())
+}
 
 #[derive(Default)]
 pub(in crate::app) struct KeyFeed {
@@ -92,6 +101,96 @@ impl App {
             comment: draft.comment.trim().to_string(),
             passphrase: Passphrase::new(draft.passphrase.as_str().to_string()),
         });
+    }
+
+    pub(in crate::app) fn key_import_requested(&mut self) -> Task<Message> {
+        Task::perform(pick_key_file(), Message::KeyImportPicked)
+    }
+
+    pub(in crate::app) fn key_import_picked(&mut self, path: Option<std::path::PathBuf>) {
+        let Some(path) = path else {
+            return;
+        };
+        self.show_keys();
+        let draft = ImportDraft::new(path, &self.key_feed.state.keys);
+        self.modals.push(Modal::KeyImport { draft: Box::new(draft), problem: None });
+    }
+
+    pub(in crate::app) fn key_import_draft_changed(&mut self, change: ImportChange) {
+        if let Some(Modal::KeyImport { draft, problem }) = self.modals.front_mut() {
+            *problem = None;
+            draft.apply(change);
+        }
+    }
+
+    pub(in crate::app) fn key_import_rejected(&mut self) -> bool {
+        let Some(Modal::KeyImport { draft, problem }) = self.modals.front_mut() else {
+            return false;
+        };
+        *problem = draft.problem();
+        problem.is_some()
+    }
+
+    pub(in crate::app) fn start_key_import(&mut self, draft: &ImportDraft) {
+        self.core.send(Command::ImportKey {
+            path: draft.path.clone(),
+            name: draft.name.clone(),
+            passphrase: Passphrase::new(draft.passphrase.as_str().to_string()),
+        });
+    }
+
+    pub(in crate::app) fn key_imported(&mut self, name: &str, fingerprint: &str) {
+        let shown = i18n::text_with("gui.keys.imported", &[("name", name), ("fingerprint", fingerprint)]);
+        self.push_notice(Severity::Info, shown);
+    }
+
+    pub(in crate::app) fn key_use_requested(&mut self, name: &str) {
+        let Some(key) = self.key_feed.state.find(name).cloned() else {
+            return;
+        };
+        let targets: Vec<String> = self
+            .manager
+            .entries()
+            .iter()
+            .filter(|entry| entry.source == porthmos_core::profiles::ConnectionSource::Profile)
+            .filter(|entry| porthmos_core::snippet_protocol_runs_commands(&entry.protocol))
+            .map(|entry| entry.name.clone())
+            .collect();
+        if targets.is_empty() {
+            return self.push_notice(Severity::Warning, i18n::text("gui.keys.no_saved_connection"));
+        }
+        self.modals.push(Modal::KeyUse(Box::new(InstallDialog::new(key, targets, None))));
+    }
+
+    pub(in crate::app) fn key_use_target_chosen(&mut self, name: String) {
+        if let Some(Modal::KeyUse(dialog)) = self.modals.front_mut()
+            && dialog.targets.contains(&name)
+        {
+            dialog.chosen = Some(name);
+        }
+    }
+
+    pub(in crate::app) fn key_use_rejected(&mut self) -> bool {
+        matches!(self.modals.front(), Some(Modal::KeyUse(dialog)) if !dialog.can_install())
+    }
+
+    pub(in crate::app) fn start_key_use(&mut self, dialog: &InstallDialog) {
+        let Some(connection) = dialog.chosen.clone() else {
+            return;
+        };
+        let path = dialog.key.private_path.to_string_lossy().into_owned();
+        self.core.send(Command::SetConnectionIdentity { connection, path: Some(path) });
+    }
+
+    pub(in crate::app) fn key_identity_cleared(&mut self) {
+        let Some(Modal::KeyUse(dialog)) = self.modals.front() else {
+            return;
+        };
+        let Some(connection) = dialog.chosen.clone() else {
+            return;
+        };
+        self.modals.pop();
+        self.core.send(Command::SetConnectionIdentity { connection, path: None });
     }
 
     pub(in crate::app) fn key_copy_public(&mut self, name: &str) -> Task<Message> {

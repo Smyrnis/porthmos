@@ -111,7 +111,11 @@ fn run_in_sh_without_path(script: &str) -> Option<std::process::Output> {
 #[cfg(unix)]
 #[test]
 fn a_missing_command_still_exits_127_with_stderr_redirected() {
-    for source in [LogSource::File("/var/log/syslog".to_string()), LogSource::Journal(None)] {
+    for source in [
+        LogSource::File("/var/log/syslog".to_string()),
+        LogSource::File("/var/log/syslog.1.gz".to_string()),
+        LogSource::Journal(None),
+    ] {
         let script = log_script(&source, 10).unwrap();
         assert!(script.contains(" 2>&1 </dev/null"), "{script}");
         let Some(output) = run_in_sh_without_path(&script) else { return };
@@ -449,4 +453,72 @@ fn ten_mib_inside_a_leading_unterminated_csi_buffers_nothing() {
     let (peak, lines) = endless_line(b"\x1b[", b';');
     assert_eq!(peak, 0);
     assert_eq!(lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(), ["", "next line"]);
+}
+
+#[test]
+fn a_gz_file_is_read_once_through_gzip_and_never_followed() {
+    for path in ["/var/log/syslog.2.gz", "/var/log/SYSLOG.GZ", "~/logs/a b.gz"] {
+        let script = script(path).unwrap();
+        assert!(script.contains("gzip -dc -- "), "{script}");
+        assert!(script.ends_with("2>&1 </dev/null | tail -n 100\n"), "{script}");
+        assert!(!script.contains(" -F"), "{script}");
+    }
+    assert_eq!(
+        script("/v/a.gz").unwrap(),
+        "LC_ALL=C; export LC_ALL\ngzip -dc -- '/v/a.gz' 2>&1 </dev/null | tail -n 100\n"
+    );
+}
+
+#[test]
+fn only_a_real_gz_suffix_selects_the_one_shot_form() {
+    for path in ["/var/log/gz", "/var/log/a.gzip", "/var/log/agz", "/var/log/a.gz.bak"] {
+        let script = script(path).unwrap();
+        assert!(script.contains("tail -n 100 -F"), "{path}: {script}");
+    }
+}
+
+#[test]
+fn a_hostile_gz_path_is_quoted_or_refused() {
+    assert_eq!(script("/v/x\n.gz"), Err(LogSourceError::BadCharacter));
+    assert!(script("/v/it's$(reboot).gz").unwrap().contains(r#"'/v/it'\''s$(reboot).gz'"#));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_real_shell_prints_the_last_lines_of_a_gz_file_and_exits() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let Ok(directory) = std::env::temp_dir().canonicalize() else { return };
+    let path = directory.join(format!("porthmos-gz-{}.log.gz", std::process::id()));
+    let text: String = (1..=20).map(|number| format!("line {number}\n")).collect();
+    let Ok(mut gzip) = Command::new("gzip").arg("-c").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn() else {
+        return;
+    };
+    gzip.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    let packed = gzip.wait_with_output().unwrap().stdout;
+    std::fs::write(&path, packed).unwrap();
+
+    let script = log_script(&LogSource::File(path.display().to_string()), 3).unwrap();
+    let mut shell = Command::new("sh").arg("-s").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    shell.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+    let output = shell.wait_with_output().unwrap();
+    let _ = std::fs::remove_file(&path);
+
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "line 18\nline 19\nline 20\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_missing_gz_file_shows_gzips_own_message_as_a_line() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let script = log_script(&LogSource::File("/nonexistent/porthmos.gz".into()), 5).unwrap();
+    let Ok(mut shell) = Command::new("sh").arg("-s").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn() else {
+        return;
+    };
+    shell.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+    let output = shell.wait_with_output().unwrap();
+
+    assert!(String::from_utf8_lossy(&output.stdout).contains("gzip"), "{output:?}");
 }

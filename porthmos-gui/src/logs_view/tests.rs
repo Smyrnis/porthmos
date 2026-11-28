@@ -690,3 +690,18 @@ fn a_filter_change_over_200000_lines_is_quick() {
     assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
     assert!(state.view_len() > 0);
 }
+
+#[test]
+fn the_regex_toggle_re_filters_the_lines_already_held_and_new_ones() {
+    let mut state = mixed_state();
+    state.set_filter_text("disk (ok|failure)".to_string());
+    assert_eq!(state.view_len(), 0);
+
+    state.toggle_regex();
+
+    assert_eq!(view_texts(&state), ["disk ok", "disk failure"]);
+    state.append(vec![line("DISK FAILURE again")], 0, 1000);
+    assert_eq!(state.view_len(), 3);
+    state.toggle_regex();
+    assert_eq!(state.view_len(), 0);
+}

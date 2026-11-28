@@ -145,3 +145,69 @@ fn text_and_level_must_both_pass() {
     assert!(!filter.passes(&stored("Disk full", LogLevel::Info)));
     assert!(!filter.passes(&stored("network down", LogLevel::Error)));
 }
+
+fn regex_filter(pattern: &str) -> LogFilter {
+    let mut filter = LogFilter::default();
+    filter.set_text(pattern.to_string());
+    filter.toggle_regex();
+    filter
+}
+
+#[test]
+fn a_pattern_matches_case_insensitively_and_anchors_work() {
+    let filter = regex_filter(r"^err(or)?\b.*timeout$");
+
+    assert!(filter.passes(&stored("ERROR connect timeout", LogLevel::Error)));
+    assert!(filter.passes(&stored("err x timeout", LogLevel::Error)));
+    assert!(!filter.passes(&stored("an error timeout", LogLevel::Error)));
+    assert!(!filter.pattern_invalid());
+}
+
+#[test]
+fn an_invalid_pattern_is_flagged_and_matches_nothing_without_panicking() {
+    let filter = regex_filter("(unclosed");
+
+    assert!(filter.pattern_invalid());
+    assert!(!filter.passes(&stored("(unclosed", LogLevel::Info)));
+    assert!(filter.is_active());
+}
+
+#[test]
+fn an_empty_pattern_is_not_invalid_and_passes_everything() {
+    let filter = regex_filter("");
+
+    assert!(!filter.pattern_invalid());
+    assert!(filter.passes(&stored("x", LogLevel::Info)));
+}
+
+#[test]
+fn a_huge_or_blowup_pattern_is_refused_instead_of_hanging() {
+    assert!(regex_filter(&"a".repeat(MAX_PATTERN_CHARS + 1)).pattern_invalid());
+    assert!(regex_filter(r"(a{1000}){1000}").pattern_invalid());
+    let hostile = regex_filter(r"(a+)+$");
+    let line = stored(&format!("{}b", "a".repeat(100_000)), LogLevel::Info);
+    assert!(!hostile.passes(&line));
+}
+
+#[test]
+fn switching_the_mode_or_editing_the_text_recompiles() {
+    let mut filter = LogFilter::default();
+    filter.set_text("a.c".to_string());
+    assert!(filter.passes(&stored("a.c", LogLevel::Info)) && !filter.passes(&stored("abc", LogLevel::Info)));
+
+    filter.toggle_regex();
+    assert!(filter.passes(&stored("abc", LogLevel::Info)));
+    filter.set_text("(".to_string());
+    assert!(filter.pattern_invalid());
+    filter.set_text("b".to_string());
+    assert!(!filter.pattern_invalid() && filter.passes(&stored("abc", LogLevel::Info)));
+    filter.toggle_regex();
+    assert!(!filter.pattern_invalid());
+}
+
+#[test]
+fn a_regex_over_non_ascii_text_ignores_case() {
+    let filter = regex_filter("σύνδεσης");
+
+    assert!(filter.passes(&stored("ΣΎΝΔΕΣΗΣ", LogLevel::Info)));
+}

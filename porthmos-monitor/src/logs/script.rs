@@ -14,6 +14,8 @@ pub enum LogSourceError {
     BadCharacter,
 }
 
+const GZIP_SUFFIX: &str = ".gz";
+
 fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
@@ -30,6 +32,10 @@ fn checked_path(path: &str) -> Result<&str, LogSourceError> {
     }
 }
 
+fn is_compressed(path: &str) -> bool {
+    path.len() > GZIP_SUFFIX.len() && path[path.len() - GZIP_SUFFIX.len()..].eq_ignore_ascii_case(GZIP_SUFFIX)
+}
+
 fn shell_path(path: &str) -> String {
     match path.strip_prefix("~/") {
         Some(rest) => format!("\"$HOME\"/{}", quoted(rest)),
@@ -40,6 +46,10 @@ fn shell_path(path: &str) -> String {
 pub fn log_script(source: &LogSource, initial_lines: u32) -> Result<String, LogSourceError> {
     let lines = initial_lines.min(MAX_INITIAL_LINES);
     let command = match source {
+        LogSource::File(path) if is_compressed(path) => {
+            let path = shell_path(checked_path(path)?);
+            format!("gzip -dc -- {path} 2>&1 </dev/null | tail -n {lines}")
+        }
         LogSource::File(path) => {
             format!("exec tail -n {lines} -F -- {} 2>&1 </dev/null", shell_path(checked_path(path)?))
         }

@@ -232,7 +232,12 @@ impl LogsState {
     }
 
     pub fn set_filter_text(&mut self, text: String) {
-        self.filter.text = text;
+        self.filter.set_text(text);
+        self.filter_changed();
+    }
+
+    pub fn toggle_regex(&mut self) {
+        self.filter.toggle_regex();
         self.filter_changed();
     }
 

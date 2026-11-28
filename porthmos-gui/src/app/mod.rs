@@ -279,6 +279,12 @@ pub enum Message {
     SnippetsViewSelected,
     KeysViewSelected,
     KeyGenerateRequested,
+    KeyImportRequested,
+    KeyImportPicked(Option<std::path::PathBuf>),
+    KeyImportDraftChanged(crate::keys_view::ImportChange),
+    KeyUseRequested(String),
+    KeyUseTargetChosen(String),
+    KeyIdentityCleared,
     KeyDraftChanged(crate::keys_view::DraftChange),
     KeyCopyPublic(String),
     KeyInstallRequested(String),
@@ -336,6 +342,7 @@ pub enum Message {
     LogsSaveRequested,
     LogsSaved(Result<Option<std::path::PathBuf>, String>),
     LogsLevelToggled(porthmos_core::LogLevel),
+    LogsRegexToggled,
     LogsScrolled { offset: f32, viewport: f32, content: f32 },
     ServiceLogsRequested,
     PortsViewChosen(crate::ports_view::PortsPane),
@@ -1046,6 +1053,7 @@ impl App {
             Event::Update(state) => self.update_arrived(state),
             Event::Keys(keys) => self.keys_arrived(keys),
             Event::KeyGenerated { name, fingerprint } => self.key_generated(&name, &fingerprint),
+            Event::KeyImported { name, fingerprint } => self.key_imported(&name, &fingerprint),
             Event::KeyFailed(message) => self.key_failed(message),
             Event::KeyInstalled { connection, added, .. } => self.key_installed(&connection, added),
             Event::AuthorizedKeys { connection, outcome } => self.authorized_keys_arrived(&connection, outcome),
@@ -1651,6 +1659,12 @@ impl App {
             Message::SnippetsViewSelected => self.show_snippets(),
             Message::KeysViewSelected => self.show_keys(),
             Message::KeyGenerateRequested => self.key_generate_requested(),
+            Message::KeyImportRequested => return self.key_import_requested(),
+            Message::KeyImportPicked(path) => self.key_import_picked(path),
+            Message::KeyImportDraftChanged(change) => self.key_import_draft_changed(change),
+            Message::KeyUseRequested(name) => self.key_use_requested(&name),
+            Message::KeyUseTargetChosen(name) => self.key_use_target_chosen(name),
+            Message::KeyIdentityCleared => self.key_identity_cleared(),
             Message::KeyDraftChanged(change) => self.key_draft_changed(change),
             Message::KeyCopyPublic(name) => return self.key_copy_public(&name),
             Message::KeyInstallRequested(name) => self.key_install_requested(&name),
@@ -1712,6 +1726,7 @@ impl App {
             Message::LogsSaved(result) => self.logs_saved(result),
             Message::LogsFilterChanged(text) => self.logs.active_mut().set_filter_text(text),
             Message::LogsLevelToggled(level) => self.logs.active_mut().toggle_level(level),
+            Message::LogsRegexToggled => self.logs.active_mut().toggle_regex(),
             Message::PortsViewChosen(pane) => self.ports.pane = pane,
             Message::PortsFilterChanged(text) => self.ports.filter = text,
             Message::PortsRefresh | Message::PortsRetry => self.ports_refresh(),
@@ -2062,6 +2077,8 @@ impl App {
                 || self.snippet_run_rejected()
                 || self.key_generate_rejected()
                 || self.key_install_rejected()
+                || self.key_import_rejected()
+                || self.key_use_rejected()
                 || self.renice_rejected())
         {
             return;
@@ -2117,6 +2134,8 @@ impl App {
             (true, Modal::SnippetRun(dialog)) => self.start_snippet_run(*dialog),
             (true, Modal::KeyGenerate { draft, .. }) => self.start_key_generation(&draft),
             (true, Modal::KeyInstall(dialog)) => self.start_key_install(&dialog),
+            (true, Modal::KeyImport { draft, .. }) => self.start_key_import(&draft),
+            (true, Modal::KeyUse(dialog)) => self.start_key_use(&dialog),
             (true, Modal::ConfirmRemoveKey { connection, fingerprint, .. }) => {
                 self.core.send(Command::RemoveAuthorizedKey { connection, fingerprint })
             }
@@ -2541,6 +2560,7 @@ impl App {
             Action::ShowSnippets => self.show_snippets(),
             Action::ShowKeys => self.show_keys(),
             Action::GenerateKey => self.key_generate_requested(),
+            Action::ImportKey => return self.key_import_requested(),
             Action::NewSnippet => self.snippet_form_requested(None),
             Action::ShowHealth => self.show_health(),
             Action::ShowServices => self.show_services(),

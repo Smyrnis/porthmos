@@ -18,6 +18,7 @@ porthmos-core.workspace = true
 porthmos-ssh.workspace = true
 porthmos-term.workspace = true
 rfd.workspace = true
+regex = "1"
 serde.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
