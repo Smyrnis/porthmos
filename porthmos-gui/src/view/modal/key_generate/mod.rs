@@ -1,8 +1,8 @@
 use iced::widget::{column, row, text_input};
 use iced::{Element, Font, Length, alignment};
-use porthmos_core::KeyKind;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_core::{KeyKind, Passphrase};
 
 use super::super::button::{Look, text_button};
 use super::super::{label, wrapped_label};
@@ -61,8 +61,16 @@ fn kind_buttons<'a>(draft: &KeyDraft, palette: &Palette) -> Element<'a, Message>
 
 pub fn body<'a>(draft: &KeyDraft, problem: Option<&DraftProblem>, palette: &Palette) -> Element<'a, Message> {
     let name = input(&tr("Name"), &draft.name, DraftChange::Name, palette).id(App::dialog_input_id());
-    let passphrase = input(&tr("Optional"), draft.passphrase.as_str(), DraftChange::Passphrase, palette).secure(true);
-    let confirm = input(&tr("Optional"), draft.confirm.as_str(), DraftChange::Confirm, palette).secure(true);
+    let passphrase = input(
+        &tr("Optional"),
+        draft.passphrase.as_str(),
+        |typed| DraftChange::Passphrase(Passphrase::new(typed)),
+        palette,
+    )
+    .secure(true);
+    let confirm =
+        input(&tr("Optional"), draft.confirm.as_str(), |typed| DraftChange::Confirm(Passphrase::new(typed)), palette)
+            .secure(true);
     let mut form = column![
         line(tr("File name"), name.into(), palette),
         line(tr("Type"), kind_buttons(draft, palette), palette),

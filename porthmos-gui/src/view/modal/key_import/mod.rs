@@ -1,7 +1,7 @@
 use iced::widget::{column, row, text_input};
 use iced::{Element, Font, Length, alignment};
-use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_core::{Passphrase, i18n};
 
 use super::super::{label, wrapped_label};
 use crate::app::{App, Message};
@@ -43,7 +43,7 @@ pub fn body<'a>(draft: &ImportDraft, problem: Option<&DraftProblem>, palette: &P
         .width(Length::Fill);
     let passphrase = text_input(&tr("Only for protected PuTTY keys"), draft.passphrase.as_str())
         .style(crate::view::input::style(palette))
-        .on_input(|typed| Message::KeyImportDraftChanged(ImportChange::Passphrase(typed)))
+        .on_input(|typed| Message::KeyImportDraftChanged(ImportChange::Passphrase(Passphrase::new(typed))))
         .on_submit(Message::ModalAccepted)
         .secure(true)
         .size(13.0)

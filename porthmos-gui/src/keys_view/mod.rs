@@ -29,8 +29,8 @@ pub enum DraftChange {
     Name(String),
     Kind(KeyKind),
     Comment(String),
-    Passphrase(String),
-    Confirm(String),
+    Passphrase(Passphrase),
+    Confirm(Passphrase),
 }
 
 #[derive(Clone)]
@@ -80,8 +80,8 @@ impl KeyDraft {
             DraftChange::Name(text) => self.name = text,
             DraftChange::Kind(kind) => self.kind = kind,
             DraftChange::Comment(text) => self.comment = text,
-            DraftChange::Passphrase(text) => self.passphrase = Passphrase::new(text),
-            DraftChange::Confirm(text) => self.confirm = Passphrase::new(text),
+            DraftChange::Passphrase(secret) => self.passphrase = secret,
+            DraftChange::Confirm(secret) => self.confirm = secret,
         }
     }
 
@@ -100,7 +100,7 @@ impl KeyDraft {
 #[derive(Debug, Clone)]
 pub enum ImportChange {
     Name(String),
-    Passphrase(String),
+    Passphrase(Passphrase),
 }
 
 #[derive(Clone)]
@@ -149,7 +149,7 @@ impl ImportDraft {
     pub fn apply(&mut self, change: ImportChange) {
         match change {
             ImportChange::Name(text) => self.name = text,
-            ImportChange::Passphrase(text) => self.passphrase = Passphrase::new(text),
+            ImportChange::Passphrase(secret) => self.passphrase = secret,
         }
     }
 

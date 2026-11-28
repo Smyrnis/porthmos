@@ -100,11 +100,11 @@ async fn generating_validates_first_then_sends_the_command_with_the_passphrase_a
     harness.press(Message::KeyDraftChanged(DraftChange::Name("laptop".into())));
     harness.press(Message::KeyDraftChanged(DraftChange::Kind(KeyKind::Rsa3072)));
     harness.press(Message::KeyDraftChanged(DraftChange::Comment("  me@pc  ".into())));
-    harness.press(Message::KeyDraftChanged(DraftChange::Passphrase("pw".into())));
-    harness.press(Message::KeyDraftChanged(DraftChange::Confirm("other".into())));
+    harness.press(Message::KeyDraftChanged(DraftChange::Passphrase(porthmos_core::Passphrase::new("pw".into()))));
+    harness.press(Message::KeyDraftChanged(DraftChange::Confirm(porthmos_core::Passphrase::new("other".into()))));
     harness.press(Message::ModalAccepted);
     assert!(harness.sent().is_empty(), "different passphrases are refused");
-    harness.press(Message::KeyDraftChanged(DraftChange::Confirm("pw".into())));
+    harness.press(Message::KeyDraftChanged(DraftChange::Confirm(porthmos_core::Passphrase::new("pw".into()))));
     harness.press(Message::ModalAccepted);
 
     assert!(harness.app.modal().is_none());
@@ -326,7 +326,9 @@ async fn importing_opens_a_form_for_the_picked_file_and_sends_the_command_with_t
     assert!(matches!(harness.app.modal(), Some(Modal::KeyImport { problem: Some(_), .. })));
     assert!(harness.sent().is_empty());
     harness.press(Message::KeyImportDraftChanged(crate::keys_view::ImportChange::Name("work2".into())));
-    harness.press(Message::KeyImportDraftChanged(crate::keys_view::ImportChange::Passphrase("pw".into())));
+    harness.press(Message::KeyImportDraftChanged(crate::keys_view::ImportChange::Passphrase(
+        porthmos_core::Passphrase::new("pw".into()),
+    )));
     harness.press(Message::ModalAccepted);
 
     let sent = harness.sent();

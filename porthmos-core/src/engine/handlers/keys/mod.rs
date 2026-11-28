@@ -10,11 +10,7 @@ use super::{
     super::{Engine, Event, Passphrase},
     first_line,
 };
-use crate::{
-    Message, Severity, i18n,
-    profiles::{ConnectionEntry, ConnectionSource, ProfileDraft, SecretEdit},
-    tasks::Scope,
-};
+use crate::{Message, Severity, i18n, profiles::store, tasks::Scope};
 
 const REMOTE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_AUTHORIZED_BYTES: usize = 64 * 1024;
@@ -69,29 +65,6 @@ fn read_key_file(path: &std::path::Path) -> Result<Vec<u8>, Message> {
 }
 
 const IDENTITY_FILE: &str = "identity_file";
-const REMOTE_PATH: &str = "remote_path";
-
-fn identity_draft(entry: &ConnectionEntry, path: Option<String>) -> ProfileDraft {
-    let mut options = entry.options.clone();
-    let remote_path = options.remove(REMOTE_PATH).unwrap_or_default();
-    match path {
-        Some(path) => options.insert(IDENTITY_FILE.to_string(), path),
-        None => options.remove(IDENTITY_FILE),
-    };
-    ProfileDraft {
-        protocol: entry.protocol.clone(),
-        name: entry.name.clone(),
-        host: entry.host.clone(),
-        port: entry.port.to_string(),
-        username: entry.username.clone(),
-        password: SecretEdit::Keep,
-        remote_path,
-        group: entry.group.clone().unwrap_or_default(),
-        tags: entry.tags.join(", "),
-        options,
-        secret_options: Default::default(),
-    }
-}
 
 fn remote_failed(reason: &str) -> Message {
     Message::new(i18n::text_with("keys.remote_failed", &[("reason", reason)]))
@@ -254,27 +227,31 @@ impl Engine {
     }
 
     pub(crate) fn set_connection_identity(&mut self, connection: &str, path: Option<String>) {
-        let entry = self
-            .all_profiles()
-            .ok()
-            .and_then(|entries| entries.into_iter().find(|entry| entry.name == connection))
-            .filter(|entry| entry.source == ConnectionSource::Profile);
-        let Some(entry) = entry else {
-            self.report(Severity::Error, i18n::text_with("keys.identity_unknown", &[("name", connection)]));
-            return;
+        let profiles = match store::load(&self.host.paths) {
+            Ok(profiles) => profiles,
+            Err(err) => return self.report(Severity::Error, format!("{err:#}")),
+        };
+        let Some(mut profile) = profiles.into_iter().find(|profile| profile.name == connection) else {
+            return self.report(Severity::Error, i18n::text_with("keys.identity_unknown", &[("name", connection)]));
         };
         let uses_key_files = self
             .host
             .protocols
             .iter()
-            .find(|protocol| protocol.id() == entry.protocol)
+            .find(|protocol| protocol.id() == profile.protocol)
             .is_some_and(|protocol| protocol.connection_form().option(IDENTITY_FILE).is_some());
         if !uses_key_files {
-            self.report(Severity::Error, i18n::text_with("keys.identity_unsupported", &[("name", connection)]));
-            return;
+            return self.report(Severity::Error, i18n::text_with("keys.identity_unsupported", &[("name", connection)]));
         }
         let shown = path.clone().unwrap_or_default();
-        self.save_profile(Some(entry.name.clone()), identity_draft(&entry, path));
+        match path {
+            Some(path) => profile.options.insert(IDENTITY_FILE.to_string(), path),
+            None => profile.options.remove(IDENTITY_FILE),
+        };
+        if let Err(err) = store::save(&self.host.paths, &profile) {
+            return self.report(Severity::Error, format!("{err:#}"));
+        }
+        self.list_profiles();
         let key = if shown.is_empty() { "keys.identity_cleared" } else { "keys.identity_set" };
         self.info(i18n::text_with(key, &[("name", connection), ("path", &shown)]));
     }

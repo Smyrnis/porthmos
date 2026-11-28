@@ -673,3 +673,38 @@ async fn a_connection_that_does_not_use_key_files_or_does_not_exist_is_refused_a
     assert_eq!(errors, 2);
     assert_eq!(saved(&t, "plain").options, ftp_before.options);
 }
+
+#[tokio::test]
+async fn choosing_a_key_edits_only_that_option_in_the_file_without_adding_a_port_or_dropping_secret_markers() {
+    let mut t = test_engine();
+    std::fs::create_dir_all(&t.engine.host.paths.config_dir).unwrap();
+    std::fs::write(
+        t.engine.host.paths.connections_file(),
+        "[connections.prod]\nprotocol = \"sftp\"\nhost = \"h\"\nusername = \"u\"\nin_keyring = [\"password\"]\n\
+         [connections.other]\nprotocol = \"sftp\"\nhost = \"o\"\nusername = \"x\"\n",
+    )
+    .unwrap();
+    t.engine.host.protocols = crate::builtin_protocols(&t.engine.host.paths);
+    let before = saved(&t, "other");
+
+    t.engine.handle_command(Command::SetConnectionIdentity { connection: "prod".into(), path: Some("/k".into()) });
+
+    let file = std::fs::read_to_string(t.engine.host.paths.connections_file()).unwrap();
+    assert!(!file.contains("port"), "{file}");
+    assert!(file.contains("in_keyring"), "{file}");
+    assert!(file.contains("identity_file = \"/k\""), "{file}");
+    let prod = saved(&t, "prod");
+    assert_eq!(prod.in_keyring, ["password"]);
+    assert_eq!(saved(&t, "other").options, before.options);
+}
+
+#[tokio::test]
+async fn a_refused_identity_change_never_announces_success() {
+    let mut t = test_engine();
+    with_sftp_profile(&mut t, "");
+    t.drain();
+
+    t.engine.handle_command(Command::SetConnectionIdentity { connection: "plain".into(), path: Some("/k".into()) });
+
+    assert!(!t.drain().iter().any(|event| matches!(event, Event::Notice { severity: Severity::Info, .. })));
+}

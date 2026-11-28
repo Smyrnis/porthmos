@@ -47,9 +47,9 @@ fn a_bad_name_or_two_different_passphrases_are_problems_with_readable_text() {
     draft.apply(DraftChange::Name("../x".into()));
     assert_eq!(draft.problem(), Some(DraftProblem::Name(KeyNameProblem::BadCharacter)));
     draft.apply(DraftChange::Name("ok".into()));
-    draft.apply(DraftChange::Passphrase("one".into()));
+    draft.apply(DraftChange::Passphrase(porthmos_core::Passphrase::new("one".into())));
     assert_eq!(draft.problem(), Some(DraftProblem::Mismatch));
-    draft.apply(DraftChange::Confirm("one".into()));
+    draft.apply(DraftChange::Confirm(porthmos_core::Passphrase::new("one".into())));
     assert_eq!(draft.problem(), None);
     assert!(draft.encrypted());
     for problem in [DraftProblem::Mismatch, DraftProblem::Name(KeyNameProblem::Empty)] {
@@ -60,8 +60,8 @@ fn a_bad_name_or_two_different_passphrases_are_problems_with_readable_text() {
 #[test]
 fn the_debug_form_of_a_draft_never_shows_a_passphrase() {
     let mut draft = KeyDraft::new(&[]);
-    draft.apply(DraftChange::Passphrase("hunter2-secret".into()));
-    draft.apply(DraftChange::Confirm("hunter2-secret".into()));
+    draft.apply(DraftChange::Passphrase(porthmos_core::Passphrase::new("hunter2-secret".into())));
+    draft.apply(DraftChange::Confirm(porthmos_core::Passphrase::new("hunter2-secret".into())));
 
     let shown = format!("{draft:?} {:?}", DraftChange::Name("n".into()));
 
@@ -145,9 +145,30 @@ fn an_import_draft_checks_only_the_name_and_hides_its_passphrase_from_debug() {
     draft.apply(ImportChange::Name("../x".into()));
     assert!(draft.problem().is_some());
     draft.apply(ImportChange::Name("ok".into()));
-    draft.apply(ImportChange::Passphrase("hunter2-secret".into()));
+    draft.apply(ImportChange::Passphrase(porthmos_core::Passphrase::new("hunter2-secret".into())));
 
     assert_eq!(draft.problem(), None);
     assert!(!format!("{draft:?} {:?}", ImportChange::Name("n".into())).contains("hunter2"));
     assert!(!ImportDraft::new(PathBuf::from("/x/id_rsa"), &[]).is_putty());
+}
+
+#[test]
+fn no_message_that_carries_a_typed_passphrase_prints_it() {
+    use super::{DraftChange, ImportChange};
+    use crate::app::Message;
+    use porthmos_core::Passphrase;
+
+    let secret = || Passphrase::new("hunter2-secret".into());
+    let shown = [
+        format!("{:?}", DraftChange::Passphrase(secret())),
+        format!("{:?}", DraftChange::Confirm(secret())),
+        format!("{:?}", ImportChange::Passphrase(secret())),
+        format!("{:?}", Message::KeyDraftChanged(DraftChange::Passphrase(secret()))),
+        format!("{:?}", Message::KeyImportDraftChanged(ImportChange::Passphrase(secret()))),
+    ];
+
+    for text in shown {
+        assert!(!text.contains("hunter2"), "{text}");
+        assert!(text.contains("redacted"), "{text}");
+    }
 }
