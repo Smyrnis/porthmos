@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 
+use porthmos_keys::{authorized::Entry as AuthorizedEntry, local::LocalKey};
 use porthmos_tunnel::{StatsSnapshot, TunnelKey, TunnelSpec};
 use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 
@@ -149,6 +150,11 @@ pub enum Event {
     ImportReadFailed { import_id: u64, message: Message },
     ImportDone { import_id: u64, added: usize, skipped: usize },
     Update(UpdateState),
+    Keys(Vec<LocalKey>),
+    KeyGenerated { name: String, fingerprint: String },
+    KeyFailed(Message),
+    AuthorizedKeys { connection: String, outcome: Result<Vec<AuthorizedEntry>, Message> },
+    KeyInstalled { connection: String, fingerprint: String, added: bool },
     Snippets(Vec<Snippet>),
     SnippetRan { run: RunId, connection: String, outcome: SnippetOutcome },
     Tunnels(Vec<TunnelInfo>),

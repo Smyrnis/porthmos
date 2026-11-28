@@ -12,6 +12,7 @@ use porthmos_core::{Entry, Location, Message, SessionId, TunnelKey, VfsPath};
 use crate::app::PanelSide;
 use crate::conflicts::ConflictView;
 use crate::dialogs::Dialog;
+use crate::keys_view::{DraftProblem, InstallDialog, KeyDraft};
 use crate::snippet_form::SnippetDraft;
 use crate::snippets_view::RunDialog;
 use crate::tunnel_form::{DraftError, Field, TunnelDraft};
@@ -129,6 +130,16 @@ pub enum Modal {
         problem: Option<porthmos_core::SnippetProblem>,
     },
     SnippetRun(Box<RunDialog>),
+    KeyGenerate {
+        draft: Box<KeyDraft>,
+        problem: Option<DraftProblem>,
+    },
+    KeyInstall(Box<InstallDialog>),
+    ConfirmRemoveKey {
+        connection: String,
+        fingerprint: String,
+        label: String,
+    },
     ConfirmDeleteSnippet {
         name: String,
     },
@@ -168,6 +179,7 @@ impl Modal {
                 | Modal::ConfirmQuit { .. }
                 | Modal::ConfirmDeleteTunnel { .. }
                 | Modal::ConfirmDeleteSnippet { .. }
+                | Modal::ConfirmRemoveKey { .. }
                 | Modal::ConfirmSignal { .. }
                 | Modal::ConfirmServiceAction { .. }
         )

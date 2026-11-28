@@ -52,8 +52,8 @@ pub use config::{
 };
 pub use connection_state::ConnectionState;
 pub use engine::{
-    Command, Event, Location, LogId, LogState, MonitorState, PortsState, RequestId, RunId, ServicesState, SessionId,
-    SnippetOutcome, SnippetResult, TerminalId, TunnelInfo, TunnelStatus,
+    Command, Event, Location, LogId, LogState, MonitorState, Passphrase, PortsState, RequestId, RunId, ServicesState,
+    SessionId, SnippetOutcome, SnippetResult, TerminalId, TunnelInfo, TunnelStatus,
 };
 pub use error::{
     Severity, connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message,
@@ -64,6 +64,12 @@ pub use panel_memory::PanelKind;
 pub use path_completion::{Completion, CompletionStep, MAX_SHOWN, complete, split_directory};
 pub use paths::{ConfigMigration, Paths};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
+pub use porthmos_keys::name_problem as key_name_problem;
+pub use porthmos_keys::{
+    GeneratedKey, KeyKind, NameProblem as KeyNameProblem, PublicInfo as KeyInfo,
+    authorized::Entry as AuthorizedEntry,
+    local::{LocalKey, PrivateState as KeyPrivateState},
+};
 pub use porthmos_lfs::{from_os_path, to_os_path};
 pub use porthmos_monitor::{
     ActiveState, BootState, LogLevel, LogLine, LogSource, NetInterface, PortsSection, PortsSnapshot, Privilege,

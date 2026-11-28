@@ -1,6 +1,8 @@
 mod conflict;
 mod edit_diff;
 mod health;
+mod key_generate;
+mod key_install;
 mod properties;
 mod services;
 mod snippet_form;
@@ -310,6 +312,30 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Modal::SnippetRun(dialog) => {
             (snippet_run::title(dialog), snippet_run::body(dialog, palette), snippet_run::buttons(dialog, palette))
         }
+        Modal::KeyGenerate { draft, problem } => (
+            key_generate::title(),
+            key_generate::body(draft, problem.as_ref(), palette),
+            buttons(&key_generate::accept_title(), &tr("Cancel"), palette),
+        ),
+        Modal::KeyInstall(dialog) => (
+            key_install::title(dialog),
+            key_install::body(dialog, palette),
+            buttons(&key_install::accept_title(), &tr("Cancel"), palette),
+        ),
+        Modal::ConfirmRemoveKey { connection, label, .. } => (
+            tr("Remove key"),
+            body_text(
+                porthmos_core::i18n::text_with(
+                    "gui.keys.remove_question",
+                    &[
+                        ("label", &fit(&printable(label), NAME_CELLS)),
+                        ("name", &fit(&printable(connection), NAME_CELLS)),
+                    ],
+                ),
+                palette,
+            ),
+            cautious_buttons(&tr("Remove"), &tr("Cancel"), palette),
+        ),
         Modal::ConfirmDeleteSnippet { name } => (
             tr("Delete snippet"),
             body_text(
@@ -368,7 +394,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Some(Modal::EditQuestion { diff, .. }) => question_width(diff),
         Some(Modal::Properties { .. }) => properties::WIDTH,
         Some(Modal::Tunnel { .. }) => TUNNEL_WIDTH,
-        Some(Modal::Snippet { .. } | Modal::SnippetRun(_)) => SNIPPET_WIDTH,
+        Some(Modal::Snippet { .. } | Modal::SnippetRun(_) | Modal::KeyGenerate { .. }) => SNIPPET_WIDTH,
         _ => DIALOG_WIDTH,
     };
     let border = Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };

@@ -277,6 +277,15 @@ pub enum Message {
     TerminalNewTab,
     TunnelsViewSelected,
     SnippetsViewSelected,
+    KeysViewSelected,
+    KeyGenerateRequested,
+    KeyDraftChanged(crate::keys_view::DraftChange),
+    KeyCopyPublic(String),
+    KeyInstallRequested(String),
+    KeyInstallTargetChosen(String),
+    KeyServerChosen(String),
+    KeyServerRefreshRequested,
+    KeyRemoveRequested(String),
     SnippetSearchChanged(String),
     SnippetFormRequested(Option<String>),
     SnippetDraftChanged(crate::snippet_form::DraftChange),
@@ -378,6 +387,7 @@ pub struct App {
     drawer: crate::drawer::Drawer,
     tunnel_feed: tunnels::TunnelFeed,
     snippet_feed: snippets::SnippetFeed,
+    key_feed: keys::KeyFeed,
     health: crate::health_view::HealthState,
     services: crate::services_view::ServicesState,
     ports: crate::ports_view::PortsState,
@@ -471,6 +481,7 @@ impl App {
             drawer: crate::drawer::Drawer::default(),
             tunnel_feed: tunnels::TunnelFeed::new(),
             snippet_feed: snippets::SnippetFeed::default(),
+            key_feed: keys::KeyFeed::default(),
             health: crate::health_view::HealthState::default(),
             services: crate::services_view::ServicesState::default(),
             ports: crate::ports_view::PortsState::default(),
@@ -934,7 +945,8 @@ impl App {
                 self.manager_connection_finished(&name, false);
                 self.push_notice(Severity::Error, message);
             }
-            Event::Disconnected { session, .. } => {
+            Event::Disconnected { session, ref name } => {
+                self.keys_forget_connection(name);
                 let staging_from_it =
                     self.staging.as_ref().is_some_and(|job| job.session == session && job.stage == Stage::Preparing);
                 if staging_from_it {
@@ -1032,6 +1044,11 @@ impl App {
                 self.modals.push(Modal::Question(Dialog::from_question(request_id, question, save)));
             }
             Event::Update(state) => self.update_arrived(state),
+            Event::Keys(keys) => self.keys_arrived(keys),
+            Event::KeyGenerated { name, fingerprint } => self.key_generated(&name, &fingerprint),
+            Event::KeyFailed(message) => self.key_failed(message),
+            Event::KeyInstalled { connection, added, .. } => self.key_installed(&connection, added),
+            Event::AuthorizedKeys { connection, outcome } => self.authorized_keys_arrived(&connection, outcome),
             Event::Snippets(rows) => self.snippets_arrived(rows),
             Event::SnippetRan { run, connection, outcome } => self.snippet_outcome_arrived(run, &connection, outcome),
             Event::Tunnels(rows) => self.tunnels_arrived(rows),
@@ -1632,6 +1649,15 @@ impl App {
             Message::TerminalNewTab => self.new_terminal_tab(),
             Message::TunnelsViewSelected => self.show_tunnels(),
             Message::SnippetsViewSelected => self.show_snippets(),
+            Message::KeysViewSelected => self.show_keys(),
+            Message::KeyGenerateRequested => self.key_generate_requested(),
+            Message::KeyDraftChanged(change) => self.key_draft_changed(change),
+            Message::KeyCopyPublic(name) => return self.key_copy_public(&name),
+            Message::KeyInstallRequested(name) => self.key_install_requested(&name),
+            Message::KeyInstallTargetChosen(name) => self.key_install_target_chosen(name),
+            Message::KeyServerChosen(name) => self.key_server_chosen(name),
+            Message::KeyServerRefreshRequested => self.key_server_refresh_requested(),
+            Message::KeyRemoveRequested(fingerprint) => self.key_remove_requested(fingerprint),
             Message::SnippetSearchChanged(text) => self.snippet_feed.state.search = text,
             Message::SnippetFormRequested(original) => self.snippet_form_requested(original),
             Message::SnippetDraftChanged(change) => self.snippet_draft_changed(change),
@@ -2034,6 +2060,8 @@ impl App {
                 || self.tunnel_form_rejected()
                 || self.snippet_form_rejected()
                 || self.snippet_run_rejected()
+                || self.key_generate_rejected()
+                || self.key_install_rejected()
                 || self.renice_rejected())
         {
             return;
@@ -2087,6 +2115,11 @@ impl App {
             (true, Modal::Tunnel { draft, .. }) => self.save_tunnel_draft(&draft),
             (true, Modal::Snippet { draft, .. }) => self.save_snippet_draft(&draft),
             (true, Modal::SnippetRun(dialog)) => self.start_snippet_run(*dialog),
+            (true, Modal::KeyGenerate { draft, .. }) => self.start_key_generation(&draft),
+            (true, Modal::KeyInstall(dialog)) => self.start_key_install(&dialog),
+            (true, Modal::ConfirmRemoveKey { connection, fingerprint, .. }) => {
+                self.core.send(Command::RemoveAuthorizedKey { connection, fingerprint })
+            }
             (true, Modal::ConfirmDeleteSnippet { name }) => self.core.send(Command::DeleteSnippet { name }),
             (true, Modal::ConfirmRestartTunnel { key }) => self.tunnel_command(Command::RestartTunnel { key }),
             (true, Modal::ConfirmDeleteTunnel { key }) => self.tunnel_command(Command::DeleteTunnel { key }),
@@ -2506,6 +2539,8 @@ impl App {
             Action::TerminalFocusDown => self.focus_pane_toward(crate::drawer::layout::Toward::Down),
             Action::ShowTunnels => self.show_tunnels(),
             Action::ShowSnippets => self.show_snippets(),
+            Action::ShowKeys => self.show_keys(),
+            Action::GenerateKey => self.key_generate_requested(),
             Action::NewSnippet => self.snippet_form_requested(None),
             Action::ShowHealth => self.show_health(),
             Action::ShowServices => self.show_services(),
@@ -2633,6 +2668,7 @@ mod drawer;
 mod editing;
 mod health;
 mod import;
+mod keys;
 mod logs;
 mod palette;
 mod ports;

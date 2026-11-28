@@ -7,6 +7,7 @@ mod fs;
 mod health;
 mod history;
 mod import;
+mod keys;
 mod last_used;
 mod logs;
 mod monitor;

@@ -77,7 +77,7 @@ impl App {
         }
     }
 
-    fn snippet_targets(&self) -> Vec<TargetInfo> {
+    pub(in crate::app) fn snippet_targets(&self) -> Vec<TargetInfo> {
         self.manager
             .entries()
             .iter()

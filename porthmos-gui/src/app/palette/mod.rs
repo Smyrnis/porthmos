@@ -66,6 +66,8 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::NewTunnel, |_| true),
     (Action::ShowSnippets, |_| true),
     (Action::NewSnippet, |_| true),
+    (Action::ShowKeys, |_| true),
+    (Action::GenerateKey, |_| true),
     (Action::ShowHealth, |_| true),
     (Action::ShowServices, |_| true),
     (Action::ShowPorts, |_| true),

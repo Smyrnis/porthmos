@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use porthmos_keys::KeyKind;
 use porthmos_tunnel::{TunnelKey, TunnelSpec};
 
 use porthmos_vfs::{Answer, Entry, ShellSize, VfsPath};
@@ -23,6 +24,25 @@ pub type TerminalId = u64;
 pub type RequestId = u64;
 pub type LogId = u64;
 pub type RunId = u64;
+
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct Passphrase(zeroize::Zeroizing<String>);
+
+impl Passphrase {
+    pub fn new(text: String) -> Self {
+        Self(zeroize::Zeroizing::new(text))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Passphrase {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Passphrase(<redacted>)")
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Location {
@@ -99,6 +119,11 @@ pub enum Command {
     RunImport { import_id: u64, rows: Vec<u32> },
     CancelImport { import_id: u64 },
     CheckForUpdate { manual: bool },
+    ListKeys,
+    GenerateKey { kind: KeyKind, name: String, comment: String, passphrase: Passphrase },
+    InstallKey { connection: String, public_line: String },
+    ListAuthorizedKeys { connection: String },
+    RemoveAuthorizedKey { connection: String, fingerprint: String },
     SaveSnippet { original: Option<String>, snippet: Box<Snippet> },
     DeleteSnippet { name: String },
     RunSnippet { run: RunId, command: String, connections: Vec<String> },

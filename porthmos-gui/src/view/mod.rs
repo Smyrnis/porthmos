@@ -13,6 +13,7 @@ pub mod health;
 mod import_review;
 mod import_source;
 mod input;
+pub mod keys;
 pub mod logs;
 mod modal;
 pub mod palette;
@@ -45,6 +46,11 @@ use porthmos_core::i18n::label as tr;
 use crate::app::{App, Message, PanelSide, offer_label};
 use crate::panel::Panel;
 use crate::theme::Palette;
+
+#[cfg(test)]
+pub fn modal_overlay(app: &App) -> Option<Element<'_, Message>> {
+    modal::overlay(app)
+}
 
 pub const BOLD: Font = Font { weight: font::Weight::Bold, ..Font::DEFAULT };
 

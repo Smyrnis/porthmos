@@ -85,7 +85,8 @@ fn finished(status: u32) -> SnippetOutcome {
 #[tokio::test]
 async fn the_snippets_entry_closes_the_strip_and_the_action_opens_it_without_a_terminal() {
     let mut harness = Harness::new();
-    assert_eq!(crate::view::drawer::strip_labels(&harness.app).last().map(String::as_str), Some("Snippets"));
+    let labels = crate::view::drawer::strip_labels(&harness.app);
+    assert_eq!(labels[labels.len() - 2], "Snippets");
 
     harness.press(Message::ActionRequested(Action::ShowSnippets));
 

@@ -54,6 +54,7 @@ porthmos-tls = { path = "porthmos-tls" }
 porthmos-term = { path = "porthmos-term" }
 porthmos-monitor = { path = "porthmos-monitor" }
 porthmos-highlight = { path = "porthmos-highlight" }
+porthmos-keys = { path = "porthmos-keys" }
 porthmos-tunnel = { path = "porthmos-tunnel" }
 porthmos-update = { path = "porthmos-update" }
 porthmos-sftp = { path = "protocols/sftp" }

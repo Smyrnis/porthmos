@@ -31,6 +31,7 @@ porthmos-lfs.workspace = true
 porthmos-vfs.workspace = true
 porthmos-monitor.workspace = true
 porthmos-highlight.workspace = true
+porthmos-keys.workspace = true
 porthmos-tunnel.workspace = true
 porthmos-sftp = { workspace = true, optional = true }
 porthmos-ftp = { workspace = true, optional = true }
@@ -44,6 +45,7 @@ toml_edit.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 zeroize.workspace = true
+base64 = "0.22"
 keyring-core = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]

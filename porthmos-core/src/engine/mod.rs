@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub use command::{Command, Location, LogId, RequestId, RunId, SessionId, TerminalId};
+pub use command::{Command, Location, LogId, Passphrase, RequestId, RunId, SessionId, TerminalId};
 pub use event::{
     Event, LogState, MonitorState, PortsState, ServicesState, SnippetOutcome, SnippetResult, TunnelInfo, TunnelStatus,
 };
@@ -452,6 +452,15 @@ impl Engine {
             Command::PrepareShell { session, directory } => self.prepare_shell(session, directory),
             Command::PrepareLocalShell { directory } => self.prepare_local_shell(&directory),
             Command::OpenTerminal { id, session, size } => self.open_terminal(id, session, size),
+            Command::ListKeys => self.list_keys(),
+            Command::GenerateKey { kind, name, comment, passphrase } => {
+                self.generate_key(kind, name, comment, passphrase)
+            }
+            Command::InstallKey { connection, public_line } => self.install_key(connection, public_line),
+            Command::ListAuthorizedKeys { connection } => self.list_authorized_keys(connection),
+            Command::RemoveAuthorizedKey { connection, fingerprint } => {
+                self.remove_authorized_key(connection, fingerprint)
+            }
             Command::SaveSnippet { original, snippet } => self.save_snippet(original, *snippet),
             Command::DeleteSnippet { name } => self.delete_snippet(&name),
             Command::RunSnippet { run, command, connections } => self.run_snippet(run, command, connections),

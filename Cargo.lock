@@ -4950,12 +4950,14 @@ version = "2026.5.0-dev.4"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
+ "base64 0.22.1",
  "chrono",
  "futures-util",
  "keyring-core",
  "libc",
  "porthmos-ftp",
  "porthmos-highlight",
+ "porthmos-keys",
  "porthmos-lfs",
  "porthmos-monitor",
  "porthmos-s3",
@@ -5039,6 +5041,17 @@ version = "2026.5.0-dev.4"
 dependencies = [
  "syntect",
  "two-face",
+]
+
+[[package]]
+name = "porthmos-keys"
+version = "2026.5.0-dev.4"
+dependencies = [
+ "anyhow",
+ "rand 0.10.2",
+ "ssh-key",
+ "tempfile",
+ "zeroize",
 ]
 
 [[package]]
