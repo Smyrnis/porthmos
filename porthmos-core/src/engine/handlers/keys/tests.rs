@@ -605,6 +605,22 @@ async fn the_import_command_never_shows_its_passphrase_in_debug_output() {
     assert!(!format!("{command:?}").contains("hunter2"));
 }
 
+fn key_file_protocols() -> Vec<Arc<dyn porthmos_vfs::Protocol>> {
+    use porthmos_vfs::testing::{FakeFs, FakeProtocol};
+    use porthmos_vfs::{ConnectionForm, OptionField, OptionKind};
+    let mut ssh_form = ConnectionForm::standard(22);
+    ssh_form.options.push(OptionField {
+        key: "identity_file",
+        label: "Identity file",
+        required: false,
+        kind: OptionKind::Text { default: "" },
+    });
+    vec![
+        Arc::new(FakeProtocol::new(FakeFs::new()).with_id("sftp").with_form(ssh_form)),
+        Arc::new(FakeProtocol::new(FakeFs::new()).with_id("ftp").with_form(ConnectionForm::standard(21))),
+    ]
+}
+
 fn with_sftp_profile(t: &mut TestEngine, extra: &str) {
     std::fs::create_dir_all(&t.engine.host.paths.config_dir).unwrap();
     std::fs::write(
@@ -616,7 +632,7 @@ fn with_sftp_profile(t: &mut TestEngine, extra: &str) {
         ),
     )
     .unwrap();
-    t.engine.host.protocols = crate::builtin_protocols(&t.engine.host.paths);
+    t.engine.host.protocols = key_file_protocols();
 }
 
 fn saved(t: &TestEngine, name: &str) -> crate::profiles::ConnectionEntry {
@@ -684,7 +700,7 @@ async fn choosing_a_key_edits_only_that_option_in_the_file_without_adding_a_port
          [connections.other]\nprotocol = \"sftp\"\nhost = \"o\"\nusername = \"x\"\n",
     )
     .unwrap();
-    t.engine.host.protocols = crate::builtin_protocols(&t.engine.host.paths);
+    t.engine.host.protocols = key_file_protocols();
     let before = saved(&t, "other");
 
     t.engine.handle_command(Command::SetConnectionIdentity { connection: "prod".into(), path: Some("/k".into()) });
