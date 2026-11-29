@@ -69,7 +69,12 @@ pub fn save_ssh_labels(paths: &Paths, name: &str, labels: &Labels) -> Result<()>
     let path = paths.connections_file();
     let mut file = read_config_file(&path)?;
     let in_keyring = file.ssh_hosts.get(name).map(|record| record.in_keyring.clone()).unwrap_or_default();
-    let record = Labels { group: labels.group.clone(), tags: labels.tags.clone(), in_keyring };
+    let record = Labels {
+        group: labels.group.clone(),
+        tags: labels.tags.clone(),
+        in_keyring,
+        environment: labels.environment.clone(),
+    };
     if record.is_empty() {
         file.ssh_hosts.remove(name);
     } else {

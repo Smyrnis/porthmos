@@ -100,6 +100,10 @@ impl Paths {
         self.state_dir.join("state.toml")
     }
 
+    pub fn audit_file(&self) -> PathBuf {
+        self.state_dir.join("audit.jsonl")
+    }
+
     pub fn history_file(&self) -> PathBuf {
         self.state_dir.join("history.toml")
     }

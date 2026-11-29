@@ -17,6 +17,7 @@ const MARGIN: f32 = 16.0;
 const INDENT: f32 = 16.0;
 const ICON_SIZE: f32 = 16.0;
 const BADGE_WIDTH: f32 = 70.0;
+const TIER_WIDTH: f32 = 76.0;
 const DETAILS_WIDTH: f32 = 240.0;
 pub const DETAILS_MIN_PANEL: f32 = 560.0;
 const LABEL_WIDTH: f32 = 104.0;
@@ -68,6 +69,13 @@ fn group_row<'a>(
     mouse_area(line).on_press(Message::ManagerGroupToggled(path.to_string())).into()
 }
 
+fn tier_slot<'a>(tier: Option<porthmos_core::EnvironmentTier>, palette: &Palette) -> Element<'a, Message> {
+    match tier {
+        Some(tier) => container(super::environment::badge(tier, palette)).width(Length::Fixed(TIER_WIDTH)).into(),
+        None => space().width(Length::Fixed(TIER_WIDTH)).into(),
+    }
+}
+
 fn connection_row<'a>(app: &'a App, row_index: usize, entry_index: usize, depth: usize) -> Element<'a, Message> {
     let palette = app.palette();
     let entry = &app.manager().entries()[entry_index];
@@ -94,6 +102,7 @@ fn connection_row<'a>(app: &'a App, row_index: usize, entry_index: usize, depth:
         space().width(Length::Fixed(6.0 + depth as f32 * INDENT)),
         dot.width(Length::Fixed(14.0)),
         container(label(name, name_color)).width(Length::FillPortion(2)).clip(true),
+        tier_slot(entry.tier(), palette),
         label(app.protocol_name(&entry.protocol), palette.fg_dim).width(Length::Fixed(BADGE_WIDTH)),
         container(label(subtitle(entry), palette.fg_dim)).width(Length::FillPortion(3)).clip(true),
     ]

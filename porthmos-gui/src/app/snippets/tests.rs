@@ -14,6 +14,7 @@ use crate::testing::{Harness, shell_pipe};
 
 fn saved(name: &str, protocol: &str) -> ConnectionEntry {
     ConnectionEntry {
+        environment: None,
         name: name.to_string(),
         protocol: protocol.to_string(),
         host: "h".to_string(),

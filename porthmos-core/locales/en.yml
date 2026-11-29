@@ -567,11 +567,14 @@ names:
   too_long: "A name can't be longer than %{max} bytes"
   reserved: "That name is reserved on Windows"
   exists: "\"%{name}\" already exists"
+audit:
+  open_failed: "The audit log can't be opened: %{error}"
 draft:
   empty: "%{label} can't be empty"
   choice: "%{label} must be one of: %{choices}"
   toggle: "%{label} must be on or off"
   port: "%{label} must be a number from 1-65535"
+  environment: "Environment must be Development, Staging or Production"
 diff:
   skipped: "… %{count} unchanged lines …"
   only_line_endings: "Only line endings differ."
@@ -1485,6 +1488,11 @@ label:
   Forget_the_saved_password: "Forget the saved password"
   No_unlabelled_ssh_hosts_to_move_the_labels_to: "No unlabelled ssh hosts to move the labels to"
   Forget_labels: "Forget labels"
+  Not_set: "Not set"
+  Environment: "Environment"
+  Development: "Development"
+  Staging: "Staging"
+  Production: "Production"
   Delete_connection: "Delete connection"
   Import_connections: "Import connections"
   Labelled_ssh_host: "Labelled ssh host"

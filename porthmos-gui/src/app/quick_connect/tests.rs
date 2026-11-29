@@ -7,6 +7,7 @@ use crate::testing::Harness;
 
 fn entry(name: &str, source: ConnectionSource) -> ConnectionEntry {
     ConnectionEntry {
+        environment: None,
         name: name.to_string(),
         protocol: "sftp".to_string(),
         host: "h".to_string(),

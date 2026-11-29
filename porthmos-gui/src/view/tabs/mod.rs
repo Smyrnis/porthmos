@@ -26,6 +26,7 @@ pub fn strip(app: &App) -> Element<'_, Message> {
     let local_color = if local_active { palette.fg_bright } else { palette.fg_muted };
     let mut tabs = row![container(label(tr("Local"), local_color)).padding([6.0, 14.0])].align_y(Alignment::Center);
     for (index, tab) in app.sessions().names().into_iter().enumerate() {
+        let tier = app.manager().entries().iter().find(|entry| entry.name == tab.name).and_then(|entry| entry.tier());
         let (title, color) = match (tab.healthy, tab.active) {
             (false, _) => (format!("! {}", tab.name), palette.err),
             (true, true) => (tab.name, palette.fg_bright),
@@ -33,12 +34,13 @@ pub fn strip(app: &App) -> Element<'_, Message> {
         };
         let text = if tab.active { bold_label(title, color) } else { label(title, color) };
         let edge = if tab.active { palette.accent } else { palette.bg };
-        let body = row![
-            container(text).padding(iced::Padding { top: 6.0, right: 4.0, bottom: 6.0, left: 12.0 }),
-            close_button(index, palette)
-        ]
-        .spacing(2)
-        .align_y(Alignment::Center);
+        let mut body = row![container(text).padding(iced::Padding { top: 6.0, right: 4.0, bottom: 6.0, left: 12.0 })]
+            .spacing(2)
+            .align_y(Alignment::Center);
+        if let Some(tier) = tier {
+            body = body.push(super::environment::badge(tier, palette));
+        }
+        let body = body.push(close_button(index, palette));
         let tab = stack![
             container(body).padding(iced::Padding { top: ACCENT_EDGE, right: 6.0, ..iced::Padding::ZERO }),
             container(space()).width(Length::Fill).height(Length::Fixed(ACCENT_EDGE)).style(filled(edge)),

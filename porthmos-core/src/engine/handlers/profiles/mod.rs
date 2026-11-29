@@ -8,13 +8,25 @@ use porthmos_vfs::{ConnectionForm, OptionKind};
 use super::super::{Engine, Event};
 use crate::{
     Severity,
-    profiles::{self, ConnectionEntry, ConnectionSource, Labels, PASSWORD_MARKER, ProfileDraft, labels, store},
+    profiles::{
+        self, ConnectionEntry, ConnectionSource, EnvironmentTier, Labels, PASSWORD_MARKER, ProfileDraft,
+        draft::environment_word, labels, store,
+    },
     secrets::SecretKey,
 };
 
 impl Engine {
     pub(crate) fn all_profiles(&self) -> anyhow::Result<Vec<ConnectionEntry>> {
         profiles::list_all(&self.host.paths, &self.host.protocols, &self.host.env)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn environment_of(&self, connection: &str) -> Option<EnvironmentTier> {
+        self.all_profiles()
+            .ok()?
+            .iter()
+            .find(|entry| entry.name == connection && !entry.source.is_orphan_labels())
+            .and_then(ConnectionEntry::tier)
     }
 
     pub(crate) fn names_a_live_connection(&self, name: &str) -> bool {
@@ -108,7 +120,7 @@ impl Engine {
         Ok(self.all_profiles()?.iter().any(|entry| entry.name == name && entry.source == ConnectionSource::SshConfig))
     }
 
-    pub(crate) fn save_ssh_labels(&mut self, name: &str, group: &str, tags: &str) {
+    pub(crate) fn save_ssh_labels(&mut self, name: &str, group: &str, tags: &str, environment: &str) {
         match self.is_ssh_host(name) {
             Ok(true) => {}
             Ok(false) => {
@@ -117,8 +129,20 @@ impl Engine {
             }
             Err(err) => return self.report(Severity::Error, format!("{err:#}")),
         }
-        let labels =
-            Labels { group: labels::normalize_group(group), tags: labels::parse_tags(tags), in_keyring: Vec::new() };
+        let saved = store::load_ssh_labels(&self.host.paths)
+            .ok()
+            .and_then(|all| all.get(name).and_then(|saved| saved.environment.clone()));
+        let environment = match environment_word(environment) {
+            Ok(environment) => environment,
+            Err(_) if saved.as_deref() == Some(environment) => saved,
+            Err(problem) => return self.profile_rejected(Some(problem.field), problem.message),
+        };
+        let labels = Labels {
+            environment,
+            group: labels::normalize_group(group),
+            tags: labels::parse_tags(tags),
+            in_keyring: Vec::new(),
+        };
         match store::save_ssh_labels(&self.host.paths, name, &labels) {
             Ok(()) => {
                 self.emit(Event::ProfileSaved);

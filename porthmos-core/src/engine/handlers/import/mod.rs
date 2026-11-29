@@ -129,6 +129,7 @@ impl Engine {
             return Err(i18n::text_with("import.already_exists", &[("name", &candidate.name)]));
         }
         Ok(ConnectionProfile {
+            environment: None,
             name: candidate.name.clone(),
             protocol: candidate.protocol.clone(),
             host: candidate.host.clone(),

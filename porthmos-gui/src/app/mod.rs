@@ -151,6 +151,7 @@ pub enum Message {
     DeleteConfirmed,
     LabelsGroupTyped(String),
     LabelsTagsTyped(String),
+    LabelsEnvironmentChosen(String),
     LabelsForgetToggled(bool),
     LabelsSavePressed,
     MissingHostChosen(MissingChoice),
@@ -1010,6 +1011,7 @@ impl App {
             Event::LastUsed(times) => self.last_used = times,
             Event::ProfileSaved => self.profile_saved(),
             Event::KeyringStatus { available } => self.keyring_available = available,
+            Event::AuditVerified(_) => {}
             Event::KeyringWaiting { waiting } => self.keyring_waiting = waiting,
             Event::SaveChoice { save } => self.save_choice = save,
             Event::TestFinished { test_id, outcome } => self.test_finished(test_id, outcome),
@@ -1549,6 +1551,7 @@ impl App {
             | Message::DeleteConfirmed
             | Message::LabelsGroupTyped(_)
             | Message::LabelsTagsTyped(_)
+            | Message::LabelsEnvironmentChosen(_)
             | Message::LabelsForgetToggled(_)
             | Message::LabelsSavePressed
             | Message::MissingHostChosen(_)) => return self.editing_message(message),

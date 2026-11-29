@@ -46,6 +46,7 @@ fn seed(t: &TestEngine, name: &str, host: &str, options: BTreeMap<String, String
     store::save(
         &t.engine.host.paths,
         &ConnectionProfile {
+            environment: None,
             name: name.to_string(),
             protocol: "sftp".to_string(),
             host: host.to_string(),
@@ -249,6 +250,7 @@ fn editing_an_entry_of_a_protocol_missing_from_this_build_keeps_its_options() {
     store::save(
         &t.engine.host.paths,
         &ConnectionProfile {
+            environment: None,
             name: "files".to_string(),
             protocol: "ftp".to_string(),
             host: "h".to_string(),
@@ -292,7 +294,7 @@ fn engine_discovering(names: &[&str]) -> TestEngine {
 }
 
 fn group_only(group: &str) -> Labels {
-    Labels { group: Some(group.to_string()), tags: Vec::new(), in_keyring: Vec::new() }
+    Labels { environment: None, group: Some(group.to_string()), tags: Vec::new(), in_keyring: Vec::new() }
 }
 
 #[test]
@@ -300,6 +302,7 @@ fn saving_ssh_labels_stores_them_normalized_and_relists() {
     let mut t = engine_discovering(&["web1"]);
 
     t.engine.handle_command(Command::SaveSshLabels {
+        environment: String::new(),
         name: "web1".into(),
         group: " Work / Web ".into(),
         tags: "prod, prod".into(),
@@ -317,7 +320,12 @@ fn saving_ssh_labels_stores_them_normalized_and_relists() {
 fn saving_ssh_labels_for_an_unknown_host_is_rejected() {
     let mut t = engine_discovering(&["web1"]);
 
-    t.engine.handle_command(Command::SaveSshLabels { name: "nope".into(), group: "A".into(), tags: String::new() });
+    t.engine.handle_command(Command::SaveSshLabels {
+        environment: String::new(),
+        name: "nope".into(),
+        group: "A".into(),
+        tags: String::new(),
+    });
 
     assert!(
         matches!(t.drain().as_slice(), [Event::ProfileRejected { field: None, message }] if message == "nope is not in ~/.ssh/config")
@@ -1105,4 +1113,205 @@ fn deleting_a_profile_forgets_its_resume_folder() {
     t.engine.handle_command(Command::DeleteProfile { name: "prod".to_string() });
 
     assert_eq!(resuming(&t), ["other"]);
+}
+
+fn seed_with_environment(t: &TestEngine, name: &str, environment: Option<&str>) {
+    store::save(
+        &t.engine.host.paths,
+        &ConnectionProfile {
+            environment: environment.map(str::to_string),
+            name: name.to_string(),
+            protocol: "sftp".to_string(),
+            host: "h".to_string(),
+            port: Some(22),
+            username: "deploy".to_string(),
+            options: BTreeMap::from([("identity_file".to_string(), "/k".to_string())]),
+            group: Some("Work".to_string()),
+            tags: vec!["web".to_string()],
+            in_keyring: Vec::new(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn saving_a_profile_with_an_environment_stores_the_canonical_word() {
+    let mut t = engine_with_sftp();
+    let mut new = draft("prod", "h", "22");
+    new.environment = " Production ".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(new) });
+
+    assert_eq!(saved(&t)[0].environment.as_deref(), Some("prod"));
+    assert_eq!(t.engine.environment_of("prod"), Some(crate::profiles::EnvironmentTier::Prod));
+}
+
+#[test]
+fn an_empty_environment_removes_an_existing_one() {
+    let mut t = engine_with_sftp();
+    seed_with_environment(&t, "prod", Some("prod"));
+    let mut edit = draft("prod", "h", "22");
+    edit.environment = String::new();
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    assert_eq!(saved(&t)[0].environment, None);
+    assert_eq!(t.engine.environment_of("prod"), None);
+}
+
+#[test]
+fn an_unknown_environment_is_rejected_on_its_field_and_nothing_is_written() {
+    let mut t = engine_with_sftp();
+    let mut new = draft("prod", "h", "22");
+    new.environment = "nonsense".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(new) });
+
+    let events = t.drain();
+    assert!(matches!(events.as_slice(), [Event::ProfileRejected { field: Some("environment"), .. }]));
+    assert!(saved(&t).is_empty());
+}
+
+#[test]
+fn editing_the_environment_keeps_group_tags_and_options() {
+    let mut t = engine_with_sftp();
+    seed_with_environment(&t, "prod", None);
+    let mut edit = draft("prod", "h", "22");
+    edit.group = "Work".into();
+    edit.tags = "web".into();
+    edit.options.insert("identity_file".into(), "/k".into());
+    edit.environment = "staging".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    let profile = &saved(&t)[0];
+    assert_eq!(profile.environment.as_deref(), Some("staging"));
+    assert_eq!(profile.group.as_deref(), Some("Work"));
+    assert_eq!(profile.tags, vec!["web"]);
+    assert_eq!(profile.options.get("identity_file").map(String::as_str), Some("/k"));
+}
+
+#[test]
+fn saving_ssh_labels_with_an_environment_stores_it_for_the_host() {
+    let mut t = engine_discovering(&["web1"]);
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        name: "web1".into(),
+        group: String::new(),
+        tags: String::new(),
+        environment: "staging".into(),
+    });
+
+    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
+    assert_eq!(labels["web1"].environment.as_deref(), Some("staging"));
+    assert_eq!(t.engine.environment_of("web1"), Some(crate::profiles::EnvironmentTier::Staging));
+}
+
+#[test]
+fn saving_ssh_labels_with_an_unknown_environment_is_rejected_and_writes_nothing() {
+    let mut t = engine_discovering(&["web1"]);
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        name: "web1".into(),
+        group: "Work".into(),
+        tags: String::new(),
+        environment: "nonsense".into(),
+    });
+
+    assert!(matches!(t.drain().as_slice(), [Event::ProfileRejected { field: Some("environment"), .. }]));
+    assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap().is_empty());
+}
+
+#[test]
+fn clearing_the_environment_on_an_ssh_host_removes_it_but_keeps_the_other_labels() {
+    let mut t = engine_discovering(&["web1"]);
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "web1",
+        &Labels { environment: Some("prod".into()), group: Some("Work".into()), ..Labels::default() },
+    )
+    .unwrap();
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        name: "web1".into(),
+        group: "Work".into(),
+        tags: String::new(),
+        environment: String::new(),
+    });
+
+    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
+    assert_eq!(labels["web1"].environment, None);
+    assert_eq!(labels["web1"].group.as_deref(), Some("Work"));
+}
+
+#[test]
+fn the_tier_is_none_for_unknown_names_unset_tiers_and_orphan_labels() {
+    let t = engine_discovering(&["web1", "web2"]);
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "web1",
+        &Labels { environment: Some("prod".into()), ..Labels::default() },
+    )
+    .unwrap();
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "gone",
+        &Labels { environment: Some("prod".into()), ..Labels::default() },
+    )
+    .unwrap();
+
+    assert_eq!(t.engine.environment_of("web1"), Some(crate::profiles::EnvironmentTier::Prod));
+    assert_eq!(t.engine.environment_of("web2"), None);
+    assert_eq!(t.engine.environment_of("nobody"), None);
+    assert_eq!(t.engine.environment_of("gone"), None);
+}
+
+#[test]
+fn editing_a_profile_leaves_an_unrecognised_environment_as_written() {
+    let mut t = engine_with_sftp();
+    seed_with_environment(&t, "prod", Some("qa-eu"));
+    let mut edit = draft("prod", "other-host", "22");
+    edit.environment = "qa-eu".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    assert_eq!(saved(&t)[0].environment.as_deref(), Some("qa-eu"));
+    assert_eq!(saved(&t)[0].host, "other-host");
+    assert_eq!(t.engine.environment_of("prod"), None);
+}
+
+#[test]
+fn saving_ssh_labels_leaves_an_unrecognised_environment_as_written() {
+    let mut t = engine_discovering(&["web1"]);
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "web1",
+        &Labels { environment: Some("qa-eu".into()), ..Labels::default() },
+    )
+    .unwrap();
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        name: "web1".into(),
+        group: "Work".into(),
+        tags: String::new(),
+        environment: "qa-eu".into(),
+    });
+
+    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
+    assert_eq!(labels["web1"].environment.as_deref(), Some("qa-eu"));
+    assert_eq!(labels["web1"].group.as_deref(), Some("Work"));
+}
+
+#[test]
+fn an_unrecognised_environment_is_refused_for_a_host_that_did_not_have_it() {
+    let mut t = engine_discovering(&["web1"]);
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        name: "web1".into(),
+        group: String::new(),
+        tags: String::new(),
+        environment: "qa-eu".into(),
+    });
+
+    assert!(matches!(t.drain().as_slice(), [Event::ProfileRejected { field: Some("environment"), .. }]));
 }

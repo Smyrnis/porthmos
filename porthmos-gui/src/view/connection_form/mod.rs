@@ -6,7 +6,7 @@ use porthmos_core::i18n::label as tr;
 use super::button::{Look, compact_button, text_button};
 use super::{bold_label, label, wrapped_label};
 use crate::app::{App, Message};
-use crate::connections::form::{Choice, FieldKind, FieldView, FormState};
+use crate::connections::form::{Choice, FieldKind, FieldView, FormState, environment_choice, environment_choices};
 use crate::connections::trial::{TestPrompt, TestState, describe};
 use crate::connections::{LabelsState, MissingChoice, Screen};
 use crate::dialogs::Typed;
@@ -177,6 +177,21 @@ fn prompt_dialog<'a>(app: &App, prompt: &TestPrompt) -> Element<'a, Message> {
     stack![backdrop, placed].into()
 }
 
+fn environment_line<'a>(selected: &str, palette: &Palette) -> Element<'a, Message> {
+    let picker = pick_list(environment_choices(), Some(environment_choice(selected)), |choice: Choice| {
+        Message::LabelsEnvironmentChosen(choice.value)
+    })
+    .text_size(13.0)
+    .padding([6.0, 8.0])
+    .style(crate::view::dropdown::style(palette))
+    .menu_style(crate::view::dropdown::menu_style(palette))
+    .width(Length::Fill);
+    row![label(tr("Environment"), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), picker]
+        .align_y(Alignment::Center)
+        .spacing(8)
+        .into()
+}
+
 fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element<'a, Message>, Element<'a, Message>) {
     let palette = app.palette();
     let line = |name: &str, value: &str, message: fn(String) -> Message, id: &str| -> Element<'a, Message> {
@@ -192,6 +207,7 @@ fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element<'a, Messag
         label(tr("Labels are kept by Porthmos. Your ~/.ssh/config is not changed."), palette.fg_muted),
         line(&tr("Group"), &labels.group, Message::LabelsGroupTyped, "group"),
         line(&tr("Tags"), &labels.tags, Message::LabelsTagsTyped, "tags"),
+        environment_line(&labels.environment, palette),
     ]
     .spacing(8);
     if labels.saved_password {

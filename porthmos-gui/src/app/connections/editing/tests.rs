@@ -252,7 +252,12 @@ fn editing_an_ssh_config_host_saves_only_its_labels() {
 
     assert_eq!(
         harness.sent(),
-        vec![Command::SaveSshLabels { name: "host".to_string(), group: "Work".to_string(), tags: "a, b".to_string() }]
+        vec![Command::SaveSshLabels {
+            environment: String::new(),
+            name: "host".to_string(),
+            group: "Work".to_string(),
+            tags: "a, b".to_string()
+        }]
     );
 }
 
@@ -270,7 +275,12 @@ fn forgetting_the_saved_ssh_password_also_sends_forget_ssh_password() {
     assert_eq!(
         harness.sent(),
         vec![
-            Command::SaveSshLabels { name: "host".to_string(), group: String::new(), tags: String::new() },
+            Command::SaveSshLabels {
+                environment: String::new(),
+                name: "host".to_string(),
+                group: String::new(),
+                tags: String::new()
+            },
             Command::ForgetSshPassword { alias: "host".to_string() },
         ]
     );
@@ -339,4 +349,56 @@ fn the_secret_message_never_prints_its_text() {
     let message = Message::FormSecretTyped("password".to_string(), Typed::new(MARKER.to_string()));
 
     assert!(!format!("{message:?}").contains(MARKER));
+}
+
+#[test]
+fn choosing_an_environment_for_an_ssh_host_is_sent_with_its_labels() {
+    let mut harness = with_profiles(vec![profile("host", ConnectionSource::SshConfig)]);
+    select(&mut harness, 0);
+    harness.press(Message::ManagerEditPressed);
+
+    harness.press(Message::LabelsEnvironmentChosen("prod".to_string()));
+    harness.press(Message::LabelsSavePressed);
+
+    assert_eq!(
+        harness.sent(),
+        vec![Command::SaveSshLabels {
+            environment: "prod".to_string(),
+            name: "host".to_string(),
+            group: String::new(),
+            tags: String::new()
+        }]
+    );
+}
+
+#[test]
+fn the_labels_dialog_starts_with_the_hosts_saved_environment() {
+    let mut entry = profile("host", ConnectionSource::SshConfig);
+    entry.environment = Some("Staging".to_string());
+    let mut harness = with_profiles(vec![entry]);
+    select(&mut harness, 0);
+    harness.press(Message::ManagerEditPressed);
+
+    harness.press(Message::LabelsSavePressed);
+
+    assert!(matches!(
+        harness.sent().as_slice(),
+        [Command::SaveSshLabels { environment, .. }] if environment == "staging"
+    ));
+}
+
+#[test]
+fn an_unrecognised_saved_environment_is_sent_back_unchanged_on_save() {
+    let mut entry = profile("host", ConnectionSource::SshConfig);
+    entry.environment = Some("qa".to_string());
+    let mut harness = with_profiles(vec![entry]);
+    select(&mut harness, 0);
+    harness.press(Message::ManagerEditPressed);
+
+    harness.press(Message::LabelsSavePressed);
+
+    assert!(matches!(
+        harness.sent().as_slice(),
+        [Command::SaveSshLabels { environment, .. }] if environment == "qa"
+    ));
 }

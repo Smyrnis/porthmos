@@ -8,11 +8,13 @@ pub struct Labels {
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub in_keyring: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::environment::lenient_text")]
+    pub environment: Option<String>,
 }
 
 impl Labels {
     pub fn is_empty(&self) -> bool {
-        self.group.is_none() && self.tags.is_empty() && self.in_keyring.is_empty()
+        self.group.is_none() && self.tags.is_empty() && self.in_keyring.is_empty() && self.environment.is_none()
     }
 }
 

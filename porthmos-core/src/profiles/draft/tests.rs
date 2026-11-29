@@ -33,6 +33,7 @@ fn form() -> ConnectionForm {
 
 fn draft(port: &str) -> ProfileDraft {
     ProfileDraft {
+        environment: String::new(),
         protocol: "ftp".to_string(),
         name: " prod ".to_string(),
         host: " server.example.com ".to_string(),
@@ -53,6 +54,7 @@ fn draft(port: &str) -> ProfileDraft {
 
 fn entry(protocol: &str, options: &[(&str, &str)]) -> ConnectionEntry {
     ConnectionEntry {
+        environment: None,
         name: "prod".to_string(),
         protocol: protocol.to_string(),
         host: "old".to_string(),
@@ -424,4 +426,77 @@ fn the_first_problem_in_form_order_is_the_one_reported() {
     both.host = String::new();
 
     assert_eq!(problem_field(&both, &form()), "host");
+}
+
+#[test]
+fn an_environment_in_any_spelling_is_stored_as_its_canonical_word() {
+    for (text, stored) in [("Production", "prod"), (" dev ", "dev"), ("STAGE", "staging"), ("prod", "prod")] {
+        let mut new = draft("21");
+        new.environment = text.to_string();
+        assert_eq!(new.validate(&form(), None).unwrap().environment.as_deref(), Some(stored), "{text:?}");
+    }
+}
+
+#[test]
+fn an_empty_environment_means_not_set() {
+    for text in ["", "   "] {
+        let mut new = draft("21");
+        new.environment = text.to_string();
+        assert_eq!(new.validate(&form(), None).unwrap().environment, None);
+    }
+}
+
+#[test]
+fn an_unknown_environment_is_a_problem_on_its_own_field() {
+    let mut new = draft("21");
+    new.environment = "nonsense".to_string();
+    let problem = new.validate(&form(), None).unwrap_err();
+    assert_eq!(problem.field, "environment");
+    assert_eq!(problem.message, crate::i18n::text("draft.environment"));
+}
+
+#[test]
+fn the_draft_debug_output_names_the_environment() {
+    let mut new = draft("21");
+    new.environment = "prod".to_string();
+    assert!(format!("{new:?}").contains("environment"));
+}
+
+fn saved_with_environment(text: &str) -> ConnectionEntry {
+    ConnectionEntry {
+        environment: Some(text.to_string()),
+        name: "prod".to_string(),
+        protocol: "ftp".to_string(),
+        host: "server.example.com".to_string(),
+        port: 21,
+        username: "deploy".to_string(),
+        password: None,
+        options: BTreeMap::new(),
+        group: None,
+        tags: Vec::new(),
+        saved_password: false,
+        in_keyring: Vec::new(),
+        source: ConnectionSource::Profile,
+    }
+}
+
+#[test]
+fn an_unrecognised_environment_already_saved_is_kept_as_written() {
+    let saved = saved_with_environment("qa-eu");
+    let mut new = draft("21");
+    new.environment = "qa-eu".to_string();
+
+    let profile = new.validate(&form(), Some(&saved)).unwrap();
+
+    assert_eq!(profile.environment.as_deref(), Some("qa-eu"));
+}
+
+#[test]
+fn a_different_unrecognised_environment_is_still_refused() {
+    let saved = saved_with_environment("qa-eu");
+    let mut new = draft("21");
+    new.environment = "qa-us".to_string();
+
+    assert_eq!(new.validate(&form(), Some(&saved)).unwrap_err().field, "environment");
+    assert_eq!(new.validate(&form(), None).unwrap_err().field, "environment");
 }

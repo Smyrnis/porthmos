@@ -527,7 +527,12 @@ fn connecting_to_a_missing_ssh_host_fails_with_a_message() {
     crate::profiles::store::save_ssh_labels(
         &t.engine.host.paths,
         "old",
-        &crate::profiles::Labels { group: Some("A".into()), tags: Vec::new(), in_keyring: Vec::new() },
+        &crate::profiles::Labels {
+            environment: None,
+            group: Some("A".into()),
+            tags: Vec::new(),
+            in_keyring: Vec::new(),
+        },
     )
     .unwrap();
 

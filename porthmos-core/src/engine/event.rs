@@ -93,6 +93,14 @@ pub enum LogState {
     Unavailable(Message),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuditStatus {
+    Intact { records: u64 },
+    Recovered { records: u64, faults: Vec<u64> },
+    Broken { at_line: u64, reason: String },
+    Unavailable,
+}
+
 #[derive(Debug, Clone)]
 pub enum Event {
     Notice { severity: Severity, message: Message },
@@ -131,6 +139,7 @@ pub enum Event {
     SearchDone { request_id: RequestId, truncated: bool, unreadable: usize },
     SearchFailed { request_id: RequestId, message: Message },
     KeyringStatus { available: bool },
+    AuditVerified(AuditStatus),
     KeyringWaiting { waiting: bool },
     SaveChoice { save: bool },
     History(Vec<HistoryEntry>),

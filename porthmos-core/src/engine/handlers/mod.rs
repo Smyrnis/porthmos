@@ -1,3 +1,4 @@
+mod audit;
 mod bookmarks;
 mod connect;
 mod count;

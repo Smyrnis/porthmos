@@ -6,6 +6,7 @@ use crate::profiles::Labels;
 #[test]
 fn serializing_a_profile_round_trips_every_field() {
     let profile = ConnectionProfile {
+        environment: None,
         name: "prod".to_string(),
         host: "server.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -26,6 +27,7 @@ fn serializing_a_profile_round_trips_every_field() {
 #[test]
 fn debug_formatting_a_profile_redacts_the_password() {
     let profile = ConnectionProfile {
+        environment: None,
         name: "prod".to_string(),
         host: "server.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -46,6 +48,7 @@ fn debug_formatting_a_profile_redacts_the_password() {
 #[test]
 fn debug_formatting_an_entry_redacts_the_password() {
     let entry = ConnectionEntry {
+        environment: None,
         name: "prod".to_string(),
         host: "server.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -69,6 +72,7 @@ fn debug_formatting_an_entry_redacts_the_password() {
 #[test]
 fn converting_a_profile_to_an_entry_tags_it_as_profile_sourced() {
     let profile = ConnectionProfile {
+        environment: None,
         name: "prod".to_string(),
         host: "server.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -112,6 +116,7 @@ fn another_protocol_is_written_back() {
 #[test]
 fn an_entry_hands_its_fields_and_options_to_the_protocol_target() {
     let entry = ConnectionEntry {
+        environment: None,
         name: "web".to_string(),
         protocol: "sftp".to_string(),
         host: "example.com".to_string(),
@@ -136,6 +141,7 @@ fn an_entry_hands_its_fields_and_options_to_the_protocol_target() {
 fn entry_with_options(options: &[(&str, &str)]) -> ConnectionEntry {
     ConnectionEntry::from_profile(
         ConnectionProfile {
+            environment: None,
             name: "prod".to_string(),
             host: "server.example.com".to_string(),
             protocol: "sftp".to_string(),
@@ -185,6 +191,7 @@ fn a_profile_without_a_remote_path_has_no_start_path() {
 #[test]
 fn profile_and_entry_debug_show_option_keys_but_never_their_values() {
     let profile = ConnectionProfile {
+        environment: None,
         name: "s3".to_string(),
         host: "h".to_string(),
         protocol: "s3".to_string(),
@@ -236,7 +243,7 @@ fn from_profile_carries_group_and_tags() {
 fn an_orphan_labels_entry_carries_its_labels_and_cannot_be_mistaken_for_a_host() {
     let entry = ConnectionEntry::orphan_labels(
         "web1".into(),
-        Labels { group: Some("Work".into()), tags: vec!["prod".into()], in_keyring: Vec::new() },
+        Labels { environment: None, group: Some("Work".into()), tags: vec!["prod".into()], in_keyring: Vec::new() },
         ConnectionSource::ShadowedSshHost,
     );
     assert_eq!(entry.source, ConnectionSource::ShadowedSshHost);
@@ -306,4 +313,76 @@ fn discovered_and_orphan_entries_start_without_markers() {
     assert!(!discovered.saved_password && discovered.in_keyring.is_empty());
     let orphan = ConnectionEntry::orphan_labels("x".into(), Labels::default(), ConnectionSource::MissingSshHost);
     assert!(!orphan.saved_password && orphan.in_keyring.is_empty());
+}
+
+fn profile_in(environment: Option<&str>) -> ConnectionProfile {
+    ConnectionProfile {
+        name: "prod".to_string(),
+        host: "server.example.com".to_string(),
+        protocol: "sftp".to_string(),
+        port: Some(22),
+        username: "deploy".to_string(),
+        options: BTreeMap::new(),
+        group: None,
+        tags: Vec::new(),
+        in_keyring: Vec::new(),
+        environment: environment.map(str::to_string),
+    }
+}
+
+#[test]
+fn an_environment_is_written_and_read_back() {
+    let serialized = toml::to_string(&profile_in(Some("prod"))).unwrap();
+    assert!(serialized.contains("environment = \"prod\""));
+    let back: ConnectionProfile = toml::from_str(&serialized).unwrap();
+    assert_eq!(back.environment.as_deref(), Some("prod"));
+}
+
+#[test]
+fn no_environment_writes_no_line() {
+    let serialized = toml::to_string(&profile_in(None)).unwrap();
+    assert!(!serialized.contains("environment"));
+}
+
+#[test]
+fn the_environment_is_not_mistaken_for_an_extra_option() {
+    let back: ConnectionProfile = toml::from_str("host = \"h\"\nusername = \"u\"\nenvironment = \"prod\"\n").unwrap();
+    assert!(!back.options.contains_key("environment"));
+}
+
+#[test]
+fn an_entry_reads_its_tier_after_trimming_and_folding_case() {
+    for (text, tier) in [
+        ("prod", Some(EnvironmentTier::Prod)),
+        ("Prod ", Some(EnvironmentTier::Prod)),
+        ("PRODUCTION", Some(EnvironmentTier::Prod)),
+        (" staging", Some(EnvironmentTier::Staging)),
+        ("weird", None),
+        ("", None),
+    ] {
+        let entry = ConnectionEntry::from_profile(profile_in(Some(text)), 22);
+        assert_eq!(entry.environment.as_deref(), Some(text));
+        assert_eq!(entry.tier(), tier, "{text:?}");
+    }
+    assert_eq!(ConnectionEntry::from_profile(profile_in(None), 22).tier(), None);
+}
+
+#[test]
+fn a_discovered_host_has_no_environment_of_its_own() {
+    let target = porthmos_vfs::Target {
+        name: "web".into(),
+        host: "h".into(),
+        port: 22,
+        username: "u".into(),
+        password: None,
+        options: BTreeMap::new(),
+    };
+    assert_eq!(ConnectionEntry::discovered("sftp", target).tier(), None);
+}
+
+#[test]
+fn orphan_labels_keep_their_environment() {
+    let labels = Labels { environment: Some("staging".into()), ..Labels::default() };
+    let entry = ConnectionEntry::orphan_labels("old".into(), labels, ConnectionSource::MissingSshHost);
+    assert_eq!(entry.tier(), Some(EnvironmentTier::Staging));
 }

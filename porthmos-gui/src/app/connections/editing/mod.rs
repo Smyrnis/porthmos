@@ -135,10 +135,15 @@ impl App {
         let Some(Screen::Labels(labels)) = self.connections_screen.as_ref() else {
             return;
         };
-        let (name, group, tags, forget) =
-            (labels.name.clone(), labels.group.clone(), labels.tags.clone(), labels.forget_password);
+        let (name, group, tags, environment, forget) = (
+            labels.name.clone(),
+            labels.group.clone(),
+            labels.tags.clone(),
+            labels.environment.clone(),
+            labels.forget_password,
+        );
         self.reveal = Some(name.clone());
-        self.core.send(Command::SaveSshLabels { name: name.clone(), group, tags });
+        self.core.send(Command::SaveSshLabels { name: name.clone(), group, tags, environment });
         if forget {
             self.core.send(Command::ForgetSshPassword { alias: name });
         }
@@ -218,6 +223,11 @@ impl App {
             Message::LabelsTagsTyped(tags) => {
                 if let Some(labels) = self.labels_mut() {
                     labels.tags = tags;
+                }
+            }
+            Message::LabelsEnvironmentChosen(environment) => {
+                if let Some(labels) = self.labels_mut() {
+                    labels.environment = environment;
                 }
             }
             Message::LabelsForgetToggled(forget) => {

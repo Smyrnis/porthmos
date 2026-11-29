@@ -6,6 +6,7 @@ mod context_menu;
 mod drag_overlay;
 pub mod drawer;
 mod dropdown;
+pub mod environment;
 mod file_list;
 pub mod format;
 mod header;

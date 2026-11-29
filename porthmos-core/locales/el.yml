@@ -567,11 +567,14 @@ names:
   too_long: "Το όνομα δεν μπορεί να είναι μεγαλύτερο από %{max} bytes"
   reserved: "Αυτό το όνομα είναι δεσμευμένο στα Windows"
   exists: "Το «%{name}» υπάρχει ήδη"
+audit:
+  open_failed: "Το αρχείο καταγραφής ελέγχου δεν μπορεί να ανοιχτεί: %{error}"
 draft:
   empty: "Το πεδίο «%{label}» δεν μπορεί να είναι κενό"
   choice: "Το πεδίο «%{label}» πρέπει να είναι ένα από: %{choices}"
   toggle: "Το πεδίο «%{label}» πρέπει να είναι ενεργό ή ανενεργό"
   port: "Το πεδίο «%{label}» πρέπει να είναι αριθμός από 1 έως 65535"
+  environment: "Το περιβάλλον πρέπει να είναι Ανάπτυξη, Δοκιμαστικό ή Παραγωγή"
 diff:
   skipped: "… %{count} αμετάβλητες γραμμές …"
   only_line_endings: "Διαφέρουν μόνο τα τέλη γραμμών."
@@ -1485,6 +1488,11 @@ label:
   Forget_the_saved_password: "Διαγραφή του αποθηκευμένου κωδικού"
   No_unlabelled_ssh_hosts_to_move_the_labels_to: "Δεν υπάρχουν διακομιστές ssh χωρίς ετικέτες για τη μεταφορά των ετικετών"
   Forget_labels: "Διαγραφή ετικετών"
+  Not_set: "Δεν ορίστηκε"
+  Environment: "Περιβάλλον"
+  Development: "Ανάπτυξη"
+  Staging: "Δοκιμαστικό"
+  Production: "Παραγωγή"
   Delete_connection: "Διαγραφή σύνδεσης"
   Import_connections: "Εισαγωγή συνδέσεων"
   Labelled_ssh_host: "Διακομιστής ssh με ετικέτες"

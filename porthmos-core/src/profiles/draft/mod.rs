@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, fmt};
 
 use porthmos_vfs::{ConnectionForm, OptionKind};
 
-use super::{ConnectionEntry, ConnectionProfile, PASSWORD_MARKER, labels};
+use super::{ConnectionEntry, ConnectionProfile, EnvironmentTier, PASSWORD_MARKER, labels};
 
 const REMOTE_PATH: &str = "remote_path";
 
@@ -36,6 +36,7 @@ pub struct ProfileDraft {
     pub remote_path: String,
     pub group: String,
     pub tags: String,
+    pub environment: String,
     pub options: BTreeMap<String, String>,
     pub secret_options: BTreeMap<String, SecretEdit>,
 }
@@ -52,6 +53,7 @@ impl fmt::Debug for ProfileDraft {
             .field("remote_path", &self.remote_path)
             .field("group", &self.group)
             .field("tags", &self.tags)
+            .field("environment", &self.environment)
             .field("options", &self.options.keys().collect::<Vec<_>>())
             .field("secret_options", &self.secret_options)
             .finish()
@@ -96,6 +98,15 @@ fn required(value: &str, field: &'static str, label: &str, is_required: bool) ->
     }
 }
 
+pub(crate) fn environment_word(text: &str) -> Result<Option<String>, DraftProblem> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    EnvironmentTier::parse(text)
+        .map(|tier| Some(tier.as_str().to_string()))
+        .ok_or_else(|| DraftProblem::new("environment", i18n::text("draft.environment")))
+}
+
 fn has_marker(original: Option<&ConnectionEntry>, marker: &str) -> bool {
     original.is_some_and(|entry| entry.in_keyring.iter().any(|saved| saved == marker))
 }
@@ -132,6 +143,14 @@ impl ProfileDraft {
             false,
         )?;
         let port = self.port(form)?;
+        let environment = match environment_word(&self.environment) {
+            Err(_)
+                if preserve_from.and_then(|entry| entry.environment.as_deref()) == Some(self.environment.as_str()) =>
+            {
+                Some(self.environment.clone())
+            }
+            other => other?,
+        };
 
         let mut in_keyring = Vec::new();
         if password_saved && self.password == SecretEdit::Keep {
@@ -185,6 +204,7 @@ impl ProfileDraft {
         }
 
         Ok(ConnectionProfile {
+            environment,
             name: name.to_string(),
             protocol: self.protocol.clone(),
             host: host.to_string(),

@@ -32,6 +32,7 @@ fn with_secret_option() -> Vec<ProtocolInfo> {
 
 fn entry(protocol: &str) -> ConnectionEntry {
     ConnectionEntry {
+        environment: None,
         name: "prod".to_string(),
         protocol: protocol.to_string(),
         host: "example.com".to_string(),
@@ -312,4 +313,62 @@ fn check_reports_the_validation_message() {
     fill_required(&mut state);
 
     assert_eq!(state.check(), Ok(()));
+}
+
+fn environment_selection(state: &FormState) -> Choice {
+    match state.fields().into_iter().find(|field| field.key == "environment").unwrap().kind {
+        FieldKind::Choice { selected, .. } => selected,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_form_offers_not_set_development_staging_and_production_after_the_tags() {
+    let state = FormState::new(&builtin(), None).unwrap();
+    let keys: Vec<String> = state.fields().into_iter().map(|field| field.key).collect();
+    let tags = keys.iter().position(|key| key == "tags").unwrap();
+    assert_eq!(keys[tags + 1], "environment");
+
+    let field = state.fields().into_iter().find(|field| field.key == "environment").unwrap();
+    let FieldKind::Choice { choices, selected } = field.kind else { panic!() };
+    let values: Vec<&str> = choices.iter().map(|choice| choice.value.as_str()).collect();
+    assert_eq!(values, ["", "dev", "staging", "prod"]);
+    assert_eq!(selected.value, "");
+}
+
+#[test]
+fn a_saved_environment_is_preselected_and_unknown_text_shows_as_not_set_but_is_kept() {
+    let mut saved = entry("sftp");
+    saved.environment = Some(" Production ".to_string());
+    assert_eq!(environment_selection(&FormState::new(&builtin(), Some(&saved)).unwrap()).value, "prod");
+
+    saved.environment = Some("qa".to_string());
+    let state = FormState::new(&builtin(), Some(&saved)).unwrap();
+    assert_eq!(environment_selection(&state).value, "");
+    assert_eq!(state.draft().environment, "qa");
+    assert!(state.check().is_ok());
+}
+
+#[test]
+fn choosing_an_environment_reaches_the_draft_and_the_saved_profile() {
+    let mut state = FormState::new(&builtin(), None).unwrap();
+    fill_required(&mut state);
+    state.set_choice("environment", "staging");
+
+    assert_eq!(state.draft().environment, "staging");
+    assert_eq!(environment_selection(&state).value, "staging");
+    assert!(state.check().is_ok());
+}
+
+#[test]
+fn picking_a_tier_or_not_set_replaces_an_unrecognised_saved_word() {
+    let mut saved = entry("sftp");
+    saved.environment = Some("qa".to_string());
+    let mut state = FormState::new(&builtin(), Some(&saved)).unwrap();
+
+    state.set_choice("environment", "");
+    assert_eq!(state.draft().environment, "");
+
+    state.set_choice("environment", "prod");
+    assert_eq!(state.draft().environment, "prod");
 }

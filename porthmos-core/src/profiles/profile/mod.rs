@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use porthmos_vfs::Target;
 use serde::{Deserialize, Serialize};
 
-use super::{PASSWORD_MARKER, labels::Labels};
+use super::{PASSWORD_MARKER, environment::EnvironmentTier, labels::Labels};
 
 pub const DEFAULT_PROTOCOL: &str = "sftp";
 
@@ -32,6 +32,8 @@ pub struct ConnectionProfile {
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub in_keyring: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
     #[serde(flatten)]
     pub options: BTreeMap<String, String>,
 }
@@ -50,6 +52,8 @@ struct StoredProfile {
     tags: Vec<String>,
     #[serde(default)]
     in_keyring: Vec<String>,
+    #[serde(default, deserialize_with = "super::environment::lenient_text")]
+    environment: Option<String>,
     #[serde(flatten)]
     options: BTreeMap<String, String>,
 }
@@ -66,6 +70,7 @@ impl From<StoredProfile> for ConnectionProfile {
             group: stored.group,
             tags: stored.tags,
             in_keyring: stored.in_keyring,
+            environment: stored.environment,
             options: stored.options,
         }
     }
@@ -82,6 +87,7 @@ impl std::fmt::Debug for ConnectionProfile {
             .field("group", &self.group)
             .field("tags", &self.tags)
             .field("in_keyring", &self.in_keyring)
+            .field("environment", &self.environment)
             .field("options", &self.options.keys().collect::<Vec<_>>())
             .finish()
     }
@@ -114,6 +120,7 @@ pub struct ConnectionEntry {
     pub tags: Vec<String>,
     pub saved_password: bool,
     pub in_keyring: Vec<String>,
+    pub environment: Option<String>,
     pub source: ConnectionSource,
 }
 
@@ -131,6 +138,7 @@ impl std::fmt::Debug for ConnectionEntry {
             .field("tags", &self.tags)
             .field("saved_password", &self.saved_password)
             .field("in_keyring", &self.in_keyring)
+            .field("environment", &self.environment)
             .field("source", &self.source)
             .finish()
     }
@@ -154,6 +162,7 @@ impl ConnectionEntry {
             tags: profile.tags,
             saved_password: profile.in_keyring.iter().any(|marker| marker == PASSWORD_MARKER),
             in_keyring: profile.in_keyring,
+            environment: profile.environment,
             source: ConnectionSource::Profile,
         }
     }
@@ -171,6 +180,7 @@ impl ConnectionEntry {
             tags: Vec::new(),
             saved_password: false,
             in_keyring: Vec::new(),
+            environment: None,
             source: ConnectionSource::SshConfig,
         }
     }
@@ -188,8 +198,13 @@ impl ConnectionEntry {
             tags: labels.tags,
             saved_password: false,
             in_keyring: Vec::new(),
+            environment: labels.environment,
             source,
         }
+    }
+
+    pub fn tier(&self) -> Option<EnvironmentTier> {
+        self.environment.as_deref().and_then(EnvironmentTier::parse)
     }
 
     pub fn option(&self, key: &str) -> Option<&str> {

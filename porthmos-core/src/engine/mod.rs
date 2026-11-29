@@ -16,7 +16,8 @@ use std::{
 
 pub use command::{Command, Location, LogId, Passphrase, RequestId, RunId, SessionId, TerminalId};
 pub use event::{
-    Event, LogState, MonitorState, PortsState, ServicesState, SnippetOutcome, SnippetResult, TunnelInfo, TunnelStatus,
+    AuditStatus, Event, LogState, MonitorState, PortsState, ServicesState, SnippetOutcome, SnippetResult, TunnelInfo,
+    TunnelStatus,
 };
 use host::Host;
 use porthmos_vfs::{Environment, FileSystem, Protocol, VfsPath};
@@ -105,6 +106,7 @@ pub(crate) enum Internal {
     KeyringProbed {
         available: bool,
     },
+    AuditVerified(AuditStatus),
     TunnelStarted {
         key: porthmos_tunnel::TunnelKey,
         session: SessionId,
@@ -250,6 +252,9 @@ pub(crate) struct Engine {
     pub(crate) tunnels: crate::config::tunnels::Tunnels,
     pub(crate) snippets: crate::config::snippets::Snippets,
     secrets: Secrets,
+    pub(crate) audit: Option<porthmos_audit::AuditLog>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) redaction: crate::config::RedactionSettings,
     last_used: handlers::LastUsedLog,
     reopen: handlers::ReopenState,
     reconnect: handlers::ReconnectState,
@@ -280,6 +285,7 @@ pub(crate) struct EngineParts {
     pub(crate) tunnels: crate::config::tunnels::Tunnels,
     pub(crate) snippets: crate::config::snippets::Snippets,
     pub(crate) secrets: Secrets,
+    pub(crate) redaction: crate::config::RedactionSettings,
     pub(crate) history: History,
     pub(crate) last_used: crate::last_used::LastUsed,
     pub(crate) edit: EditSettings,
@@ -345,6 +351,8 @@ impl Engine {
             tunnels: parts.tunnels,
             snippets: parts.snippets,
             secrets: parts.secrets,
+            audit: None,
+            redaction: parts.redaction,
             last_used: handlers::LastUsedLog::new(parts.last_used),
             reopen: handlers::ReopenState::new(parts.reopen),
             reconnect: handlers::ReconnectState::new(parts.reconnect),
@@ -527,9 +535,12 @@ impl Engine {
             Command::Search { request_id, location, root, pattern } => self.search(request_id, location, root, pattern),
             Command::CancelSearch => self.cancel_search(),
             Command::ListProfiles => self.list_profiles(),
+            Command::VerifyAudit => self.verify_audit(),
             Command::SaveProfile { original, draft } => self.save_profile(original, *draft),
             Command::DeleteProfile { name } => self.delete_profile(&name),
-            Command::SaveSshLabels { name, group, tags } => self.save_ssh_labels(&name, &group, &tags),
+            Command::SaveSshLabels { name, group, tags, environment } => {
+                self.save_ssh_labels(&name, &group, &tags, &environment)
+            }
             Command::MoveSshLabels { from, to } => self.move_ssh_labels(&from, &to),
             Command::ForgetSshLabels { name } => self.forget_ssh_labels(&name),
             Command::RememberSaveChoice { save } => self.remember_save_choice(save),
@@ -597,6 +608,7 @@ impl Engine {
                 }
             }
             Internal::KeyringProbed { available } => self.emit(Event::KeyringStatus { available }),
+            Internal::AuditVerified(status) => self.emit(Event::AuditVerified(status)),
             Internal::TunnelStarted { key, session, start, result } => self.tunnel_started(key, session, start, result),
             Internal::TunnelTick => self.tunnel_tick(),
             Internal::SnippetRan { run, connection, outcome } => self.snippet_ran(run, connection, outcome),

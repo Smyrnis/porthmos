@@ -11,13 +11,30 @@ use crate::dialogs::Typed;
 
 const UNAVAILABLE_PORT: u16 = 22;
 const PASSWORD: &str = "password";
-const COMMON_KEYS: [&str; 9] =
-    ["protocol", "name", "group", "tags", "host", "port", "username", "password", "remote_path"];
+const ENVIRONMENT: &str = "environment";
+const COMMON_KEYS: [&str; 10] =
+    ["protocol", "name", "group", "tags", ENVIRONMENT, "host", "port", "username", "password", "remote_path"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
     pub value: String,
     pub label: String,
+}
+
+pub fn environment_choices() -> Vec<Choice> {
+    [("", "Not set"), ("dev", "Development"), ("staging", "Staging"), ("prod", "Production")]
+        .into_iter()
+        .map(|(value, label)| Choice { value: value.to_string(), label: tr(label) })
+        .collect()
+}
+
+pub fn environment_choice(value: &str) -> Choice {
+    let choices = environment_choices();
+    choices.iter().find(|choice| choice.value == value).cloned().unwrap_or_else(|| choices[0].clone())
+}
+
+pub fn saved_environment(entry: &ConnectionEntry) -> String {
+    entry.tier().map(|tier| tier.as_str().to_string()).or_else(|| entry.environment.clone()).unwrap_or_default()
 }
 
 impl fmt::Display for Choice {
@@ -103,6 +120,7 @@ impl FormState {
                 values.insert("name".to_string(), entry.name.clone());
                 values.insert("group".to_string(), entry.group.clone().unwrap_or_default());
                 values.insert("tags".to_string(), entry.tags.join(", "));
+                values.insert(ENVIRONMENT.to_string(), saved_environment(entry));
                 values.insert("host".to_string(), entry.host.clone());
                 values.insert("port".to_string(), entry.port.to_string());
                 values.insert("username".to_string(), entry.username.clone());
@@ -115,7 +133,7 @@ impl FormState {
                 port_untouched = entry.port == form.port.default;
             }
             None => {
-                for key in ["name", "group", "tags", "host", "username", "remote_path"] {
+                for key in ["name", "group", "tags", ENVIRONMENT, "host", "username", "remote_path"] {
                     values.insert(key.to_string(), String::new());
                 }
                 values.insert("port".to_string(), form.port.default.to_string());
@@ -262,6 +280,16 @@ impl FormState {
         FieldView { key: key.to_string(), label: label.to_string(), required, kind: FieldKind::Text(value) }
     }
 
+    fn environment_view(&self) -> FieldView {
+        let selected = environment_choice(self.values.get(ENVIRONMENT).map_or("", String::as_str));
+        FieldView {
+            key: ENVIRONMENT.to_string(),
+            label: "Environment".to_string(),
+            required: false,
+            kind: FieldKind::Choice { choices: environment_choices(), selected },
+        }
+    }
+
     pub fn fields(&self) -> Vec<FieldView> {
         let form = self.form();
         let choices = self.protocol_choices();
@@ -276,6 +304,7 @@ impl FormState {
             self.text_view("name", "Name", true),
             self.text_view("group", "Group", false),
             self.text_view("tags", "Tags", false),
+            self.environment_view(),
             self.text_view("host", form.host.label, form.host.required),
             self.text_view("port", form.port.label, false),
             self.text_view("username", form.username.label, form.username.required),
@@ -337,6 +366,7 @@ impl FormState {
             remote_path: text("remote_path"),
             group: text("group"),
             tags: text("tags"),
+            environment: text(ENVIRONMENT),
             ..ProfileDraft::default()
         };
         for field in &form.options {

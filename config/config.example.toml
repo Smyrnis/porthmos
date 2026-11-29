@@ -117,6 +117,22 @@ interval_seconds = 10
 max_lines = 20000
 initial_lines = 500
 
+# Files that must never leave your machine when an AI agent reads a remote
+# file. Porthmos already withholds .env files, private keys, credentials files
+# and anything under ~/.ssh except public keys, known_hosts and config. A
+# pattern with no "/" matches a file name anywhere ("*.vault"); one with a "/"
+# matches the whole path ("/srv/secret/**"). "*" stays inside one folder and
+# "**" crosses folders. The lists below add to the built-in ones; they never
+# remove from them.
+#
+#   [redaction]
+#   never_send_paths = ["*.vault", "/etc/myapp/secrets/**"]
+#
+# One connection can have its own extra patterns, named like the connection:
+#
+#   [redaction.hosts.prod-web-1]
+#   never_send_paths = ["/srv/customers/**"]
+
 # Key bindings. A key is written as a name ("f5", "tab", "enter", "esc",
 # "space", "up", "down", "left", "right", "home", "end", "backspace",
 # "delete" or a single character such as "c" or "?"), optionally prefixed with

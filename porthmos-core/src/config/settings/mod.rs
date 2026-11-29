@@ -188,6 +188,12 @@ impl Default for LogsSettings {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RedactionSettings {
+    pub never_send_paths: Vec<String>,
+    pub hosts: std::collections::BTreeMap<String, Vec<String>>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Settings {
     pub panel: PanelSettings,
@@ -200,6 +206,7 @@ pub struct Settings {
     pub connection: ConnectionSettings,
     pub refresh: RefreshSettings,
     pub logs: LogsSettings,
+    pub redaction: RedactionSettings,
     pub language: Option<String>,
     pub frontend: toml::Table,
 }
@@ -226,6 +233,8 @@ pub(crate) struct SettingsFile {
     pub refresh: RefreshSettingsFile,
     #[serde(default)]
     pub logs: LogsSettingsFile,
+    #[serde(default)]
+    pub redaction: RedactionSettingsFile,
     #[serde(default)]
     pub general: GeneralSettingsFile,
     #[serde(flatten)]
@@ -275,6 +284,12 @@ pub(crate) struct RefreshGroupFile {
 pub(crate) struct LogsSettingsFile {
     pub max_lines: Option<toml::Value>,
     pub initial_lines: Option<toml::Value>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub(crate) struct RedactionSettingsFile {
+    pub never_send_paths: Option<toml::Value>,
+    pub hosts: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -360,6 +375,50 @@ fn logs_value(
             default
         }
     }
+}
+
+fn path_list(key: &str, value: Option<toml::Value>, warnings: &mut Vec<String>) -> Vec<String> {
+    let Some(value) = value else {
+        return Vec::new();
+    };
+    let listed: Option<Vec<String>> = match value {
+        toml::Value::Array(items) => items
+            .into_iter()
+            .map(|item| match item {
+                toml::Value::String(text) => Some(text.trim().to_string()),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
+    };
+    match listed {
+        Some(paths) => paths.into_iter().filter(|path| !path.is_empty()).collect(),
+        None => {
+            warnings.push(format!("{key} must be a list of text, using none"));
+            Vec::new()
+        }
+    }
+}
+
+fn redaction_from_file(file: RedactionSettingsFile, warnings: &mut Vec<String>) -> RedactionSettings {
+    let never_send_paths = path_list("redaction.never_send_paths", file.never_send_paths, warnings);
+    let mut hosts = std::collections::BTreeMap::new();
+    match file.hosts {
+        None => {}
+        Some(toml::Value::Table(table)) => {
+            for (name, value) in table {
+                match value {
+                    toml::Value::Table(mut entry) => {
+                        let key = format!("redaction.hosts.{name}.never_send_paths");
+                        hosts.insert(name, path_list(&key, entry.remove("never_send_paths"), warnings));
+                    }
+                    _ => warnings.push(format!("redaction.hosts.{name} must be a table, ignoring it")),
+                }
+            }
+        }
+        Some(_) => warnings.push("redaction.hosts must be a table of connections, ignoring it".to_string()),
+    }
+    RedactionSettings { never_send_paths, hosts }
 }
 
 pub(crate) fn settings_from_file(file: SettingsFile) -> (Settings, Vec<String>) {
@@ -507,6 +566,8 @@ pub(crate) fn settings_from_file(file: SettingsFile) -> (Settings, Vec<String>) 
         ),
     };
 
+    let redaction = redaction_from_file(file.redaction, &mut warnings);
+
     (
         Settings {
             panel: PanelSettings { show_hidden, sort: SortSpec { key, order } },
@@ -534,6 +595,7 @@ pub(crate) fn settings_from_file(file: SettingsFile) -> (Settings, Vec<String>) 
             connection: ConnectionSettings { reconnect: file.connection.reconnect.unwrap_or(false) },
             refresh,
             logs,
+            redaction,
             language,
             frontend: file.frontend,
         },

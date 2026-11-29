@@ -29,6 +29,7 @@ fn settings_from_file_accepts_valid_panel_values() {
         connection: ConnectionSettingsFile::default(),
         refresh: RefreshSettingsFile::default(),
         logs: LogsSettingsFile::default(),
+        redaction: RedactionSettingsFile::default(),
         general: GeneralSettingsFile::default(),
     };
 
@@ -54,6 +55,7 @@ fn settings_from_file_falls_back_and_warns_on_an_unknown_sort_key() {
         connection: ConnectionSettingsFile::default(),
         refresh: RefreshSettingsFile::default(),
         logs: LogsSettingsFile::default(),
+        redaction: RedactionSettingsFile::default(),
         general: GeneralSettingsFile::default(),
     };
 
@@ -769,4 +771,79 @@ fn the_example_config_documents_both_logs_keys() {
     assert!(example.contains("\n[logs]\n"));
     assert!(example.contains("\nmax_lines = 20000\n"));
     assert!(example.contains("\ninitial_lines = 500\n"));
+}
+
+#[test]
+fn a_file_without_a_redaction_table_has_no_extra_paths_and_no_warning() {
+    let (settings, warnings) = parsed("[panel]\nshow_hidden = true\n");
+
+    assert_eq!(settings.redaction, RedactionSettings::default());
+    assert!(settings.redaction.never_send_paths.is_empty());
+    assert!(settings.redaction.hosts.is_empty());
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[test]
+fn the_global_and_per_connection_path_lists_are_read() {
+    let (settings, warnings) = parsed(
+        "[redaction]\nnever_send_paths = [\"**/*.vault\", \" /etc/shadow \"]\n\
+         [redaction.hosts.prod-1]\nnever_send_paths = [\"/srv/secret/**\"]\n\
+         [redaction.hosts.\"db host\"]\nnever_send_paths = []\n",
+    );
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.redaction.never_send_paths, vec!["**/*.vault".to_string(), "/etc/shadow".to_string()]);
+    assert_eq!(settings.redaction.hosts["prod-1"], vec!["/srv/secret/**".to_string()]);
+    assert!(settings.redaction.hosts["db host"].is_empty());
+}
+
+#[test]
+fn blank_entries_are_dropped_from_a_path_list() {
+    let (settings, warnings) = parsed("[redaction]\nnever_send_paths = [\"\", \"  \", \"*.key\"]\n");
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.redaction.never_send_paths, vec!["*.key".to_string()]);
+}
+
+#[test]
+fn a_global_list_that_is_not_a_list_of_text_warns_and_is_ignored() {
+    for value in ["\"*.key\"", "5", "[1, 2]", "[\"a\", 3]"] {
+        let (settings, warnings) = parsed(&format!("[redaction]\nnever_send_paths = {value}\n"));
+
+        assert!(settings.redaction.never_send_paths.is_empty(), "{value}");
+        assert_eq!(
+            warnings,
+            vec!["redaction.never_send_paths must be a list of text, using none".to_string()],
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn a_bad_connection_list_only_loses_that_connection() {
+    let (settings, warnings) = parsed(
+        "[redaction.hosts.a]\nnever_send_paths = \"oops\"\n[redaction.hosts.b]\nnever_send_paths = [\"/b/**\"]\n",
+    );
+
+    assert!(settings.redaction.hosts["a"].is_empty());
+    assert_eq!(settings.redaction.hosts["b"], vec!["/b/**".to_string()]);
+    assert_eq!(warnings, vec!["redaction.hosts.a.never_send_paths must be a list of text, using none".to_string()]);
+}
+
+#[test]
+fn hosts_that_is_not_a_table_or_has_a_non_table_entry_warns_and_is_ignored() {
+    let (settings, warnings) = parsed("[redaction]\nhosts = 3\n");
+    assert!(settings.redaction.hosts.is_empty());
+    assert_eq!(warnings, vec!["redaction.hosts must be a table of connections, ignoring it".to_string()]);
+
+    let (settings, warnings) = parsed("[redaction.hosts]\nweb = \"x\"\n");
+    assert!(settings.redaction.hosts.is_empty());
+    assert_eq!(warnings, vec!["redaction.hosts.web must be a table, ignoring it".to_string()]);
+}
+
+#[test]
+fn the_redaction_table_is_not_left_in_the_frontend_settings() {
+    let (settings, _) = parsed("[redaction]\nnever_send_paths = [\"*.key\"]\n");
+
+    assert!(!settings.frontend.contains_key("redaction"));
 }

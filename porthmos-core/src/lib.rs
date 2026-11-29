@@ -47,13 +47,13 @@ pub use config::snippets::{
     runs_commands as snippet_protocol_runs_commands, template as snippet_template,
 };
 pub use config::{
-    ConnectionSettings, LogsSettings, RefreshSetting, RefreshSettings, RefreshTab, ReopenMode, SearchSettings,
-    StartupSettings, UpdateMode, UpdateSettings,
+    ConnectionSettings, LogsSettings, RedactionSettings, RefreshSetting, RefreshSettings, RefreshTab, ReopenMode,
+    SearchSettings, StartupSettings, UpdateMode, UpdateSettings,
 };
 pub use connection_state::ConnectionState;
 pub use engine::{
-    Command, Event, Location, LogId, LogState, MonitorState, Passphrase, PortsState, RequestId, RunId, ServicesState,
-    SessionId, SnippetOutcome, SnippetResult, TerminalId, TunnelInfo, TunnelStatus,
+    AuditStatus, Command, Event, Location, LogId, LogState, MonitorState, Passphrase, PortsState, RequestId, RunId,
+    ServicesState, SessionId, SnippetOutcome, SnippetResult, TerminalId, TunnelInfo, TunnelStatus,
 };
 pub use error::{
     Severity, connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message,
@@ -89,6 +89,7 @@ pub use porthmos_vfs::{
     Metadata, OptionField, OptionKind, PortField, Protocol, ProtocolError, Question, SearchEvent, SearchQuery,
     ShellInvocation, ShellSize, ShellStream, Target, VfsPath, glob_match,
 };
+pub use profiles::EnvironmentTier;
 pub use protocol_info::ProtocolInfo;
 pub use reopen::offer_summary;
 pub use size_text::size_text;
@@ -377,6 +378,7 @@ impl CoreBuilder {
             tunnels,
             snippets,
             secrets: self.secrets.unwrap_or_else(secrets::Secrets::native),
+            redaction: self.settings.redaction,
             history,
             last_used,
             edit: self.settings.edit,
@@ -400,6 +402,7 @@ impl CoreBuilder {
         let (finished_sender, finished) = tokio::sync::watch::channel(false);
         let mut engine = Engine::new(parts, events.clone(), internal);
         engine.finished = Some(finished_sender);
+        engine.open_audit();
         if let Some(warning) = history_warning {
             engine.report(Severity::Warning, warning);
         }
