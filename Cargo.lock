@@ -4945,6 +4945,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "porthmos-audit"
+version = "2026.5.0-dev.4"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
 name = "porthmos-core"
 version = "2026.5.0-dev.4"
 dependencies = [
@@ -4955,11 +4966,13 @@ dependencies = [
  "futures-util",
  "keyring-core",
  "libc",
+ "porthmos-audit",
  "porthmos-ftp",
  "porthmos-highlight",
  "porthmos-keys",
  "porthmos-lfs",
  "porthmos-monitor",
+ "porthmos-redact",
  "porthmos-s3",
  "porthmos-scp",
  "porthmos-sftp",
@@ -5071,6 +5084,13 @@ dependencies = [
 [[package]]
 name = "porthmos-monitor"
 version = "2026.5.0-dev.4"
+
+[[package]]
+name = "porthmos-redact"
+version = "2026.5.0-dev.4"
+dependencies = [
+ "regex",
+]
 
 [[package]]
 name = "porthmos-release"
