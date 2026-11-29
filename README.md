@@ -48,6 +48,12 @@ stable release yet. For other ways to install or building from source, see
 | [Updates and release channels](documentation/general/updates.md) | Background updates and the preview channel |
 | [Project layout](documentation/general/project-layout.md) | The Cargo workspace and its crates |
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities as described in
+[SECURITY.md](SECURITY.md). Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
