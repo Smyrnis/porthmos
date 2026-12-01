@@ -55,6 +55,7 @@ pub enum Outcome {
     Cancelled,
     Approved,
     Declined,
+    Requested,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

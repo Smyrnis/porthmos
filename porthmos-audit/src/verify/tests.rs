@@ -263,3 +263,13 @@ fn verify_never_modifies_the_file() {
     assert_eq!(fs::read(&path).unwrap(), before);
     assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
 }
+
+#[test]
+fn chain_with_requested_then_ok_is_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("audit.jsonl");
+    let log = crate::AuditLog::open(&path, || at(0)).unwrap();
+    log.append(Entry { outcome: Outcome::Requested, ..entry(0) }).unwrap();
+    log.append(entry(1)).unwrap();
+    assert_eq!(verify(&path).unwrap(), Verdict::Intact { records: 2 });
+}

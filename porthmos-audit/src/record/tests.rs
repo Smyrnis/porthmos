@@ -130,3 +130,17 @@ fn the_time_keeps_whole_seconds_only() {
     let line = serde_json::to_string(&record).unwrap();
     assert!(line.contains(r#""time":"2026-01-02T03:04:05Z""#));
 }
+
+#[test]
+fn requested_outcome_round_trips_as_lowercase_text() {
+    let record = seal(Entry { outcome: Outcome::Requested, ..entry() }, 0, at(), GENESIS).unwrap();
+    let line = record.to_line();
+    assert!(line.contains(r#""outcome":"requested""#));
+    assert_eq!(crate::verify::read_record(line.as_bytes()).unwrap(), record);
+}
+
+#[test]
+fn requested_record_hash_matches_golden_vector() {
+    let record = seal(Entry { outcome: Outcome::Requested, ..entry() }, 0, at(), GENESIS).unwrap();
+    assert_eq!(record.hash, "f5b9ef433de0e11714dd379a43ea8f1d345d70106d441462e34111d4f8a1b2c7");
+}
