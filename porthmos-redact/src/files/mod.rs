@@ -64,6 +64,7 @@ impl PathRules {
 
     pub fn withheld(&self, path: &str) -> bool {
         let normalized = normalize(path);
+        let normalized = normalized.trim_end_matches('/');
         let mut components: Vec<&str> = normalized.split('/').collect();
         if components.contains(&PARENT) {
             return true;
@@ -72,7 +73,7 @@ impl PathRules {
         if components.contains(&SSH_FOLDER) && !name.ends_with(SSH_PUBLIC_SUFFIX) && !SSH_PUBLIC_NAMES.contains(&name) {
             return true;
         }
-        BUILT_INS.iter().chain(self.extras.iter()).any(|glob| glob.matches_normalized(&normalized))
+        BUILT_INS.iter().chain(self.extras.iter()).any(|glob| glob.matches_normalized(normalized))
     }
 }
 

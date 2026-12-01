@@ -123,3 +123,21 @@ fn empty_input_is_clean_and_empty() {
     assert_eq!(redacted.text, "");
     assert_eq!(redacted.total, 0);
 }
+
+#[test]
+fn trailing_separators_do_not_hide_a_secret_name() {
+    for path in [
+        "/home/u/.env/",
+        "/home/u/.env//",
+        "/home/u/.ENV///",
+        "id_rsa/",
+        "C:\\Users\\u\\.env\\",
+        "/home/u/.ssh/id_ed25519/",
+    ] {
+        assert!(rules().withheld(path), "{path} should be withheld");
+    }
+    for path in ["/home/u/", "/", "//", "", "/home/u/.ssh/", "/home/u/.ssh/known_hosts/"] {
+        assert!(!rules().withheld(path), "{path} should not be withheld");
+    }
+    assert!(rules().withheld("a/../"));
+}
