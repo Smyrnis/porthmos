@@ -273,3 +273,52 @@ fn text_or_gives_the_fallback_for_a_key_that_is_not_in_the_file() {
 fn text_or_gives_the_translation_for_a_key_that_is_in_the_file() {
     assert_eq!(text_or_in("en", "common.cancel", "ignored"), "Cancel");
 }
+
+const BROKER_KEYS: [&str; 18] = [
+    "audit.unavailable",
+    "audit.write_failed",
+    "tool.unknown",
+    "tool.bad_arguments",
+    "tool.not_connected",
+    "tool.unsupported",
+    "tool.declined",
+    "tool.timed_out",
+    "tool.cancelled",
+    "tool.withheld",
+    "tool.failed",
+    "tool.stopped",
+    "tool.busy",
+    "tool.denied.tool_denied",
+    "tool.denied.tool_not_allowed",
+    "tool.denied.connection_denied",
+    "tool.denied.risk_not_permitted",
+    "tool.denied.level_not_available",
+];
+
+#[test]
+fn every_new_i18n_key_exists_in_english_and_greek() {
+    for file in ["en.yml", "el.yml"] {
+        let entries = flatten_locale(file);
+        for key in BROKER_KEYS {
+            let value = &entries.iter().find(|(name, _)| name == key).unwrap_or_else(|| panic!("{file} lacks {key}")).1;
+            assert!(!value.is_empty(), "{file} {key}");
+        }
+    }
+    let english = flatten_locale("en.yml");
+    let greek = flatten_locale("el.yml");
+    for key in BROKER_KEYS {
+        let text = |entries: &[(String, String)]| entries.iter().find(|(name, _)| name == key).unwrap().1.clone();
+        assert_ne!(text(&english), text(&greek), "{key} is not translated");
+    }
+}
+
+#[test]
+fn the_withheld_tool_text_states_both_reasons_without_blaming_secrets() {
+    assert_eq!(
+        text_in("en", "tool.withheld"),
+        "The result was withheld: a rule blocks that path or the output is not plain text"
+    );
+    let greek = text_in("el", "tool.withheld");
+    assert!(greek.contains("παρακρατήθηκε"), "{greek}");
+    assert!(!greek.contains("αποσύρθηκε"), "{greek}");
+}

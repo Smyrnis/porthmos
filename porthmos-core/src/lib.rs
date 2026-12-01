@@ -53,7 +53,8 @@ pub use config::{
 pub use connection_state::ConnectionState;
 pub use engine::{
     AuditStatus, Command, Event, Location, LogId, LogState, MonitorState, Passphrase, PortsState, RequestId, RunId,
-    ServicesState, SessionId, SnippetOutcome, SnippetResult, TerminalId, TunnelInfo, TunnelStatus,
+    ServicesState, SessionId, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments, ToolListing,
+    ToolReply, TunnelInfo, TunnelStatus,
 };
 pub use error::{
     Severity, connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message,

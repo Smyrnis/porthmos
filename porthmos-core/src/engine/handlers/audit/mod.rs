@@ -13,6 +13,7 @@ impl Engine {
                 self.report(Severity::Warning, i18n::text_with("audit.open_failed", &[("error", &error.to_string())]));
             }
         }
+        self.tool_run.use_audit(self.audit.clone());
     }
 
     pub(crate) fn verify_audit(&self) {
@@ -30,7 +31,6 @@ impl Engine {
         });
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn path_rules_for(&self, connection: &str) -> PathRules {
         let mut globs = self.redaction.never_send_paths.clone();
         if let Some(extra) = self.redaction.hosts.get(connection) {

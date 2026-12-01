@@ -1143,7 +1143,7 @@ fn saving_a_profile_with_an_environment_stores_the_canonical_word() {
     t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(new) });
 
     assert_eq!(saved(&t)[0].environment.as_deref(), Some("prod"));
-    assert_eq!(t.engine.environment_of("prod"), Some(crate::profiles::EnvironmentTier::Prod));
+    assert_eq!(t.engine.tool_tier("prod"), Some(porthmos_broker::Tier::Prod));
 }
 
 #[test]
@@ -1156,7 +1156,7 @@ fn an_empty_environment_removes_an_existing_one() {
     t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
 
     assert_eq!(saved(&t)[0].environment, None);
-    assert_eq!(t.engine.environment_of("prod"), None);
+    assert_eq!(t.engine.tool_tier("prod"), None);
 }
 
 #[test]
@@ -1204,7 +1204,7 @@ fn saving_ssh_labels_with_an_environment_stores_it_for_the_host() {
 
     let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
     assert_eq!(labels["web1"].environment.as_deref(), Some("staging"));
-    assert_eq!(t.engine.environment_of("web1"), Some(crate::profiles::EnvironmentTier::Staging));
+    assert_eq!(t.engine.tool_tier("web1"), Some(porthmos_broker::Tier::Staging));
 }
 
 #[test]
@@ -1245,7 +1245,7 @@ fn clearing_the_environment_on_an_ssh_host_removes_it_but_keeps_the_other_labels
 }
 
 #[test]
-fn the_tier_is_none_for_unknown_names_unset_tiers_and_orphan_labels() {
+fn the_tool_tier_is_none_only_for_an_unset_label_and_prod_for_unknown_names_and_orphan_labels() {
     let t = engine_discovering(&["web1", "web2"]);
     store::save_ssh_labels(
         &t.engine.host.paths,
@@ -1260,10 +1260,10 @@ fn the_tier_is_none_for_unknown_names_unset_tiers_and_orphan_labels() {
     )
     .unwrap();
 
-    assert_eq!(t.engine.environment_of("web1"), Some(crate::profiles::EnvironmentTier::Prod));
-    assert_eq!(t.engine.environment_of("web2"), None);
-    assert_eq!(t.engine.environment_of("nobody"), None);
-    assert_eq!(t.engine.environment_of("gone"), None);
+    assert_eq!(t.engine.tool_tier("web1"), Some(porthmos_broker::Tier::Prod));
+    assert_eq!(t.engine.tool_tier("web2"), None);
+    assert_eq!(t.engine.tool_tier("nobody"), Some(porthmos_broker::Tier::Prod));
+    assert_eq!(t.engine.tool_tier("gone"), Some(porthmos_broker::Tier::Prod));
 }
 
 #[test]
@@ -1277,7 +1277,7 @@ fn editing_a_profile_leaves_an_unrecognised_environment_as_written() {
 
     assert_eq!(saved(&t)[0].environment.as_deref(), Some("qa-eu"));
     assert_eq!(saved(&t)[0].host, "other-host");
-    assert_eq!(t.engine.environment_of("prod"), None);
+    assert_eq!(t.engine.tool_tier("prod"), Some(porthmos_broker::Tier::Prod));
 }
 
 #[test]

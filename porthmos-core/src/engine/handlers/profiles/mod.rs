@@ -9,8 +9,8 @@ use super::super::{Engine, Event};
 use crate::{
     Severity,
     profiles::{
-        self, ConnectionEntry, ConnectionSource, EnvironmentTier, Labels, PASSWORD_MARKER, ProfileDraft,
-        draft::environment_word, labels, store,
+        self, ConnectionEntry, ConnectionSource, Labels, PASSWORD_MARKER, ProfileDraft, draft::environment_word,
+        labels, store,
     },
     secrets::SecretKey,
 };
@@ -18,15 +18,6 @@ use crate::{
 impl Engine {
     pub(crate) fn all_profiles(&self) -> anyhow::Result<Vec<ConnectionEntry>> {
         profiles::list_all(&self.host.paths, &self.host.protocols, &self.host.env)
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn environment_of(&self, connection: &str) -> Option<EnvironmentTier> {
-        self.all_profiles()
-            .ok()?
-            .iter()
-            .find(|entry| entry.name == connection && !entry.source.is_orphan_labels())
-            .and_then(ConnectionEntry::tier)
     }
 
     pub(crate) fn names_a_live_connection(&self, name: &str) -> bool {

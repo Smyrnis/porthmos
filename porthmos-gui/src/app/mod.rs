@@ -1061,6 +1061,7 @@ impl App {
             Event::AuthorizedKeys { connection, outcome } => self.authorized_keys_arrived(&connection, outcome),
             Event::Snippets(rows) => self.snippets_arrived(rows),
             Event::SnippetRan { run, connection, outcome } => self.snippet_outcome_arrived(run, &connection, outcome),
+            Event::ToolFinished { .. } | Event::Tools(_) => {}
             Event::Tunnels(rows) => self.tunnels_arrived(rows),
             Event::TunnelStatus { key, status } => self.tunnel_status_arrived(&key, status),
             Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),

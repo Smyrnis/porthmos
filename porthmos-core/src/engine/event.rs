@@ -64,6 +64,20 @@ pub enum SnippetOutcome {
     Failed(Message),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolReply {
+    pub text: String,
+    pub truncated: bool,
+    pub redactions: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolListing {
+    pub name: String,
+    pub description: String,
+    pub schema: String,
+}
+
 #[derive(Debug, Clone)]
 pub enum MonitorState {
     Snapshot(Box<crate::HealthSnapshot>),
@@ -167,6 +181,8 @@ pub enum Event {
     KeyInstalled { connection: String, fingerprint: String, added: bool },
     Snippets(Vec<Snippet>),
     SnippetRan { run: RunId, connection: String, outcome: SnippetOutcome },
+    ToolFinished { call: RunId, outcome: Result<ToolReply, Message> },
+    Tools(Vec<ToolListing>),
     Tunnels(Vec<TunnelInfo>),
     TunnelStatus { key: TunnelKey, status: TunnelStatus },
     TunnelStats(Vec<(TunnelKey, StatsSnapshot)>),

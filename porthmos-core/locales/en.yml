@@ -569,6 +569,26 @@ names:
   exists: "\"%{name}\" already exists"
 audit:
   open_failed: "The audit log can't be opened: %{error}"
+  unavailable: "The audit log isn't available, so nothing was run"
+  write_failed: "The audit log couldn't record the result, so it was discarded"
+tool:
+  unknown: "That tool doesn't exist"
+  bad_arguments: "The tool arguments aren't valid: %{field}"
+  not_connected: "%{name} isn't connected"
+  unsupported: "This connection can't run tools"
+  declined: "The call was declined"
+  timed_out: "The tool took too long and was stopped"
+  cancelled: "The tool call was cancelled"
+  withheld: "The result was withheld: a rule blocks that path or the output is not plain text"
+  failed: "The tool failed: %{reason}"
+  stopped: "The tool call stopped unexpectedly"
+  busy: "A tool call with this id is already running"
+  denied:
+    tool_denied: "The policy doesn't allow this tool"
+    tool_not_allowed: "This tool isn't on the allowed list"
+    connection_denied: "The policy doesn't allow this tool on this connection"
+    risk_not_permitted: "Agents can only use read-only tools"
+    level_not_available: "This permission level isn't available yet"
 draft:
   empty: "%{label} can't be empty"
   choice: "%{label} must be one of: %{choices}"

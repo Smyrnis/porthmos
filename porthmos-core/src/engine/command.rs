@@ -44,6 +44,31 @@ impl std::fmt::Debug for Passphrase {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct ToolArguments(String);
+
+impl ToolArguments {
+    pub fn new(text: String) -> Self {
+        Self(text)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for ToolArguments {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ToolArguments(<redacted>)")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ToolActor {
+    User,
+    Agent(String),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Location {
     Local,
@@ -131,6 +156,9 @@ pub enum Command {
     DeleteSnippet { name: String },
     RunSnippet { run: RunId, command: String, connections: Vec<String> },
     CancelSnippetRun { run: RunId, connection: Option<String> },
+    RunTool { call: RunId, actor: ToolActor, connection: String, tool: String, arguments: ToolArguments },
+    CancelTool { call: RunId },
+    ListTools { actor: ToolActor },
     SaveTunnel { original: Option<TunnelKey>, spec: Box<TunnelSpec> },
     DeleteTunnel { key: TunnelKey },
     StartTunnel { key: TunnelKey },

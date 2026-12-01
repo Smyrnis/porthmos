@@ -14,10 +14,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub use command::{Command, Location, LogId, Passphrase, RequestId, RunId, SessionId, TerminalId};
+pub use command::{
+    Command, Location, LogId, Passphrase, RequestId, RunId, SessionId, TerminalId, ToolActor, ToolArguments,
+};
 pub use event::{
-    AuditStatus, Event, LogState, MonitorState, PortsState, ServicesState, SnippetOutcome, SnippetResult, TunnelInfo,
-    TunnelStatus,
+    AuditStatus, Event, LogState, MonitorState, PortsState, ServicesState, SnippetOutcome, SnippetResult, ToolListing,
+    ToolReply, TunnelInfo, TunnelStatus,
 };
 use host::Host;
 use porthmos_vfs::{Environment, FileSystem, Protocol, VfsPath};
@@ -118,6 +120,11 @@ pub(crate) enum Internal {
         run: RunId,
         connection: String,
         outcome: SnippetOutcome,
+    },
+    ToolFinished {
+        call: RunId,
+        generation: u64,
+        outcome: Result<ToolReply, Message>,
     },
     Monitor {
         session: SessionId,
@@ -253,13 +260,13 @@ pub(crate) struct Engine {
     pub(crate) snippets: crate::config::snippets::Snippets,
     secrets: Secrets,
     pub(crate) audit: Option<porthmos_audit::AuditLog>,
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) redaction: crate::config::RedactionSettings,
     last_used: handlers::LastUsedLog,
     reopen: handlers::ReopenState,
     reconnect: handlers::ReconnectState,
     tunnel_run: handlers::TunnelRun,
     snippet_run: handlers::SnippetRun,
+    tool_run: handlers::ToolRun,
     monitor_run: handlers::MonitorRun,
     ports_run: handlers::Fetches<()>,
     services_run: handlers::Fetches<porthmos_monitor::ServicesSnapshot>,
@@ -358,6 +365,7 @@ impl Engine {
             reconnect: handlers::ReconnectState::new(parts.reconnect),
             tunnel_run: handlers::TunnelRun::default(),
             snippet_run: handlers::SnippetRun::default(),
+            tool_run: handlers::ToolRun::new(),
             monitor_run: handlers::MonitorRun::default(),
             ports_run: handlers::Fetches::default(),
             services_run: handlers::Fetches::default(),
@@ -475,6 +483,11 @@ impl Engine {
             Command::DeleteSnippet { name } => self.delete_snippet(&name),
             Command::RunSnippet { run, command, connections } => self.run_snippet(run, command, connections),
             Command::CancelSnippetRun { run, connection } => self.cancel_snippet_run(run, connection),
+            Command::RunTool { call, actor, connection, tool, arguments } => {
+                self.run_tool(call, actor, connection, tool, arguments)
+            }
+            Command::CancelTool { call } => self.cancel_tool(call),
+            Command::ListTools { actor } => self.list_tools(&actor),
             Command::SaveTunnel { original, spec } => self.save_tunnel(original, *spec),
             Command::DeleteTunnel { key } => self.delete_tunnel(&key),
             Command::StartTunnel { key } => self.start_tunnel(&key),
@@ -612,6 +625,7 @@ impl Engine {
             Internal::TunnelStarted { key, session, start, result } => self.tunnel_started(key, session, start, result),
             Internal::TunnelTick => self.tunnel_tick(),
             Internal::SnippetRan { run, connection, outcome } => self.snippet_ran(run, connection, outcome),
+            Internal::ToolFinished { call, generation, outcome } => self.tool_finished(call, generation, outcome),
             Internal::Monitor { session, generation, update } => self.monitor_update(session, generation, update),
             Internal::Ports { session, generation, update } => self.ports_update(session, generation, update),
             Internal::Services { session, generation, update } => self.services_update(session, generation, update),

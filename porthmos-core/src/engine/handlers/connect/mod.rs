@@ -203,6 +203,7 @@ impl Engine {
         self.stop_services(session);
         self.lose_logs_of(session);
         self.lose_snippets_of(session);
+        self.lose_tools_of(session);
         self.stop_tunnels_of(session);
         let was_lost = self.book.lost_sessions.remove(&session);
         self.keep_folder_for_reconnect(session, &live.name, was_lost);
