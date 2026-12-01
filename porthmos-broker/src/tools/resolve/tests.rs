@@ -26,7 +26,7 @@ async fn phase_one_prints_only_the_resolved_path_and_never_reads_content() {
 
     let commands = runner.commands();
     assert_eq!(commands.len(), 2);
-    assert!(commands[0].starts_with("p='notes.txt'; readlink -f -- \"$p\""));
+    assert!(commands[0].starts_with("p='notes.txt'; if r=$(readlink -f -- \"$p\""));
     assert!(commands[0].contains("realpath -- \"$p\""));
     for reader in ["cat", "head", "tail", "grep", "less", "sed", "awk", "< "] {
         assert!(!commands[0].split_whitespace().any(|word| word == reader), "phase one uses {reader}");
@@ -129,7 +129,7 @@ fn preview_is_phase_one_then_a_line_about_the_read_that_follows() {
     let shown = preview("a b", |quoted| format!("cat -- {quoted}"));
 
     let (first, second) = shown.split_once('\n').unwrap();
-    assert!(first.starts_with("p='a b'; readlink -f"));
+    assert!(first.starts_with("p='a b'; if r=$(readlink -f"));
     assert_eq!(second, "the read command follows once the server has resolved the path: cat -- <resolved path>");
 }
 
@@ -142,7 +142,7 @@ mod real_shell {
     use porthmos_vfs::CommandRunner;
 
     use super::*;
-    use crate::tools::testing::{LocalShell, without_readlink};
+    use crate::tools::testing::{LocalShell, with_shims, without_readlink};
 
     const SECRET: &str = "SECRET-CONTENT";
 
@@ -211,6 +211,40 @@ mod real_shell {
                 );
             }
         }
+    }
+
+    async fn resolved_with_shims(shims: &[(&str, &str)]) -> (Option<u32>, String) {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        symlink("missing", root.join("dangling")).unwrap();
+        let path = with_shims(&root, shims);
+        let shell = LocalShell { cwd: Some(root), path: Some(path) };
+        let found = shell.run_with_input("sh -s", resolve_script("dangling").as_bytes()).await.unwrap();
+        (found.status, String::from_utf8(found.stdout).unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_readlink_that_prints_a_partial_path_and_fails_leaves_stdout_empty() {
+        let (status, stdout) = resolved_with_shims(&[
+            ("readlink", "printf '/partial/dangling\\n'; exit 1"),
+            ("realpath", "exit 1"),
+        ])
+        .await;
+
+        assert_ne!(status, Some(0));
+        assert_eq!(stdout, "");
+    }
+
+    #[tokio::test]
+    async fn only_the_command_that_succeeds_prints_its_path() {
+        let (status, stdout) = resolved_with_shims(&[
+            ("readlink", "printf '/partial/dangling\\n'; exit 1"),
+            ("realpath", "printf '/real/path\\n'"),
+        ])
+        .await;
+
+        assert_eq!(status, Some(0));
+        assert_eq!(stdout, "/real/path\n");
     }
 
     #[tokio::test]

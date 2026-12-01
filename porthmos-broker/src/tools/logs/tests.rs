@@ -81,7 +81,7 @@ async fn read_logs_path_goes_through_the_same_resolve_and_rules() {
     let runner = resolving("/srv/app/.env", b"SECRET=1\n", &["tail"]);
     assert_eq!(run(&ReadLogs, &runner, json!({"path": "app.log"})).await, Err(ToolError::Withheld));
     assert_eq!(runner.calls(), 1);
-    assert!(runner.commands()[0].starts_with("p='app.log'; readlink -f"));
+    assert!(runner.commands()[0].starts_with("p='app.log'; if r=$(readlink -f"));
 
     let runner = resolving("/var/log/syslog", b"SECRET=1\n", &["tail"]);
     assert_eq!(run(&ReadLogs, &runner, json!({"path": "/home/u/.env"})).await, Err(ToolError::Withheld));
@@ -275,7 +275,7 @@ fn log_previews_show_the_exact_commands() {
 
     let path = SearchLogs.preview(&json!({"path": "/var/log/a b.log", "pattern": "e'x"})).unwrap();
     let (first, second) = path.split_once('\n').unwrap();
-    assert!(first.starts_with("p='/var/log/a b.log'; readlink -f -- \"$p\""));
+    assert!(first.starts_with("p='/var/log/a b.log'; if r=$(readlink -f -- \"$p\""));
     assert_eq!(
         second,
         "the read command follows once the server has resolved the path: [ -f <resolved path> ] && [ -r <resolved path> ] || exit 1; s=$(wc -c < <resolved path>); if [ $s -gt 262144 ]; then tail -c 262144 -- <resolved path> | sed 1d; else tail -c 262144 -- <resolved path>; fi | grep -a -F -e 'e'\\''x' | tail -n 200; [ $s -le 262144 ] || exit 3"

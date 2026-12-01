@@ -208,14 +208,19 @@ pub(crate) async fn run_on(
 
 #[cfg(unix)]
 pub(crate) fn without_readlink(root: &std::path::Path) -> String {
+    with_shims(root, &[("readlink", "exit 1"), ("realpath", "exit 1")])
+}
+
+#[cfg(unix)]
+pub(crate) fn with_shims(root: &std::path::Path, shims: &[(&str, &str)]) -> String {
     use std::os::unix::fs::PermissionsExt;
 
-    let shims = root.join("shims");
-    std::fs::create_dir(&shims).unwrap();
-    for name in ["readlink", "realpath"] {
-        let file = shims.join(name);
-        std::fs::write(&file, "#!/bin/sh\nexit 1\n").unwrap();
+    let directory = root.join("shims");
+    std::fs::create_dir(&directory).unwrap();
+    for (name, body) in shims {
+        let file = directory.join(name);
+        std::fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    format!("{}:/usr/bin:/bin", shims.display())
+    format!("{}:/usr/bin:/bin", directory.display())
 }

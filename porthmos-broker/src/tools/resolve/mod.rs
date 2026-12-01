@@ -14,7 +14,7 @@ pub(super) struct Resolved {
 
 fn resolve_script(path: &str) -> String {
     format!(
-        "p={}; readlink -f -- \"$p\" 2>/dev/null || realpath -- \"$p\" 2>/dev/null || {{ case \"$p\" in */) false;; *) [ ! -L \"$p\" ] && d=$(cd -P -- \"$(dirname -- \"$p\")\" 2>/dev/null && pwd -P) && r=\"${{d%/}}/$(basename -- \"$p\")\" && [ ! -L \"$r\" ] && printf '%s\\n' \"$r\";; esac; }}",
+        "p={}; if r=$(readlink -f -- \"$p\" 2>/dev/null) && [ -n \"$r\" ]; then printf '%s\\n' \"$r\"; elif r=$(realpath -- \"$p\" 2>/dev/null) && [ -n \"$r\" ]; then printf '%s\\n' \"$r\"; else case \"$p\" in */) false;; *) [ ! -L \"$p\" ] && d=$(cd -P -- \"$(dirname -- \"$p\")\" 2>/dev/null && pwd -P) && r=\"${{d%/}}/$(basename -- \"$p\")\" && [ ! -L \"$r\" ] && printf '%s\\n' \"$r\";; esac; fi",
         shell_quote(path)
     )
 }

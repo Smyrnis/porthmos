@@ -38,7 +38,7 @@ async fn read_file_withholds_when_the_resolved_path_matches() {
     assert_eq!(result, Err(ToolError::Withheld));
     let commands = runner.commands();
     assert_eq!(commands.len(), 1);
-    assert!(commands[0].starts_with("p='notes.txt'; readlink -f"));
+    assert!(commands[0].starts_with("p='notes.txt'; if r=$(readlink -f"));
 }
 
 #[tokio::test]
@@ -189,7 +189,7 @@ async fn read_file_quotes_hostile_paths() {
 
         let commands = runner.commands();
         let quoted = shell_quote(path);
-        assert!(commands[0].starts_with(&format!("p={quoted}; readlink -f -- \"$p\"")), "{path:?}");
+        assert!(commands[0].starts_with(&format!("p={quoted}; if r=$(readlink -f -- \"$p\"")), "{path:?}");
         if path.len() > 3 {
             assert!(!commands[0].replacen(&quoted, "", 1).contains(path), "{path:?}");
         }
@@ -205,7 +205,7 @@ fn read_file_preview_is_phase_one_then_the_read_that_follows() {
     let shown = ReadFile.preview(&json!({"path": "a b", "max_bytes": 10})).unwrap();
 
     let (first, second) = shown.split_once('\n').unwrap();
-    assert!(first.starts_with("p='a b'; readlink -f -- \"$p\""));
+    assert!(first.starts_with("p='a b'; if r=$(readlink -f -- \"$p\""));
     assert_eq!(
         second,
         "the read command follows once the server has resolved the path: head -c 1035 -- <resolved path>"
@@ -332,7 +332,7 @@ fn list_directory_preview_is_phase_one_then_the_listing_that_follows() {
     let shown = ListDirectory.preview(&json!({"path": "/srv/a b"})).unwrap();
 
     let (first, second) = shown.split_once('\n').unwrap();
-    assert!(first.starts_with("p='/srv/a b'; readlink -f"));
+    assert!(first.starts_with("p='/srv/a b'; if r=$(readlink -f"));
     assert!(second.starts_with(
         "the read command follows once the server has resolved the path: cd -- <resolved path> || exit 1;"
     ));
