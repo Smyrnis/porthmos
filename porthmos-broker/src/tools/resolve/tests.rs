@@ -225,11 +225,8 @@ mod real_shell {
 
     #[tokio::test]
     async fn a_readlink_that_prints_a_partial_path_and_fails_leaves_stdout_empty() {
-        let (status, stdout) = resolved_with_shims(&[
-            ("readlink", "printf '/partial/dangling\\n'; exit 1"),
-            ("realpath", "exit 1"),
-        ])
-        .await;
+        let (status, stdout) =
+            resolved_with_shims(&[("readlink", "printf '/partial/dangling\\n'; exit 1"), ("realpath", "exit 1")]).await;
 
         assert_ne!(status, Some(0));
         assert_eq!(stdout, "");
