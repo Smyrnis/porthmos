@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use porthmos_audit::{Verdict, verify};
 use porthmos_vfs::{
     CommandOutput, CommandRunner, ErrorKind, ProtocolError, async_trait,
     testing::{FakeFs, FakeProtocol, FakeRunner},
@@ -686,6 +687,36 @@ async fn a_name_that_is_not_saved_is_a_connect_failure() {
         other => panic!("{other:?}"),
     }
     assert!(t.engine.book.sessions.is_empty());
+}
+
+#[tokio::test]
+async fn snippet_run_goes_through_the_broker_not_the_runner_directly() {
+    let mut t = test_engine();
+    t.engine.open_audit();
+    let runner = FakeRunner::new();
+    runner.respond_with(|_| ok("out"));
+    session(&mut t, "one", runner.clone());
+
+    run(&mut t, 1, "echo 'a b' ; true", &["one"]);
+    let events = seen(&pump(&mut t, |events| finals(events) == 1).await);
+    assert_eq!(runner.commands(), ["echo 'a b' ; true"]);
+    assert_eq!(finished(&events, "one").stdout, "out");
+    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 0 });
+
+    let long = "z".repeat(100_000);
+    run(&mut t, 2, &long, &["one"]);
+    let events = seen(&pump(&mut t, |events| finals(events) == 1).await);
+    assert_eq!(runner.commands().last(), Some(&long));
+    assert_eq!(finished(&events, "one").stdout, "out");
+
+    run(&mut t, 3, &"x".repeat(1_048_577), &["one"]);
+    let events = pump(&mut t, |events| finals(events) == 1).await;
+    match for_connection(&events, "one").last() {
+        Some(SnippetOutcome::Failed(message)) => assert!(message.to_string().contains("invalid argument `command`")),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(runner.commands().len(), 2);
+    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 0 });
 }
 
 #[test]

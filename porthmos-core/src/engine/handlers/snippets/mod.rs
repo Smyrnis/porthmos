@@ -1,14 +1,18 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
+use porthmos_audit::Actor;
+use porthmos_broker::{Broker, BrokerError, Call, ToolResult};
 use porthmos_monitor::hides_or_reorders_text;
-use porthmos_vfs::{CommandOutput, CommandRunner, ProtocolError};
+use porthmos_redact::PathRules;
+use porthmos_vfs::{CommandOutput, CommandRunner, ProtocolError, async_trait};
+use serde_json::json;
 use tokio::{
     sync::{Semaphore, mpsc::UnboundedSender, oneshot},
-    time::{Instant, error::Elapsed, timeout},
+    time::Instant,
 };
 
 use super::super::{Engine, Event, Internal, RunId, SessionId, SnippetOutcome, SnippetResult};
@@ -61,16 +65,49 @@ fn shown(bytes: &[u8]) -> (String, usize) {
     (kept, text.len() - consumed)
 }
 
-fn judge(ran: Result<Result<CommandOutput, ProtocolError>, Elapsed>, elapsed: Duration) -> SnippetOutcome {
+struct Observed {
+    inner: Arc<dyn CommandRunner>,
+    failure: Mutex<Option<String>>,
+}
+
+impl Observed {
+    fn failure(&self) -> Option<String> {
+        self.failure.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+}
+
+#[async_trait]
+impl CommandRunner for Observed {
+    async fn run_with_input(&self, command: &str, input: &[u8]) -> Result<CommandOutput, ProtocolError> {
+        let ran = self.inner.run_with_input(command, input).await;
+        if let Err(error) = &ran {
+            *self.failure.lock().unwrap_or_else(PoisonError::into_inner) = Some(error.to_string());
+        }
+        ran
+    }
+}
+
+fn judge(ran: Result<ToolResult, BrokerError>, observed: &Observed, elapsed: Duration) -> SnippetOutcome {
     match ran {
-        Err(_) => SnippetOutcome::TimedOut,
-        Ok(Err(error)) => SnippetOutcome::Failed(Message::new(i18n::text_with(
-            "snippets.run_failed",
-            &[("reason", &error.to_string())],
-        ))),
-        Ok(Ok(output)) => {
-            let (stdout, stdout_hidden) = shown(&output.stdout);
-            let (stderr, stderr_hidden) = shown(&output.stderr);
+        Err(BrokerError::TimedOut) => SnippetOutcome::TimedOut,
+        Err(
+            error @ (BrokerError::Cancelled
+            | BrokerError::UnknownTool
+            | BrokerError::BadArguments(_)
+            | BrokerError::Denied(_)
+            | BrokerError::Unsupported
+            | BrokerError::Declined
+            | BrokerError::AuditUnavailable
+            | BrokerError::AuditWriteFailed
+            | BrokerError::Withheld
+            | BrokerError::Failed(_)),
+        ) => {
+            let reason = observed.failure().unwrap_or_else(|| error.to_string());
+            SnippetOutcome::Failed(Message::new(i18n::text_with("snippets.run_failed", &[("reason", &reason)])))
+        }
+        Ok(output) => {
+            let (stdout, stdout_hidden) = shown(output.text.as_bytes());
+            let (stderr, stderr_hidden) = shown(output.stderr.as_bytes());
             SnippetOutcome::Finished(SnippetResult {
                 status: output.status,
                 stdout,
@@ -88,12 +125,13 @@ struct Target {
     connection: String,
     command: String,
     runner: Arc<dyn CommandRunner>,
+    broker: Arc<Broker>,
     permits: Arc<Semaphore>,
     internal: UnboundedSender<Internal>,
 }
 
 async fn execute(target: Target, mut cancelled: oneshot::Receiver<()>) {
-    let Target { run, connection, command, runner, permits, internal } = target;
+    let Target { run, connection, command, runner, broker, permits, internal } = target;
     let notify = |outcome| {
         let _ = internal.send(Internal::SnippetRan { run, connection: connection.clone(), outcome });
     };
@@ -106,11 +144,26 @@ async fn execute(target: Target, mut cancelled: oneshot::Receiver<()>) {
     };
     notify(SnippetOutcome::Started);
     let started = Instant::now();
+    let observed = Observed { inner: runner, failure: Mutex::new(None) };
+    let rules = PathRules::new(&[]);
+    let (_keep_open, never) = oneshot::channel();
+    let call = Call {
+        actor: Actor::User,
+        connection: &connection,
+        tier: None,
+        tool: "run_command",
+        arguments: json!({ "command": command }),
+        runner: Some(&observed),
+        rules: &rules,
+        timeout: Some(SNIPPET_TIMEOUT),
+        output_cap: None,
+        cancel: never,
+    };
     let ran = tokio::select! {
         _ = &mut cancelled => return,
-        ran = timeout(SNIPPET_TIMEOUT, runner.run(&command)) => ran,
+        ran = broker.run(call) => ran,
     };
-    notify(judge(ran, started.elapsed()));
+    notify(judge(ran, &observed, started.elapsed()));
 }
 
 impl Engine {
@@ -237,6 +290,7 @@ impl Engine {
             connection: name,
             command: command.to_string(),
             runner,
+            broker: self.tool_run.broker(),
             permits,
             internal: self.internal.clone(),
         };
