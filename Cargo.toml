@@ -61,6 +61,7 @@ porthmos-tunnel = { path = "porthmos-tunnel" }
 porthmos-update = { path = "porthmos-update" }
 porthmos-audit = { path = "porthmos-audit" }
 porthmos-redact = { path = "porthmos-redact" }
+porthmos-broker = { path = "porthmos-broker" }
 porthmos-sftp = { path = "protocols/sftp" }
 porthmos-ftp = { path = "protocols/ftp" }
 porthmos-webdav = { path = "protocols/webdav" }
