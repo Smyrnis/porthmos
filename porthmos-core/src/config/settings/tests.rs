@@ -1,3 +1,6 @@
+use porthmos_agent::AgentConfig;
+use porthmos_provider::ProviderKind;
+
 use super::*;
 use crate::listing::{SortKey, SortOrder};
 
@@ -30,6 +33,7 @@ fn settings_from_file_accepts_valid_panel_values() {
         refresh: RefreshSettingsFile::default(),
         logs: LogsSettingsFile::default(),
         redaction: RedactionSettingsFile::default(),
+        agent: AgentSettingsFile::default(),
         general: GeneralSettingsFile::default(),
     };
 
@@ -56,6 +60,7 @@ fn settings_from_file_falls_back_and_warns_on_an_unknown_sort_key() {
         refresh: RefreshSettingsFile::default(),
         logs: LogsSettingsFile::default(),
         redaction: RedactionSettingsFile::default(),
+        agent: AgentSettingsFile::default(),
         general: GeneralSettingsFile::default(),
     };
 
@@ -846,4 +851,223 @@ fn the_redaction_table_is_not_left_in_the_frontend_settings() {
     let (settings, _) = parsed("[redaction]\nnever_send_paths = [\"*.key\"]\n");
 
     assert!(!settings.frontend.contains_key("redaction"));
+}
+
+#[test]
+fn agent_defaults_match_the_spec() {
+    let (settings, warnings) = parsed("");
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.agent, AgentSettings::default());
+    assert_eq!(settings.agent.provider, ProviderKind::Anthropic);
+    assert_eq!(settings.agent.model, "");
+    assert_eq!(settings.agent.max_turns, 20);
+    assert_eq!(settings.agent.context_limit, 150_000);
+    assert_eq!(settings.agent.output_budget, 50_000);
+    assert_eq!(settings.agent.run_timeout_secs, 600);
+    assert_eq!(settings.agent.tool_result_bytes, 48 * 1024);
+}
+
+#[test]
+fn the_default_settings_build_the_agent_default_config_with_the_default_agent_model() {
+    let config = AgentSettings::default().config();
+
+    assert_eq!(config, AgentConfig { model: "claude-sonnet-5-5".to_string(), ..AgentConfig::default() });
+}
+
+#[test]
+fn a_full_agent_table_loads() {
+    let (settings, warnings) = parsed(
+        "[agent]\nprovider = \"openai\"\nmodel = \" gpt-test \"\nmax_turns = 5\ncontext_limit = 90000\n\
+         output_budget = 12000\nrun_timeout_secs = 90\ntool_result_bytes = 2048\n",
+    );
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(
+        settings.agent,
+        AgentSettings {
+            provider: ProviderKind::OpenAi,
+            model: "gpt-test".to_string(),
+            max_turns: 5,
+            context_limit: 90_000,
+            output_budget: 12_000,
+            run_timeout_secs: 90,
+            tool_result_bytes: 2048,
+        }
+    );
+    let config = settings.agent.config();
+    assert_eq!(config.model, "gpt-test");
+    assert_eq!(config.max_turns, 5);
+    assert_eq!(config.context_limit, 90_000);
+    assert_eq!(config.output_budget, 12_000);
+    assert_eq!(config.run_timeout, std::time::Duration::from_secs(90));
+    assert_eq!(config.tool_result_bytes, 2048);
+    assert_eq!(config.max_output_tokens, AgentConfig::default().max_output_tokens);
+    assert_eq!(config.parallel_tools, AgentConfig::default().parallel_tools);
+}
+
+#[test]
+fn the_effective_model_is_the_setting_or_the_provider_default() {
+    assert_eq!(default_agent_model(ProviderKind::Anthropic), "claude-sonnet-5-5");
+    assert_eq!(default_agent_model(ProviderKind::OpenAi), "");
+
+    let anthropic = AgentSettings::default();
+    assert_eq!(anthropic.effective_model(), "claude-sonnet-5-5");
+    let named = AgentSettings { model: "claude-other".to_string(), ..AgentSettings::default() };
+    assert_eq!(named.effective_model(), "claude-other");
+    let openai = AgentSettings { provider: ProviderKind::OpenAi, ..AgentSettings::default() };
+    assert_eq!(openai.effective_model(), "");
+    assert_eq!(openai.config().model, "");
+}
+
+#[test]
+fn a_blank_model_means_unset() {
+    let (settings, warnings) = parsed("[agent]\nmodel = \"   \"\n");
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.agent.model, "");
+}
+
+#[test]
+fn an_unknown_provider_name_warns_and_keeps_the_default() {
+    let (settings, warnings) = parsed("[agent]\nprovider = \"gemini\"\nmax_turns = 7\n");
+
+    assert_eq!(settings.agent.provider, ProviderKind::Anthropic);
+    assert_eq!(settings.agent.max_turns, 7);
+    assert_eq!(warnings, vec!["Unknown agent.provider \"gemini\", using \"anthropic\"".to_string()]);
+}
+
+#[test]
+fn a_provider_name_is_trimmed_and_case_insensitive() {
+    for name in ["OpenAI", " openai ", "OPENAI"] {
+        let (settings, warnings) = parsed(&format!("[agent]\nprovider = \"{name}\"\n"));
+
+        assert!(warnings.is_empty(), "{name:?}: {warnings:?}");
+        assert_eq!(settings.agent.provider, ProviderKind::OpenAi, "{name:?}");
+    }
+}
+
+#[test]
+fn zero_or_absurd_limits_warn_and_fall_back() {
+    let defaults = AgentSettings::default();
+    let cases = [
+        ("max_turns", "0"),
+        ("max_turns", "1001"),
+        ("max_turns", "-3"),
+        ("context_limit", "0"),
+        ("context_limit", "10000001"),
+        ("output_budget", "0"),
+        ("output_budget", "10000001"),
+        ("run_timeout_secs", "0"),
+        ("run_timeout_secs", "86401"),
+        ("tool_result_bytes", "0"),
+        ("tool_result_bytes", "1048577"),
+    ];
+    for (key, value) in cases {
+        let (settings, warnings) = parsed(&format!("[agent]\n{key} = {value}\n"));
+
+        assert_eq!(settings.agent, defaults, "{key} = {value}");
+        assert_eq!(warnings.len(), 1, "{key} = {value}: {warnings:?}");
+        assert!(warnings[0].starts_with(&format!("agent.{key} must be between 1 and ")), "{warnings:?}");
+    }
+}
+
+#[test]
+fn the_edges_of_every_limit_are_accepted() {
+    let (settings, warnings) = parsed(
+        "[agent]\nmax_turns = 1\ncontext_limit = 10000000\noutput_budget = 1\nrun_timeout_secs = 86400\n\
+         tool_result_bytes = 1048576\n",
+    );
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.agent.max_turns, 1);
+    assert_eq!(settings.agent.context_limit, 10_000_000);
+    assert_eq!(settings.agent.output_budget, 1);
+    assert_eq!(settings.agent.run_timeout_secs, 86_400);
+    assert_eq!(settings.agent.tool_result_bytes, 1_048_576);
+}
+
+#[test]
+fn a_limit_that_is_not_a_whole_number_warns_and_falls_back() {
+    for value in ["\"many\"", "2.5", "true"] {
+        let (settings, warnings) = parsed(&format!("[agent]\nmax_turns = {value}\n"));
+
+        assert_eq!(settings.agent.max_turns, 20, "{value}");
+        assert_eq!(warnings, vec!["agent.max_turns must be a whole number, using 20".to_string()], "{value}");
+    }
+}
+
+#[test]
+fn one_bad_limit_does_not_disturb_the_others() {
+    let (settings, warnings) = parsed("[agent]\nmax_turns = 0\noutput_budget = 4000\n");
+
+    assert_eq!(settings.agent.max_turns, 20);
+    assert_eq!(settings.agent.output_budget, 4000);
+    assert_eq!(warnings.len(), 1);
+}
+
+#[test]
+fn the_agent_table_is_not_left_in_the_frontend_settings() {
+    let (settings, _) = parsed("[agent]\nmax_turns = 3\n[gui]\ntheme = \"dark\"\n");
+
+    assert!(!settings.frontend.contains_key("agent"));
+    assert!(settings.frontend.contains_key("gui"));
+}
+
+#[test]
+fn agent_settings_round_trip_through_a_save() {
+    let original = "# mine\n[agent]\nprovider = \"openai\"\nmodel = \"gpt-test\"\nmax_turns = 9\nfuture_option = 1\n\n\
+                    [gui.keys]\nquit = \"ctrl+q\"\n";
+    let edit =
+        crate::config::file_edit::Edit::SetKey { action: "palette".to_string(), chords: vec!["ctrl+o".to_string()] };
+
+    let saved = crate::config::file_edit::apply(original, &edit).unwrap();
+
+    assert!(saved.contains("future_option = 1"), "{saved}");
+    assert!(saved.contains("# mine"), "{saved}");
+    let (before, before_warnings) = parsed(original);
+    let (after, after_warnings) = parsed(&saved);
+    assert_eq!(after.agent, before.agent);
+    assert_eq!(after.agent.provider, ProviderKind::OpenAi);
+    assert_eq!(after.agent.max_turns, 9);
+    assert!(before_warnings.is_empty() && after_warnings.is_empty());
+}
+
+#[test]
+fn the_example_config_documents_the_agent_table() {
+    let example = include_str!("../../../../config/config.example.toml");
+
+    assert!(example.contains("[agent]"));
+    for key in
+        ["provider", "model", "max_turns", "context_limit", "output_budget", "run_timeout_secs", "tool_result_bytes"]
+    {
+        assert!(example.contains(&format!("{key} = ")), "{key}");
+    }
+}
+
+#[test]
+fn a_provider_or_model_that_is_not_text_warns_and_keeps_every_other_setting() {
+    for key in ["provider", "model"] {
+        for value in ["3", "true", "[\"a\"]", "{ x = 1 }", "2.5"] {
+            let (settings, warnings) = parsed(&format!(
+                "[panel]\nshow_hidden = true\n[logs]\nmax_lines = 5000\n[agent]\n{key} = {value}\nmax_turns = 7\n"
+            ));
+
+            assert_eq!(settings.agent.provider, ProviderKind::Anthropic, "{key} = {value}");
+            assert_eq!(settings.agent.model, "", "{key} = {value}");
+            assert_eq!(settings.agent.max_turns, 7, "{key} = {value}");
+            assert!(settings.panel.show_hidden, "{key} = {value}");
+            assert_eq!(settings.logs.max_lines, 5000, "{key} = {value}");
+            assert_eq!(warnings, vec![format!("agent.{key} must be text, using the default")], "{key} = {value}");
+        }
+    }
+}
+
+#[test]
+fn a_valid_provider_alongside_a_bad_model_keeps_the_provider() {
+    let (settings, warnings) = parsed("[agent]\nprovider = \"openai\"\nmodel = 5\n");
+
+    assert_eq!(settings.agent.provider, ProviderKind::OpenAi);
+    assert_eq!(settings.agent.model, "");
+    assert_eq!(warnings, vec!["agent.model must be text, using the default".to_string()]);
 }

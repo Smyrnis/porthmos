@@ -1,0 +1,445 @@
+use std::{collections::HashMap, sync::Arc};
+
+use porthmos_agent::{Agent, AgentConfig, AgentEvent, FinishReason, RunHandle};
+use porthmos_broker::Tier;
+use porthmos_provider::{
+    AnthropicProvider, ErrorKind, Locality, OpenAiProvider, Provider, ProviderError, ProviderKind, Secret, StaticKey,
+    Timeouts,
+};
+use porthmos_redact::{PathRules, redact_text};
+use porthmos_vfs::CommandRunner;
+use tokio::sync::mpsc::{self, UnboundedSender};
+use zeroize::Zeroizing;
+
+use super::{
+    audited::{AuditedProvider, NOT_RECORDED},
+    gate::CoreResultGate,
+    host::CoreToolHost,
+};
+use crate::{
+    Message, Severity,
+    config::default_agent_model,
+    engine::{AgentId, Engine, Event, Internal, ProviderKey, ProviderStatus, SessionId},
+    i18n,
+    secrets::{SecretKey, Secrets},
+    tasks::Scope,
+};
+
+const PROVIDERS: [ProviderKind; 2] = [ProviderKind::Anthropic, ProviderKind::OpenAi];
+
+pub(crate) type ProviderMaker =
+    Arc<dyn Fn(ProviderKind, Secret) -> Result<Arc<dyn Provider>, ProviderError> + Send + Sync>;
+
+pub(crate) type LocalityOf = Arc<dyn Fn(ProviderKind) -> Locality + Send + Sync>;
+
+pub(crate) type KeyedProvider = Option<Result<Arc<dyn Provider>, ProviderError>>;
+
+pub(crate) struct AgentRun {
+    agents: HashMap<AgentId, Bound>,
+    generation: u64,
+    locality: LocalityOf,
+    make: ProviderMaker,
+}
+
+impl Default for AgentRun {
+    fn default() -> Self {
+        Self { agents: HashMap::new(), generation: 0, locality: Arc::new(real_locality), make: Arc::new(real_provider) }
+    }
+}
+
+struct Bound {
+    session: SessionId,
+    generation: u64,
+    agent: Option<Agent>,
+    history: Vec<porthmos_provider::Message>,
+    phase: Phase,
+}
+
+impl Bound {
+    fn settle(&mut self) {
+        self.phase = Phase::Idle;
+        if let Some(agent) = self.agent.take() {
+            self.history = agent.messages();
+        }
+    }
+
+    fn is_unused(&self) -> bool {
+        matches!(self.phase, Phase::Idle) && self.agent.is_none() && self.history.is_empty()
+    }
+}
+
+enum Phase {
+    Idle,
+    Starting(Box<Plan>),
+    Running(RunHandle),
+}
+
+struct Plan {
+    text: String,
+    redactions: usize,
+    connection: String,
+    tier: Option<Tier>,
+    runner: Arc<dyn CommandRunner>,
+    rules: PathRules,
+    config: AgentConfig,
+    local_only: bool,
+}
+
+struct Idle {
+    agent: AgentId,
+    generation: u64,
+    internal: UnboundedSender<Internal>,
+}
+
+impl Drop for Idle {
+    fn drop(&mut self) {
+        let _ = self.internal.send(Internal::AgentIdle { agent: self.agent, generation: self.generation });
+    }
+}
+
+fn real_locality(kind: ProviderKind) -> Locality {
+    match kind {
+        ProviderKind::Anthropic | ProviderKind::OpenAi => Locality::Cloud,
+    }
+}
+
+fn real_provider(kind: ProviderKind, key: Secret) -> Result<Arc<dyn Provider>, ProviderError> {
+    Ok(match kind {
+        ProviderKind::Anthropic => Arc::new(AnthropicProvider::new(key, None, Timeouts::default())?),
+        ProviderKind::OpenAi => {
+            Arc::new(OpenAiProvider::new(Arc::new(StaticKey::new(key)), None, Timeouts::default())?)
+        }
+    })
+}
+
+fn account(provider: ProviderKind) -> String {
+    SecretKey::Provider { name: provider.name().to_string() }.account()
+}
+
+async fn read_key(secrets: &Secrets, account: &str) -> Option<Zeroizing<String>> {
+    if let Some(key) = secrets.cached(account) {
+        return Some(key);
+    }
+    let key = secrets.lookup(account, true).await;
+    secrets.uncache(account);
+    key
+}
+
+fn environment_of(tier: Option<Tier>) -> &'static str {
+    match tier {
+        Some(Tier::Dev) => "dev",
+        Some(Tier::Staging) => "staging",
+        Some(Tier::Prod) => "prod",
+        None => "",
+    }
+}
+
+fn refusal(key: &str) -> Message {
+    Message::new(i18n::text(key))
+}
+
+fn failure_text(error: &ProviderError) -> String {
+    let reason = redact_text(&error.to_string()).text;
+    match error.kind {
+        ErrorKind::Auth => i18n::text_with("agent.auth_failed", &[("reason", &reason)]),
+        ErrorKind::RateLimited { .. } => i18n::text("agent.rate_limited"),
+        ErrorKind::Overloaded => i18n::text("agent.overloaded"),
+        ErrorKind::ContextTooLong => i18n::text("agent.context_full"),
+        ErrorKind::Blocked if error.message == NOT_RECORDED => i18n::text("agent.audit_write_failed"),
+        ErrorKind::Blocked => i18n::text("agent.audit_unavailable"),
+        ErrorKind::InvalidRequest
+        | ErrorKind::Network
+        | ErrorKind::Timeout
+        | ErrorKind::Protocol
+        | ErrorKind::Cancelled => i18n::text_with("agent.provider_error", &[("reason", &reason)]),
+    }
+}
+
+async fn forward(mut events: mpsc::Receiver<AgentEvent>, idle: Idle) {
+    while let Some(event) = events.recv().await {
+        let _ = idle.internal.send(Internal::AgentEvent { agent: idle.agent, generation: idle.generation, event });
+    }
+}
+
+impl Engine {
+    fn agent_refused(&self, agent: AgentId, message: Message) {
+        self.emit(Event::AgentRefused { agent, message });
+    }
+
+    fn agent_cancelled(&self, agent: AgentId) {
+        self.emit(Event::Agent { agent, event: AgentEvent::Finished(FinishReason::Cancelled) });
+    }
+
+    fn next_agent_generation(&mut self) -> u64 {
+        self.agent_run.generation += 1;
+        self.agent_run.generation
+    }
+
+    fn plan_agent_send(&self, agent: AgentId, session: SessionId, text: &str) -> Result<Plan, Message> {
+        if let Some(bound) = self.agent_run.agents.get(&agent) {
+            if bound.session != session {
+                return Err(refusal("agent.session_mismatch"));
+            }
+            if !matches!(bound.phase, Phase::Idle) {
+                return Err(refusal("agent.busy"));
+            }
+        }
+        let live = self.book.sessions.get(&session).ok_or_else(|| refusal("agent.not_connected"))?;
+        let runner = live.fs.runner().ok_or_else(|| refusal("agent.no_runner"))?;
+        let connection = live.name.clone();
+        let local_only = self.local_model_only(&connection);
+        if local_only && (self.agent_run.locality)(self.agent_settings.provider) == Locality::Cloud {
+            return Err(refusal("agent.cloud_blocked"));
+        }
+        let config = self.agent_settings.config();
+        if config.model.is_empty() {
+            return Err(refusal("agent.no_model"));
+        }
+        let redacted = redact_text(text);
+        Ok(Plan {
+            text: redacted.text,
+            redactions: redacted.total,
+            tier: self.tool_tier(&connection),
+            rules: self.path_rules_for(&connection),
+            local_only,
+            runner,
+            connection,
+            config,
+        })
+    }
+
+    pub(crate) fn agent_send(&mut self, agent: AgentId, session: SessionId, text: String) {
+        let plan = match self.plan_agent_send(agent, session, &text) {
+            Ok(plan) => plan,
+            Err(message) => return self.agent_refused(agent, message),
+        };
+        let generation = self.next_agent_generation();
+        let bound = self.agent_run.agents.entry(agent).or_insert(Bound {
+            session,
+            generation,
+            agent: None,
+            history: Vec::new(),
+            phase: Phase::Idle,
+        });
+        bound.generation = generation;
+        bound.phase = Phase::Starting(Box::new(plan));
+        let provider = self.agent_settings.provider;
+        let secrets = self.secrets.clone();
+        let make = self.agent_run.make.clone();
+        let idle = Idle { agent, generation, internal: self.internal.clone() };
+        self.tasks.spawn("agent-key", Scope::Session(session), move |_| async move {
+            let key = read_key(&secrets, &account(provider)).await;
+            let keyed = key.map(|key| make(provider, Secret::new(String::clone(&key))));
+            let _ = idle.internal.send(Internal::AgentReady { agent, generation, provider: keyed });
+        });
+    }
+
+    pub(crate) fn agent_ready(&mut self, agent: AgentId, generation: u64, keyed: KeyedProvider) {
+        let Some(mut bound) = self.agent_run.agents.remove(&agent) else {
+            return;
+        };
+        if bound.generation == generation
+            && let Phase::Starting(plan) = std::mem::replace(&mut bound.phase, Phase::Idle)
+        {
+            self.start_agent(agent, &mut bound, *plan, keyed);
+        }
+        if !bound.is_unused() {
+            self.agent_run.agents.insert(agent, bound);
+        }
+    }
+
+    fn start_agent(&mut self, agent: AgentId, bound: &mut Bound, plan: Plan, keyed: KeyedProvider) {
+        let provider_kind = self.agent_settings.provider;
+        let provider = match keyed {
+            None => {
+                let message = i18n::text_with("agent.no_key", &[("provider", provider_kind.name())]);
+                return self.agent_refused(agent, Message::new(message));
+            }
+            Some(Err(error)) => return self.emit(Event::AgentFailed { agent, message: failure_text(&error).into() }),
+            Some(Ok(provider)) => provider,
+        };
+        let local_only = plan.local_only || self.local_model_only(&plan.connection);
+        if local_only && provider.locality() == Locality::Cloud {
+            return self.agent_refused(agent, refusal("agent.cloud_blocked"));
+        }
+        let environment = environment_of(plan.tier).to_string();
+        let sink = self.tool_run.audit_sink();
+        let audited =
+            Arc::new(AuditedProvider::new(provider, sink.clone(), plan.connection.clone(), environment.clone()));
+        let tools = Arc::new(CoreToolHost::new(
+            self.tool_run.broker(),
+            plan.connection.clone(),
+            plan.tier,
+            plan.runner,
+            plan.rules,
+        ));
+        let gate = Arc::new(CoreResultGate::new(plan.tier, sink, plan.connection, environment));
+        let history = bound.history.clone();
+        let started = Agent::new(audited, tools, gate, plan.config)
+            .with_messages(history)
+            .and_then(|fresh| Ok((fresh.send(plan.text)?, fresh)));
+        let Ok((mut handle, fresh)) = started else {
+            return self.agent_refused(agent, refusal("agent.no_model"));
+        };
+        if plan.redactions > 0 {
+            self.emit(Event::AgentInputRedacted { agent, count: plan.redactions });
+        }
+        let events = std::mem::replace(&mut handle.events, mpsc::channel(1).1);
+        let generation = self.next_agent_generation();
+        bound.generation = generation;
+        bound.phase = Phase::Running(handle);
+        bound.agent = Some(fresh);
+        let idle = Idle { agent, generation, internal: self.internal.clone() };
+        self.tasks.spawn("agent-run", Scope::Session(bound.session), move |_| forward(events, idle));
+    }
+
+    pub(crate) fn agent_event(&mut self, agent: AgentId, generation: u64, event: AgentEvent) {
+        let Some(bound) = self.agent_run.agents.get_mut(&agent).filter(|bound| bound.generation == generation) else {
+            return;
+        };
+        match event {
+            AgentEvent::Failed(error) => {
+                bound.settle();
+                self.emit(Event::AgentFailed { agent, message: failure_text(&error).into() });
+            }
+            event => {
+                if matches!(event, AgentEvent::Finished(_)) {
+                    bound.settle();
+                }
+                self.emit(Event::Agent { agent, event });
+            }
+        }
+    }
+
+    pub(crate) fn agent_idle(&mut self, agent: AgentId, generation: u64) {
+        let Some(bound) = self.agent_run.agents.get_mut(&agent).filter(|bound| bound.generation == generation) else {
+            return;
+        };
+        let was_idle = matches!(bound.phase, Phase::Idle);
+        bound.settle();
+        if !was_idle {
+            self.agent_cancelled(agent);
+        }
+    }
+
+    pub(crate) fn agent_cancel(&mut self, agent: AgentId) {
+        let generation = self.next_agent_generation();
+        let Some(bound) = self.agent_run.agents.get_mut(&agent) else {
+            return;
+        };
+        match &bound.phase {
+            Phase::Running(handle) => handle.cancel(),
+            Phase::Starting(_) => {
+                bound.phase = Phase::Idle;
+                bound.generation = generation;
+                self.agent_cancelled(agent);
+            }
+            Phase::Idle => {}
+        }
+    }
+
+    pub(crate) fn agent_reset(&mut self, agent: AgentId) {
+        let Some(bound) = self.agent_run.agents.get_mut(&agent) else {
+            return;
+        };
+        if matches!(bound.phase, Phase::Idle) {
+            bound.agent = None;
+            bound.history.clear();
+        } else {
+            self.agent_refused(agent, refusal("agent.busy"));
+        }
+    }
+
+    pub(crate) fn lose_agents_of(&mut self, session: SessionId) {
+        let mut lost: Vec<AgentId> = self
+            .agent_run
+            .agents
+            .iter()
+            .filter(|(_, bound)| bound.session == session)
+            .map(|(&agent, _)| agent)
+            .collect();
+        lost.sort_unstable();
+        for agent in lost {
+            let removed = self.agent_run.agents.remove(&agent);
+            if removed.is_some_and(|bound| !matches!(bound.phase, Phase::Idle)) {
+                self.agent_cancelled(agent);
+            }
+        }
+    }
+
+    pub(crate) fn set_provider_key(&mut self, provider: ProviderKind, key: ProviderKey) {
+        let secrets = self.secrets.clone();
+        let events = self.events.clone();
+        let reporter = self.reporter.clone();
+        self.tasks.spawn("provider-key", Scope::Background, move |_| async move {
+            let account = account(provider);
+            let name = provider.name();
+            let key = key.expose().trim();
+            if key.is_empty() {
+                if let Err(error) = secrets.forget(&account, true).await {
+                    let cause = error.to_string();
+                    let text = i18n::text_with("keyring.remove_failed", &[("name", name), ("cause", &cause)]);
+                    reporter.report(Severity::Warning, text);
+                    return;
+                }
+                let _ = events.send(Event::ProviderKeySaved { provider, session_only: false });
+                return;
+            }
+            let session_only = match secrets.save(&account, key).await {
+                Ok(true) => {
+                    secrets.uncache(&account);
+                    false
+                }
+                Ok(false) => {
+                    let text = i18n::text_with("agent.key_session_only", &[("provider", name)]);
+                    reporter.report(Severity::Info, text);
+                    true
+                }
+                Err(error) => {
+                    let cause = error.to_string();
+                    let text = i18n::text_with("keyring.save_failed", &[("name", name), ("cause", &cause)]);
+                    reporter.report(Severity::Warning, text);
+                    true
+                }
+            };
+            let _ = events.send(Event::ProviderKeySaved { provider, session_only });
+        });
+    }
+
+    pub(crate) fn list_providers(&self) {
+        let secrets = self.secrets.clone();
+        let events = self.events.clone();
+        let settings = self.agent_settings.clone();
+        let locality_of = self.agent_run.locality.clone();
+        self.tasks.spawn("list-providers", Scope::Background, move |_| async move {
+            let mut statuses = Vec::new();
+            for provider in PROVIDERS {
+                let configured = read_key(&secrets, &account(provider)).await.is_some();
+                let model = if provider == settings.provider {
+                    settings.effective_model()
+                } else {
+                    default_agent_model(provider)
+                };
+                statuses.push(ProviderStatus {
+                    provider,
+                    configured,
+                    model: model.to_string(),
+                    locality: locality_of(provider),
+                });
+            }
+            let _ = events.send(Event::Providers(statuses));
+        });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn make_providers_with(
+        &mut self, locality: impl Fn(ProviderKind) -> Locality + Send + Sync + 'static,
+        make: impl Fn(ProviderKind, Secret) -> Result<Arc<dyn Provider>, ProviderError> + Send + Sync + 'static,
+    ) {
+        self.agent_run.locality = Arc::new(locality);
+        self.agent_run.make = Arc::new(make);
+    }
+}
+
+#[cfg(test)]
+mod tests;

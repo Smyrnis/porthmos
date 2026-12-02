@@ -120,9 +120,9 @@ impl Engine {
             }
             Err(err) => return self.report(Severity::Error, format!("{err:#}")),
         }
-        let saved = store::load_ssh_labels(&self.host.paths)
-            .ok()
-            .and_then(|all| all.get(name).and_then(|saved| saved.environment.clone()));
+        let saved_labels = store::load_ssh_labels(&self.host.paths).ok().and_then(|mut all| all.remove(name));
+        let local_model_only = saved_labels.as_ref().is_some_and(|saved| saved.local_model_only);
+        let saved = saved_labels.and_then(|saved| saved.environment);
         let environment = match environment_word(environment) {
             Ok(environment) => environment,
             Err(_) if saved.as_deref() == Some(environment) => saved,
@@ -130,6 +130,7 @@ impl Engine {
         };
         let labels = Labels {
             environment,
+            local_model_only,
             group: labels::normalize_group(group),
             tags: labels::parse_tags(tags),
             in_keyring: Vec::new(),

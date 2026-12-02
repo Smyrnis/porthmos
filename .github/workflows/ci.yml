@@ -33,21 +33,23 @@ jobs:
             fi
           }
           forbid_dependency porthmos-core russh --no-default-features
-          forbid_workspace_crates porthmos-vfs 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp)'
-          forbid_workspace_crates porthmos-lfs 'porthmos-(core|tls|ssh|sftp|ftp|webdav|s3|scp)'
-          forbid_workspace_crates porthmos-tls 'porthmos-(core|lfs|ssh|sftp|ftp|webdav|s3|scp)'
-          forbid_workspace_crates porthmos-ssh 'porthmos-(core|lfs|tls|sftp|ftp|webdav|s3|scp)'
-          forbid_workspace_crates porthmos-term 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|update|release|gui)'
+          forbid_workspace_crates porthmos-vfs 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-lfs 'porthmos-(core|tls|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-tls 'porthmos-(core|lfs|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-ssh 'porthmos-(core|lfs|tls|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-term 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|update|release|gui|provider|agent)'
           forbid_dependency porthmos-term iced
           forbid_dependency porthmos-term russh
-          forbid_workspace_crates porthmos-tunnel 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|update|release|gui)'
-          forbid_workspace_crates porthmos-monitor 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|update|release|gui)'
-          forbid_workspace_crates porthmos-highlight 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|update|release|gui)'
-          forbid_workspace_crates porthmos-update 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|release)'
-          forbid_workspace_crates porthmos-release 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp)'
-          forbid_workspace_crates porthmos-audit 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|redact|broker)'
-          forbid_workspace_crates porthmos-redact 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|broker)'
-          forbid_workspace_crates porthmos-broker 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|highlight|keys|update|release|gui)'
+          forbid_workspace_crates porthmos-tunnel 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|update|release|gui|provider|agent)'
+          forbid_workspace_crates porthmos-monitor 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|update|release|gui|provider|agent)'
+          forbid_workspace_crates porthmos-highlight 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|update|release|gui|provider|agent)'
+          forbid_workspace_crates porthmos-update 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|release|provider|agent)'
+          forbid_workspace_crates porthmos-release 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-audit 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|redact|broker|provider|agent)'
+          forbid_workspace_crates porthmos-redact 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|broker|provider|agent)'
+          forbid_workspace_crates porthmos-broker 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|highlight|keys|update|release|gui|provider|agent)'
+          forbid_workspace_crates porthmos-provider 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker|agent)'
+          forbid_workspace_crates porthmos-agent 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker)'
           for manifest in protocols/*/Cargo.toml; do
             crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
             if [ "$(cargo tree -p "$crate" -e normal | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$crate|porthmos-vfs|porthmos-tls|porthmos-ssh")" != "" ]; then

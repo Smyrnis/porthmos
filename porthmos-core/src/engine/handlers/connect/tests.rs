@@ -529,6 +529,7 @@ fn connecting_to_a_missing_ssh_host_fails_with_a_message() {
         "old",
         &crate::profiles::Labels {
             environment: None,
+            local_model_only: false,
             group: Some("A".into()),
             tags: Vec::new(),
             in_keyring: Vec::new(),

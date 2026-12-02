@@ -25,6 +25,7 @@ pub enum SecretField {
 pub enum SecretKey {
     Profile { name: String, field: SecretField },
     SshHost { alias: String },
+    Provider { name: String },
 }
 
 impl SecretKey {
@@ -33,6 +34,7 @@ impl SecretKey {
             SecretKey::Profile { name, field: SecretField::Password } => format!("profile:{name}"),
             SecretKey::Profile { name, field: SecretField::Option(key) } => format!("option:{key}:{name}"),
             SecretKey::SshHost { alias } => format!("ssh:{alias}"),
+            SecretKey::Provider { name } => format!("provider:{name}"),
         }
     }
 
@@ -43,6 +45,9 @@ impl SecretKey {
         if let Some(rest) = account.strip_prefix("option:") {
             let (key, name) = rest.split_once(':')?;
             return Some(SecretKey::Profile { name: name.to_string(), field: SecretField::Option(key.to_string()) });
+        }
+        if let Some(name) = account.strip_prefix("provider:") {
+            return (!name.is_empty()).then(|| SecretKey::Provider { name: name.to_string() });
         }
         account.strip_prefix("ssh:").map(|alias| SecretKey::SshHost { alias: alias.to_string() })
     }

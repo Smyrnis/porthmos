@@ -34,6 +34,8 @@ pub struct ConnectionProfile {
     pub in_keyring: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub environment: Option<String>,
+    #[serde(default, skip_serializing_if = "super::environment::is_false")]
+    pub local_model_only: bool,
     #[serde(flatten)]
     pub options: BTreeMap<String, String>,
 }
@@ -54,6 +56,8 @@ struct StoredProfile {
     in_keyring: Vec<String>,
     #[serde(default, deserialize_with = "super::environment::lenient_text")]
     environment: Option<String>,
+    #[serde(default, deserialize_with = "super::environment::lenient_flag")]
+    local_model_only: bool,
     #[serde(flatten)]
     options: BTreeMap<String, String>,
 }
@@ -71,6 +75,7 @@ impl From<StoredProfile> for ConnectionProfile {
             tags: stored.tags,
             in_keyring: stored.in_keyring,
             environment: stored.environment,
+            local_model_only: stored.local_model_only,
             options: stored.options,
         }
     }
@@ -88,6 +93,7 @@ impl std::fmt::Debug for ConnectionProfile {
             .field("tags", &self.tags)
             .field("in_keyring", &self.in_keyring)
             .field("environment", &self.environment)
+            .field("local_model_only", &self.local_model_only)
             .field("options", &self.options.keys().collect::<Vec<_>>())
             .finish()
     }
@@ -121,6 +127,7 @@ pub struct ConnectionEntry {
     pub saved_password: bool,
     pub in_keyring: Vec<String>,
     pub environment: Option<String>,
+    pub local_model_only: bool,
     pub source: ConnectionSource,
 }
 
@@ -139,6 +146,7 @@ impl std::fmt::Debug for ConnectionEntry {
             .field("saved_password", &self.saved_password)
             .field("in_keyring", &self.in_keyring)
             .field("environment", &self.environment)
+            .field("local_model_only", &self.local_model_only)
             .field("source", &self.source)
             .finish()
     }
@@ -163,6 +171,7 @@ impl ConnectionEntry {
             saved_password: profile.in_keyring.iter().any(|marker| marker == PASSWORD_MARKER),
             in_keyring: profile.in_keyring,
             environment: profile.environment,
+            local_model_only: profile.local_model_only,
             source: ConnectionSource::Profile,
         }
     }
@@ -181,6 +190,7 @@ impl ConnectionEntry {
             saved_password: false,
             in_keyring: Vec::new(),
             environment: None,
+            local_model_only: false,
             source: ConnectionSource::SshConfig,
         }
     }
@@ -199,6 +209,7 @@ impl ConnectionEntry {
             saved_password: false,
             in_keyring: Vec::new(),
             environment: labels.environment,
+            local_model_only: labels.local_model_only,
             source,
         }
     }

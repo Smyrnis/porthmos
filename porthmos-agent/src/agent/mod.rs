@@ -1,0 +1,388 @@
+use std::panic::AssertUnwindSafe;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use futures_util::{FutureExt, StreamExt, stream};
+use porthmos_provider::{
+    Block, ErrorKind, Message, Provider, ProviderError, Role, StopReason, TurnEvent, TurnRequest, Usage,
+};
+use tokio::sync::mpsc;
+use tokio::time::{Instant, sleep, sleep_until};
+
+use crate::retry::retry_delay;
+use crate::{
+    AgentConfig, AgentEvent, CancelHandle, CancelToken, FailureKind, FinishReason, GateDecision, ResultGate,
+    ReviewRequest, SYSTEM_PROMPT, ToolFailure, ToolHost, ToolOutcome, ToolText, cap_result,
+};
+
+const EVENT_BUFFER: usize = 64;
+const REPEAT_LIMIT: u32 = 3;
+const UNBOUNDED_RUN: Duration = Duration::from_secs(60 * 60 * 24 * 365);
+const WITHHELD_RESULT: &str = "The owner did not release this result.";
+const TOOL_PANICKED: &str = "the tool stopped unexpectedly";
+const UNKNOWN_TOOL: &str = "There is no tool with that name.";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentError {
+    Busy,
+    EmptyModel,
+}
+
+#[derive(Debug)]
+pub struct RunHandle {
+    pub events: mpsc::Receiver<AgentEvent>,
+    cancel: CancelOnDrop,
+}
+
+#[derive(Debug)]
+struct CancelOnDrop(Arc<CancelHandle>);
+
+impl RunHandle {
+    pub fn cancel(&self) {
+        self.cancel.0.cancel();
+    }
+}
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
+pub struct Agent {
+    shared: Arc<Shared>,
+}
+
+struct Shared {
+    provider: Arc<dyn Provider>,
+    tools: Arc<dyn ToolHost>,
+    gate: Arc<dyn ResultGate>,
+    config: AgentConfig,
+    conversation: Mutex<Vec<Message>>,
+    running: AtomicBool,
+}
+
+struct RunningGuard(Arc<Shared>);
+
+struct Channel {
+    events: mpsc::Sender<AgentEvent>,
+    cancel: Arc<CancelHandle>,
+    token: CancelToken,
+}
+
+struct Turn {
+    content: Vec<Block>,
+    stop: StopReason,
+    usage: Option<Usage>,
+}
+
+struct ToolRun {
+    result: Block,
+    outcome: ToolOutcome,
+}
+
+#[derive(Default)]
+struct Repeats {
+    last: Option<(String, serde_json::Value)>,
+    count: u32,
+}
+
+impl Agent {
+    pub fn new(
+        provider: Arc<dyn Provider>, tools: Arc<dyn ToolHost>, gate: Arc<dyn ResultGate>, config: AgentConfig,
+    ) -> Agent {
+        let shared =
+            Shared { provider, tools, gate, config, conversation: Mutex::default(), running: AtomicBool::new(false) };
+        Agent { shared: Arc::new(shared) }
+    }
+
+    pub fn with_messages(self, messages: Vec<Message>) -> Result<Agent, AgentError> {
+        let mut conversation = self.shared.conversation();
+        if self.shared.running.load(Ordering::Acquire) {
+            return Err(AgentError::Busy);
+        }
+        *conversation = messages;
+        drop(conversation);
+        Ok(self)
+    }
+
+    pub fn send(&self, text: String) -> Result<RunHandle, AgentError> {
+        if self.shared.config.model.is_empty() {
+            return Err(AgentError::EmptyModel);
+        }
+        if self.shared.running.swap(true, Ordering::AcqRel) {
+            return Err(AgentError::Busy);
+        }
+        let guard = RunningGuard(Arc::clone(&self.shared));
+        self.shared.commit([Message::user_text(&text)]);
+        let (sender, events) = mpsc::channel(EVENT_BUFFER);
+        let (cancel, token) = CancelHandle::new();
+        let cancel = Arc::new(cancel);
+        let channel = Channel { events: sender, cancel: Arc::clone(&cancel), token };
+        let now = Instant::now();
+        let deadline = now.checked_add(self.shared.config.run_timeout).unwrap_or(now + UNBOUNDED_RUN);
+        tokio::spawn(async move {
+            let ending = guard.0.supervise(&channel, deadline).await;
+            drop(guard);
+            let _ = channel.events.send(ending).await;
+        });
+        Ok(RunHandle { events, cancel: CancelOnDrop(cancel) })
+    }
+
+    pub fn reset(&self) -> Result<(), AgentError> {
+        let mut conversation = self.shared.conversation();
+        if self.shared.running.load(Ordering::Acquire) {
+            return Err(AgentError::Busy);
+        }
+        conversation.clear();
+        Ok(())
+    }
+
+    pub fn messages(&self) -> Vec<Message> {
+        self.shared.messages_snapshot()
+    }
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        self.0.running.store(false, Ordering::Release);
+    }
+}
+
+impl Channel {
+    async fn emit(&self, event: AgentEvent) {
+        if self.events.send(event).await.is_err() {
+            self.cancel.cancel();
+        }
+    }
+}
+
+impl Repeats {
+    fn record(&mut self, name: &str, arguments: &serde_json::Value, outcome: &ToolOutcome) -> bool {
+        match outcome {
+            ToolOutcome::Failed(FailureKind::Cancelled) => {}
+            ToolOutcome::Failed(_) => {
+                let same = self
+                    .last
+                    .as_ref()
+                    .is_some_and(|(last_name, last_arguments)| last_name == name && last_arguments == arguments);
+                if same {
+                    self.count += 1;
+                } else {
+                    self.last = Some((name.into(), arguments.clone()));
+                    self.count = 1;
+                }
+            }
+            ToolOutcome::Released { .. } | ToolOutcome::Withheld => *self = Repeats::default(),
+        }
+        self.count >= REPEAT_LIMIT
+    }
+}
+
+impl Shared {
+    fn conversation(&self) -> MutexGuard<'_, Vec<Message>> {
+        self.conversation.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn commit(&self, messages: impl IntoIterator<Item = Message>) {
+        self.conversation().extend(messages);
+    }
+
+    fn request(&self) -> TurnRequest {
+        TurnRequest {
+            model: self.config.model.clone(),
+            system: SYSTEM_PROMPT.into(),
+            messages: self.messages_snapshot(),
+            tools: self.tools.tools(),
+            max_output_tokens: self.config.max_output_tokens,
+        }
+    }
+
+    fn messages_snapshot(&self) -> Vec<Message> {
+        self.conversation().clone()
+    }
+
+    async fn supervise(&self, channel: &Channel, deadline: Instant) -> AgentEvent {
+        let mut cancelled = channel.token.clone();
+        let ending = tokio::select! {
+            biased;
+            () = cancelled.cancelled() => AgentEvent::Finished(FinishReason::Cancelled),
+            () = async {
+                sleep_until(deadline).await;
+                channel.cancel.cancel();
+            } => AgentEvent::Finished(FinishReason::TimedOut),
+            ending = AssertUnwindSafe(self.run(channel)).catch_unwind() => ending.unwrap_or_else(|_| {
+                AgentEvent::Failed(ProviderError::new(ErrorKind::Protocol, None, "the run stopped unexpectedly"))
+            }),
+        };
+        channel.cancel.cancel();
+        ending
+    }
+
+    async fn run(&self, channel: &Channel) -> AgentEvent {
+        let mut run_output = 0u64;
+        let mut repeats = Repeats::default();
+        for _ in 0..self.config.max_turns {
+            if channel.token.is_cancelled() {
+                return AgentEvent::Finished(FinishReason::Cancelled);
+            }
+            let turn = match self.turn_with_retries(channel).await {
+                Ok(turn) => turn,
+                Err(error) if error.kind == ErrorKind::ContextTooLong => {
+                    return AgentEvent::Finished(FinishReason::ContextFull);
+                }
+                Err(error) => return AgentEvent::Failed(error),
+            };
+            if let Some(turn_usage) = turn.usage {
+                run_output = run_output.saturating_add(turn_usage.output_tokens);
+                let event = AgentEvent::Usage { turn: turn_usage, run_input_last: turn_usage.input_tokens, run_output };
+                channel.emit(event).await;
+            }
+            if channel.token.is_cancelled() {
+                return AgentEvent::Finished(FinishReason::Cancelled);
+            }
+            let assistant = Message { role: Role::Assistant, content: turn.content };
+            if !assistant.content.iter().any(|block| matches!(block, Block::ToolUse { .. })) {
+                if !assistant.content.is_empty() {
+                    self.commit([assistant]);
+                }
+                let reason = if turn.stop == StopReason::MaxTokens {
+                    FinishReason::AnswerCutOff
+                } else {
+                    FinishReason::Answered
+                };
+                return AgentEvent::Finished(reason);
+            }
+            if turn.usage.is_some_and(|turn_usage| turn_usage.input_tokens >= self.config.context_limit) {
+                return AgentEvent::Finished(FinishReason::ContextFull);
+            }
+            if run_output >= self.config.output_budget {
+                return AgentEvent::Finished(FinishReason::OutputBudget);
+            }
+            let runs = self.execute(&assistant.content, channel).await;
+            let tools_unavailable =
+                runs.iter().any(|run| run.outcome == ToolOutcome::Failed(FailureKind::AuditUnavailable));
+            let mut repeated = false;
+            for (block, run) in
+                assistant.content.iter().filter(|block| matches!(block, Block::ToolUse { .. })).zip(&runs)
+            {
+                if let Block::ToolUse { name, arguments, .. } = block {
+                    repeated |= repeats.record(name, arguments, &run.outcome);
+                }
+            }
+            let results = Message { role: Role::User, content: runs.into_iter().map(|run| run.result).collect() };
+            self.commit([assistant, results]);
+            if tools_unavailable {
+                return AgentEvent::Finished(FinishReason::ToolsUnavailable);
+            }
+            if repeated {
+                return AgentEvent::Finished(FinishReason::RepeatedFailure);
+            }
+        }
+        AgentEvent::Finished(FinishReason::TurnLimit)
+    }
+
+    async fn turn_with_retries(&self, channel: &Channel) -> Result<Turn, ProviderError> {
+        let mut attempt = 0;
+        loop {
+            let mut forwarded = false;
+            let error = match self.stream_turn(channel, &mut forwarded).await {
+                Ok(turn) => return Ok(turn),
+                Err(error) => error,
+            };
+            match retry_delay(&error, attempt).filter(|_| !forwarded) {
+                Some(delay) => sleep(delay).await,
+                None => return Err(error),
+            }
+            attempt += 1;
+        }
+    }
+
+    async fn stream_turn(&self, channel: &Channel, forwarded: &mut bool) -> Result<Turn, ProviderError> {
+        let mut stream = self.provider.turn(self.request()).await?;
+        let mut content = Vec::new();
+        let mut usage = None;
+        while let Some(event) = stream.next().await {
+            match event? {
+                TurnEvent::TextDelta(text) => {
+                    match content.last_mut() {
+                        Some(Block::Text(existing)) => existing.push_str(&text),
+                        _ => content.push(Block::Text(text.clone())),
+                    }
+                    *forwarded = true;
+                    channel.emit(AgentEvent::TextDelta(text)).await;
+                }
+                TurnEvent::ToolCall { id, name, arguments } => content.push(Block::ToolUse { id, name, arguments }),
+                TurnEvent::Opaque(json) => content.push(Block::Opaque { provider: self.provider.kind(), json }),
+                TurnEvent::Usage(turn_usage) => usage = Some(turn_usage),
+                TurnEvent::Done(stop) => return Ok(Turn { content, stop, usage }),
+            }
+        }
+        Err(ProviderError::new(ErrorKind::Protocol, None, "the turn ended without a stop reason"))
+    }
+
+    async fn execute(&self, content: &[Block], channel: &Channel) -> Vec<ToolRun> {
+        let known: Vec<String> = self.tools.tools().into_iter().map(|tool| tool.name).collect();
+        let mut calls = Vec::new();
+        for block in content {
+            if let Block::ToolUse { id, name, arguments } = block {
+                calls.push(self.execute_call(id, name, arguments, known.contains(name), channel));
+            }
+        }
+        stream::iter(calls).buffered(self.config.parallel_tools.max(1)).collect().await
+    }
+
+    async fn execute_call(
+        &self, id: &str, name: &str, arguments: &serde_json::Value, known: bool, channel: &Channel,
+    ) -> ToolRun {
+        channel.emit(AgentEvent::ToolStarted { id: id.into(), name: name.into(), arguments: arguments.clone() }).await;
+        let (text, is_error, outcome) = if !known {
+            (error_text(UNKNOWN_TOOL), true, ToolOutcome::Failed(FailureKind::Failed))
+        } else {
+            let call =
+                AssertUnwindSafe(self.tools.call(name, arguments.clone(), channel.token.clone())).catch_unwind().await;
+            match call.unwrap_or_else(|_| Err(ToolFailure { kind: FailureKind::Failed, message: TOOL_PANICKED.into() }))
+            {
+                Ok(output) => self.review(id, name, output, channel).await,
+                Err(failure) => (error_text(failure_sentence(failure.kind)), true, ToolOutcome::Failed(failure.kind)),
+            }
+        };
+        channel.emit(AgentEvent::ToolFinished { id: id.into(), outcome: outcome.clone() }).await;
+        ToolRun { result: Block::ToolResult { id: id.into(), text, is_error }, outcome }
+    }
+
+    async fn review(&self, id: &str, name: &str, output: ToolText, channel: &Channel) -> (String, bool, ToolOutcome) {
+        let (text, truncated) = cap_result(&output.text, output.truncated, self.config.tool_result_bytes);
+        channel.emit(AgentEvent::ToolResultHeld { id: id.into() }).await;
+        let request = ReviewRequest { tool: name, text: &text, truncated };
+        let decision = AssertUnwindSafe(self.gate.review(request, channel.token.clone()))
+            .catch_unwind()
+            .await
+            .unwrap_or(GateDecision::Withhold);
+        match decision {
+            GateDecision::Release => (text, false, ToolOutcome::Released { truncated }),
+            GateDecision::Withhold => (error_text(WITHHELD_RESULT), true, ToolOutcome::Withheld),
+        }
+    }
+}
+
+fn error_text(sentence: &str) -> String {
+    format!("error: {sentence}")
+}
+
+fn failure_sentence(kind: FailureKind) -> &'static str {
+    match kind {
+        FailureKind::Denied => "The policy denied this call.",
+        FailureKind::Declined => "The owner declined this call.",
+        FailureKind::Withheld => "The owner withheld this result.",
+        FailureKind::Failed => "The tool failed.",
+        FailureKind::Busy => "The connection is busy; try again later.",
+        FailureKind::TimedOut => "The tool timed out.",
+        FailureKind::Cancelled => "The call was cancelled.",
+        FailureKind::AuditUnavailable => "The audit log is unavailable, so nothing more can run.",
+    }
+}
+
+#[cfg(test)]
+mod tests;

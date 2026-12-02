@@ -49,6 +49,7 @@ fn engine_with(secrets: Secrets) -> TestEngine {
         snippets: crate::config::snippets::Snippets::default(),
         secrets,
         redaction: crate::config::RedactionSettings::default(),
+        agent: crate::config::AgentSettings::default(),
         history,
         last_used,
         edit: crate::config::settings::EditSettings::default(),
@@ -71,6 +72,7 @@ fn engine_with(secrets: Secrets) -> TestEngine {
 pub(crate) fn sample_entry(name: &str) -> ConnectionEntry {
     ConnectionEntry {
         environment: None,
+        local_model_only: false,
         name: name.to_string(),
         protocol: "fake".to_string(),
         host: format!("{name}.example.com"),

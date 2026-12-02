@@ -182,3 +182,35 @@ fn labels_for_a_missing_host_keep_their_tier() {
 
     assert_eq!(entries[0].tier(), Some(EnvironmentTier::Dev));
 }
+
+#[test]
+fn an_ssh_config_host_takes_the_flag_from_its_labels() {
+    let (_dir, paths) = paths_with("[ssh_hosts.web1]\nlocal_model_only = true\n");
+    let protocols: Vec<Arc<dyn Protocol>> = vec![Arc::new(Discovering(vec!["web1", "web2"]))];
+
+    let entries = list_all(&paths, &protocols, &Environment::default()).unwrap();
+
+    assert!(entries[0].local_model_only);
+    assert!(!entries[1].local_model_only);
+}
+
+#[test]
+fn a_saved_profile_shows_its_flag_in_the_list() {
+    let (_dir, paths) = paths_with(
+        "[connections.web]\nhost = \"h\"\nusername = \"u\"\nlocal_model_only = true\n[connections.db]\nhost = \"h\"\nusername = \"u\"\n",
+    );
+
+    let entries = list_all(&paths, &[], &Environment::default()).unwrap();
+
+    assert!(!entries[0].local_model_only);
+    assert!(entries[1].local_model_only);
+}
+
+#[test]
+fn labels_for_a_missing_host_keep_their_flag() {
+    let (_dir, paths) = paths_with("[ssh_hosts.old]\nlocal_model_only = true\n");
+
+    let entries = list_all(&paths, &[], &Environment::default()).unwrap();
+
+    assert!(entries[0].local_model_only);
+}

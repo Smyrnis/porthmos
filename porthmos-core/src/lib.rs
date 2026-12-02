@@ -47,14 +47,14 @@ pub use config::snippets::{
     runs_commands as snippet_protocol_runs_commands, template as snippet_template,
 };
 pub use config::{
-    ConnectionSettings, LogsSettings, RedactionSettings, RefreshSetting, RefreshSettings, RefreshTab, ReopenMode,
-    SearchSettings, StartupSettings, UpdateMode, UpdateSettings,
+    AgentSettings, ConnectionSettings, LogsSettings, RedactionSettings, RefreshSetting, RefreshSettings, RefreshTab,
+    ReopenMode, SearchSettings, StartupSettings, UpdateMode, UpdateSettings, default_agent_model,
 };
 pub use connection_state::ConnectionState;
 pub use engine::{
-    AuditStatus, Command, Event, Location, LogId, LogState, MonitorState, Passphrase, PortsState, RequestId, RunId,
-    ServicesState, SessionId, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments, ToolListing,
-    ToolReply, TunnelInfo, TunnelStatus,
+    AgentId, AuditStatus, Command, Event, Location, LogId, LogState, MonitorState, Passphrase, PortsState, ProviderKey,
+    ProviderStatus, RequestId, RunId, ServicesState, SessionId, SnippetOutcome, SnippetResult, TerminalId, ToolActor,
+    ToolArguments, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
 };
 pub use error::{
     Severity, connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message,
@@ -64,6 +64,7 @@ pub use message::Message;
 pub use panel_memory::PanelKind;
 pub use path_completion::{Completion, CompletionStep, MAX_SHOWN, complete, split_directory};
 pub use paths::{ConfigMigration, Paths};
+pub use porthmos_agent::{AgentEvent, FailureKind, FinishReason, ToolOutcome};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
 pub use porthmos_keys::name_problem as key_name_problem;
 pub use porthmos_keys::{
@@ -82,6 +83,7 @@ pub use porthmos_monitor::{
     Section as HealthSection, Signal as ProcessSignal, Snapshot as HealthSnapshot, Sort as ProcessSort, UNKNOWN_UID,
     arranged, may_signal,
 };
+pub use porthmos_provider::{Locality, ProviderKind, Usage};
 pub use porthmos_tunnel::{
     Endpoint, Kind as TunnelKind, Listen, SpecError, StatsSnapshot as TunnelStats, TunnelKey, TunnelSpec,
 };
@@ -380,6 +382,7 @@ impl CoreBuilder {
             snippets,
             secrets: self.secrets.unwrap_or_else(secrets::Secrets::native),
             redaction: self.settings.redaction,
+            agent: self.settings.agent,
             history,
             last_used,
             edit: self.settings.edit,

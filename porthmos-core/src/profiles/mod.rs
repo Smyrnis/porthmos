@@ -55,6 +55,7 @@ pub fn list_all(paths: &Paths, protocols: &[Arc<dyn Protocol>], env: &Environmen
             entry.group = found.group;
             entry.tags = found.tags;
             entry.environment = found.environment;
+            entry.local_model_only = found.local_model_only;
             entry.saved_password = found.in_keyring.iter().any(|marker| marker == PASSWORD_MARKER);
             entry.in_keyring = found.in_keyring;
         }

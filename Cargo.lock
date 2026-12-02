@@ -4945,6 +4945,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "porthmos-agent"
+version = "2026.5.0-dev.4"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "porthmos-provider",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "porthmos-audit"
 version = "2026.5.0-dev.4"
 dependencies = [
@@ -4982,6 +4993,7 @@ dependencies = [
  "futures-util",
  "keyring-core",
  "libc",
+ "porthmos-agent",
  "porthmos-audit",
  "porthmos-broker",
  "porthmos-ftp",
@@ -4989,6 +5001,7 @@ dependencies = [
  "porthmos-keys",
  "porthmos-lfs",
  "porthmos-monitor",
+ "porthmos-provider",
  "porthmos-redact",
  "porthmos-s3",
  "porthmos-scp",
@@ -5102,6 +5115,22 @@ dependencies = [
 [[package]]
 name = "porthmos-monitor"
 version = "2026.5.0-dev.4"
+
+[[package]]
+name = "porthmos-provider"
+version = "2026.5.0-dev.4"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
 
 [[package]]
 name = "porthmos-redact"

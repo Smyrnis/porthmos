@@ -765,3 +765,26 @@ fn without_the_update_feature_a_manual_check_says_so() {
 
     assert_eq!(t.notices(), [(Severity::Warning, "This build can't check for updates".to_string())]);
 }
+
+#[test]
+fn provider_key_debug_never_shows_the_value() {
+    let value = format!("{}-{}", "sk-ant", "fragmentA1b2C3");
+    let key = ProviderKey::new(value.clone());
+
+    assert_eq!(format!("{key:?}"), "ProviderKey(<redacted>)");
+    assert_eq!(format!("{key:#?}"), "ProviderKey(<redacted>)");
+    assert!(!format!("{:?}", Some(key.clone())).contains(&value));
+    assert_eq!(key.expose(), value);
+    assert!(!key.is_empty());
+    assert_eq!(key, key.clone());
+    assert_ne!(key, ProviderKey::new(String::new()));
+}
+
+#[test]
+fn an_empty_provider_key_says_so() {
+    let key = ProviderKey::new(String::new());
+
+    assert!(key.is_empty());
+    assert_eq!(key.expose(), "");
+    assert_eq!(format!("{key:?}"), "ProviderKey(<redacted>)");
+}

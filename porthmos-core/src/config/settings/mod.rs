@@ -1,3 +1,5 @@
+use porthmos_agent::AgentConfig;
+use porthmos_provider::ProviderKind;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -194,6 +196,62 @@ pub struct RedactionSettings {
     pub hosts: std::collections::BTreeMap<String, Vec<String>>,
 }
 
+pub const MAX_AGENT_TURNS: u32 = 1000;
+pub const MAX_AGENT_TOKENS: u64 = 10_000_000;
+pub const MAX_AGENT_TIMEOUT_SECS: u64 = 86_400;
+pub const MAX_AGENT_TOOL_RESULT_BYTES: usize = 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentSettings {
+    pub provider: ProviderKind,
+    pub model: String,
+    pub max_turns: u32,
+    pub context_limit: u64,
+    pub output_budget: u64,
+    pub run_timeout_secs: u64,
+    pub tool_result_bytes: usize,
+}
+
+pub fn default_agent_model(provider: ProviderKind) -> &'static str {
+    match provider {
+        ProviderKind::Anthropic => "claude-sonnet-5-5",
+        ProviderKind::OpenAi => "",
+    }
+}
+
+impl Default for AgentSettings {
+    fn default() -> Self {
+        let agent = AgentConfig::default();
+        Self {
+            provider: ProviderKind::Anthropic,
+            model: String::new(),
+            max_turns: agent.max_turns,
+            context_limit: agent.context_limit,
+            output_budget: agent.output_budget,
+            run_timeout_secs: agent.run_timeout.as_secs(),
+            tool_result_bytes: agent.tool_result_bytes,
+        }
+    }
+}
+
+impl AgentSettings {
+    pub fn effective_model(&self) -> &str {
+        if self.model.is_empty() { default_agent_model(self.provider) } else { &self.model }
+    }
+
+    pub fn config(&self) -> AgentConfig {
+        AgentConfig {
+            model: self.effective_model().to_string(),
+            max_turns: self.max_turns,
+            context_limit: self.context_limit,
+            output_budget: self.output_budget,
+            run_timeout: std::time::Duration::from_secs(self.run_timeout_secs),
+            tool_result_bytes: self.tool_result_bytes,
+            ..AgentConfig::default()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Settings {
     pub panel: PanelSettings,
@@ -207,6 +265,7 @@ pub struct Settings {
     pub refresh: RefreshSettings,
     pub logs: LogsSettings,
     pub redaction: RedactionSettings,
+    pub agent: AgentSettings,
     pub language: Option<String>,
     pub frontend: toml::Table,
 }
@@ -235,6 +294,8 @@ pub(crate) struct SettingsFile {
     pub logs: LogsSettingsFile,
     #[serde(default)]
     pub redaction: RedactionSettingsFile,
+    #[serde(default)]
+    pub agent: AgentSettingsFile,
     #[serde(default)]
     pub general: GeneralSettingsFile,
     #[serde(flatten)]
@@ -290,6 +351,17 @@ pub(crate) struct LogsSettingsFile {
 pub(crate) struct RedactionSettingsFile {
     pub never_send_paths: Option<toml::Value>,
     pub hosts: Option<toml::Value>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub(crate) struct AgentSettingsFile {
+    pub provider: Option<toml::Value>,
+    pub model: Option<toml::Value>,
+    pub max_turns: Option<toml::Value>,
+    pub context_limit: Option<toml::Value>,
+    pub output_budget: Option<toml::Value>,
+    pub run_timeout_secs: Option<toml::Value>,
+    pub tool_result_bytes: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -374,6 +446,88 @@ fn logs_value(
             warnings.push(format!("logs.{key} must be a whole number, using {default}"));
             default
         }
+    }
+}
+
+fn agent_limit(key: &str, value: Option<toml::Value>, max: u64, default: u64, warnings: &mut Vec<String>) -> u64 {
+    let default_text = default.to_string();
+    match value {
+        None => default,
+        Some(toml::Value::Integer(count)) if u64::try_from(count).is_ok_and(|count| (1..=max).contains(&count)) => {
+            count as u64
+        }
+        Some(toml::Value::Integer(_)) => {
+            warnings.push(crate::i18n::text_with(
+                "config.agent_limit_range",
+                &[("key", key), ("min", "1"), ("max", &max.to_string()), ("default", &default_text)],
+            ));
+            default
+        }
+        Some(_) => {
+            warnings
+                .push(crate::i18n::text_with("config.agent_limit_number", &[("key", key), ("default", &default_text)]));
+            default
+        }
+    }
+}
+
+fn agent_text(key: &str, value: Option<toml::Value>, warnings: &mut Vec<String>) -> Option<String> {
+    match value {
+        None => None,
+        Some(toml::Value::String(text)) => Some(text),
+        Some(_) => {
+            warnings.push(crate::i18n::text_with("config.agent_text_type", &[("key", key)]));
+            None
+        }
+    }
+}
+
+fn agent_from_file(file: AgentSettingsFile, warnings: &mut Vec<String>) -> AgentSettings {
+    let default = AgentSettings::default();
+    let provider = match agent_text("provider", file.provider, warnings) {
+        None => default.provider,
+        Some(name) => ProviderKind::parse(&name.trim().to_lowercase()).unwrap_or_else(|| {
+            warnings.push(crate::i18n::text_with(
+                "config.agent_unknown_provider",
+                &[("value", &name), ("default", default.provider.name())],
+            ));
+            default.provider
+        }),
+    };
+    let model = agent_text("model", file.model, warnings).unwrap_or_default();
+    AgentSettings {
+        provider,
+        model: model.trim().to_string(),
+        max_turns: agent_limit("max_turns", file.max_turns, MAX_AGENT_TURNS.into(), default.max_turns.into(), warnings)
+            as u32,
+        context_limit: agent_limit(
+            "context_limit",
+            file.context_limit,
+            MAX_AGENT_TOKENS,
+            default.context_limit,
+            warnings,
+        ),
+        output_budget: agent_limit(
+            "output_budget",
+            file.output_budget,
+            MAX_AGENT_TOKENS,
+            default.output_budget,
+            warnings,
+        ),
+        run_timeout_secs: agent_limit(
+            "run_timeout_secs",
+            file.run_timeout_secs,
+            MAX_AGENT_TIMEOUT_SECS,
+            default.run_timeout_secs,
+            warnings,
+        ),
+        tool_result_bytes: agent_limit(
+            "tool_result_bytes",
+            file.tool_result_bytes,
+            MAX_AGENT_TOOL_RESULT_BYTES as u64,
+            default.tool_result_bytes as u64,
+            warnings,
+        ) as usize,
     }
 }
 
@@ -567,6 +721,7 @@ pub(crate) fn settings_from_file(file: SettingsFile) -> (Settings, Vec<String>) 
     };
 
     let redaction = redaction_from_file(file.redaction, &mut warnings);
+    let agent = agent_from_file(file.agent, &mut warnings);
 
     (
         Settings {
@@ -596,6 +751,7 @@ pub(crate) fn settings_from_file(file: SettingsFile) -> (Settings, Vec<String>) 
             refresh,
             logs,
             redaction,
+            agent,
             language,
             frontend: file.frontend,
         },

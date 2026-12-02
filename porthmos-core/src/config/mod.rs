@@ -8,8 +8,8 @@ use std::{fs, path::Path};
 
 use anyhow::Result;
 pub use settings::{
-    ConnectionSettings, LogsSettings, RedactionSettings, RefreshSetting, RefreshSettings, RefreshTab, ReopenMode,
-    SearchSettings, Settings, StartupSettings, UpdateMode, UpdateSettings,
+    AgentSettings, ConnectionSettings, LogsSettings, RedactionSettings, RefreshSetting, RefreshSettings, RefreshTab,
+    ReopenMode, SearchSettings, Settings, StartupSettings, UpdateMode, UpdateSettings, default_agent_model,
 };
 
 use crate::Paths;

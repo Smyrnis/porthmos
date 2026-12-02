@@ -36,6 +36,8 @@ porthmos-tunnel.workspace = true
 porthmos-audit.workspace = true
 porthmos-redact.workspace = true
 porthmos-broker.workspace = true
+porthmos-provider.workspace = true
+porthmos-agent.workspace = true
 serde_json.workspace = true
 porthmos-sftp = { workspace = true, optional = true }
 porthmos-ftp = { workspace = true, optional = true }
@@ -66,6 +68,7 @@ windows-native-keyring-store = { version = "1.1.0", optional = true, default-fea
 
 [dev-dependencies]
 porthmos-scp.workspace = true
+porthmos-provider = { workspace = true, features = ["testing"] }
 porthmos-ssh = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 porthmos-vfs = { workspace = true, features = ["testing"] }

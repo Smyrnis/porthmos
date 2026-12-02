@@ -193,6 +193,7 @@ fn publishing_with_nothing_recorded_sends_an_empty_map() {
 fn profile(name: &str) -> ConnectionProfile {
     ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: name.to_string(),
         protocol: "sftp".to_string(),
         host: "server.example.com".to_string(),
@@ -290,7 +291,13 @@ async fn deleting_a_connection_that_was_never_used_publishes_nothing() {
 }
 
 fn group_only() -> Labels {
-    Labels { environment: None, group: Some("A".to_string()), tags: Vec::new(), in_keyring: Vec::new() }
+    Labels {
+        environment: None,
+        local_model_only: false,
+        group: Some("A".to_string()),
+        tags: Vec::new(),
+        in_keyring: Vec::new(),
+    }
 }
 
 #[tokio::test]

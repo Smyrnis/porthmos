@@ -14,7 +14,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc::UnboundedSender, oneshot};
 
 use super::super::{Engine, Event, Internal, RunId, SessionId, ToolActor, ToolArguments, ToolListing, ToolReply};
-use crate::{EnvironmentTier, Message, i18n, tasks::Scope};
+use crate::{EnvironmentTier, Message, i18n, profiles::ConnectionEntry, tasks::Scope};
 
 const CONSENT_TIMEOUT: Duration = Duration::from_secs(60);
 const OWNER_TIMEOUT: Duration = Duration::from_secs(60);
@@ -66,8 +66,23 @@ impl ToolRun {
         Self { broker, audit, live: HashMap::new(), generation: 0 }
     }
 
+    #[cfg(test)]
+    pub(crate) fn use_consent(&mut self, consent: Arc<dyn Consent>) {
+        self.broker = Arc::new(Broker::new(
+            Registry::standard(),
+            Policy::default(),
+            self.audit.clone(),
+            consent,
+            CONSENT_TIMEOUT,
+        ));
+    }
+
     pub(crate) fn broker(&self) -> Arc<Broker> {
         self.broker.clone()
+    }
+
+    pub(crate) fn audit_sink(&self) -> Arc<dyn AuditSink> {
+        self.audit.clone()
     }
 
     pub(crate) fn use_audit(&self, log: Option<AuditLog>) {
@@ -202,12 +217,16 @@ impl Engine {
         self.emit(Event::ToolFinished { call, outcome: Err(message) });
     }
 
+    fn connection_entry(&self, connection: &str) -> Option<ConnectionEntry> {
+        self.all_profiles().ok()?.into_iter().find(|entry| entry.name == connection && !entry.source.is_orphan_labels())
+    }
+
+    pub(crate) fn local_model_only(&self, connection: &str) -> bool {
+        self.connection_entry(connection).is_none_or(|entry| entry.local_model_only)
+    }
+
     pub(crate) fn tool_tier(&self, connection: &str) -> Option<Tier> {
-        let Ok(entries) = self.all_profiles() else {
-            return Some(Tier::Prod);
-        };
-        let Some(entry) = entries.iter().find(|entry| entry.name == connection && !entry.source.is_orphan_labels())
-        else {
+        let Some(entry) = self.connection_entry(connection) else {
             return Some(Tier::Prod);
         };
         let label = entry.environment.as_deref().map(str::trim).filter(|label| !label.is_empty())?;

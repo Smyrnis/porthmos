@@ -6,7 +6,10 @@ use porthmos_keys::{authorized::Entry as AuthorizedEntry, local::LocalKey};
 use porthmos_tunnel::{StatsSnapshot, TunnelKey, TunnelSpec};
 use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 
-use super::{Location, LogId, RequestId, RunId, SessionId, TerminalId};
+use porthmos_agent::AgentEvent;
+use porthmos_provider::{Locality, ProviderKind};
+
+use super::{AgentId, Location, LogId, RequestId, RunId, SessionId, TerminalId};
 use crate::{
     Completion, ConnectionState, Handover, Message, Severity,
     config::{bookmarks::Bookmark, snippets::Snippet},
@@ -76,6 +79,14 @@ pub struct ToolListing {
     pub name: String,
     pub description: String,
     pub schema: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderStatus {
+    pub provider: ProviderKind,
+    pub configured: bool,
+    pub model: String,
+    pub locality: Locality,
 }
 
 #[derive(Debug, Clone)]
@@ -183,6 +194,12 @@ pub enum Event {
     SnippetRan { run: RunId, connection: String, outcome: SnippetOutcome },
     ToolFinished { call: RunId, outcome: Result<ToolReply, Message> },
     Tools(Vec<ToolListing>),
+    Agent { agent: AgentId, event: AgentEvent },
+    AgentRefused { agent: AgentId, message: Message },
+    AgentFailed { agent: AgentId, message: Message },
+    AgentInputRedacted { agent: AgentId, count: usize },
+    Providers(Vec<ProviderStatus>),
+    ProviderKeySaved { provider: ProviderKind, session_only: bool },
     Tunnels(Vec<TunnelInfo>),
     TunnelStatus { key: TunnelKey, status: TunnelStatus },
     TunnelStats(Vec<(TunnelKey, StatsSnapshot)>),

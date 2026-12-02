@@ -34,6 +34,7 @@ fn form() -> ConnectionForm {
 fn draft(port: &str) -> ProfileDraft {
     ProfileDraft {
         environment: String::new(),
+        local_model_only: false,
         protocol: "ftp".to_string(),
         name: " prod ".to_string(),
         host: " server.example.com ".to_string(),
@@ -55,6 +56,7 @@ fn draft(port: &str) -> ProfileDraft {
 fn entry(protocol: &str, options: &[(&str, &str)]) -> ConnectionEntry {
     ConnectionEntry {
         environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         protocol: protocol.to_string(),
         host: "old".to_string(),
@@ -465,6 +467,7 @@ fn the_draft_debug_output_names_the_environment() {
 fn saved_with_environment(text: &str) -> ConnectionEntry {
     ConnectionEntry {
         environment: Some(text.to_string()),
+        local_model_only: false,
         name: "prod".to_string(),
         protocol: "ftp".to_string(),
         host: "server.example.com".to_string(),
@@ -499,4 +502,32 @@ fn a_different_unrecognised_environment_is_still_refused() {
 
     assert_eq!(new.validate(&form(), Some(&saved)).unwrap_err().field, "environment");
     assert_eq!(new.validate(&form(), None).unwrap_err().field, "environment");
+}
+
+fn saved_local_model_only() -> ConnectionEntry {
+    ConnectionEntry { local_model_only: true, ..saved_with_environment("prod") }
+}
+
+#[test]
+fn a_draft_sets_the_flag_on_the_profile() {
+    let mut new = draft("21");
+    assert!(!new.validate(&form(), None).unwrap().local_model_only);
+    new.local_model_only = true;
+    assert!(new.validate(&form(), None).unwrap().local_model_only);
+}
+
+#[test]
+fn a_draft_that_does_not_mention_the_flag_keeps_the_saved_one() {
+    let saved = saved_local_model_only();
+
+    let profile = draft("21").validate(&form(), Some(&saved)).unwrap();
+
+    assert!(profile.local_model_only);
+}
+
+#[test]
+fn a_draft_for_a_saved_connection_without_the_flag_stays_without_it() {
+    let saved = saved_with_environment("prod");
+
+    assert!(!draft("21").validate(&form(), Some(&saved)).unwrap().local_model_only);
 }

@@ -37,6 +37,7 @@ pub struct ProfileDraft {
     pub group: String,
     pub tags: String,
     pub environment: String,
+    pub local_model_only: bool,
     pub options: BTreeMap<String, String>,
     pub secret_options: BTreeMap<String, SecretEdit>,
 }
@@ -54,6 +55,7 @@ impl fmt::Debug for ProfileDraft {
             .field("group", &self.group)
             .field("tags", &self.tags)
             .field("environment", &self.environment)
+            .field("local_model_only", &self.local_model_only)
             .field("options", &self.options.keys().collect::<Vec<_>>())
             .field("secret_options", &self.secret_options)
             .finish()
@@ -205,6 +207,7 @@ impl ProfileDraft {
 
         Ok(ConnectionProfile {
             environment,
+            local_model_only: self.local_model_only || preserve_from.is_some_and(|entry| entry.local_model_only),
             name: name.to_string(),
             protocol: self.protocol.clone(),
             host: host.to_string(),

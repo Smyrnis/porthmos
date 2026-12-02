@@ -47,6 +47,7 @@ fn seed(t: &TestEngine, name: &str, host: &str, options: BTreeMap<String, String
         &t.engine.host.paths,
         &ConnectionProfile {
             environment: None,
+            local_model_only: false,
             name: name.to_string(),
             protocol: "sftp".to_string(),
             host: host.to_string(),
@@ -251,6 +252,7 @@ fn editing_an_entry_of_a_protocol_missing_from_this_build_keeps_its_options() {
         &t.engine.host.paths,
         &ConnectionProfile {
             environment: None,
+            local_model_only: false,
             name: "files".to_string(),
             protocol: "ftp".to_string(),
             host: "h".to_string(),
@@ -294,7 +296,13 @@ fn engine_discovering(names: &[&str]) -> TestEngine {
 }
 
 fn group_only(group: &str) -> Labels {
-    Labels { environment: None, group: Some(group.to_string()), tags: Vec::new(), in_keyring: Vec::new() }
+    Labels {
+        environment: None,
+        local_model_only: false,
+        group: Some(group.to_string()),
+        tags: Vec::new(),
+        in_keyring: Vec::new(),
+    }
 }
 
 #[test]
@@ -1120,6 +1128,7 @@ fn seed_with_environment(t: &TestEngine, name: &str, environment: Option<&str>) 
         &t.engine.host.paths,
         &ConnectionProfile {
             environment: environment.map(str::to_string),
+            local_model_only: false,
             name: name.to_string(),
             protocol: "sftp".to_string(),
             host: "h".to_string(),
@@ -1314,4 +1323,93 @@ fn an_unrecognised_environment_is_refused_for_a_host_that_did_not_have_it() {
     });
 
     assert!(matches!(t.drain().as_slice(), [Event::ProfileRejected { field: Some("environment"), .. }]));
+}
+
+fn seed_local_model_only(t: &TestEngine, name: &str) {
+    store::save(
+        &t.engine.host.paths,
+        &ConnectionProfile {
+            local_model_only: true,
+            environment: None,
+            name: name.to_string(),
+            protocol: "sftp".to_string(),
+            host: "h".to_string(),
+            port: Some(22),
+            username: "deploy".to_string(),
+            options: BTreeMap::new(),
+            group: None,
+            tags: Vec::new(),
+            in_keyring: Vec::new(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn saving_a_new_profile_with_the_flag_stores_it() {
+    let mut t = engine_with_sftp();
+    let mut new = draft("prod", "h", "22");
+    new.local_model_only = true;
+
+    t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(new) });
+
+    assert!(saved(&t)[0].local_model_only);
+    assert!(t.engine.local_model_only("prod"));
+}
+
+#[test]
+fn editing_a_profile_keeps_a_flag_the_draft_does_not_mention() {
+    let mut t = engine_with_sftp();
+    seed_local_model_only(&t, "prod");
+    let mut edit = draft("prod", "h", "23");
+    edit.group = "Work".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    let profile = &saved(&t)[0];
+    assert!(profile.local_model_only);
+    assert_eq!(profile.port, Some(23));
+}
+
+#[test]
+fn renaming_a_profile_keeps_the_flag() {
+    let mut t = engine_with_sftp();
+    seed_local_model_only(&t, "prod");
+    let edit = draft("renamed", "h", "22");
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    let profiles = saved(&t);
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].name, "renamed");
+    assert!(profiles[0].local_model_only);
+}
+
+#[test]
+fn saving_ssh_labels_keeps_the_flag_set_in_the_file() {
+    let mut t = engine_discovering(&["web1"]);
+    store::save_ssh_labels(&t.engine.host.paths, "web1", &Labels { local_model_only: true, ..Labels::default() })
+        .unwrap();
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        name: "web1".into(),
+        group: "Work".into(),
+        tags: String::new(),
+        environment: String::new(),
+    });
+
+    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
+    assert!(labels["web1"].local_model_only);
+    assert_eq!(labels["web1"].group.as_deref(), Some("Work"));
+}
+
+#[test]
+fn moving_ssh_labels_keeps_the_flag() {
+    let mut t = engine_discovering(&["new"]);
+    store::save_ssh_labels(&t.engine.host.paths, "old", &Labels { local_model_only: true, ..Labels::default() })
+        .unwrap();
+
+    t.engine.handle_command(Command::MoveSshLabels { from: "old".into(), to: "new".into() });
+
+    assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap()["new"].local_model_only);
 }

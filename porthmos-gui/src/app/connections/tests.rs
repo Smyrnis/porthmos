@@ -13,6 +13,7 @@ use crate::connections::Screen;
 pub(super) fn profile(name: &str, source: ConnectionSource) -> ConnectionEntry {
     ConnectionEntry {
         environment: None,
+        local_model_only: false,
         name: name.to_string(),
         protocol: "sftp".to_string(),
         host: "h".to_string(),

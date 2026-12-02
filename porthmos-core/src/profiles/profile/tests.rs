@@ -7,6 +7,7 @@ use crate::profiles::Labels;
 fn serializing_a_profile_round_trips_every_field() {
     let profile = ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         host: "server.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -28,6 +29,7 @@ fn serializing_a_profile_round_trips_every_field() {
 fn debug_formatting_a_profile_redacts_the_password() {
     let profile = ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         host: "server.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -49,6 +51,7 @@ fn debug_formatting_a_profile_redacts_the_password() {
 fn debug_formatting_an_entry_redacts_the_password() {
     let entry = ConnectionEntry {
         environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         host: "server.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -73,6 +76,7 @@ fn debug_formatting_an_entry_redacts_the_password() {
 fn converting_a_profile_to_an_entry_tags_it_as_profile_sourced() {
     let profile = ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         host: "server.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -117,6 +121,7 @@ fn another_protocol_is_written_back() {
 fn an_entry_hands_its_fields_and_options_to_the_protocol_target() {
     let entry = ConnectionEntry {
         environment: None,
+        local_model_only: false,
         name: "web".to_string(),
         protocol: "sftp".to_string(),
         host: "example.com".to_string(),
@@ -142,6 +147,7 @@ fn entry_with_options(options: &[(&str, &str)]) -> ConnectionEntry {
     ConnectionEntry::from_profile(
         ConnectionProfile {
             environment: None,
+            local_model_only: false,
             name: "prod".to_string(),
             host: "server.example.com".to_string(),
             protocol: "sftp".to_string(),
@@ -192,6 +198,7 @@ fn a_profile_without_a_remote_path_has_no_start_path() {
 fn profile_and_entry_debug_show_option_keys_but_never_their_values() {
     let profile = ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: "s3".to_string(),
         host: "h".to_string(),
         protocol: "s3".to_string(),
@@ -243,7 +250,13 @@ fn from_profile_carries_group_and_tags() {
 fn an_orphan_labels_entry_carries_its_labels_and_cannot_be_mistaken_for_a_host() {
     let entry = ConnectionEntry::orphan_labels(
         "web1".into(),
-        Labels { environment: None, group: Some("Work".into()), tags: vec!["prod".into()], in_keyring: Vec::new() },
+        Labels {
+            environment: None,
+            local_model_only: false,
+            group: Some("Work".into()),
+            tags: vec!["prod".into()],
+            in_keyring: Vec::new(),
+        },
         ConnectionSource::ShadowedSshHost,
     );
     assert_eq!(entry.source, ConnectionSource::ShadowedSshHost);
@@ -327,6 +340,7 @@ fn profile_in(environment: Option<&str>) -> ConnectionProfile {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         environment: environment.map(str::to_string),
+        local_model_only: false,
     }
 }
 
@@ -385,4 +399,79 @@ fn orphan_labels_keep_their_environment() {
     let labels = Labels { environment: Some("staging".into()), ..Labels::default() };
     let entry = ConnectionEntry::orphan_labels("old".into(), labels, ConnectionSource::MissingSshHost);
     assert_eq!(entry.tier(), Some(EnvironmentTier::Staging));
+}
+
+fn profile_local(local_model_only: bool) -> ConnectionProfile {
+    ConnectionProfile { local_model_only, ..profile_in(None) }
+}
+
+#[test]
+fn local_model_only_is_written_and_read_back() {
+    let serialized = toml::to_string(&profile_local(true)).unwrap();
+    assert!(serialized.contains("local_model_only = true"), "{serialized}");
+    let back: ConnectionProfile = toml::from_str(&serialized).unwrap();
+    assert!(back.local_model_only);
+}
+
+#[test]
+fn a_profile_without_the_flag_writes_no_line_and_reads_back_false() {
+    let serialized = toml::to_string(&profile_local(false)).unwrap();
+    assert!(!serialized.contains("local_model_only"), "{serialized}");
+    let back: ConnectionProfile = toml::from_str(&serialized).unwrap();
+    assert!(!back.local_model_only);
+}
+
+#[test]
+fn the_flag_is_not_mistaken_for_an_extra_option() {
+    let back: ConnectionProfile = toml::from_str("host = \"h\"\nusername = \"u\"\nlocal_model_only = true\n").unwrap();
+    assert!(!back.options.contains_key("local_model_only"));
+}
+
+#[test]
+fn a_non_bool_value_reads_as_true() {
+    for written in ["\"no\"", "\"false\"", "0", "1", "[]", "[false]", "{ a = 1 }", "\"\""] {
+        let text = format!("host = \"h\"\nusername = \"u\"\nlocal_model_only = {written}\n");
+        let back: ConnectionProfile = toml::from_str(&text).unwrap();
+        assert!(back.local_model_only, "{written}");
+        assert!(!back.options.contains_key("local_model_only"), "{written}");
+    }
+}
+
+#[test]
+fn an_explicit_false_reads_as_false() {
+    let back: ConnectionProfile = toml::from_str("host = \"h\"\nusername = \"u\"\nlocal_model_only = false\n").unwrap();
+    assert!(!back.local_model_only);
+}
+
+#[test]
+fn an_entry_carries_the_flag_of_its_profile() {
+    assert!(ConnectionEntry::from_profile(profile_local(true), 22).local_model_only);
+    assert!(!ConnectionEntry::from_profile(profile_local(false), 22).local_model_only);
+}
+
+#[test]
+fn a_discovered_host_is_not_local_model_only_by_itself() {
+    let target = porthmos_vfs::Target {
+        name: "web".into(),
+        host: "h".into(),
+        port: 22,
+        username: "u".into(),
+        password: None,
+        options: BTreeMap::new(),
+    };
+    assert!(!ConnectionEntry::discovered("sftp", target).local_model_only);
+}
+
+#[test]
+fn orphan_labels_keep_the_flag() {
+    let labels = Labels { local_model_only: true, ..Labels::default() };
+    let entry = ConnectionEntry::orphan_labels("old".into(), labels, ConnectionSource::MissingSshHost);
+    assert!(entry.local_model_only);
+}
+
+#[test]
+fn the_debug_output_names_the_flag() {
+    assert!(format!("{:?}", profile_local(true)).contains("local_model_only: true"));
+    let entry = ConnectionEntry::from_profile(profile_local(true), 22);
+    assert!(format!("{entry:?}").contains("local_model_only: true"));
 }

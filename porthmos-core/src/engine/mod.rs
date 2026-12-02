@@ -15,11 +15,12 @@ use std::{
 };
 
 pub use command::{
-    Command, Location, LogId, Passphrase, RequestId, RunId, SessionId, TerminalId, ToolActor, ToolArguments,
+    AgentId, Command, Location, LogId, Passphrase, ProviderKey, RequestId, RunId, SessionId, TerminalId, ToolActor,
+    ToolArguments,
 };
 pub use event::{
-    AuditStatus, Event, LogState, MonitorState, PortsState, ServicesState, SnippetOutcome, SnippetResult, ToolListing,
-    ToolReply, TunnelInfo, TunnelStatus,
+    AuditStatus, Event, LogState, MonitorState, PortsState, ProviderStatus, ServicesState, SnippetOutcome,
+    SnippetResult, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
 };
 use host::Host;
 use porthmos_vfs::{Environment, FileSystem, Protocol, VfsPath};
@@ -125,6 +126,20 @@ pub(crate) enum Internal {
         call: RunId,
         generation: u64,
         outcome: Result<ToolReply, Message>,
+    },
+    AgentReady {
+        agent: AgentId,
+        generation: u64,
+        provider: handlers::KeyedProvider,
+    },
+    AgentEvent {
+        agent: AgentId,
+        generation: u64,
+        event: porthmos_agent::AgentEvent,
+    },
+    AgentIdle {
+        agent: AgentId,
+        generation: u64,
     },
     Monitor {
         session: SessionId,
@@ -267,6 +282,8 @@ pub(crate) struct Engine {
     tunnel_run: handlers::TunnelRun,
     snippet_run: handlers::SnippetRun,
     tool_run: handlers::ToolRun,
+    agent_run: handlers::AgentRun,
+    agent_settings: crate::config::AgentSettings,
     monitor_run: handlers::MonitorRun,
     ports_run: handlers::Fetches<()>,
     services_run: handlers::Fetches<porthmos_monitor::ServicesSnapshot>,
@@ -293,6 +310,7 @@ pub(crate) struct EngineParts {
     pub(crate) snippets: crate::config::snippets::Snippets,
     pub(crate) secrets: Secrets,
     pub(crate) redaction: crate::config::RedactionSettings,
+    pub(crate) agent: crate::config::AgentSettings,
     pub(crate) history: History,
     pub(crate) last_used: crate::last_used::LastUsed,
     pub(crate) edit: EditSettings,
@@ -366,6 +384,8 @@ impl Engine {
             tunnel_run: handlers::TunnelRun::default(),
             snippet_run: handlers::SnippetRun::default(),
             tool_run: handlers::ToolRun::new(),
+            agent_run: handlers::AgentRun::default(),
+            agent_settings: parts.agent,
             monitor_run: handlers::MonitorRun::default(),
             ports_run: handlers::Fetches::default(),
             services_run: handlers::Fetches::default(),
@@ -488,6 +508,11 @@ impl Engine {
             }
             Command::CancelTool { call } => self.cancel_tool(call),
             Command::ListTools { actor } => self.list_tools(&actor),
+            Command::AgentSend { agent, session, text } => self.agent_send(agent, session, text),
+            Command::AgentCancel { agent } => self.agent_cancel(agent),
+            Command::AgentReset { agent } => self.agent_reset(agent),
+            Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
+            Command::ListProviders => self.list_providers(),
             Command::SaveTunnel { original, spec } => self.save_tunnel(original, *spec),
             Command::DeleteTunnel { key } => self.delete_tunnel(&key),
             Command::StartTunnel { key } => self.start_tunnel(&key),
@@ -626,6 +651,9 @@ impl Engine {
             Internal::TunnelTick => self.tunnel_tick(),
             Internal::SnippetRan { run, connection, outcome } => self.snippet_ran(run, connection, outcome),
             Internal::ToolFinished { call, generation, outcome } => self.tool_finished(call, generation, outcome),
+            Internal::AgentReady { agent, generation, provider } => self.agent_ready(agent, generation, provider),
+            Internal::AgentEvent { agent, generation, event } => self.agent_event(agent, generation, event),
+            Internal::AgentIdle { agent, generation } => self.agent_idle(agent, generation),
             Internal::Monitor { session, generation, update } => self.monitor_update(session, generation, update),
             Internal::Ports { session, generation, update } => self.ports_update(session, generation, update),
             Internal::Services { session, generation, update } => self.services_update(session, generation, update),

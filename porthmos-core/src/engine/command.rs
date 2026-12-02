@@ -24,6 +24,7 @@ pub type TerminalId = u64;
 pub type RequestId = u64;
 pub type LogId = u64;
 pub type RunId = u64;
+pub type AgentId = u64;
 
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct Passphrase(zeroize::Zeroizing<String>);
@@ -41,6 +42,29 @@ impl Passphrase {
 impl std::fmt::Debug for Passphrase {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("Passphrase(<redacted>)")
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct ProviderKey(zeroize::Zeroizing<String>);
+
+impl ProviderKey {
+    pub fn new(text: String) -> Self {
+        Self(zeroize::Zeroizing::new(text))
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl std::fmt::Debug for ProviderKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ProviderKey(<redacted>)")
     }
 }
 
@@ -159,6 +183,11 @@ pub enum Command {
     RunTool { call: RunId, actor: ToolActor, connection: String, tool: String, arguments: ToolArguments },
     CancelTool { call: RunId },
     ListTools { actor: ToolActor },
+    AgentSend { agent: AgentId, session: SessionId, text: String },
+    AgentCancel { agent: AgentId },
+    AgentReset { agent: AgentId },
+    SetProviderKey { provider: porthmos_provider::ProviderKind, key: ProviderKey },
+    ListProviders,
     SaveTunnel { original: Option<TunnelKey>, spec: Box<TunnelSpec> },
     DeleteTunnel { key: TunnelKey },
     StartTunnel { key: TunnelKey },

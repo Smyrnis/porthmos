@@ -33,6 +33,7 @@ fn with_secret_option() -> Vec<ProtocolInfo> {
 fn entry(protocol: &str) -> ConnectionEntry {
     ConnectionEntry {
         environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         protocol: protocol.to_string(),
         host: "example.com".to_string(),

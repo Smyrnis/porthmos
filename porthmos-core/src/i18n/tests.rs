@@ -322,3 +322,66 @@ fn the_withheld_tool_text_states_both_reasons_without_blaming_secrets() {
     assert!(greek.contains("παρακρατήθηκε"), "{greek}");
     assert!(!greek.contains("αποσύρθηκε"), "{greek}");
 }
+
+const AGENT_SETTINGS_KEYS: [&str; 4] = [
+    "config.agent_unknown_provider",
+    "config.agent_limit_range",
+    "config.agent_limit_number",
+    "config.agent_text_type",
+];
+
+#[test]
+fn the_agent_settings_warnings_exist_in_english_and_greek_with_the_same_placeholders() {
+    let english = flatten_locale("en.yml");
+    let greek = flatten_locale("el.yml");
+    for key in AGENT_SETTINGS_KEYS {
+        let text = |entries: &[(String, String)]| {
+            entries.iter().find(|(name, _)| name == key).unwrap_or_else(|| panic!("{key} is missing")).1.clone()
+        };
+        assert!(!text(&english).is_empty(), "{key}");
+        assert_ne!(text(&english), text(&greek), "{key} is not translated");
+        assert_eq!(placeholders(&text(&english)), placeholders(&text(&greek)), "{key}");
+    }
+}
+
+const AGENT_KEYS: [&str; 15] = [
+    "agent.session_mismatch",
+    "agent.not_connected",
+    "agent.no_runner",
+    "agent.cloud_blocked",
+    "agent.no_model",
+    "agent.no_key",
+    "agent.busy",
+    "agent.auth_failed",
+    "agent.rate_limited",
+    "agent.overloaded",
+    "agent.context_full",
+    "agent.provider_error",
+    "agent.audit_unavailable",
+    "agent.audit_write_failed",
+    "agent.key_session_only",
+];
+
+#[test]
+fn every_agent_i18n_key_exists_in_both_languages() {
+    let english = flatten_locale("en.yml");
+    let greek = flatten_locale("el.yml");
+    let agent_keys = |entries: &[(String, String)]| {
+        let mut names: Vec<String> =
+            entries.iter().filter(|(name, _)| name.starts_with("agent.")).map(|(name, _)| name.clone()).collect();
+        names.sort();
+        names
+    };
+    let mut expected: Vec<String> = AGENT_KEYS.iter().map(|key| key.to_string()).collect();
+    expected.sort();
+    assert_eq!(agent_keys(&english), expected);
+    assert_eq!(agent_keys(&greek), expected);
+    for key in AGENT_KEYS {
+        let text = |entries: &[(String, String)]| {
+            entries.iter().find(|(name, _)| name == key).unwrap_or_else(|| panic!("{key} is missing")).1.clone()
+        };
+        assert!(!text(&english).is_empty(), "{key}");
+        assert_ne!(text(&english), text(&greek), "{key} is not translated");
+        assert_eq!(placeholders(&text(&english)), placeholders(&text(&greek)), "{key}");
+    }
+}

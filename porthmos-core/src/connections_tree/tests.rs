@@ -8,6 +8,7 @@ fn entry(name: &str, group: Option<&str>, tags: &[&str]) -> ConnectionEntry {
         name.to_string(),
         Labels {
             environment: None,
+            local_model_only: false,
             group: group.map(str::to_string),
             tags: tags.iter().map(|tag| tag.to_string()).collect(),
             in_keyring: Vec::new(),

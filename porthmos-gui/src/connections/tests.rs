@@ -8,6 +8,7 @@ use super::*;
 fn entry(name: &str, group: Option<&str>, tags: &[&str]) -> ConnectionEntry {
     ConnectionEntry {
         environment: None,
+        local_model_only: false,
         name: name.to_string(),
         protocol: "sftp".to_string(),
         host: format!("{name}.example.com"),

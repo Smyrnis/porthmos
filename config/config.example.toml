@@ -133,6 +133,21 @@ initial_lines = 500
 #   [redaction.hosts.prod-web-1]
 #   never_send_paths = ["/srv/customers/**"]
 
+# The AI agent that investigates a server through read-only tools. The API key
+# is never written here; it is kept in the operating system keyring. "provider"
+# is "anthropic" or "openai". An empty "model" means the provider's default
+# ("claude-sonnet-5-5" for anthropic; openai has none, so name one). A limit
+# outside its range is ignored with a warning. The values below are the defaults.
+#
+#   [agent]
+#   provider = "anthropic"
+#   model = ""
+#   max_turns = 20
+#   context_limit = 150000
+#   output_budget = 50000
+#   run_timeout_secs = 600
+#   tool_result_bytes = 49152
+
 # Key bindings. A key is written as a name ("f5", "tab", "enter", "esc",
 # "space", "up", "down", "left", "right", "home", "end", "backspace",
 # "delete" or a single character such as "c" or "?"), optionally prefixed with

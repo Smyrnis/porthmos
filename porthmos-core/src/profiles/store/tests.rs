@@ -80,6 +80,7 @@ fn save_to_creates_a_new_entry() {
     let path = dir.path().join("config.toml");
     let profile = ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         host: "server.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -104,6 +105,7 @@ fn save_to_overwrites_an_existing_entry_by_name() {
     let path = dir.path().join("config.toml");
     let mut profile = ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         host: "old-host.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -132,6 +134,7 @@ fn delete_from_removes_one_entry_and_leaves_others() {
         &path,
         &ConnectionProfile {
             environment: None,
+            local_model_only: false,
             name: "prod".to_string(),
             host: "a.example.com".to_string(),
             protocol: "sftp".to_string(),
@@ -148,6 +151,7 @@ fn delete_from_removes_one_entry_and_leaves_others() {
         &path,
         &ConnectionProfile {
             environment: None,
+            local_model_only: false,
             name: "staging".to_string(),
             host: "b.example.com".to_string(),
             protocol: "sftp".to_string(),
@@ -177,6 +181,7 @@ fn save_to_sets_file_permissions_to_owner_read_write_only() {
         &path,
         &ConnectionProfile {
             environment: None,
+            local_model_only: false,
             name: "prod".to_string(),
             host: "a.example.com".to_string(),
             protocol: "sftp".to_string(),
@@ -204,6 +209,7 @@ fn save_to_leaves_the_original_file_untouched_if_the_write_fails() {
     let path = dir.path().join("config.toml");
     let original = ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         host: "a.example.com".to_string(),
         protocol: "sftp".to_string(),
@@ -240,6 +246,7 @@ fn save_to_creates_the_parent_directory_if_missing() {
         &path,
         &ConnectionProfile {
             environment: None,
+            local_model_only: false,
             name: "prod".to_string(),
             host: "a.example.com".to_string(),
             protocol: "sftp".to_string(),
@@ -279,6 +286,7 @@ fn an_existing_flat_profile_round_trips_without_new_keys() {
 fn labels(group: &str, tags: &[&str]) -> Labels {
     Labels {
         environment: None,
+        local_model_only: false,
         group: Some(group.to_string()),
         tags: tags.iter().map(|tag| tag.to_string()).collect(),
         in_keyring: Vec::new(),
@@ -288,6 +296,7 @@ fn labels(group: &str, tags: &[&str]) -> Labels {
 fn sample_profile(name: &str) -> ConnectionProfile {
     ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: name.to_string(),
         protocol: "sftp".to_string(),
         host: "h".to_string(),
@@ -430,7 +439,13 @@ fn saving_labels_keeps_a_marker_and_ignores_one_from_the_caller() {
     save_ssh_labels(&paths, "web1", &Labels::default()).unwrap();
     assert_eq!(load_ssh_labels(&paths).unwrap()["web1"].in_keyring, vec!["password"]);
 
-    let spoofed = Labels { environment: None, group: None, tags: Vec::new(), in_keyring: vec!["password".into()] };
+    let spoofed = Labels {
+        environment: None,
+        local_model_only: false,
+        group: None,
+        tags: Vec::new(),
+        in_keyring: vec!["password".into()],
+    };
     save_ssh_labels(&paths, "web2", &spoofed).unwrap();
     assert!(!load_ssh_labels(&paths).unwrap().contains_key("web2"));
 }
@@ -489,6 +504,7 @@ fn save_many_to_adds_every_profile_and_keeps_the_existing_ones() {
     let path = dir.path().join("config.toml");
     let make = |name: &str| ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: name.to_string(),
         host: format!("{name}.example"),
         protocol: "sftp".to_string(),
@@ -515,6 +531,7 @@ fn save_many_to_leaves_the_original_file_untouched_if_the_write_fails() {
     fs::create_dir_all(path.with_extension("toml.tmp")).unwrap();
     let profile = ConnectionProfile {
         environment: None,
+        local_model_only: false,
         name: "new".to_string(),
         host: "h".to_string(),
         protocol: "sftp".to_string(),
@@ -653,4 +670,98 @@ fn setting_markers_keeps_the_environment_of_an_ssh_host() {
     set_ssh_markers(&paths, "web1", &["password".to_string()]).unwrap();
 
     assert_eq!(load_ssh_labels(&paths).unwrap()["web1"].environment.as_deref(), Some("prod"));
+}
+
+#[test]
+fn local_model_only_round_trips_through_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::in_dir(dir.path());
+    let mut profile = sample_profile("web");
+    profile.local_model_only = true;
+
+    save(&paths, &profile).unwrap();
+
+    assert_eq!(load(&paths).unwrap(), vec![profile]);
+    assert!(std::fs::read_to_string(paths.connections_file()).unwrap().contains("local_model_only = true"));
+}
+
+#[test]
+fn a_profile_without_the_flag_writes_no_local_model_only_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::in_dir(dir.path());
+
+    save(&paths, &sample_profile("web")).unwrap();
+
+    assert!(!std::fs::read_to_string(paths.connections_file()).unwrap().contains("local_model_only"));
+}
+
+#[test]
+fn a_non_bool_flag_loads_as_true_for_profiles_and_ssh_labels_without_an_error() {
+    let (_dir, paths) = paths_in(
+        "[connections.web]\nhost = \"h\"\nusername = \"u\"\nlocal_model_only = \"false\"\n[ssh_hosts.web1]\nlocal_model_only = 0\ngroup = \"Work\"\n",
+    );
+
+    assert!(load(&paths).unwrap()[0].local_model_only);
+    let labels = load_ssh_labels(&paths).unwrap();
+    assert!(labels["web1"].local_model_only);
+    assert_eq!(labels["web1"].group.as_deref(), Some("Work"));
+}
+
+#[test]
+fn ssh_labels_with_the_flag_are_written_under_the_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::in_dir(dir.path());
+
+    save_ssh_labels(&paths, "web1", &Labels { local_model_only: true, ..Labels::default() }).unwrap();
+
+    let text = std::fs::read_to_string(paths.connections_file()).unwrap();
+    assert!(text.contains("[ssh_hosts.web1]"));
+    assert!(text.contains("local_model_only = true"));
+    assert!(load_ssh_labels(&paths).unwrap()["web1"].local_model_only);
+}
+
+#[test]
+fn clearing_every_label_including_the_flag_removes_the_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::in_dir(dir.path());
+    save_ssh_labels(&paths, "web1", &Labels { local_model_only: true, ..Labels::default() }).unwrap();
+
+    save_ssh_labels(&paths, "web1", &Labels::default()).unwrap();
+
+    assert!(load_ssh_labels(&paths).unwrap().is_empty());
+}
+
+#[test]
+fn moving_labels_carries_the_flag() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::in_dir(dir.path());
+    save_ssh_labels(&paths, "old", &Labels { local_model_only: true, ..Labels::default() }).unwrap();
+
+    move_ssh_labels(&paths, "old", "new").unwrap();
+
+    assert!(load_ssh_labels(&paths).unwrap()["new"].local_model_only);
+}
+
+#[test]
+fn setting_markers_keeps_the_flag_of_an_ssh_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::in_dir(dir.path());
+    save_ssh_labels(&paths, "web1", &Labels { local_model_only: true, ..Labels::default() }).unwrap();
+
+    set_ssh_markers(&paths, "web1", &["password".to_string()]).unwrap();
+
+    assert!(load_ssh_labels(&paths).unwrap()["web1"].local_model_only);
+}
+
+#[test]
+fn setting_profile_markers_keeps_the_flag() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::in_dir(dir.path());
+    let mut profile = sample_profile("web");
+    profile.local_model_only = true;
+    save(&paths, &profile).unwrap();
+
+    set_profile_markers(&paths, "web", &["password".to_string()]).unwrap();
+
+    assert!(load(&paths).unwrap()[0].local_model_only);
 }

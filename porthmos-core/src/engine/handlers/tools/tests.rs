@@ -100,6 +100,7 @@ fn seed(t: &TestEngine, name: &str, environment: Option<&str>) {
         &t.engine.host.paths,
         &ConnectionProfile {
             environment: environment.map(str::to_string),
+            local_model_only: false,
             name: name.to_string(),
             protocol: "sftp".to_string(),
             host: "h".to_string(),
@@ -643,4 +644,96 @@ async fn aborting_a_running_call_ends_it_once_as_stopped_and_frees_its_id() {
         "{events:?}"
     );
     assert!(t.engine.tool_run.live.is_empty());
+}
+
+fn seed_flagged(t: &TestEngine, name: &str, local_model_only: bool) {
+    store::save(
+        &t.engine.host.paths,
+        &ConnectionProfile {
+            local_model_only,
+            environment: None,
+            name: name.to_string(),
+            protocol: "sftp".to_string(),
+            host: "h".to_string(),
+            port: Some(22),
+            username: "deploy".to_string(),
+            options: BTreeMap::new(),
+            group: None,
+            tags: Vec::new(),
+            in_keyring: Vec::new(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn local_model_only_is_true_for_an_unreadable_store() {
+    let t = test_engine();
+    std::fs::create_dir_all(&t.engine.host.paths.config_dir).unwrap();
+    std::fs::write(t.engine.host.paths.connections_file(), "[connections.box\nnot toml").unwrap();
+
+    assert!(t.engine.local_model_only("box"));
+}
+
+#[test]
+fn local_model_only_is_true_for_an_unknown_name() {
+    let t = test_engine();
+    seed_flagged(&t, "box", false);
+
+    assert!(t.engine.local_model_only("elsewhere"));
+}
+
+#[test]
+fn local_model_only_is_true_for_orphan_labels() {
+    let t = test_engine();
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "gone",
+        &crate::profiles::Labels { group: Some("A".into()), ..Default::default() },
+    )
+    .unwrap();
+
+    assert!(t.engine.local_model_only("gone"));
+}
+
+#[test]
+fn local_model_only_is_false_for_a_plain_profile() {
+    let t = test_engine();
+    seed_flagged(&t, "box", false);
+
+    assert!(!t.engine.local_model_only("box"));
+}
+
+#[test]
+fn local_model_only_is_true_when_set_on_a_profile() {
+    let t = test_engine();
+    seed_flagged(&t, "box", true);
+
+    assert!(t.engine.local_model_only("box"));
+}
+
+#[test]
+fn local_model_only_is_true_when_set_on_labels_of_an_ssh_host() {
+    let mut t = test_engine();
+    let protocol = porthmos_vfs::testing::FakeProtocol::new(FakeFs::new()).with_id("sftp").with_discovered(vec![
+        porthmos_vfs::Target {
+            name: "web1".into(),
+            host: "h".into(),
+            port: 22,
+            username: "u".into(),
+            password: None,
+            options: BTreeMap::new(),
+        },
+    ]);
+    t.engine.host.protocols = vec![Arc::new(protocol)];
+    assert!(!t.engine.local_model_only("web1"));
+
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "web1",
+        &crate::profiles::Labels { local_model_only: true, ..Default::default() },
+    )
+    .unwrap();
+
+    assert!(t.engine.local_model_only("web1"));
 }

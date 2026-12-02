@@ -1,0 +1,1061 @@
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use porthmos_agent::{FailureKind, GateDecision, ResultGate, ReviewRequest, ToolOutcome};
+use porthmos_audit::{Outcome, Record};
+use porthmos_provider::{Block, Script, ScriptedProvider, StopReason, TurnEvent};
+use porthmos_vfs::{
+    CommandOutput,
+    testing::{FakeFs, FakeRunner},
+};
+use serde_json::json;
+
+use super::*;
+use crate::{
+    AgentEvent as RootAgentEvent, FailureKind as RootFailureKind, FinishReason as RootFinishReason,
+    Locality as RootLocality, ProviderKind as RootProviderKind, ToolOutcome as RootToolOutcome, Usage as RootUsage,
+};
+use crate::{
+    engine::{
+        Command,
+        testing::{TestEngine, test_engine, test_engine_with_secrets},
+    },
+    profiles::{ConnectionProfile, store},
+    secrets::TestBackend,
+};
+
+const AGENT: AgentId = 7;
+const FILE_TEXT: &str = "line one of the notes\n";
+const FILE_PATH: &str = "/srv/app/notes.txt";
+const ANTHROPIC_ACCOUNT: &str = "provider:anthropic";
+
+fn provider_key() -> String {
+    ["sk-", "ant-", "api03-", &"k7".repeat(20)].concat()
+}
+
+fn github_token() -> String {
+    ["gh", "p_", &"q".repeat(36)].concat()
+}
+
+fn answer(text: &str) -> Script {
+    Script::new(vec![Ok(TurnEvent::TextDelta(text.to_string())), Ok(TurnEvent::Done(StopReason::EndTurn))])
+}
+
+fn reads_the_file() -> Script {
+    Script::new(vec![
+        Ok(TurnEvent::ToolCall {
+            id: "c1".to_string(),
+            name: "read_file".to_string(),
+            arguments: json!({"path": FILE_PATH}),
+        }),
+        Ok(TurnEvent::Done(StopReason::ToolUse)),
+    ])
+}
+
+fn answering_reads() -> Arc<FakeRunner> {
+    let runner = FakeRunner::new();
+    runner.respond_with(|command| {
+        let stdout = if command.starts_with("p=") { format!("{FILE_PATH}\n") } else { FILE_TEXT.to_string() };
+        Ok(CommandOutput { stdout: stdout.into_bytes(), stderr: Vec::new(), status: Some(0) })
+    });
+    runner
+}
+
+fn seed(t: &TestEngine, name: &str, environment: Option<&str>, local_model_only: bool) {
+    store::save(
+        &t.engine.host.paths,
+        &ConnectionProfile {
+            environment: environment.map(str::to_string),
+            local_model_only,
+            name: name.to_string(),
+            protocol: "sftp".to_string(),
+            host: "h".to_string(),
+            port: Some(22),
+            username: "deploy".to_string(),
+            options: BTreeMap::new(),
+            group: None,
+            tags: Vec::new(),
+            in_keyring: Vec::new(),
+        },
+    )
+    .unwrap();
+}
+
+struct Rig {
+    t: TestEngine,
+    provider: ScriptedProvider,
+    runner: Arc<FakeRunner>,
+    session: SessionId,
+    keys: Arc<Mutex<Vec<String>>>,
+}
+
+fn rig_on(mut t: TestEngine, scripts: Vec<Script>, environment: Option<&str>, locality: Locality) -> Rig {
+    t.engine.open_audit();
+    seed(&t, "box", environment, false);
+    let runner = answering_reads();
+    let session = t.add_session_with("box", Arc::new(FakeFs::new().with_runner(runner.clone())));
+    let provider = ScriptedProvider::new(ProviderKind::Anthropic, locality, scripts);
+    let keys = Arc::new(Mutex::new(Vec::new()));
+    let (made, seen) = (provider.clone(), keys.clone());
+    t.engine.make_providers_with(
+        move |_| locality,
+        move |_, key| {
+            seen.lock().unwrap().push(key.expose().to_string());
+            Ok(Arc::new(made.clone()))
+        },
+    );
+    Rig { t, provider, runner, session, keys }
+}
+
+fn rig(scripts: Vec<Script>) -> Rig {
+    let rig = rig_on(test_engine(), scripts, None, Locality::Cloud);
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+    rig
+}
+
+fn send(t: &mut TestEngine, session: SessionId, text: &str) {
+    t.engine.handle_command(Command::AgentSend { agent: AGENT, session, text: text.to_string() });
+}
+
+fn ends(event: &Event) -> bool {
+    match event {
+        Event::Agent { agent, event: AgentEvent::Finished(_) } => *agent == AGENT,
+        Event::AgentFailed { agent, .. } | Event::AgentRefused { agent, .. } => *agent == AGENT,
+        _ => false,
+    }
+}
+
+async fn until_done(t: &mut TestEngine) -> Vec<Event> {
+    let mut seen = t.drain();
+    while !seen.iter().any(ends) {
+        let done = tokio::time::timeout(Duration::from_secs(5), t.internal.recv())
+            .await
+            .expect("an internal event within five seconds")
+            .expect("the internal channel is open");
+        t.engine.handle_internal(done);
+        seen.extend(t.drain());
+    }
+    seen
+}
+
+fn agent_events(events: &[Event]) -> Vec<AgentEvent> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Agent { event, .. } => Some(event.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn refused_with(events: &[Event]) -> Message {
+    events
+        .iter()
+        .find_map(|event| match event {
+            Event::AgentRefused { agent: AGENT, message } => Some(message.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no refusal in {events:?}"))
+}
+
+fn records(t: &TestEngine) -> Vec<Record> {
+    let text = std::fs::read_to_string(t.engine.host.paths.audit_file()).unwrap_or_default();
+    text.lines().map(|line| serde_json::from_str(line).expect("an audit record")).collect()
+}
+
+fn audit_bytes(t: &TestEngine) -> String {
+    std::fs::read_to_string(t.engine.host.paths.audit_file()).unwrap_or_default()
+}
+
+fn trail(t: &TestEngine) -> Vec<(String, Outcome)> {
+    records(t).into_iter().map(|record| (record.action, record.outcome)).collect()
+}
+
+fn step(action: &str, outcome: Outcome) -> (String, Outcome) {
+    (action.to_string(), outcome)
+}
+
+async fn assert_refused_before_anything(rig: &mut Rig, session: SessionId, expected: Message) {
+    let before = audit_bytes(&rig.t);
+    let turns = rig.provider.turn_count();
+
+    send(&mut rig.t, session, "what is wrong");
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(refused_with(&events), expected);
+    assert!(!events.iter().any(|event| matches!(event, Event::Agent { .. })), "{events:?}");
+    rig.t.settle().await;
+    assert_eq!(rig.provider.turn_count(), turns);
+    assert_eq!(audit_bytes(&rig.t), before);
+}
+
+async fn wait_for_turns(provider: &ScriptedProvider, turns: usize) {
+    for _ in 0..500 {
+        if provider.turn_count() >= turns {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the provider never reached {turns} turns");
+}
+
+#[tokio::test]
+async fn a_full_run_calls_a_tool_through_the_real_broker_and_answers() {
+    let mut rig = rig(vec![reads_the_file(), answer("the disk is fine")]);
+
+    send(&mut rig.t, rig.session, "check the notes");
+    let events = until_done(&mut rig.t).await;
+
+    let seen = agent_events(&events);
+    assert!(
+        matches!(seen.as_slice(), [
+            AgentEvent::ToolStarted { name, .. },
+            AgentEvent::ToolResultHeld { .. },
+            AgentEvent::ToolFinished { outcome: ToolOutcome::Released { truncated: false }, .. },
+            AgentEvent::TextDelta(text),
+            AgentEvent::Finished(FinishReason::Answered),
+        ] if name == "read_file" && text == "the disk is fine"),
+        "{seen:?}"
+    );
+    assert_eq!(rig.runner.calls(), 2);
+    assert_eq!(
+        trail(&rig.t),
+        [
+            step("model_turn", Outcome::Requested),
+            step("model_turn", Outcome::Ok),
+            step("read_file", Outcome::Requested),
+            step("read_file", Outcome::Ok),
+            step("model_turn", Outcome::Requested),
+            step("model_turn", Outcome::Ok),
+        ]
+    );
+    let bytes = audit_bytes(&rig.t);
+    for hidden in ["check the notes", "line one", "the disk is fine", FILE_PATH, &provider_key()] {
+        assert!(!bytes.contains(hidden), "the audit log holds {hidden}");
+    }
+    let second = &rig.provider.requests()[1];
+    let results: Vec<&Block> = second.messages.iter().flat_map(|message| &message.content).collect();
+    assert!(results.iter().any(|block| matches!(block, Block::ToolResult { text, .. } if text.contains("line one"))));
+    assert_eq!(*rig.keys.lock().unwrap(), [provider_key()]);
+}
+
+#[tokio::test]
+async fn the_owners_text_is_redacted_before_the_provider_sees_it_and_the_count_is_reported() {
+    let mut rig = rig(vec![answer("noted")]);
+    let token = github_token();
+
+    send(&mut rig.t, rig.session, &format!("my token is {token} please check"));
+    let events = until_done(&mut rig.t).await;
+
+    assert!(events.iter().any(|event| matches!(event, Event::AgentInputRedacted { agent: AGENT, count: 1 })));
+    let sent = format!("{:?}", rig.provider.requests()[0].messages);
+    assert!(!sent.contains(&token), "{sent}");
+    assert!(sent.contains("please check"), "{sent}");
+}
+
+#[tokio::test]
+async fn plain_text_reports_no_redaction() {
+    let mut rig = rig(vec![answer("noted")]);
+
+    send(&mut rig.t, rig.session, "how is the disk");
+    let events = until_done(&mut rig.t).await;
+
+    assert!(!events.iter().any(|event| matches!(event, Event::AgentInputRedacted { .. })), "{events:?}");
+}
+
+#[tokio::test]
+async fn a_send_from_another_session_is_refused() {
+    let mut rig = rig(vec![answer("first")]);
+    send(&mut rig.t, rig.session, "first");
+    until_done(&mut rig.t).await;
+    seed(&rig.t, "other", None, false);
+    let other = rig.t.add_session_with("other", Arc::new(FakeFs::new().with_runner(answering_reads())));
+
+    assert_refused_before_anything(&mut rig, other, refusal("agent.session_mismatch")).await;
+}
+
+#[tokio::test]
+async fn a_send_on_a_closed_session_is_refused() {
+    let mut rig = rig(vec![answer("never")]);
+
+    assert_refused_before_anything(&mut rig, 999, refusal("agent.not_connected")).await;
+}
+
+#[tokio::test]
+async fn a_connection_that_cannot_run_commands_is_refused() {
+    let mut rig = rig(vec![answer("never")]);
+    seed(&rig.t, "files", None, false);
+    let files = rig.t.add_session_with("files", Arc::new(FakeFs::new()));
+
+    assert_refused_before_anything(&mut rig, files, refusal("agent.no_runner")).await;
+}
+
+#[tokio::test]
+async fn a_cloud_provider_on_a_local_model_only_host_is_refused() {
+    let mut rig = rig(vec![answer("never")]);
+    seed(&rig.t, "box", None, true);
+    let session = rig.session;
+
+    assert_refused_before_anything(&mut rig, session, refusal("agent.cloud_blocked")).await;
+    assert_eq!(rig.keys.lock().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn a_cloud_provider_on_a_local_model_only_host_is_refused_even_when_the_profile_store_is_unreadable() {
+    let mut rig = rig(vec![answer("never")]);
+    std::fs::write(rig.t.engine.host.paths.connections_file(), "this is [not toml").unwrap();
+    assert!(rig.t.engine.all_profiles().is_err());
+    let session = rig.session;
+
+    assert_refused_before_anything(&mut rig, session, refusal("agent.cloud_blocked")).await;
+}
+
+#[tokio::test]
+async fn a_local_provider_on_a_local_model_only_host_is_allowed() {
+    let mut rig = rig_on(test_engine(), vec![answer("local answer")], None, Locality::Local);
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+    seed(&rig.t, "box", None, true);
+
+    send(&mut rig.t, rig.session, "hello");
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(agent_events(&events).last(), Some(&AgentEvent::Finished(FinishReason::Answered)));
+    assert_eq!(rig.provider.turn_count(), 1);
+}
+
+#[tokio::test]
+async fn a_provider_without_a_model_is_refused() {
+    let mut rig = rig(vec![answer("never")]);
+    rig.t.engine.agent_settings.provider = ProviderKind::OpenAi;
+    rig.t.engine.agent_settings.model = String::new();
+    let session = rig.session;
+
+    assert_refused_before_anything(&mut rig, session, refusal("agent.no_model")).await;
+}
+
+#[tokio::test]
+async fn a_provider_without_a_key_is_refused() {
+    let mut rig = rig_on(test_engine(), vec![answer("never")], None, Locality::Cloud);
+    let session = rig.session;
+
+    let expected = Message::new(i18n::text_with("agent.no_key", &[("provider", "anthropic")]));
+    assert_refused_before_anything(&mut rig, session, expected).await;
+    assert!(rig.keys.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_second_send_while_running_is_busy() {
+    let mut rig = rig(vec![answer("slow").with_delay(Duration::from_millis(300))]);
+    send(&mut rig.t, rig.session, "first");
+
+    send(&mut rig.t, rig.session, "second");
+    let refused = rig.t.drain();
+    assert_eq!(refused_with(&refused), refusal("agent.busy"));
+
+    let events = until_done(&mut rig.t).await;
+    assert_eq!(agent_events(&events).last(), Some(&AgentEvent::Finished(FinishReason::Answered)));
+    assert_eq!(rig.provider.turn_count(), 1);
+    let sent = format!("{:?}", rig.provider.requests()[0].messages);
+    assert!(!sent.contains("second"), "{sent}");
+}
+
+#[tokio::test]
+async fn a_second_send_while_the_run_is_going_is_busy_too() {
+    let mut rig = rig(vec![answer("slow").with_delay(Duration::from_millis(300))]);
+    send(&mut rig.t, rig.session, "first");
+    rig.t.run_internal().await;
+    wait_for_turns(&rig.provider, 1).await;
+
+    send(&mut rig.t, rig.session, "second");
+
+    assert_eq!(refused_with(&rig.t.drain()), refusal("agent.busy"));
+    until_done(&mut rig.t).await;
+}
+
+#[tokio::test]
+async fn an_unreadable_profile_store_makes_the_gate_withhold_on_prod() {
+    let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], None, Locality::Local);
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+    std::fs::write(rig.t.engine.host.paths.connections_file(), "this is [not toml").unwrap();
+
+    let plan = rig.t.engine.plan_agent_send(AGENT, rig.session, "check").unwrap_or_else(|_| panic!("a plan"));
+    assert_eq!(plan.tier, Some(Tier::Prod));
+    let gate =
+        CoreResultGate::new(plan.tier, rig.t.engine.tool_run.audit_sink(), plan.connection.clone(), "prod".into());
+    let (_handle, token) = porthmos_agent::CancelHandle::new();
+    let request = ReviewRequest { tool: "read_file", text: "anything", truncated: false };
+    assert_eq!(gate.review(request, token).await, GateDecision::Withhold);
+
+    send(&mut rig.t, rig.session, "check the notes");
+    let events = until_done(&mut rig.t).await;
+
+    assert!(agent_events(&events).iter().any(|event| matches!(
+        event,
+        AgentEvent::ToolFinished { outcome: ToolOutcome::Failed(FailureKind::Declined), .. }
+    )));
+    assert_eq!(rig.runner.calls(), 0);
+    let written = records(&rig.t);
+    assert!(written.iter().filter(|record| record.action == "model_turn").all(|record| record.environment == "prod"));
+}
+
+#[tokio::test]
+async fn audit_unavailable_ends_the_run_and_sends_nothing() {
+    let t = test_engine();
+    std::fs::create_dir_all(t.engine.host.paths.audit_file()).unwrap();
+    let mut rig = rig_on(t, vec![answer("never")], None, Locality::Cloud);
+    assert!(rig.t.engine.audit.is_none());
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+
+    send(&mut rig.t, rig.session, "hello");
+    let events = until_done(&mut rig.t).await;
+
+    let failed = events.iter().find_map(|event| match event {
+        Event::AgentFailed { agent: AGENT, message } => Some(message.clone()),
+        _ => None,
+    });
+    assert_eq!(failed, Some(refusal("agent.audit_unavailable")));
+    assert_eq!(rig.provider.turn_count(), 0);
+}
+
+#[tokio::test]
+async fn a_prod_tool_call_is_declined_and_the_model_sees_declined() {
+    let mut rig =
+        rig_on(test_engine(), vec![reads_the_file(), answer("could not read it")], Some("prod"), Locality::Cloud);
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+
+    send(&mut rig.t, rig.session, "check the notes");
+    let events = until_done(&mut rig.t).await;
+
+    assert!(agent_events(&events).iter().any(|event| matches!(
+        event,
+        AgentEvent::ToolFinished { outcome: ToolOutcome::Failed(FailureKind::Declined), .. }
+    )));
+    assert_eq!(rig.runner.calls(), 0);
+    let second = &rig.provider.requests()[1];
+    let declined = second
+        .messages
+        .iter()
+        .flat_map(|message| &message.content)
+        .any(|block| matches!(block, Block::ToolResult { text, is_error: true, .. } if text.contains("declined")));
+    assert!(declined, "{second:?}");
+    assert!(trail(&rig.t).contains(&step("read_file", Outcome::Declined)));
+}
+
+#[tokio::test]
+async fn the_audit_records_carry_the_brokers_tier_labels() {
+    for (label, shown) in [(Some("production"), "prod"), (Some("dev"), "dev"), (None, "")] {
+        let mut rig = rig_on(test_engine(), vec![answer("ok")], label, Locality::Cloud);
+        rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+
+        send(&mut rig.t, rig.session, "hello");
+        until_done(&mut rig.t).await;
+
+        let written = records(&rig.t);
+        assert_eq!(written.len(), 2, "{shown}");
+        assert!(written.iter().all(|record| record.environment == shown && record.connection == "box"), "{shown}");
+    }
+}
+
+#[tokio::test]
+async fn disconnect_cancels_the_run_and_ends_the_agent() {
+    let mut rig = rig(vec![answer("never arrives").with_delay(Duration::from_secs(30))]);
+    send(&mut rig.t, rig.session, "hello");
+    rig.t.run_internal().await;
+    wait_for_turns(&rig.provider, 1).await;
+    rig.t.drain();
+
+    rig.t.engine.handle_command(Command::Disconnect { session: rig.session });
+    let mut events = rig.t.drain();
+    rig.t.settle().await;
+    events.extend(rig.t.drain());
+
+    assert_eq!(agent_events(&events), [AgentEvent::Finished(FinishReason::Cancelled)]);
+    assert!(rig.t.engine.agent_run.agents.is_empty());
+    assert_eq!(trail(&rig.t), [step("model_turn", Outcome::Requested), step("model_turn", Outcome::Cancelled)]);
+}
+
+#[tokio::test]
+async fn a_reused_agent_id_after_disconnect_ignores_the_old_runs_late_events() {
+    let mut rig = rig(vec![answer("old").with_delay(Duration::from_secs(30)), answer("new answer")]);
+    send(&mut rig.t, rig.session, "first");
+    rig.t.run_internal().await;
+    wait_for_turns(&rig.provider, 1).await;
+
+    rig.t.engine.handle_command(Command::Disconnect { session: rig.session });
+    let late = loop {
+        let done = tokio::time::timeout(Duration::from_secs(5), rig.t.internal.recv())
+            .await
+            .expect("the old run reports within five seconds")
+            .expect("the internal channel is open");
+        if matches!(done, Internal::AgentEvent { .. }) {
+            break done;
+        }
+    };
+    assert!(matches!(
+        late,
+        Internal::AgentEvent { agent: AGENT, event: AgentEvent::Finished(FinishReason::Cancelled), .. }
+    ));
+    rig.t.drain();
+    let session = rig.t.add_session_with("box", Arc::new(FakeFs::new().with_runner(answering_reads())));
+    send(&mut rig.t, session, "second");
+    rig.t.engine.handle_internal(late);
+
+    assert!(rig.t.drain().is_empty());
+    let events = until_done(&mut rig.t).await;
+    let seen = agent_events(&events);
+    assert_eq!(seen, [AgentEvent::TextDelta("new answer".to_string()), AgentEvent::Finished(FinishReason::Answered)]);
+    assert_eq!(rig.provider.requests()[1].messages.len(), 1);
+}
+
+#[tokio::test]
+async fn cancel_ends_the_run_once() {
+    let mut rig = rig(vec![answer("never arrives").with_delay(Duration::from_secs(30))]);
+    send(&mut rig.t, rig.session, "hello");
+    rig.t.run_internal().await;
+    wait_for_turns(&rig.provider, 1).await;
+
+    rig.t.engine.handle_command(Command::AgentCancel { agent: AGENT });
+    let mut events = until_done(&mut rig.t).await;
+    rig.t.settle().await;
+    events.extend(rig.t.drain());
+
+    assert_eq!(agent_events(&events), [AgentEvent::Finished(FinishReason::Cancelled)]);
+    assert_eq!(trail(&rig.t), [step("model_turn", Outcome::Requested), step("model_turn", Outcome::Cancelled)]);
+}
+
+#[tokio::test]
+async fn cancel_while_the_key_is_read_ends_the_send_once_and_sends_nothing() {
+    let mut rig = rig(vec![answer("never")]);
+    send(&mut rig.t, rig.session, "hello");
+
+    rig.t.engine.handle_command(Command::AgentCancel { agent: AGENT });
+    let mut events = rig.t.drain();
+    rig.t.settle().await;
+    events.extend(rig.t.drain());
+
+    assert_eq!(agent_events(&events), [AgentEvent::Finished(FinishReason::Cancelled)]);
+    assert_eq!(rig.provider.turn_count(), 0);
+    assert!(records(&rig.t).is_empty());
+}
+
+#[tokio::test]
+async fn reset_clears_history_between_runs() {
+    let mut rig = rig(vec![answer("one"), answer("two"), answer("three")]);
+
+    send(&mut rig.t, rig.session, "first");
+    until_done(&mut rig.t).await;
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+    rig.t.engine.handle_command(Command::AgentReset { agent: AGENT });
+    send(&mut rig.t, rig.session, "third");
+    until_done(&mut rig.t).await;
+
+    let lengths: Vec<usize> = rig.provider.requests().iter().map(|request| request.messages.len()).collect();
+    assert_eq!(lengths, [1, 3, 1]);
+}
+
+#[tokio::test]
+async fn reset_while_running_is_busy() {
+    let mut rig = rig(vec![answer("slow").with_delay(Duration::from_millis(200)), answer("next")]);
+    send(&mut rig.t, rig.session, "first");
+
+    rig.t.engine.handle_command(Command::AgentReset { agent: AGENT });
+
+    assert_eq!(refused_with(&rig.t.drain()), refusal("agent.busy"));
+    until_done(&mut rig.t).await;
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+    assert_eq!(rig.provider.requests()[1].messages.len(), 3);
+}
+
+#[tokio::test]
+async fn a_provider_error_is_localized_by_kind_and_its_message_redacted() {
+    let token = github_token();
+    let cases = [
+        (ErrorKind::Auth, "agent.auth_failed", true),
+        (ErrorKind::RateLimited { retry_after: None }, "agent.rate_limited", false),
+        (ErrorKind::Overloaded, "agent.overloaded", false),
+        (ErrorKind::ContextTooLong, "agent.context_full", false),
+        (ErrorKind::InvalidRequest, "agent.provider_error", true),
+        (ErrorKind::Network, "agent.provider_error", true),
+        (ErrorKind::Timeout, "agent.provider_error", true),
+        (ErrorKind::Protocol, "agent.provider_error", true),
+        (ErrorKind::Cancelled, "agent.provider_error", true),
+        (ErrorKind::Blocked, "agent.audit_unavailable", false),
+    ];
+    let unrecorded = ProviderError::new(ErrorKind::Blocked, None, super::super::audited::NOT_RECORDED);
+    assert_eq!(failure_text(&unrecorded), i18n::text("agent.audit_write_failed"));
+    for (kind, key, has_reason) in cases {
+        let error = ProviderError::new(kind, Some(400), format!("bad key {token} here"));
+
+        let text = failure_text(&error);
+
+        assert!(!text.contains(&token), "{text}");
+        assert!(!text.starts_with("agent."), "{text}");
+        if has_reason {
+            assert!(text.contains("bad key"), "{text}");
+            assert_eq!(text, i18n::text_with(key, &[("reason", &redact_text(&error.to_string()).text)]));
+        } else {
+            assert_eq!(text, i18n::text(key), "{key}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_failed_turn_is_delivered_as_agent_failed() {
+    let token = github_token();
+    let error = ProviderError::new(ErrorKind::Auth, Some(401), format!("invalid key {token}"));
+    let mut rig = rig(vec![Script::new(vec![Err(error.clone())])]);
+
+    send(&mut rig.t, rig.session, "hello");
+    let events = until_done(&mut rig.t).await;
+
+    let failed = events.iter().find_map(|event| match event {
+        Event::AgentFailed { agent: AGENT, message } => Some(message.to_string()),
+        _ => None,
+    });
+    assert_eq!(failed, Some(failure_text(&error)));
+    assert!(agent_events(&events).is_empty(), "{events:?}");
+    assert!(!format!("{events:?}").contains(&token));
+}
+
+#[tokio::test]
+async fn the_key_is_read_from_the_keyring_on_each_send_and_not_kept() {
+    let backend = Arc::new(TestBackend::new());
+    backend.put(ANTHROPIC_ACCOUNT, &provider_key());
+    let mut rig =
+        rig_on(test_engine_with_secrets(backend.clone()), vec![answer("one"), answer("two")], None, Locality::Cloud);
+
+    send(&mut rig.t, rig.session, "first");
+    until_done(&mut rig.t).await;
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+
+    let reads = backend.calls().iter().filter(|call| *call == "get provider:anthropic").count();
+    assert_eq!(reads, 2);
+    assert!(rig.t.engine.secrets.cached(ANTHROPIC_ACCOUNT).is_none());
+    assert_eq!(*rig.keys.lock().unwrap(), [provider_key(), provider_key()]);
+}
+
+async fn set_key(t: &mut TestEngine, key: &str) -> Vec<Event> {
+    t.engine.handle_command(Command::SetProviderKey {
+        provider: ProviderKind::Anthropic,
+        key: ProviderKey::new(key.to_string()),
+    });
+    let mut events = Vec::new();
+    for _ in 0..500 {
+        events.extend(t.drain());
+        if events.iter().any(|event| matches!(event, Event::ProviderKeySaved { .. })) {
+            return events;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("no ProviderKeySaved in {events:?}");
+}
+
+#[tokio::test]
+async fn set_provider_key_stores_it_in_the_keyring_and_never_echoes_it() {
+    let backend = Arc::new(TestBackend::new());
+    let mut t = test_engine_with_secrets(backend.clone());
+    let key = provider_key();
+
+    let events = set_key(&mut t, &key).await;
+
+    assert_eq!(backend.stored(ANTHROPIC_ACCOUNT), Some(key.clone()));
+    assert!(t.engine.secrets.cached(ANTHROPIC_ACCOUNT).is_none());
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            Event::ProviderKeySaved { provider: ProviderKind::Anthropic, session_only: false }
+        )),
+        "{events:?}"
+    );
+    t.assert_secret_nowhere(&key, &events);
+}
+
+#[tokio::test]
+async fn an_empty_key_deletes_it() {
+    let backend = Arc::new(TestBackend::new());
+    backend.put(ANTHROPIC_ACCOUNT, &provider_key());
+    let mut t = test_engine_with_secrets(backend.clone());
+    t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+
+    let events = set_key(&mut t, "").await;
+
+    assert_eq!(backend.stored(ANTHROPIC_ACCOUNT), None);
+    assert!(backend.calls().contains(&"delete provider:anthropic".to_string()));
+    assert!(t.engine.secrets.cached(ANTHROPIC_ACCOUNT).is_none());
+    assert!(events.iter().any(|event| matches!(event, Event::ProviderKeySaved { session_only: false, .. })));
+}
+
+#[tokio::test]
+async fn with_no_keyring_the_key_is_session_only_and_says_so() {
+    let mut t = test_engine();
+    let key = provider_key();
+
+    let events = set_key(&mut t, &key).await;
+
+    assert!(events.iter().any(|event| matches!(event, Event::ProviderKeySaved { session_only: true, .. })));
+    let notice = Message::new(i18n::text_with("agent.key_session_only", &[("provider", "anthropic")]));
+    assert!(
+        events.iter().any(|event| matches!(event, Event::Notice { message, .. } if *message == notice)),
+        "{events:?}"
+    );
+    assert_eq!(t.engine.secrets.cached(ANTHROPIC_ACCOUNT).as_deref().map(String::as_str), Some(key.as_str()));
+    t.assert_secret_nowhere(&key, &events);
+}
+
+#[tokio::test]
+async fn a_key_the_keyring_refuses_is_kept_for_the_session_and_says_why() {
+    let backend = Arc::new(TestBackend::new());
+    backend.fail_writes();
+    let mut t = test_engine_with_secrets(backend.clone());
+    let key = provider_key();
+
+    let events = set_key(&mut t, &key).await;
+
+    assert!(events.iter().any(|event| matches!(event, Event::ProviderKeySaved { session_only: true, .. })));
+    assert!(events.iter().any(|event| matches!(event, Event::Notice { severity: Severity::Warning, .. })));
+    assert!(t.engine.secrets.cached(ANTHROPIC_ACCOUNT).is_some());
+    t.assert_secret_nowhere(&key, &events);
+}
+
+#[tokio::test]
+async fn list_providers_never_contains_a_key_and_reads_the_keyring_only_on_demand() {
+    let backend = Arc::new(TestBackend::new());
+    backend.put(ANTHROPIC_ACCOUNT, &provider_key());
+    let mut t = test_engine_with_secrets(backend.clone());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(backend.calls().is_empty());
+
+    t.engine.handle_command(Command::ListProviders);
+    let mut attempts = 0;
+    let listed = loop {
+        attempts += 1;
+        assert!(attempts < 500, "no Providers event");
+        if let Some(listed) = t.drain().into_iter().find_map(|event| match event {
+            Event::Providers(listed) => Some(listed),
+            _ => None,
+        }) {
+            break listed;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+
+    assert_eq!(
+        listed,
+        [
+            ProviderStatus {
+                provider: ProviderKind::Anthropic,
+                configured: true,
+                model: "claude-sonnet-5-5".to_string(),
+                locality: Locality::Cloud,
+            },
+            ProviderStatus {
+                provider: ProviderKind::OpenAi,
+                configured: false,
+                model: String::new(),
+                locality: Locality::Cloud,
+            },
+        ]
+    );
+    assert_eq!(backend.calls(), ["get provider:anthropic", "get provider:openai"]);
+    assert!(!format!("{listed:?}").contains(&provider_key()));
+    assert!(t.engine.secrets.cached(ANTHROPIC_ACCOUNT).is_none());
+}
+
+#[tokio::test]
+async fn no_event_debug_output_contains_the_key_or_the_owners_text_secrets() {
+    let backend = Arc::new(TestBackend::new());
+    let mut rig =
+        rig_on(test_engine_with_secrets(backend), vec![reads_the_file(), answer("done")], None, Locality::Cloud);
+    let key = provider_key();
+    let token = github_token();
+    let mut events = set_key(&mut rig.t, &key).await;
+
+    send(&mut rig.t, rig.session, &format!("use {token} to check"));
+    events.extend(until_done(&mut rig.t).await);
+    rig.t.engine.handle_command(Command::ListProviders);
+    rig.t.settle().await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    events.extend(rig.t.drain());
+
+    assert!(events.iter().any(|event| matches!(event, Event::Providers(_))));
+    for event in &events {
+        let shown = format!("{event:?}");
+        assert!(!shown.contains(&key), "{shown}");
+        assert!(!shown.contains(&token), "{shown}");
+    }
+    let command = Command::SetProviderKey { provider: ProviderKind::Anthropic, key: ProviderKey::new(key.clone()) };
+    assert!(!format!("{command:?}").contains(&key));
+    rig.t.assert_secret_nowhere(&key, &events);
+    rig.t.assert_secret_nowhere(&token, &events);
+}
+
+struct Approve;
+
+#[porthmos_vfs::async_trait]
+impl porthmos_broker::Consent for Approve {
+    async fn ask(&self, _request: &porthmos_broker::ConsentRequest) -> bool {
+        true
+    }
+}
+
+fn approving(rig: &mut Rig) {
+    rig.t.engine.tool_run.use_consent(Arc::new(Approve));
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+}
+
+fn tool_outcomes(events: &[Event]) -> Vec<ToolOutcome> {
+    agent_events(events)
+        .into_iter()
+        .filter_map(|event| match event {
+            AgentEvent::ToolFinished { outcome, .. } => Some(outcome),
+            _ => None,
+        })
+        .collect()
+}
+
+fn reviews(t: &TestEngine) -> Vec<Record> {
+    records(t).into_iter().filter(|record| record.action == "result_review").collect()
+}
+
+fn later_requests_hold_the_file_text(provider: &ScriptedProvider) -> bool {
+    provider.requests()[1..].iter().any(|request| format!("{:?}", request.messages).contains("line one"))
+}
+
+async fn assert_the_gate_withholds(rig: &mut Rig) {
+    send(&mut rig.t, rig.session, "check the notes");
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(tool_outcomes(&events), [ToolOutcome::Withheld]);
+    assert_eq!(rig.runner.calls(), 2);
+    assert_eq!(rig.provider.turn_count(), 2);
+    assert!(!later_requests_hold_the_file_text(&rig.provider));
+    let reviewed = reviews(&rig.t);
+    assert_eq!(reviewed.len(), 1);
+    assert_eq!(reviewed[0].outcome, Outcome::Declined);
+    assert_eq!(reviewed[0].environment, "prod");
+    assert_eq!(reviewed[0].summary, format!("tool=read_file bytes={}", FILE_TEXT.len()));
+    let bytes = audit_bytes(&rig.t);
+    assert!(!bytes.contains("line one"), "{bytes}");
+    assert!(!bytes.contains(FILE_PATH), "{bytes}");
+}
+
+#[tokio::test]
+async fn an_approved_prod_call_runs_and_the_gate_withholds_its_result() {
+    let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], Some("prod"), Locality::Cloud);
+    approving(&mut rig);
+
+    assert_the_gate_withholds(&mut rig).await;
+}
+
+#[tokio::test]
+async fn on_an_unreadable_profile_store_an_approved_call_runs_and_the_gate_withholds_its_result() {
+    let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], None, Locality::Local);
+    approving(&mut rig);
+    std::fs::write(rig.t.engine.host.paths.connections_file(), "this is [not toml").unwrap();
+    assert!(rig.t.engine.all_profiles().is_err());
+
+    assert_the_gate_withholds(&mut rig).await;
+}
+
+#[tokio::test]
+async fn on_a_dev_host_the_gate_releases_the_result_without_a_review_record() {
+    let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], Some("dev"), Locality::Cloud);
+    approving(&mut rig);
+
+    send(&mut rig.t, rig.session, "check the notes");
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(tool_outcomes(&events), [ToolOutcome::Released { truncated: false }]);
+    assert_eq!(rig.runner.calls(), 2);
+    assert!(later_requests_hold_the_file_text(&rig.provider));
+    assert!(reviews(&rig.t).is_empty());
+}
+
+#[test]
+fn the_agent_and_provider_types_a_frontend_needs_come_from_the_crate_root() {
+    let usage = RootUsage { input_tokens: 1, output_tokens: 2, cached_input_tokens: 0 };
+    let event = RootAgentEvent::Usage { turn: usage, run_input_last: 1, run_output: 2 };
+    let finished = RootAgentEvent::Finished(RootFinishReason::Answered);
+    let outcome = RootToolOutcome::Failed(RootFailureKind::Denied);
+    assert_ne!(event, finished);
+    assert_eq!(outcome, ToolOutcome::Failed(FailureKind::Denied));
+    assert_eq!(RootProviderKind::Anthropic.name(), "anthropic");
+    assert_eq!(RootLocality::Cloud, Locality::Cloud);
+}
+
+#[tokio::test]
+async fn a_local_model_only_host_refuses_a_cloud_provider_before_any_keyring_read() {
+    for saved in [false, true] {
+        let backend = Arc::new(TestBackend::new());
+        if saved {
+            backend.put(ANTHROPIC_ACCOUNT, &provider_key());
+        }
+        let mut rig = rig_on(test_engine_with_secrets(backend.clone()), vec![answer("never")], None, Locality::Cloud);
+        seed(&rig.t, "box", None, true);
+        let session = rig.session;
+
+        assert_refused_before_anything(&mut rig, session, refusal("agent.cloud_blocked")).await;
+        assert!(backend.calls().iter().all(|call| !call.contains("provider:")), "{:?}", backend.calls());
+        assert!(rig.keys.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_host_marked_local_only_while_the_key_is_read_is_refused_cloud_blocked() {
+    let mut rig = rig(vec![answer("never")]);
+
+    send(&mut rig.t, rig.session, "hello");
+    seed(&rig.t, "box", None, true);
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(refused_with(&events), refusal("agent.cloud_blocked"));
+    rig.t.settle().await;
+    assert_eq!(rig.provider.turn_count(), 0);
+    assert!(records(&rig.t).is_empty());
+}
+
+#[tokio::test]
+async fn disconnect_after_a_finished_run_emits_no_second_terminal_event() {
+    let mut rig = rig(vec![answer("done")]);
+    send(&mut rig.t, rig.session, "hello");
+    let events = until_done(&mut rig.t).await;
+    assert_eq!(agent_events(&events).last(), Some(&AgentEvent::Finished(FinishReason::Answered)));
+
+    rig.t.engine.handle_command(Command::Disconnect { session: rig.session });
+    let mut events = rig.t.drain();
+    rig.t.settle().await;
+    events.extend(rig.t.drain());
+
+    assert!(agent_events(&events).is_empty(), "{events:?}");
+    assert!(rig.t.engine.agent_run.agents.is_empty());
+}
+
+#[tokio::test]
+async fn a_refused_first_send_does_not_bind_the_agent_to_its_session() {
+    let mut rig = rig_on(test_engine(), vec![answer("never")], None, Locality::Cloud);
+    let no_key = Message::new(i18n::text_with("agent.no_key", &[("provider", "anthropic")]));
+    let session = rig.session;
+    assert_refused_before_anything(&mut rig, session, no_key.clone()).await;
+    seed(&rig.t, "other", None, false);
+    let other = rig.t.add_session_with("other", Arc::new(FakeFs::new().with_runner(answering_reads())));
+
+    assert_refused_before_anything(&mut rig, other, no_key).await;
+}
+
+#[tokio::test]
+async fn a_failed_end_of_turn_record_is_reported_as_audit_write_failed() {
+    let mut rig = rig(vec![answer("sent but unrecorded").with_delay(Duration::from_millis(300))]);
+    send(&mut rig.t, rig.session, "hello");
+    rig.t.run_internal().await;
+    wait_for_turns(&rig.provider, 1).await;
+
+    rig.t.engine.tool_run.use_audit(None);
+    let events = until_done(&mut rig.t).await;
+
+    let failed = events.iter().find_map(|event| match event {
+        Event::AgentFailed { agent: AGENT, message } => Some(message.clone()),
+        _ => None,
+    });
+    assert_eq!(failed, Some(refusal("agent.audit_write_failed")));
+    assert_ne!(refusal("agent.audit_write_failed"), refusal("agent.audit_unavailable"));
+    assert_eq!(rig.provider.turn_count(), 1);
+}
+
+struct CountedProvider {
+    inner: ScriptedProvider,
+    _key: Secret,
+    dropped: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Drop for CountedProvider {
+    fn drop(&mut self) {
+        self.dropped.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[porthmos_vfs::async_trait]
+impl Provider for CountedProvider {
+    fn kind(&self) -> ProviderKind {
+        self.inner.kind()
+    }
+
+    fn locality(&self) -> Locality {
+        self.inner.locality()
+    }
+
+    async fn turn(
+        &self, request: porthmos_provider::TurnRequest,
+    ) -> Result<porthmos_provider::TurnStream, ProviderError> {
+        self.inner.turn(request).await
+    }
+
+    async fn models(&self) -> Result<Vec<porthmos_provider::ModelInfo>, ProviderError> {
+        self.inner.models().await
+    }
+}
+
+#[tokio::test]
+async fn an_idle_agent_keeps_only_its_history_and_no_provider_holding_the_key() {
+    let backend = Arc::new(TestBackend::new());
+    backend.put(ANTHROPIC_ACCOUNT, &provider_key());
+    let mut rig = rig_on(test_engine_with_secrets(backend), vec![answer("one"), answer("two")], None, Locality::Cloud);
+    let dropped = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (scripted, counter) = (rig.provider.clone(), dropped.clone());
+    rig.t.engine.make_providers_with(
+        |_| Locality::Cloud,
+        move |_, key| Ok(Arc::new(CountedProvider { inner: scripted.clone(), _key: key, dropped: counter.clone() })),
+    );
+
+    send(&mut rig.t, rig.session, "first");
+    until_done(&mut rig.t).await;
+    rig.t.settle().await;
+    assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 1);
+    set_key(&mut rig.t, "").await;
+    assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+    rig.t.settle().await;
+    assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert_eq!(rig.provider.requests()[1].messages.len(), 3);
+}
+
+#[tokio::test]
+async fn a_pasted_key_is_trimmed_and_a_blank_one_deletes() {
+    let backend = Arc::new(TestBackend::new());
+    let mut t = test_engine_with_secrets(backend.clone());
+    let key = provider_key();
+
+    set_key(&mut t, &format!("  {key}\n")).await;
+    assert_eq!(backend.stored(ANTHROPIC_ACCOUNT), Some(key.clone()));
+
+    set_key(&mut t, " \t\n").await;
+    assert_eq!(backend.stored(ANTHROPIC_ACCOUNT), None);
+    assert!(backend.calls().contains(&"delete provider:anthropic".to_string()));
+}
+
+#[tokio::test]
+async fn list_providers_reports_each_providers_own_locality() {
+    let mut rig = rig_on(test_engine(), vec![answer("never")], None, Locality::Local);
+    rig.t.engine.handle_command(Command::ListProviders);
+    let mut listed = None;
+    for _ in 0..500 {
+        listed = rig.t.drain().into_iter().find_map(|event| match event {
+            Event::Providers(listed) => Some(listed),
+            _ => None,
+        });
+        if listed.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let listed = listed.expect("a Providers event");
+    assert!(listed.iter().all(|status| status.locality == Locality::Local), "{listed:?}");
+}
