@@ -35,7 +35,7 @@ pub fn show_titles(window_width: f32) -> bool {
 }
 
 pub fn badge_label(app: &App) -> Option<String> {
-    app.update_badge().map(|badge| badge_text(&badge, app.window_size().width))
+    app.update_badge().map(|badge| badge_text(&badge, app.content_size().width))
 }
 
 fn badge_button(app: &App) -> Option<Element<'_, Message>> {
@@ -54,7 +54,7 @@ fn hint(app: &App, title: &str, action: Action) -> String {
 
 fn action_button<'a>(app: &'a App, icon: Icon, title: &str, action: Action, enabled: bool) -> Element<'a, Message> {
     let press = enabled.then_some(Message::ActionRequested(action));
-    let titles = show_titles(app.window_size().width);
+    let titles = show_titles(app.content_size().width);
     tool_button(Some(icon), title, titles, hint(app, title, action), press, Look::Normal, app.palette())
 }
 
@@ -76,7 +76,7 @@ fn separator<'a>(palette: &Palette) -> Element<'a, Message> {
 pub fn bar(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let state = app.toolbar_state();
-    let titles = show_titles(app.window_size().width);
+    let titles = show_titles(app.content_size().width);
     let running = app.running_transfer_count();
     let transfers_title = if running > 0 {
         i18n::text_with("gui.toolbar.transfers_running", &[("count", &running.to_string())])

@@ -1071,3 +1071,24 @@ fn a_valid_provider_alongside_a_bad_model_keeps_the_provider() {
     assert_eq!(settings.agent.model, "");
     assert_eq!(warnings, vec!["agent.model must be text, using the default".to_string()]);
 }
+
+#[test]
+fn agent_provider_and_model_edits_round_trip_through_the_settings_parser() {
+    use crate::config::file_edit::{Edit, apply};
+
+    let text = "[agent]\n# keep me\nmax_turns = 5\n";
+    let text = apply(text, &Edit::SetAgentProvider(ProviderKind::OpenAi)).unwrap();
+    let text = apply(&text, &Edit::SetAgentModel(Some(" gpt-test ".to_string()))).unwrap();
+
+    let (settings, warnings) = parsed(&text);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.agent.provider, ProviderKind::OpenAi);
+    assert_eq!(settings.agent.model, "gpt-test");
+    assert_eq!(settings.agent.max_turns, 5);
+    assert!(text.contains("# keep me"));
+
+    for removing in [None, Some("   ".to_string())] {
+        let cleared = apply(&text, &Edit::SetAgentModel(removing)).unwrap();
+        assert!(!cleared.contains("model"), "{cleared}");
+    }
+}

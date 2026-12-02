@@ -208,6 +208,11 @@ fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element<'a, Messag
         line(&tr("Group"), &labels.group, Message::LabelsGroupTyped, "group"),
         line(&tr("Tags"), &labels.tags, Message::LabelsTagsTyped, "tags"),
         environment_line(&labels.environment, palette),
+        checkbox(labels.local_model_only)
+            .label(tr("Never send to a cloud model"))
+            .text_size(13.0)
+            .on_toggle(Message::LabelsLocalModelOnlyToggled)
+            .style(crate::view::checkbox::style(palette)),
     ]
     .spacing(8);
     if labels.saved_password {

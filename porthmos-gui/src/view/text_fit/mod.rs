@@ -44,6 +44,18 @@ pub fn fit(name: &str, max_cells: usize) -> String {
     shown
 }
 
+pub fn multiline(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    for character in text.replace("\r\n", "\n").chars() {
+        match character {
+            '\n' => shown.push('\n'),
+            '\t' => shown.push_str("    "),
+            other => shown.push(visible(other)),
+        }
+    }
+    shown
+}
+
 pub fn full_text_hint(text: &str, max_cells: usize) -> Option<String> {
     (fit(text, max_cells) != text).then(|| text.chars().map(visible).collect())
 }

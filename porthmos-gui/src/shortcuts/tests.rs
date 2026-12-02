@@ -2,6 +2,7 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
 use super::{Action, Chord, KeyPress, Shortcuts, effective, is_reserved, latinized};
+use crate::drawer::keys::chord_of;
 
 fn named(key: Named) -> Key {
     Key::Named(key)
@@ -402,10 +403,11 @@ fn rank(action: Action) -> usize {
         Action::History => 62,
         Action::Sync => 63,
         Action::CompareFolders => 64,
-        Action::Palette => 65,
-        Action::Settings => 66,
-        Action::CheckForUpdates => 67,
-        Action::Quit => 68,
+        Action::ToggleAgent => 65,
+        Action::Palette => 66,
+        Action::Settings => 67,
+        Action::CheckForUpdates => 68,
+        Action::Quit => 69,
     }
 }
 
@@ -720,4 +722,18 @@ fn the_pane_actions_have_names_and_cannot_take_the_terminal_chords() {
     for key in [character("d"), character("e"), Key::Named(Named::ArrowLeft)] {
         assert!(is_reserved(&chord(key, Modifiers::CTRL | Modifiers::SHIFT)));
     }
+}
+
+#[test]
+fn ctrl_shift_a_toggles_the_agent_and_collides_with_no_other_default() {
+    let defaults = Shortcuts::default();
+    let both = Modifiers::CTRL | Modifiers::SHIFT;
+
+    assert_eq!(lookup(&defaults, character("a"), both), Some(Action::ToggleAgent));
+    assert_eq!(lookup(&defaults, character("A"), both), Some(Action::ToggleAgent));
+    assert_eq!(defaults.chords_for(Action::ToggleAgent), [chord(character("a"), both)]);
+    assert_eq!(defaults.label_for(Action::ToggleAgent).as_deref(), Some("Ctrl+Shift+A"));
+    assert_eq!(chord_of(&press_of(character("a"), character("A"), both)), None);
+    assert!(!is_reserved(&chord(character("a"), both)));
+    assert!(is_reserved(&chord(character("a"), both | Modifiers::LOGO)) || cfg!(target_os = "macos"));
 }

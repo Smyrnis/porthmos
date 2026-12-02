@@ -64,7 +64,7 @@ pub use message::Message;
 pub use panel_memory::PanelKind;
 pub use path_completion::{Completion, CompletionStep, MAX_SHOWN, complete, split_directory};
 pub use paths::{ConfigMigration, Paths};
-pub use porthmos_agent::{AgentEvent, FailureKind, FinishReason, ToolOutcome};
+pub use porthmos_agent::{AgentEvent, FailureKind, FinishReason, ReleasedText, ToolOutcome};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
 pub use porthmos_keys::name_problem as key_name_problem;
 pub use porthmos_keys::{

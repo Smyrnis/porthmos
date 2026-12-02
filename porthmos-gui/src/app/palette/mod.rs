@@ -36,6 +36,7 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::NextTab, |_| true),
     (Action::PreviousTab, |_| true),
     (Action::ToggleQueue, |_| true),
+    (Action::ToggleAgent, |_| true),
     (Action::Search, |_| true),
     (Action::Bookmarks, |_| true),
     (Action::BookmarkHere, |_| true),

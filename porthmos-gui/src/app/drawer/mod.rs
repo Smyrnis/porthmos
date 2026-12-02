@@ -614,7 +614,7 @@ impl App {
 
     pub(in crate::app) fn drop_into_terminal(&mut self, at: iced::Point, paths: &[std::path::PathBuf]) -> bool {
         let queue_below = if self.queue.is_open() { queue_height(self.window_size.height) + 1.0 } else { 0.0 };
-        if !self.drawer.open || !drawer_contains(self.window_size, at, queue_below) {
+        if !self.drawer.open || !drawer_contains(self.content_size(), at, queue_below) {
             return false;
         }
         if self.drawer.view != DrawerView::Terminals {

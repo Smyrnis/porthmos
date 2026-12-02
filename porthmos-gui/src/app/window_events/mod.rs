@@ -78,7 +78,13 @@ impl App {
 
     pub(in crate::app) fn window_key(&mut self, id: window::Id, press: KeyPress) -> Task<Message> {
         match self.windows.kind_of(id) {
-            Some(WindowKind::Main) => self.handle(Message::KeyPressed(press)),
+            Some(WindowKind::Main) => {
+                let escape = iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape);
+                if std::mem::take(&mut self.agent.escaped) && press.key == escape {
+                    return Task::none();
+                }
+                self.handle(Message::KeyPressed(press))
+            }
             Some(WindowKind::Settings) => self.settings_window_key(&press),
             Some(WindowKind::Connections) => self.connections_window_key(&press),
             Some(WindowKind::Search) => self.search_window_key(&press),

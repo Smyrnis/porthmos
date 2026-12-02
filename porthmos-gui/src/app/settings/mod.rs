@@ -8,17 +8,18 @@ use iced::widget::Id;
 use iced::widget::operation::{self, RelativeOffset};
 use iced::{Size, Task, window};
 use porthmos_core::theme::{self, ThemeBase};
-use porthmos_core::{Command, ReopenMode, UpdateMode};
+use porthmos_core::{Command, ProviderKey, ProviderKind, ProviderStatus, ReopenMode, UpdateMode};
 
 use super::{App, Message};
 use crate::refresh;
 use crate::settings_view::{
-    GuiSettings, LogsField, SettingsMessage, SettingsState, compare_limit_from_text, editor_from_text,
-    logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text, refresh_seconds_from_text,
-    search_depth_from_text, search_results_from_text,
+    GuiSettings, LogsField, SettingsCategory, SettingsMessage, SettingsState, compare_limit_from_text,
+    editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text, provider_index,
+    refresh_seconds_from_text, search_depth_from_text, search_results_from_text,
 };
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
 use crate::theme::{Palette, ThemeSettings};
+use crate::view::settings::KeyState;
 use crate::windows::{SETTINGS_WINDOW_SIZE, WindowKind};
 use porthmos_core::config::file_edit::{self, Edit};
 
@@ -118,6 +119,58 @@ impl App {
             }
             None => Task::none(),
         }
+    }
+
+    pub(in crate::app) fn open_agent_settings(&mut self) -> Task<Message> {
+        let opening = self.open_settings();
+        let shown = self.settings_message(Message::SettingsCategoryChosen(SettingsCategory::Agent));
+        Task::batch([opening, shown])
+    }
+
+    pub fn agent_key_state(&self, provider: ProviderKind) -> KeyState {
+        let index = provider_index(provider);
+        match self.settings_state.as_ref().and_then(|state| state.agent_configured[index]) {
+            None => KeyState::Checking,
+            Some(false) => KeyState::Missing,
+            Some(true) if self.agent.key_session_only[index] => KeyState::SessionOnly,
+            Some(true) => KeyState::Saved,
+        }
+    }
+
+    pub(in crate::app) fn providers_arrived(&mut self, statuses: &[ProviderStatus]) {
+        if let Some(state) = self.settings_state.as_mut() {
+            for status in statuses {
+                state.agent_configured[provider_index(status.provider)] = Some(status.configured);
+            }
+        }
+    }
+
+    pub(in crate::app) fn provider_key_saved(&mut self, provider: ProviderKind, session_only: bool) {
+        self.agent.key_session_only[provider_index(provider)] = session_only;
+        if self.settings_state.as_ref().is_some_and(|state| state.category == SettingsCategory::Agent) {
+            self.core.send(Command::ListProviders);
+        }
+    }
+
+    fn choose_agent_provider(&mut self, provider: ProviderKind) {
+        if provider == self.gui_settings.agent_provider
+            || !self.save_setting(Edit::SetAgentModel(None))
+            || !self.save_setting(Edit::SetAgentProvider(provider))
+        {
+            return;
+        }
+        self.gui_settings.agent_provider = provider;
+        self.agent.conversations.provider_changed();
+        self.apply_agent_model(String::new());
+    }
+
+    fn apply_agent_model(&mut self, model: String) {
+        self.gui_settings.agent_model = model.clone();
+        if let Some(state) = self.settings_state_mut() {
+            state.agent_model_text = model.clone();
+        }
+        self.core.send(Command::SetAgentSettings { provider: self.gui_settings.agent_provider, model });
+        self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
     }
 
     fn settings_state_mut(&mut self) -> Option<&mut SettingsState> {
@@ -439,9 +492,52 @@ impl App {
                 state.category = category;
                 state.capturing = None;
                 state.message = None;
+                state.agent_keys = Default::default();
+                if category == SettingsCategory::Agent {
+                    self.core.send(Command::ListProviders);
+                }
                 return operation::snap_to(App::settings_list_id(), RelativeOffset::START);
             }
             Message::SettingsClosed => return self.close_settings(),
+            Message::SettingsAgentProviderChosen(provider) => self.choose_agent_provider(provider),
+            Message::SettingsAgentModelTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.agent_model_text = text;
+                }
+            }
+            Message::SettingsAgentModelApplied => {
+                let Some(state) = self.settings_state.as_ref() else {
+                    return Task::none();
+                };
+                let model = state.agent_model_text.trim().to_string();
+                if self.save_setting(Edit::SetAgentModel((!model.is_empty()).then(|| model.clone()))) {
+                    self.apply_agent_model(model);
+                }
+            }
+            Message::SettingsAgentKeyTyped(provider, typed) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.agent_keys[provider_index(provider)] = typed;
+                }
+            }
+            Message::SettingsAgentKeySaved(provider) => {
+                let Some(state) = self.settings_state_mut() else {
+                    return Task::none();
+                };
+                let field = &mut state.agent_keys[provider_index(provider)];
+                if field.as_str().trim().is_empty() {
+                    return Task::none();
+                }
+                let key = ProviderKey::new(std::mem::take(field).into_string());
+                self.core.send(Command::SetProviderKey { provider, key });
+            }
+            Message::SettingsAgentKeyRemoved(provider) => {
+                let Some(state) = self.settings_state_mut() else {
+                    return Task::none();
+                };
+                state.agent_keys[provider_index(provider)] = Default::default();
+                let key = ProviderKey::new(String::new());
+                self.core.send(Command::SetProviderKey { provider, key });
+            }
             _ => {}
         }
         Task::none()

@@ -253,6 +253,7 @@ fn editing_an_ssh_config_host_saves_only_its_labels() {
     assert_eq!(
         harness.sent(),
         vec![Command::SaveSshLabels {
+            local_model_only: false,
             environment: String::new(),
             name: "host".to_string(),
             group: "Work".to_string(),
@@ -276,6 +277,7 @@ fn forgetting_the_saved_ssh_password_also_sends_forget_ssh_password() {
         harness.sent(),
         vec![
             Command::SaveSshLabels {
+                local_model_only: false,
                 environment: String::new(),
                 name: "host".to_string(),
                 group: String::new(),
@@ -363,6 +365,7 @@ fn choosing_an_environment_for_an_ssh_host_is_sent_with_its_labels() {
     assert_eq!(
         harness.sent(),
         vec![Command::SaveSshLabels {
+            local_model_only: false,
             environment: "prod".to_string(),
             name: "host".to_string(),
             group: String::new(),
@@ -401,4 +404,24 @@ fn an_unrecognised_saved_environment_is_sent_back_unchanged_on_save() {
         harness.sent().as_slice(),
         [Command::SaveSshLabels { environment, .. }] if environment == "qa"
     ));
+}
+
+#[test]
+fn labels_form_sends_the_flag_both_ways() {
+    for (saved, chosen) in [(false, true), (true, false)] {
+        let mut entry = profile("host", ConnectionSource::SshConfig);
+        entry.local_model_only = saved;
+        let mut harness = with_profiles(vec![entry]);
+        select(&mut harness, 0);
+        harness.press(Message::ManagerEditPressed);
+        assert!(matches!(harness.app.screen(), Some(Screen::Labels(labels)) if labels.local_model_only == saved));
+        harness.press(Message::LabelsLocalModelOnlyToggled(chosen));
+
+        harness.press(Message::LabelsSavePressed);
+
+        assert!(matches!(
+            harness.sent().as_slice(),
+            [Command::SaveSshLabels { local_model_only, .. }] if *local_model_only == chosen
+        ));
+    }
 }

@@ -310,6 +310,7 @@ fn saving_ssh_labels_stores_them_normalized_and_relists() {
     let mut t = engine_discovering(&["web1"]);
 
     t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
         environment: String::new(),
         name: "web1".into(),
         group: " Work / Web ".into(),
@@ -329,6 +330,7 @@ fn saving_ssh_labels_for_an_unknown_host_is_rejected() {
     let mut t = engine_discovering(&["web1"]);
 
     t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
         environment: String::new(),
         name: "nope".into(),
         group: "A".into(),
@@ -1205,6 +1207,7 @@ fn saving_ssh_labels_with_an_environment_stores_it_for_the_host() {
     let mut t = engine_discovering(&["web1"]);
 
     t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
         name: "web1".into(),
         group: String::new(),
         tags: String::new(),
@@ -1221,6 +1224,7 @@ fn saving_ssh_labels_with_an_unknown_environment_is_rejected_and_writes_nothing(
     let mut t = engine_discovering(&["web1"]);
 
     t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
         name: "web1".into(),
         group: "Work".into(),
         tags: String::new(),
@@ -1242,6 +1246,7 @@ fn clearing_the_environment_on_an_ssh_host_removes_it_but_keeps_the_other_labels
     .unwrap();
 
     t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
         name: "web1".into(),
         group: "Work".into(),
         tags: String::new(),
@@ -1300,6 +1305,7 @@ fn saving_ssh_labels_leaves_an_unrecognised_environment_as_written() {
     .unwrap();
 
     t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
         name: "web1".into(),
         group: "Work".into(),
         tags: String::new(),
@@ -1316,6 +1322,7 @@ fn an_unrecognised_environment_is_refused_for_a_host_that_did_not_have_it() {
     let mut t = engine_discovering(&["web1"]);
 
     t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
         name: "web1".into(),
         group: String::new(),
         tags: String::new(),
@@ -1358,7 +1365,7 @@ fn saving_a_new_profile_with_the_flag_stores_it() {
 }
 
 #[test]
-fn editing_a_profile_keeps_a_flag_the_draft_does_not_mention() {
+fn editing_a_profile_stores_what_the_draft_says_about_the_flag() {
     let mut t = engine_with_sftp();
     seed_local_model_only(&t, "prod");
     let mut edit = draft("prod", "h", "23");
@@ -1367,7 +1374,7 @@ fn editing_a_profile_keeps_a_flag_the_draft_does_not_mention() {
     t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
 
     let profile = &saved(&t)[0];
-    assert!(profile.local_model_only);
+    assert!(!profile.local_model_only);
     assert_eq!(profile.port, Some(23));
 }
 
@@ -1375,7 +1382,8 @@ fn editing_a_profile_keeps_a_flag_the_draft_does_not_mention() {
 fn renaming_a_profile_keeps_the_flag() {
     let mut t = engine_with_sftp();
     seed_local_model_only(&t, "prod");
-    let edit = draft("renamed", "h", "22");
+    let mut edit = draft("renamed", "h", "22");
+    edit.local_model_only = true;
 
     t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
 
@@ -1386,21 +1394,22 @@ fn renaming_a_profile_keeps_the_flag() {
 }
 
 #[test]
-fn saving_ssh_labels_keeps_the_flag_set_in_the_file() {
+fn saving_ssh_labels_writes_and_clears_the_flag() {
     let mut t = engine_discovering(&["web1"]);
-    store::save_ssh_labels(&t.engine.host.paths, "web1", &Labels { local_model_only: true, ..Labels::default() })
-        .unwrap();
+    for flag in [true, false] {
+        t.engine.handle_command(Command::SaveSshLabels {
+            name: "web1".into(),
+            group: "Work".into(),
+            tags: String::new(),
+            environment: String::new(),
+            local_model_only: flag,
+        });
 
-    t.engine.handle_command(Command::SaveSshLabels {
-        name: "web1".into(),
-        group: "Work".into(),
-        tags: String::new(),
-        environment: String::new(),
-    });
-
-    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
-    assert!(labels["web1"].local_model_only);
-    assert_eq!(labels["web1"].group.as_deref(), Some("Work"));
+        let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
+        assert_eq!(labels["web1"].local_model_only, flag);
+        assert_eq!(labels["web1"].group.as_deref(), Some("Work"));
+        assert_eq!(t.engine.local_model_only("web1"), flag);
+    }
 }
 
 #[test]

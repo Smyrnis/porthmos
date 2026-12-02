@@ -14,8 +14,8 @@ use tokio::sync::oneshot;
 use super::*;
 use crate::{
     AgentConfig, AgentEvent, AutoRelease, CancelToken, FailureKind, FakeToolHost, FinishReason, GateDecision,
-    ResultGate, ReviewRequest, SYSTEM_PROMPT, Script, ScriptedGate, ScriptedProvider, ToolFailure, ToolHost,
-    ToolOutcome, ToolText,
+    ReleasedText, ResultGate, ReviewRequest, SYSTEM_PROMPT, Script, ScriptedGate, ScriptedProvider, ToolFailure,
+    ToolHost, ToolOutcome, ToolText,
 };
 
 const WITHHELD: &str = "error: The owner did not release this result.";
@@ -326,7 +326,8 @@ async fn a_released_result_is_what_the_next_request_contains() {
     assert_eq!(gate.reviews().len(), 1);
     assert_eq!(gate.reviews()[0].text, capped);
     assert!(gate.reviews()[0].truncated);
-    assert_eq!(finished_outcomes(&events), vec![("c1".to_owned(), ToolOutcome::Released { truncated: true })]);
+    let released = ToolOutcome::Released { text: ReleasedText::new(&capped), truncated: true };
+    assert_eq!(finished_outcomes(&events), vec![("c1".to_owned(), released)]);
     assert_eq!(result_blocks(&provider.requests()[1].messages[2]), vec![("c1".to_owned(), capped, false)]);
 }
 
@@ -411,7 +412,10 @@ async fn the_held_event_precedes_the_finished_event() {
     let held = position(&events, &AgentEvent::ToolResultHeld { id: "c1".into() });
     let finished = position(
         &events,
-        &AgentEvent::ToolFinished { id: "c1".into(), outcome: ToolOutcome::Released { truncated: false } },
+        &AgentEvent::ToolFinished {
+            id: "c1".into(),
+            outcome: ToolOutcome::Released { text: ReleasedText::new("x"), truncated: false },
+        },
     );
     assert!(started < held && held < finished);
 }

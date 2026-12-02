@@ -1,0 +1,237 @@
+use std::collections::HashMap;
+
+use porthmos_core::{AgentEvent, AgentId, FailureKind, FinishReason, ReleasedText, SessionId, ToolOutcome, i18n};
+
+#[derive(Debug, Default)]
+pub struct Conversations {
+    by_name: HashMap<String, Conversation>,
+    last_agent: AgentId,
+}
+
+#[derive(Debug)]
+pub struct Conversation {
+    pub entries: Vec<Entry>,
+    pub running: bool,
+    pub usage: Option<(u64, u64)>,
+    agent: AgentId,
+    session: SessionId,
+    stale: bool,
+}
+
+#[derive(Debug)]
+pub enum Entry {
+    User(String),
+    Answer(String),
+    Tool(ToolRow),
+    Notice(Notice),
+    Divider,
+}
+
+#[derive(Debug)]
+pub struct ToolRow {
+    pub id: String,
+    pub name: String,
+    pub arguments: String,
+    pub status: ToolStatus,
+    pub output: Option<ReleasedText>,
+    pub expanded: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolStatus {
+    Running,
+    Waiting,
+    Done { truncated: bool },
+    Withheld,
+    Failed(FailureKind),
+    Stopped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub text: String,
+    pub is_error: bool,
+    pub open_settings: bool,
+}
+
+fn finish_key(reason: FinishReason) -> Option<&'static str> {
+    Some(match reason {
+        FinishReason::Answered => return None,
+        FinishReason::AnswerCutOff => "agent.finish.answer_cut_off",
+        FinishReason::Cancelled => "agent.finish.cancelled",
+        FinishReason::TurnLimit => "agent.finish.turn_limit",
+        FinishReason::OutputBudget => "agent.finish.output_budget",
+        FinishReason::ContextFull => "agent.finish.context_full",
+        FinishReason::TimedOut => "agent.finish.timed_out",
+        FinishReason::ToolsUnavailable => "agent.finish.tools_unavailable",
+        FinishReason::RepeatedFailure => "agent.finish.repeated_failure",
+    })
+}
+
+impl Conversation {
+    pub fn running_agent(&self) -> Option<AgentId> {
+        self.running.then_some(self.agent)
+    }
+
+    fn notice(&mut self, text: String, is_error: bool, open_settings: bool) {
+        self.entries.push(Entry::Notice(Notice { text, is_error, open_settings }));
+    }
+
+    fn row(&mut self, id: &str) -> Option<&mut ToolRow> {
+        self.entries.iter_mut().rev().find_map(|entry| match entry {
+            Entry::Tool(row) if row.id == id => Some(row),
+            _ => None,
+        })
+    }
+
+    fn stop(&mut self) {
+        self.running = false;
+        for entry in &mut self.entries {
+            if let Entry::Tool(row) = entry
+                && matches!(row.status, ToolStatus::Running | ToolStatus::Waiting)
+            {
+                row.status = ToolStatus::Stopped;
+            }
+        }
+    }
+
+    fn apply(&mut self, event: AgentEvent) {
+        match event {
+            AgentEvent::TextDelta(delta) => match self.entries.last_mut() {
+                Some(Entry::Answer(answer)) => answer.push_str(&delta),
+                _ => self.entries.push(Entry::Answer(delta)),
+            },
+            AgentEvent::ToolStarted { id, name, arguments } => self.entries.push(Entry::Tool(ToolRow {
+                id,
+                name,
+                arguments: arguments.to_string(),
+                status: ToolStatus::Running,
+                output: None,
+                expanded: false,
+            })),
+            AgentEvent::ToolResultHeld { id } => {
+                if let Some(row) = self.row(&id) {
+                    row.status = ToolStatus::Waiting;
+                }
+            }
+            AgentEvent::ToolFinished { id, outcome } => {
+                if let Some(row) = self.row(&id) {
+                    match outcome {
+                        ToolOutcome::Released { text, truncated } => {
+                            row.status = ToolStatus::Done { truncated };
+                            row.output = Some(text);
+                        }
+                        ToolOutcome::Withheld => row.status = ToolStatus::Withheld,
+                        ToolOutcome::Failed(kind) => row.status = ToolStatus::Failed(kind),
+                    }
+                }
+            }
+            AgentEvent::Usage { run_input_last, run_output, .. } => self.usage = Some((run_input_last, run_output)),
+            AgentEvent::Finished(reason) => {
+                self.stop();
+                if let Some(key) = finish_key(reason) {
+                    self.notice(i18n::text(key), false, false);
+                }
+            }
+            AgentEvent::Failed(_) => self.stop(),
+        }
+    }
+}
+
+impl Conversations {
+    pub fn send(&mut self, name: &str, session: SessionId, text: &str) -> Option<AgentId> {
+        let text = text.trim();
+        if text.is_empty() || self.by_name.get(name).is_some_and(|conversation| conversation.running) {
+            return None;
+        }
+        let fresh = self.last_agent + 1;
+        let conversation = self.by_name.entry(name.to_string()).or_insert_with(|| Conversation {
+            entries: Vec::new(),
+            running: false,
+            usage: None,
+            agent: fresh,
+            session,
+            stale: false,
+        });
+        let reconnected = conversation.session != session;
+        if (reconnected || conversation.stale) && !conversation.entries.is_empty() {
+            conversation.entries.push(Entry::Divider);
+        }
+        if reconnected {
+            conversation.agent = fresh;
+            conversation.session = session;
+        }
+        self.last_agent = self.last_agent.max(conversation.agent);
+        conversation.stale = false;
+        conversation.running = true;
+        conversation.usage = None;
+        conversation.entries.push(Entry::User(text.to_string()));
+        Some(conversation.agent)
+    }
+
+    fn running(&mut self, agent: AgentId) -> Option<(&String, &mut Conversation)> {
+        self.by_name.iter_mut().find(|(_, conversation)| conversation.agent == agent && conversation.running)
+    }
+
+    pub fn apply(&mut self, agent: AgentId, event: AgentEvent) {
+        if let Some((_, conversation)) = self.running(agent) {
+            conversation.apply(event);
+        }
+    }
+
+    pub fn refused(&mut self, agent: AgentId, message: String, needs_settings: bool) -> Option<(String, String)> {
+        let (name, conversation) = self.running(agent)?;
+        let sent = conversation.entries.iter().rposition(|entry| matches!(entry, Entry::User(_)))?;
+        let Entry::User(text) = conversation.entries.remove(sent) else {
+            return None;
+        };
+        conversation.stop();
+        conversation.notice(message, true, needs_settings);
+        Some((name.clone(), text))
+    }
+
+    pub fn failed(&mut self, agent: AgentId, message: String) {
+        if let Some((_, conversation)) = self.running(agent) {
+            conversation.stop();
+            conversation.notice(message, true, false);
+        }
+    }
+
+    pub fn redacted(&mut self, agent: AgentId, count: usize) {
+        if let Some((_, conversation)) = self.running(agent) {
+            conversation.notice(i18n::plural("agent.input_redacted", count), false, false);
+        }
+    }
+
+    pub fn disconnected(&mut self, session: SessionId) {
+        for conversation in self.by_name.values_mut().filter(|conversation| conversation.session == session) {
+            conversation.stop();
+        }
+    }
+
+    pub fn provider_changed(&mut self) {
+        for conversation in self.by_name.values_mut() {
+            conversation.stale = true;
+        }
+    }
+
+    pub fn reset(&mut self, name: &str) -> Option<AgentId> {
+        if self.by_name.get(name)?.running {
+            return None;
+        }
+        self.by_name.remove(name).map(|conversation| conversation.agent)
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Conversation> {
+        self.by_name.get(name)
+    }
+
+    pub fn toggle_row(&mut self, name: &str, id: &str) {
+        if let Some(row) = self.by_name.get_mut(name).and_then(|conversation| conversation.row(id)) {
+            row.expanded = !row.expanded;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

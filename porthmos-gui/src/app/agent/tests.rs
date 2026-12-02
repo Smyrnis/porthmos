@@ -1,0 +1,500 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use iced::keyboard::{Key, Modifiers};
+use iced::widget::text_editor::{Action as Edit, Edit as Change};
+use iced::{Point, Size};
+use porthmos_core::profiles::{ConnectionEntry, ConnectionSource};
+use porthmos_core::{AgentEvent, AgentId, Command, Event, Location, ReleasedText, ToolOutcome, VfsPath};
+
+use crate::agent::Entry;
+use crate::app::{Message, PanelSide};
+use crate::geometry::LIST_TOP;
+use crate::shortcuts::{Action, KeyPress};
+use crate::testing::Harness;
+use crate::tools::Tool;
+use crate::view::agent::Readiness;
+
+const WIDE: Size = Size::new(1100.0, 700.0);
+const NARROW: Size = Size::new(700.0, 700.0);
+const NARROWED: Size = Size::new(1100.0 - 360.0 - 1.0, 700.0);
+
+fn sized(size: Size) -> Harness {
+    let mut harness = Harness::new();
+    harness.resize(size);
+    harness
+}
+
+#[test]
+fn the_panel_starts_closed_and_takes_no_room() {
+    let harness = sized(WIDE);
+
+    assert!(!harness.app.agent_open());
+    assert_eq!(harness.app.content_size(), WIDE);
+}
+
+#[test]
+fn the_status_button_and_the_action_toggle_the_panel() {
+    let mut harness = sized(WIDE);
+
+    harness.press(Message::AgentToggled);
+    assert!(harness.app.agent_open());
+    assert_eq!(harness.app.content_size(), NARROWED);
+
+    harness.press(Message::ActionRequested(Action::ToggleAgent));
+    assert!(!harness.app.agent_open());
+    assert_eq!(harness.app.content_size(), WIDE);
+}
+
+#[test]
+fn toggling_in_a_narrow_window_says_why_in_the_status_bar() {
+    let mut harness = sized(NARROW);
+
+    harness.press(Message::AgentToggled);
+
+    assert!(!harness.app.agent_open());
+    let notice = harness.app.notices().last().expect("a notice").message.to_string();
+    assert!(notice.contains("760"), "{notice}");
+}
+
+#[test]
+fn an_open_panel_is_not_drawn_while_the_window_is_too_narrow() {
+    let mut harness = sized(WIDE);
+    harness.press(Message::AgentToggled);
+
+    harness.resize(NARROW);
+    assert!(harness.app.agent_open());
+    assert_eq!(harness.app.content_size(), NARROW);
+
+    harness.resize(WIDE);
+    assert_eq!(harness.app.content_size(), NARROWED);
+}
+
+#[test]
+fn drop_hit_test_uses_the_narrowed_width_when_the_panel_is_open() {
+    let mut harness = sized(WIDE);
+    let between = Point::new(400.0, LIST_TOP + 5.0);
+    let far_right = Point::new(1000.0, LIST_TOP + 5.0);
+    let side = |harness: &Harness, point| harness.app.hit_at(point).map(|hit| hit.side);
+    assert_eq!(side(&harness, between), Some(PanelSide::Local));
+    assert_eq!(side(&harness, far_right), Some(PanelSide::Remote));
+
+    harness.press(Message::AgentToggled);
+
+    assert_eq!(side(&harness, between), Some(PanelSide::Remote));
+    assert_eq!(side(&harness, far_right), None);
+}
+
+fn profile(name: &str, environment: Option<&str>, local_model_only: bool) -> ConnectionEntry {
+    ConnectionEntry {
+        name: name.to_string(),
+        protocol: "sftp".to_string(),
+        host: format!("{name}.example.com"),
+        port: 22,
+        username: "me".to_string(),
+        password: None,
+        options: BTreeMap::new(),
+        group: None,
+        tags: Vec::new(),
+        saved_password: false,
+        in_keyring: Vec::new(),
+        environment: environment.map(str::to_string),
+        local_model_only,
+        source: ConnectionSource::Profile,
+    }
+}
+
+fn connect(harness: &mut Harness, session: u64, name: &str, can_exec: bool) {
+    harness.feed(Event::Connected { session, name: name.to_string(), shell_available: false });
+    harness.feed(Event::SessionCapabilities { session, preserves_times: true, embedded_shell: false, can_exec });
+}
+
+fn ready(names: &[&str]) -> Harness {
+    let mut harness = sized(WIDE);
+    harness.feed(Event::Profiles(names.iter().map(|name| profile(name, None, false)).collect()));
+    for (index, name) in names.iter().enumerate() {
+        connect(&mut harness, index as u64 + 1, name, true);
+    }
+    harness.press(Message::AgentToggled);
+    harness.sent();
+    harness
+}
+
+fn typed(harness: &mut Harness, text: &str) {
+    harness.press(Message::AgentComposer(Edit::Edit(Change::Paste(Arc::new(text.to_string())))));
+}
+
+fn draft(harness: &Harness) -> String {
+    harness.app.agent_draft().text().trim_end().to_string()
+}
+
+fn send(harness: &mut Harness, text: &str) -> (AgentId, u64, String) {
+    typed(harness, text);
+    harness.press(Message::AgentSendPressed);
+    match harness.sent().as_slice() {
+        [Command::AgentSend { agent, session, text }] => (*agent, *session, text.clone()),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn entries<'a>(harness: &'a Harness, name: &str) -> &'a [Entry] {
+    &harness.app.agent_conversations().get(name).expect("a conversation").entries
+}
+
+fn running(harness: &Harness, name: &str) -> bool {
+    harness.app.agent_conversations().get(name).is_some_and(|conversation| conversation.running)
+}
+
+fn event(harness: &mut Harness, agent: AgentId, event: AgentEvent) {
+    harness.feed(Event::Agent { agent, event });
+}
+
+#[test]
+fn sending_issues_agent_send_for_the_active_tabs_session() {
+    let mut harness = ready(&["web"]);
+
+    let (_, session, text) = send(&mut harness, "  why is it down \n");
+
+    assert_eq!((session, text.as_str()), (1, "why is it down"));
+    assert_eq!(draft(&harness), "");
+    assert!(running(&harness, "web"));
+}
+
+#[test]
+fn a_blank_draft_or_a_running_conversation_sends_nothing() {
+    let mut harness = ready(&["web"]);
+    typed(&mut harness, "   ");
+    harness.press(Message::AgentSendPressed);
+    assert!(harness.sent().is_empty());
+    send(&mut harness, "one");
+
+    typed(&mut harness, "two");
+    harness.press(Message::AgentSendPressed);
+
+    assert!(harness.sent().is_empty());
+    assert_eq!(draft(&harness), "two");
+}
+
+#[test]
+fn a_draft_stays_with_its_connection_across_a_tab_switch() {
+    let mut harness = ready(&["web", "db"]);
+    typed(&mut harness, "for db");
+
+    harness.press(Message::TabClicked(0));
+    harness.sent();
+    assert_eq!(draft(&harness), "");
+    let (_, session, text) = send(&mut harness, "for web");
+    assert_eq!((session, text.as_str()), (1, "for web"));
+
+    harness.press(Message::TabClicked(1));
+    harness.sent();
+    assert_eq!(draft(&harness), "for db");
+}
+
+#[test]
+fn stop_issues_agent_cancel_and_new_chat_issues_agent_reset() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "go");
+
+    harness.press(Message::AgentNewChatPressed);
+    assert!(harness.sent().is_empty());
+    harness.press(Message::AgentStopPressed);
+    assert!(matches!(harness.sent().as_slice(), [Command::AgentCancel { agent: stopped }] if *stopped == agent));
+    event(&mut harness, agent, AgentEvent::Finished(porthmos_core::FinishReason::Cancelled));
+    harness.press(Message::AgentStopPressed);
+    assert!(harness.sent().is_empty());
+
+    harness.press(Message::AgentNewChatPressed);
+
+    assert!(matches!(harness.sent().as_slice(), [Command::AgentReset { agent: cleared }] if *cleared == agent));
+    assert!(harness.app.agent_conversations().get("web").is_none());
+}
+
+#[test]
+fn core_agent_events_reach_the_transcript_while_the_panel_is_closed() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "go");
+    harness.press(Message::AgentToggled);
+
+    harness.feed(Event::AgentInputRedacted { agent, count: 1 });
+    event(&mut harness, agent, AgentEvent::TextDelta("looking".to_string()));
+    harness.feed(Event::AgentFailed { agent, message: "provider broke".to_string().into() });
+
+    assert!(!running(&harness, "web"));
+    assert!(matches!(entries(&harness, "web"),
+        [Entry::User(_), Entry::Notice(redacted), Entry::Answer(answer), Entry::Notice(failed)]
+        if !redacted.is_error && answer == "looking" && failed.is_error && failed.text == "provider broke"));
+}
+
+#[test]
+fn a_refused_send_restores_the_draft_and_offers_settings_when_asked() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "keep me");
+
+    harness.feed(Event::AgentRefused { agent, message: "no key".to_string().into(), needs_settings: true });
+
+    assert_eq!(draft(&harness), "keep me");
+    assert!(matches!(entries(&harness, "web"), [Entry::Notice(notice)] if notice.open_settings));
+}
+
+#[test]
+fn a_refused_send_keeps_what_was_typed_since() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "first");
+    typed(&mut harness, "second");
+
+    harness.feed(Event::AgentRefused { agent, message: "no".to_string().into(), needs_settings: false });
+
+    assert_eq!(draft(&harness), "first\nsecond");
+}
+
+#[test]
+fn open_settings_opens_the_settings_window() {
+    let mut harness = ready(&["web"]);
+
+    harness.press(Message::AgentOpenSettings);
+
+    assert!(harness.settings_id().is_some());
+}
+
+#[test]
+fn disconnect_ends_the_run_and_keeps_the_transcript() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "go");
+
+    harness.feed(Event::Disconnected { session: 1, name: "web".to_string() });
+    assert!(!running(&harness, "web"));
+    assert_eq!(entries(&harness, "web").len(), 1);
+
+    connect(&mut harness, 5, "web", true);
+    harness.sent();
+    let (next, session, _) = send(&mut harness, "again");
+
+    assert_eq!(session, 5);
+    assert_ne!(next, agent);
+    assert!(matches!(entries(&harness, "web"), [Entry::User(_), Entry::Divider, Entry::User(_)]));
+}
+
+fn chord(text: &str, modifiers: Modifiers) -> KeyPress {
+    let key = Key::Character(text.into());
+    KeyPress { key: key.clone(), modified_key: key, modifiers, text: None }
+}
+
+#[test]
+fn composer_keys_never_reach_file_shortcuts() {
+    use iced::keyboard::key::Named;
+    let mut harness = ready(&["web"]);
+    let folder = VfsPath::new("/data");
+    let entries = vec![porthmos_core::Entry { name: "a".to_string(), path: folder.join("a"), ..Default::default() }];
+    harness.feed(Event::Listed { location: Location::Local, path: harness.start_folder(), entries });
+    harness.sent();
+    let named = [Named::F2, Named::F5, Named::F6, Named::F7, Named::F8, Named::Tab].map(|key| KeyPress {
+        key: Key::Named(key),
+        modified_key: Key::Named(key),
+        modifiers: Modifiers::empty(),
+        text: None,
+    });
+    let side = harness.app.active_side();
+
+    for press in named.into_iter().chain([chord("r", Modifiers::CTRL), chord("u", Modifiers::CTRL)]) {
+        harness.press(Message::AgentComposerKey(press.clone()));
+
+        assert!(harness.sent().is_empty(), "{press:?}");
+        assert!(harness.app.modal().is_none(), "{press:?}");
+        assert!(harness.app.tool().is_none(), "{press:?}");
+        assert_eq!(harness.app.active_side(), side, "{press:?}");
+    }
+}
+
+#[test]
+fn toggle_agent_and_palette_still_work_from_the_composer() {
+    let mut harness = ready(&["web"]);
+
+    harness.press(Message::AgentComposerKey(chord("p", Modifiers::CTRL)));
+    assert!(matches!(harness.app.tool(), Some(Tool::Palette(_))));
+    harness.press(Message::AgentComposerKey(chord("p", Modifiers::CTRL)));
+    assert!(harness.app.tool().is_none());
+
+    harness.press(Message::AgentComposerKey(chord("a", Modifiers::CTRL | Modifiers::SHIFT)));
+    assert!(!harness.app.agent_open());
+}
+
+#[test]
+fn clicking_the_composer_ends_filter_typing() {
+    let mut harness = ready(&["web"]);
+    harness.press(Message::ActionRequested(Action::StartFilter));
+    assert!(harness.app.filter_editing_side().is_some());
+
+    harness.press(Message::AgentComposer(Edit::Click(Point::new(1.0, 1.0))));
+
+    assert!(harness.app.filter_editing_side().is_none());
+}
+
+#[test]
+fn empty_state_names_the_reason() {
+    let mut harness = sized(WIDE);
+    assert_eq!(harness.app.agent_readiness(), Readiness::NoConnection);
+
+    connect(&mut harness, 1, "web", false);
+    assert_eq!(harness.app.agent_readiness(), Readiness::NoTools);
+    connect(&mut harness, 2, "db", true);
+    assert_eq!(harness.app.agent_readiness(), Readiness::UnknownConnection);
+
+    let cases = [
+        (None, false, Readiness::Ready),
+        (Some("dev"), false, Readiness::Ready),
+        (Some("  "), false, Readiness::Ready),
+        (Some("staging"), false, Readiness::Ready),
+        (Some("prod"), false, Readiness::ProductionNoTools),
+        (Some("mystery"), false, Readiness::ProductionNoTools),
+        (None, true, Readiness::CloudBlocked),
+    ];
+    for (environment, local_only, expected) in cases {
+        harness.feed(Event::Profiles(vec![profile("db", environment, local_only)]));
+        assert_eq!(harness.app.agent_readiness(), expected, "{environment:?} {local_only}");
+    }
+}
+
+#[test]
+fn every_blocking_reason_has_a_translated_line_and_only_two_states_can_send() {
+    let blocked = [Readiness::NoConnection, Readiness::NoTools, Readiness::CloudBlocked, Readiness::UnknownConnection];
+    for state in blocked {
+        assert!(!state.can_send(), "{state:?}");
+    }
+    assert!(Readiness::Ready.can_send() && Readiness::ProductionNoTools.can_send());
+    assert_eq!(Readiness::Ready.reason(), None);
+    for state in blocked.into_iter().chain([Readiness::ProductionNoTools]) {
+        let reason = state.reason().expect("a reason");
+        assert!(!reason.starts_with("gui."), "{reason}");
+    }
+}
+
+#[test]
+fn a_blocked_connection_sends_nothing() {
+    let mut harness = ready(&["web"]);
+    typed(&mut harness, "hello");
+    harness.feed(Event::Profiles(vec![profile("web", None, true)]));
+
+    harness.press(Message::AgentSendPressed);
+
+    assert!(harness.sent().is_empty());
+    assert_eq!(draft(&harness), "hello");
+}
+
+#[test]
+fn copy_takes_the_answer_or_the_tool_output() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "go");
+    event(&mut harness, agent, AgentEvent::TextDelta("the answer".to_string()));
+    let id = "c1".to_string();
+    event(
+        &mut harness,
+        agent,
+        AgentEvent::ToolStarted { id: id.clone(), name: "n".to_string(), arguments: serde_json::json!({}) },
+    );
+    assert_eq!(harness.app.agent_copy_text(2), None);
+    let outcome = ToolOutcome::Released { text: ReleasedText::new("raw\u{1b}[0m output"), truncated: false };
+    event(&mut harness, agent, AgentEvent::ToolFinished { id, outcome });
+
+    assert_eq!(harness.app.agent_copy_text(1).as_deref(), Some("the answer"));
+    assert_eq!(harness.app.agent_copy_text(2).as_deref(), Some("raw\u{1b}[0m output"));
+    assert_eq!(harness.app.agent_copy_text(0), None);
+    assert_eq!(harness.app.agent_copy_text(9), None);
+}
+
+#[test]
+fn changing_the_provider_starts_a_new_conversation_on_the_next_send() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "one");
+    harness.press(Message::AgentOpenSettings);
+    harness.press(Message::SettingsAgentProviderChosen(porthmos_core::ProviderKind::OpenAi));
+    harness.sent();
+    assert!(running(&harness, "web"));
+    event(&mut harness, agent, AgentEvent::Finished(porthmos_core::FinishReason::Answered));
+
+    send(&mut harness, "two");
+
+    assert!(matches!(entries(&harness, "web"), [Entry::User(_), Entry::Divider, Entry::User(_)]));
+}
+
+#[test]
+fn toggling_a_hidden_panel_in_a_narrow_window_closes_it() {
+    let mut harness = sized(WIDE);
+    harness.press(Message::AgentToggled);
+    harness.resize(NARROW);
+
+    harness.press(Message::AgentToggled);
+    harness.resize(WIDE);
+
+    assert!(!harness.app.agent_open());
+}
+
+fn stream_snaps(harness: &mut Harness, message: Message) -> usize {
+    harness.app.update(message).units()
+}
+
+#[test]
+fn the_stream_goes_back_to_following_only_when_scrolled_to_its_end() {
+    let mut harness = ready(&["web"]);
+
+    assert_eq!(stream_snaps(&mut harness, Message::AgentScrolled { at_end: false }), 0);
+    assert_eq!(stream_snaps(&mut harness, Message::AgentScrolled { at_end: true }), 1);
+}
+
+#[test]
+fn opening_switching_and_sending_move_the_stream_to_its_end_but_new_text_does_not() {
+    let mut harness = ready(&["web", "db"]);
+    harness.press(Message::AgentToggled);
+    let closed = stream_snaps(&mut harness, Message::TabClicked(0));
+    harness.press(Message::TabClicked(1));
+    assert_eq!(stream_snaps(&mut harness, Message::AgentToggled), 1);
+    assert_eq!(stream_snaps(&mut harness, Message::TabClicked(0)), closed + 1);
+    typed(&mut harness, "go");
+    assert_eq!(stream_snaps(&mut harness, Message::AgentSendPressed), 1);
+    let agent = match harness.sent().last() {
+        Some(Command::AgentSend { agent, .. }) => *agent,
+        other => panic!("{other:?}"),
+    };
+
+    let delta = Event::Agent { agent, event: AgentEvent::TextDelta("more".to_string()) };
+
+    assert_eq!(stream_snaps(&mut harness, Message::Core(delta)), 0);
+}
+
+#[test]
+fn escape_that_leaves_the_composer_keeps_the_file_filter() {
+    use iced::keyboard::key::Named;
+    let mut harness = ready(&["web"]);
+    let main = harness.main_id();
+    let key = |key: Key, text: Option<&str>| {
+        let press =
+            KeyPress { key: key.clone(), modified_key: key, modifiers: Modifiers::empty(), text: text.map(Into::into) };
+        Message::WindowKey(main, press)
+    };
+    let filter = |harness: &Harness| harness.app.right_panel().and_then(|panel| panel.filter().map(str::to_string));
+    harness.press(Message::ActionRequested(Action::StartFilter));
+    harness.press(key(Key::Character("w".into()), Some("w")));
+    harness.press(key(Key::Named(Named::Enter), None));
+    harness.press(Message::AgentComposer(Edit::Click(Point::new(1.0, 1.0))));
+    assert_eq!(filter(&harness).as_deref(), Some("w"));
+
+    harness.press(Message::AgentComposerEscaped);
+    harness.press(key(Key::Named(Named::Escape), None));
+    assert_eq!(filter(&harness).as_deref(), Some("w"));
+
+    harness.press(key(Key::Named(Named::Escape), None));
+    assert_eq!(filter(&harness), None);
+}
+
+#[test]
+fn a_connection_without_a_saved_entry_says_so_and_sends_nothing() {
+    let mut harness = sized(WIDE);
+    connect(&mut harness, 1, "web", true);
+    harness.sent();
+    assert_eq!(harness.app.agent_readiness(), Readiness::UnknownConnection);
+    typed(&mut harness, "hello");
+
+    harness.press(Message::AgentSendPressed);
+
+    assert!(harness.sent().is_empty());
+}

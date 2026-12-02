@@ -195,7 +195,7 @@ pub enum Event {
     ToolFinished { call: RunId, outcome: Result<ToolReply, Message> },
     Tools(Vec<ToolListing>),
     Agent { agent: AgentId, event: AgentEvent },
-    AgentRefused { agent: AgentId, message: Message },
+    AgentRefused { agent: AgentId, message: Message, needs_settings: bool },
     AgentFailed { agent: AgentId, message: Message },
     AgentInputRedacted { agent: AgentId, count: usize },
     Providers(Vec<ProviderStatus>),

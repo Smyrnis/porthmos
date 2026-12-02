@@ -344,7 +344,7 @@ fn the_agent_settings_warnings_exist_in_english_and_greek_with_the_same_placehol
     }
 }
 
-const AGENT_KEYS: [&str; 15] = [
+const AGENT_KEYS: [&str; 25] = [
     "agent.session_mismatch",
     "agent.not_connected",
     "agent.no_runner",
@@ -360,6 +360,16 @@ const AGENT_KEYS: [&str; 15] = [
     "agent.audit_unavailable",
     "agent.audit_write_failed",
     "agent.key_session_only",
+    "agent.input_redacted.one",
+    "agent.input_redacted.other",
+    "agent.finish.answer_cut_off",
+    "agent.finish.cancelled",
+    "agent.finish.turn_limit",
+    "agent.finish.output_budget",
+    "agent.finish.context_full",
+    "agent.finish.timed_out",
+    "agent.finish.tools_unavailable",
+    "agent.finish.repeated_failure",
 ];
 
 #[test]

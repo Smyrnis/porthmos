@@ -135,6 +135,7 @@ impl App {
         let Some(Screen::Labels(labels)) = self.connections_screen.as_ref() else {
             return;
         };
+        let local_model_only = labels.local_model_only;
         let (name, group, tags, environment, forget) = (
             labels.name.clone(),
             labels.group.clone(),
@@ -143,7 +144,7 @@ impl App {
             labels.forget_password,
         );
         self.reveal = Some(name.clone());
-        self.core.send(Command::SaveSshLabels { name: name.clone(), group, tags, environment });
+        self.core.send(Command::SaveSshLabels { name: name.clone(), group, tags, environment, local_model_only });
         if forget {
             self.core.send(Command::ForgetSshPassword { alias: name });
         }
@@ -228,6 +229,11 @@ impl App {
             Message::LabelsEnvironmentChosen(environment) => {
                 if let Some(labels) = self.labels_mut() {
                     labels.environment = environment;
+                }
+            }
+            Message::LabelsLocalModelOnlyToggled(on) => {
+                if let Some(labels) = self.labels_mut() {
+                    labels.local_model_only = on;
                 }
             }
             Message::LabelsForgetToggled(forget) => {

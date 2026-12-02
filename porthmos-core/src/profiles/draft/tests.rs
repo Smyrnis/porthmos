@@ -517,12 +517,12 @@ fn a_draft_sets_the_flag_on_the_profile() {
 }
 
 #[test]
-fn a_draft_that_does_not_mention_the_flag_keeps_the_saved_one() {
+fn clearing_the_flag_in_a_draft_clears_it_on_the_profile() {
     let saved = saved_local_model_only();
 
     let profile = draft("21").validate(&form(), Some(&saved)).unwrap();
 
-    assert!(profile.local_model_only);
+    assert!(!profile.local_model_only);
 }
 
 #[test]

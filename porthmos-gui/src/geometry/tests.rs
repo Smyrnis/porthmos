@@ -3,7 +3,8 @@ use iced::{Point, Size};
 use super::{
     CHROME_HEIGHT, COLUMN_HEADER_HEIGHT, DRAWER_HEADER_HEIGHT, DRAWER_MIN_HEIGHT, DRAWER_WINDOW_SHARE, HAIRLINE, Hit,
     LIST_TOP, PATH_BAR_HEIGHT, ROW_HEIGHT, STATUS_HEIGHT, TAB_HEIGHT, TOOLBAR_HEIGHT, TRANSFER_COLUMN_WIDTH,
-    drawer_contains, drawer_height, drawer_top, hit_test, labels_visible, list_viewport, scroll_to_show, visible_range,
+    agent_width, drawer_contains, drawer_height, drawer_top, hit_test, labels_visible, list_viewport, scroll_to_show,
+    visible_range,
 };
 use crate::app::PanelSide;
 
@@ -238,4 +239,13 @@ fn the_drawer_region_rejects_nonsense_points() {
     assert!(!drawer_contains(window(), Point::new(f32::NAN, 500.0), 0.0));
     assert!(!drawer_contains(window(), Point::new(-1.0, 500.0), 0.0));
     assert!(!drawer_contains(window(), Point::new(window().width + 1.0, 500.0), 0.0));
+}
+
+#[test]
+fn agent_width_follows_the_window() {
+    assert_eq!(agent_width(1100.0, false), 0.0);
+    assert_eq!(agent_width(759.0, true), 0.0);
+    assert_eq!(agent_width(760.0, true), 304.0);
+    assert_eq!(agent_width(1100.0, true), 360.0);
+    assert_eq!(agent_width(f32::NAN, true), 0.0);
 }

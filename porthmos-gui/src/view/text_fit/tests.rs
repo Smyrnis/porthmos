@@ -1,6 +1,6 @@
 use unicode_width::UnicodeWidthStr;
 
-use super::{fit, full_text_hint};
+use super::{fit, full_text_hint, multiline};
 
 #[test]
 fn a_short_name_is_unchanged() {
@@ -140,4 +140,10 @@ fn a_long_wide_line_is_cut_in_linear_time() {
     }
 
     assert!(started.elapsed() < std::time::Duration::from_millis(700), "{:?}", started.elapsed());
+}
+
+#[test]
+fn multiline_text_keeps_lines_and_neutralises_everything_else() {
+    assert_eq!(multiline("a\r\nb\tc"), "a\nb    c");
+    assert_eq!(multiline("x\u{1b}[31my\u{202e}z\r"), "x·[31my·z·");
 }

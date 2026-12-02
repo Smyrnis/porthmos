@@ -5067,6 +5067,7 @@ dependencies = [
  "rfd",
  "rustix 1.1.4",
  "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "toml 1.1.6+spec-1.1.0",

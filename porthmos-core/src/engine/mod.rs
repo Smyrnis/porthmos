@@ -512,6 +512,7 @@ impl Engine {
             Command::AgentCancel { agent } => self.agent_cancel(agent),
             Command::AgentReset { agent } => self.agent_reset(agent),
             Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
+            Command::SetAgentSettings { provider, model } => self.set_agent_settings(provider, &model),
             Command::ListProviders => self.list_providers(),
             Command::SaveTunnel { original, spec } => self.save_tunnel(original, *spec),
             Command::DeleteTunnel { key } => self.delete_tunnel(&key),
@@ -576,8 +577,8 @@ impl Engine {
             Command::VerifyAudit => self.verify_audit(),
             Command::SaveProfile { original, draft } => self.save_profile(original, *draft),
             Command::DeleteProfile { name } => self.delete_profile(&name),
-            Command::SaveSshLabels { name, group, tags, environment } => {
-                self.save_ssh_labels(&name, &group, &tags, &environment)
+            Command::SaveSshLabels { name, group, tags, environment, local_model_only } => {
+                self.save_ssh_labels(&name, &group, &tags, &environment, local_model_only)
             }
             Command::MoveSshLabels { from, to } => self.move_ssh_labels(&from, &to),
             Command::ForgetSshLabels { name } => self.forget_ssh_labels(&name),

@@ -133,7 +133,7 @@ fn panel_left(app: &App, side: PanelSide) -> f32 {
     match side {
         PanelSide::Local => 0.0,
         PanelSide::Remote => {
-            let panel_width = (app.window_size().width - TRANSFER_COLUMN_WIDTH - 2.0 * HAIRLINE) / 2.0;
+            let panel_width = (app.content_size().width - TRANSFER_COLUMN_WIDTH - 2.0 * HAIRLINE) / 2.0;
             panel_width + TRANSFER_COLUMN_WIDTH + 2.0 * HAIRLINE
         }
     }

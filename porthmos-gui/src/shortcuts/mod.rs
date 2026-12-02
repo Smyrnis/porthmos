@@ -69,13 +69,14 @@ pub enum Action {
     History,
     Sync,
     CompareFolders,
+    ToggleAgent,
     Palette,
     Settings,
     CheckForUpdates,
     Quit,
 }
 
-const NAMES: [(Action, &str); 69] = [
+const NAMES: [(Action, &str); 70] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -141,6 +142,7 @@ const NAMES: [(Action, &str); 69] = [
     (Action::History, "history"),
     (Action::Sync, "sync"),
     (Action::CompareFolders, "compare_folders"),
+    (Action::ToggleAgent, "toggle_agent"),
     (Action::Palette, "palette"),
     (Action::Settings, "settings"),
     (Action::CheckForUpdates, "check_for_updates"),
@@ -260,6 +262,7 @@ impl Action {
             Action::History => tr("Transfer history\u{2026}"),
             Action::Sync => tr("Synchronize\u{2026}"),
             Action::CompareFolders => tr("Compare folders"),
+            Action::ToggleAgent => tr("Show or hide the agent"),
             Action::Palette => tr("Command palette\u{2026}"),
             Action::Settings => tr("Settings"),
             Action::CheckForUpdates => tr("Check for updates"),
@@ -375,7 +378,8 @@ pub fn is_reserved(chord: &Chord) -> bool {
     let alt_only = modifiers == Modifiers::ALT;
     let window_switch = alt_only && matches!(chord.key, Key::Named(Named::F4 | Named::Tab));
     let fullscreen = modifiers.is_empty() && chord.key == Key::Named(Named::F11);
-    let terminal_chord = modifiers.contains(Modifiers::CTRL | Modifiers::SHIFT);
+    let agent_chord = modifiers == Modifiers::CTRL | Modifiers::SHIFT && chord.key == Key::Character("a".into());
+    let terminal_chord = modifiers.contains(Modifiers::CTRL | Modifiers::SHIFT) && !agent_chord;
     let system_key = cfg!(not(target_os = "macos")) && modifiers.logo();
     window_switch || fullscreen || terminal_chord || system_key
 }
@@ -472,6 +476,7 @@ impl Default for Shortcuts {
             (character("y"), Modifiers::CTRL, Action::History),
             (character("u"), Modifiers::CTRL, Action::Sync),
             (character("="), none, Action::CompareFolders),
+            (character("a"), Modifiers::CTRL | Modifiers::SHIFT, Action::ToggleAgent),
             (character("p"), Modifiers::CTRL, Action::Palette),
             (character(","), Modifiers::CTRL, Action::Settings),
             (named(Named::F7), none, Action::NewFolder),

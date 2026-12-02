@@ -1,10 +1,31 @@
+use std::sync::Arc;
+
 use porthmos_provider::{ProviderError, Usage};
 
 use crate::FailureKind;
 
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct ReleasedText(Arc<str>);
+
+impl ReleasedText {
+    pub fn new(text: &str) -> Self {
+        Self(text.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for ReleasedText {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "ReleasedText({} bytes)", self.0.len())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolOutcome {
-    Released { truncated: bool },
+    Released { text: ReleasedText, truncated: bool },
     Withheld,
     Failed(FailureKind),
 }
@@ -32,3 +53,6 @@ pub enum AgentEvent {
     Finished(FinishReason),
     Failed(ProviderError),
 }
+
+#[cfg(test)]
+mod tests;

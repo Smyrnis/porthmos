@@ -12,8 +12,20 @@ use crate::dialogs::Typed;
 const UNAVAILABLE_PORT: u16 = 22;
 const PASSWORD: &str = "password";
 const ENVIRONMENT: &str = "environment";
-const COMMON_KEYS: [&str; 10] =
-    ["protocol", "name", "group", "tags", ENVIRONMENT, "host", "port", "username", "password", "remote_path"];
+const LOCAL_MODEL_ONLY: &str = "local_model_only";
+const COMMON_KEYS: [&str; 11] = [
+    "protocol",
+    "name",
+    "group",
+    "tags",
+    ENVIRONMENT,
+    LOCAL_MODEL_ONLY,
+    "host",
+    "port",
+    "username",
+    "password",
+    "remote_path",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
@@ -121,6 +133,7 @@ impl FormState {
                 values.insert("group".to_string(), entry.group.clone().unwrap_or_default());
                 values.insert("tags".to_string(), entry.tags.join(", "));
                 values.insert(ENVIRONMENT.to_string(), saved_environment(entry));
+                values.insert(LOCAL_MODEL_ONLY.to_string(), entry.local_model_only.to_string());
                 values.insert("host".to_string(), entry.host.clone());
                 values.insert("port".to_string(), entry.port.to_string());
                 values.insert("username".to_string(), entry.username.clone());
@@ -137,6 +150,7 @@ impl FormState {
                     values.insert(key.to_string(), String::new());
                 }
                 values.insert("port".to_string(), form.port.default.to_string());
+                values.insert(LOCAL_MODEL_ONLY.to_string(), false.to_string());
             }
         }
         let mut state = FormState {
@@ -280,6 +294,10 @@ impl FormState {
         FieldView { key: key.to_string(), label: label.to_string(), required, kind: FieldKind::Text(value) }
     }
 
+    fn flag(&self) -> bool {
+        self.values.get(LOCAL_MODEL_ONLY).is_some_and(|value| value == "true")
+    }
+
     fn environment_view(&self) -> FieldView {
         let selected = environment_choice(self.values.get(ENVIRONMENT).map_or("", String::as_str));
         FieldView {
@@ -305,6 +323,12 @@ impl FormState {
             self.text_view("group", "Group", false),
             self.text_view("tags", "Tags", false),
             self.environment_view(),
+            FieldView {
+                key: LOCAL_MODEL_ONLY.to_string(),
+                label: "Never send to a cloud model".to_string(),
+                required: false,
+                kind: FieldKind::Toggle(self.flag()),
+            },
             self.text_view("host", form.host.label, form.host.required),
             self.text_view("port", form.port.label, false),
             self.text_view("username", form.username.label, form.username.required),
@@ -367,6 +391,7 @@ impl FormState {
             group: text("group"),
             tags: text("tags"),
             environment: text(ENVIRONMENT),
+            local_model_only: self.flag(),
             ..ProfileDraft::default()
         };
         for field in &form.options {

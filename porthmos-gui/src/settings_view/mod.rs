@@ -1,8 +1,9 @@
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::theme::ThemeBase;
-use porthmos_core::{LogsSettings, RefreshSettings, ReopenMode, UpdateMode};
+use porthmos_core::{LogsSettings, ProviderKind, RefreshSettings, ReopenMode, UpdateMode};
 
+use crate::dialogs::Typed;
 use crate::shortcuts::Action;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,8 @@ pub struct GuiSettings {
     pub logs: LogsSettings,
     pub theme_base: ThemeBase,
     pub language: Option<String>,
+    pub agent_provider: ProviderKind,
+    pub agent_model: String,
 }
 
 impl Default for GuiSettings {
@@ -42,6 +45,8 @@ impl Default for GuiSettings {
             logs: LogsSettings::default(),
             theme_base: ThemeBase::Dark,
             language: None,
+            agent_provider: ProviderKind::Anthropic,
+            agent_model: String::new(),
         }
     }
 }
@@ -59,6 +64,7 @@ pub enum SettingsSection {
     Updates,
     Refresh,
     Logs,
+    Agent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,15 +81,17 @@ pub enum SettingsCategory {
     Appearance,
     Shortcuts,
     Updates,
+    Agent,
 }
 
 impl SettingsCategory {
-    pub const ALL: [SettingsCategory; 5] = [
+    pub const ALL: [SettingsCategory; 6] = [
         SettingsCategory::General,
         SettingsCategory::EditorAndTerminal,
         SettingsCategory::Appearance,
         SettingsCategory::Shortcuts,
         SettingsCategory::Updates,
+        SettingsCategory::Agent,
     ];
 
     pub fn title(self) -> String {
@@ -93,6 +101,7 @@ impl SettingsCategory {
             SettingsCategory::Appearance => tr("Appearance"),
             SettingsCategory::Shortcuts => tr("Shortcuts"),
             SettingsCategory::Updates => tr("Updates"),
+            SettingsCategory::Agent => tr("Agent"),
         }
     }
 
@@ -110,6 +119,7 @@ impl SettingsCategory {
             SettingsCategory::Appearance => &[SettingsSection::Appearance],
             SettingsCategory::Shortcuts => &[SettingsSection::Shortcuts],
             SettingsCategory::Updates => &[SettingsSection::Updates],
+            SettingsCategory::Agent => &[SettingsSection::Agent],
         }
     }
 }
@@ -132,6 +142,9 @@ pub struct SettingsState {
     pub refresh_text: [String; 3],
     pub logs_max_text: String,
     pub logs_initial_text: String,
+    pub agent_model_text: String,
+    pub agent_keys: [Typed; 2],
+    pub agent_configured: [Option<bool>; 2],
     pub message: Option<SettingsMessage>,
 }
 
@@ -149,8 +162,26 @@ impl SettingsState {
                 .map(|tab| crate::refresh::setting(&settings.refresh, tab).interval_seconds.to_string()),
             logs_max_text: settings.logs.max_lines.to_string(),
             logs_initial_text: settings.logs.initial_lines.to_string(),
+            agent_model_text: settings.agent_model.clone(),
+            agent_keys: Default::default(),
+            agent_configured: [None; 2],
             message: None,
         }
+    }
+}
+
+pub const PROVIDERS: [ProviderKind; 2] = [ProviderKind::Anthropic, ProviderKind::OpenAi];
+
+pub fn provider_index(provider: ProviderKind) -> usize {
+    match provider {
+        ProviderKind::Anthropic => 0,
+        ProviderKind::OpenAi => 1,
+    }
+}
+
+impl SettingsState {
+    pub fn agent_key(&self, provider: ProviderKind) -> &str {
+        self.agent_keys[provider_index(provider)].as_str()
     }
 }
 

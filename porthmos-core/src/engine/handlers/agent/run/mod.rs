@@ -37,19 +37,27 @@ pub(crate) type KeyedProvider = Option<Result<Arc<dyn Provider>, ProviderError>>
 pub(crate) struct AgentRun {
     agents: HashMap<AgentId, Bound>,
     generation: u64,
+    provider_epoch: u64,
     locality: LocalityOf,
     make: ProviderMaker,
 }
 
 impl Default for AgentRun {
     fn default() -> Self {
-        Self { agents: HashMap::new(), generation: 0, locality: Arc::new(real_locality), make: Arc::new(real_provider) }
+        Self {
+            agents: HashMap::new(),
+            generation: 0,
+            provider_epoch: 0,
+            locality: Arc::new(real_locality),
+            make: Arc::new(real_provider),
+        }
     }
 }
 
 struct Bound {
     session: SessionId,
     generation: u64,
+    provider_epoch: u64,
     agent: Option<Agent>,
     history: Vec<porthmos_provider::Message>,
     phase: Phase,
@@ -75,6 +83,8 @@ enum Phase {
 }
 
 struct Plan {
+    provider: ProviderKind,
+    provider_epoch: u64,
     text: String,
     redactions: usize,
     connection: String,
@@ -138,6 +148,15 @@ fn refusal(key: &str) -> Message {
     Message::new(i18n::text(key))
 }
 
+struct Refused {
+    message: Message,
+    needs_settings: bool,
+}
+
+fn refused(key: &str) -> Refused {
+    Refused { message: refusal(key), needs_settings: false }
+}
+
 fn failure_text(error: &ProviderError) -> String {
     let reason = redact_text(&error.to_string()).text;
     match error.kind {
@@ -163,7 +182,19 @@ async fn forward(mut events: mpsc::Receiver<AgentEvent>, idle: Idle) {
 
 impl Engine {
     fn agent_refused(&self, agent: AgentId, message: Message) {
-        self.emit(Event::AgentRefused { agent, message });
+        self.emit(Event::AgentRefused { agent, message, needs_settings: false });
+    }
+
+    fn agent_needs_settings(&self, agent: AgentId, message: Message) {
+        self.emit(Event::AgentRefused { agent, message, needs_settings: true });
+    }
+
+    pub(crate) fn set_agent_settings(&mut self, provider: ProviderKind, model: &str) {
+        if self.agent_settings.provider != provider {
+            self.agent_run.provider_epoch += 1;
+        }
+        self.agent_settings.provider = provider;
+        self.agent_settings.model = model.trim().to_string();
     }
 
     fn agent_cancelled(&self, agent: AgentId) {
@@ -175,28 +206,31 @@ impl Engine {
         self.agent_run.generation
     }
 
-    fn plan_agent_send(&self, agent: AgentId, session: SessionId, text: &str) -> Result<Plan, Message> {
+    fn plan_agent_send(&self, agent: AgentId, session: SessionId, text: &str) -> Result<Plan, Refused> {
         if let Some(bound) = self.agent_run.agents.get(&agent) {
             if bound.session != session {
-                return Err(refusal("agent.session_mismatch"));
+                return Err(refused("agent.session_mismatch"));
             }
             if !matches!(bound.phase, Phase::Idle) {
-                return Err(refusal("agent.busy"));
+                return Err(refused("agent.busy"));
             }
         }
-        let live = self.book.sessions.get(&session).ok_or_else(|| refusal("agent.not_connected"))?;
-        let runner = live.fs.runner().ok_or_else(|| refusal("agent.no_runner"))?;
+        let live = self.book.sessions.get(&session).ok_or_else(|| refused("agent.not_connected"))?;
+        let runner = live.fs.runner().ok_or_else(|| refused("agent.no_runner"))?;
         let connection = live.name.clone();
         let local_only = self.local_model_only(&connection);
-        if local_only && (self.agent_run.locality)(self.agent_settings.provider) == Locality::Cloud {
-            return Err(refusal("agent.cloud_blocked"));
+        let provider = self.agent_settings.provider;
+        if local_only && (self.agent_run.locality)(provider) == Locality::Cloud {
+            return Err(refused("agent.cloud_blocked"));
         }
         let config = self.agent_settings.config();
         if config.model.is_empty() {
-            return Err(refusal("agent.no_model"));
+            return Err(Refused { message: refusal("agent.no_model"), needs_settings: true });
         }
         let redacted = redact_text(text);
         Ok(Plan {
+            provider,
+            provider_epoch: self.agent_run.provider_epoch,
             text: redacted.text,
             redactions: redacted.total,
             tier: self.tool_tier(&connection),
@@ -211,19 +245,21 @@ impl Engine {
     pub(crate) fn agent_send(&mut self, agent: AgentId, session: SessionId, text: String) {
         let plan = match self.plan_agent_send(agent, session, &text) {
             Ok(plan) => plan,
-            Err(message) => return self.agent_refused(agent, message),
+            Err(refused) if refused.needs_settings => return self.agent_needs_settings(agent, refused.message),
+            Err(refused) => return self.agent_refused(agent, refused.message),
         };
         let generation = self.next_agent_generation();
+        let (provider, provider_epoch) = (plan.provider, plan.provider_epoch);
         let bound = self.agent_run.agents.entry(agent).or_insert(Bound {
             session,
             generation,
+            provider_epoch,
             agent: None,
             history: Vec::new(),
             phase: Phase::Idle,
         });
         bound.generation = generation;
         bound.phase = Phase::Starting(Box::new(plan));
-        let provider = self.agent_settings.provider;
         let secrets = self.secrets.clone();
         let make = self.agent_run.make.clone();
         let idle = Idle { agent, generation, internal: self.internal.clone() };
@@ -249,11 +285,11 @@ impl Engine {
     }
 
     fn start_agent(&mut self, agent: AgentId, bound: &mut Bound, plan: Plan, keyed: KeyedProvider) {
-        let provider_kind = self.agent_settings.provider;
+        let provider_kind = plan.provider;
         let provider = match keyed {
             None => {
                 let message = i18n::text_with("agent.no_key", &[("provider", provider_kind.name())]);
-                return self.agent_refused(agent, Message::new(message));
+                return self.agent_needs_settings(agent, Message::new(message));
             }
             Some(Err(error)) => return self.emit(Event::AgentFailed { agent, message: failure_text(&error).into() }),
             Some(Ok(provider)) => provider,
@@ -274,12 +310,13 @@ impl Engine {
             plan.rules,
         ));
         let gate = Arc::new(CoreResultGate::new(plan.tier, sink, plan.connection, environment));
-        let history = bound.history.clone();
+        let provider_epoch = plan.provider_epoch;
+        let history = if bound.provider_epoch == provider_epoch { bound.history.clone() } else { Vec::new() };
         let started = Agent::new(audited, tools, gate, plan.config)
             .with_messages(history)
             .and_then(|fresh| Ok((fresh.send(plan.text)?, fresh)));
         let Ok((mut handle, fresh)) = started else {
-            return self.agent_refused(agent, refusal("agent.no_model"));
+            return self.agent_needs_settings(agent, refusal("agent.no_model"));
         };
         if plan.redactions > 0 {
             self.emit(Event::AgentInputRedacted { agent, count: plan.redactions });
@@ -287,6 +324,7 @@ impl Engine {
         let events = std::mem::replace(&mut handle.events, mpsc::channel(1).1);
         let generation = self.next_agent_generation();
         bound.generation = generation;
+        bound.provider_epoch = provider_epoch;
         bound.phase = Phase::Running(handle);
         bound.agent = Some(fresh);
         let idle = Idle { agent, generation, internal: self.internal.clone() };

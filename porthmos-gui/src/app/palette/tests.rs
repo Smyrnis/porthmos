@@ -618,3 +618,16 @@ fn the_palette_lists_show_logs() {
 
     assert_eq!(labels(&harness).first().map(String::as_str), Some("Show logs"));
 }
+
+#[test]
+fn the_palette_shows_and_hides_the_agent_panel() {
+    let mut harness = Harness::new();
+    for open_after in [true, false] {
+        open(&mut harness);
+        typed(&mut harness, "show or hide the agent");
+        named(&mut harness, Named::Enter);
+
+        assert_eq!(harness.app.agent_open(), open_after);
+        assert!(harness.app.tool().is_none());
+    }
+}

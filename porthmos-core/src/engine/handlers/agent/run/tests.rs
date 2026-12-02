@@ -90,6 +90,7 @@ struct Rig {
     runner: Arc<FakeRunner>,
     session: SessionId,
     keys: Arc<Mutex<Vec<String>>>,
+    kinds: Arc<Mutex<Vec<ProviderKind>>>,
 }
 
 fn rig_on(mut t: TestEngine, scripts: Vec<Script>, environment: Option<&str>, locality: Locality) -> Rig {
@@ -99,15 +100,17 @@ fn rig_on(mut t: TestEngine, scripts: Vec<Script>, environment: Option<&str>, lo
     let session = t.add_session_with("box", Arc::new(FakeFs::new().with_runner(runner.clone())));
     let provider = ScriptedProvider::new(ProviderKind::Anthropic, locality, scripts);
     let keys = Arc::new(Mutex::new(Vec::new()));
-    let (made, seen) = (provider.clone(), keys.clone());
+    let kinds = Arc::new(Mutex::new(Vec::new()));
+    let (made, seen, asked) = (provider.clone(), keys.clone(), kinds.clone());
     t.engine.make_providers_with(
         move |_| locality,
-        move |_, key| {
+        move |kind, key| {
+            asked.lock().unwrap().push(kind);
             seen.lock().unwrap().push(key.expose().to_string());
             Ok(Arc::new(made.clone()))
         },
     );
-    Rig { t, provider, runner, session, keys }
+    Rig { t, provider, runner, session, keys, kinds }
 }
 
 fn rig(scripts: Vec<Script>) -> Rig {
@@ -155,7 +158,7 @@ fn refused_with(events: &[Event]) -> Message {
     events
         .iter()
         .find_map(|event| match event {
-            Event::AgentRefused { agent: AGENT, message } => Some(message.clone()),
+            Event::AgentRefused { agent: AGENT, message, .. } => Some(message.clone()),
             _ => None,
         })
         .unwrap_or_else(|| panic!("no refusal in {events:?}"))
@@ -214,7 +217,7 @@ async fn a_full_run_calls_a_tool_through_the_real_broker_and_answers() {
         matches!(seen.as_slice(), [
             AgentEvent::ToolStarted { name, .. },
             AgentEvent::ToolResultHeld { .. },
-            AgentEvent::ToolFinished { outcome: ToolOutcome::Released { truncated: false }, .. },
+            AgentEvent::ToolFinished { outcome: ToolOutcome::Released { truncated: false, .. }, .. },
             AgentEvent::TextDelta(text),
             AgentEvent::Finished(FinishReason::Answered),
         ] if name == "read_file" && text == "the disk is fine"),
@@ -871,7 +874,11 @@ async fn on_a_dev_host_the_gate_releases_the_result_without_a_review_record() {
     send(&mut rig.t, rig.session, "check the notes");
     let events = until_done(&mut rig.t).await;
 
-    assert_eq!(tool_outcomes(&events), [ToolOutcome::Released { truncated: false }]);
+    assert!(
+        matches!(tool_outcomes(&events).as_slice(), [ToolOutcome::Released { text, truncated: false }]
+            if !text.as_str().is_empty()),
+        "{events:?}"
+    );
     assert_eq!(rig.runner.calls(), 2);
     assert!(later_requests_hold_the_file_text(&rig.provider));
     assert!(reviews(&rig.t).is_empty());
@@ -1058,4 +1065,135 @@ async fn list_providers_reports_each_providers_own_locality() {
     }
     let listed = listed.expect("a Providers event");
     assert!(listed.iter().all(|status| status.locality == Locality::Local), "{listed:?}");
+}
+
+fn change_settings(t: &mut TestEngine, provider: ProviderKind, model: &str) {
+    t.engine.handle_command(Command::SetAgentSettings { provider, model: model.to_string() });
+}
+
+fn message_counts(provider: &ScriptedProvider) -> Vec<usize> {
+    provider.requests().iter().map(|request| request.messages.len()).collect()
+}
+
+#[tokio::test]
+async fn provider_change_applies_to_the_next_send_without_history() {
+    let mut rig = rig(vec![answer("one"), answer("two")]);
+    rig.t.engine.secrets.remember("provider:openai", &provider_key());
+    send(&mut rig.t, rig.session, "first");
+    until_done(&mut rig.t).await;
+
+    change_settings(&mut rig.t, ProviderKind::OpenAi, "gpt-test");
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+
+    assert_eq!(*rig.kinds.lock().unwrap(), [ProviderKind::Anthropic, ProviderKind::OpenAi]);
+    assert_eq!(message_counts(&rig.provider), [1, 1]);
+    assert_eq!(rig.provider.requests()[1].model, "gpt-test");
+}
+
+#[tokio::test]
+async fn provider_change_during_a_run_leaves_that_run_alone() {
+    let mut rig = rig(vec![answer("slow").with_delay(Duration::from_millis(200)), answer("next")]);
+    rig.t.engine.secrets.remember("provider:openai", &provider_key());
+    send(&mut rig.t, rig.session, "first");
+    rig.t.run_internal().await;
+    wait_for_turns(&rig.provider, 1).await;
+
+    change_settings(&mut rig.t, ProviderKind::OpenAi, "gpt-test");
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(agent_events(&events).last(), Some(&AgentEvent::Finished(FinishReason::Answered)));
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+    assert_eq!(message_counts(&rig.provider), [1, 1]);
+}
+
+#[tokio::test]
+async fn provider_change_between_send_and_key_read_uses_the_provider_of_the_send() {
+    let mut rig = rig(vec![answer("one")]);
+    send(&mut rig.t, rig.session, "first");
+
+    change_settings(&mut rig.t, ProviderKind::OpenAi, "gpt-test");
+    until_done(&mut rig.t).await;
+
+    assert_eq!(*rig.kinds.lock().unwrap(), [ProviderKind::Anthropic]);
+    assert_eq!(rig.provider.requests()[0].model, "claude-sonnet-5-5");
+}
+
+#[tokio::test]
+async fn same_provider_new_model_keeps_history_and_uses_the_model() {
+    let mut rig = rig(vec![answer("one"), answer("two")]);
+    send(&mut rig.t, rig.session, "first");
+    until_done(&mut rig.t).await;
+
+    change_settings(&mut rig.t, ProviderKind::Anthropic, "claude-other");
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+
+    assert_eq!(message_counts(&rig.provider), [1, 3]);
+    assert_eq!(rig.provider.requests()[1].model, "claude-other");
+}
+
+#[tokio::test]
+async fn model_is_trimmed() {
+    let mut rig = rig(vec![answer("one")]);
+
+    change_settings(&mut rig.t, ProviderKind::Anthropic, "  claude-other \n");
+
+    assert_eq!(rig.t.engine.agent_settings.model, "claude-other");
+}
+
+fn asks_for_settings(events: &[Event]) -> Vec<bool> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::AgentRefused { needs_settings, .. } => Some(*needs_settings),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn refusals_for_a_missing_key_or_model_ask_for_settings_and_others_do_not() {
+    let mut rig = rig_on(test_engine(), vec![answer("never")], None, Locality::Cloud);
+    send(&mut rig.t, rig.session, "no key");
+    assert_eq!(asks_for_settings(&until_done(&mut rig.t).await), [true]);
+
+    change_settings(&mut rig.t, ProviderKind::OpenAi, "");
+    send(&mut rig.t, rig.session, "no model");
+    assert_eq!(asks_for_settings(&until_done(&mut rig.t).await), [true]);
+
+    seed(&rig.t, "box", None, true);
+    send(&mut rig.t, rig.session, "local only");
+    assert_eq!(asks_for_settings(&until_done(&mut rig.t).await), [false]);
+}
+
+#[tokio::test]
+async fn switching_the_provider_and_back_still_drops_the_history() {
+    let mut rig = rig(vec![answer("one"), answer("two")]);
+    send(&mut rig.t, rig.session, "first");
+    until_done(&mut rig.t).await;
+
+    change_settings(&mut rig.t, ProviderKind::OpenAi, "gpt-test");
+    change_settings(&mut rig.t, ProviderKind::Anthropic, "");
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+
+    assert_eq!(message_counts(&rig.provider), [1, 1]);
+}
+
+#[tokio::test]
+async fn switching_the_provider_and_back_during_a_run_drops_its_history_too() {
+    let mut rig = rig(vec![answer("slow").with_delay(Duration::from_millis(200)), answer("next")]);
+    send(&mut rig.t, rig.session, "first");
+    rig.t.run_internal().await;
+    wait_for_turns(&rig.provider, 1).await;
+
+    change_settings(&mut rig.t, ProviderKind::OpenAi, "gpt-test");
+    change_settings(&mut rig.t, ProviderKind::Anthropic, "");
+    until_done(&mut rig.t).await;
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+
+    assert_eq!(message_counts(&rig.provider), [1, 1]);
 }

@@ -86,6 +86,8 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
         logs: settings.logs,
         theme_base: porthmos_core::theme::file::read_base(&paths.theme_file()),
         language: settings.language.clone(),
+        agent_provider: settings.agent.provider,
+        agent_model: settings.agent.model.clone(),
     };
     let config_file = paths.config_file();
     let mut warnings: Vec<String> = config_warnings.into_iter().map(|warning| warning.0).collect();

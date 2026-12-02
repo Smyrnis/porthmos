@@ -14,7 +14,7 @@ pub use agent::{Agent, AgentError, RunHandle};
 pub use cancel::{CancelHandle, CancelToken};
 pub use cap::cap_result;
 pub use config::AgentConfig;
-pub use event::{AgentEvent, FinishReason, ToolOutcome};
+pub use event::{AgentEvent, FinishReason, ReleasedText, ToolOutcome};
 pub use gate::{AutoRelease, GateDecision, ResultGate, ReviewRequest};
 pub use host::{FailureKind, ToolFailure, ToolHost, ToolText};
 pub use prompt::SYSTEM_PROMPT;

@@ -207,7 +207,7 @@ impl ProfileDraft {
 
         Ok(ConnectionProfile {
             environment,
-            local_model_only: self.local_model_only || preserve_from.is_some_and(|entry| entry.local_model_only),
+            local_model_only: self.local_model_only,
             name: name.to_string(),
             protocol: self.protocol.clone(),
             host: host.to_string(),

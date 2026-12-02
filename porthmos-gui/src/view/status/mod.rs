@@ -5,13 +5,14 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::transfer::limit::speed_limit_note;
 
-use super::button::hinted;
+use super::button::{compact_button, hinted};
 use super::file_list::PADDING;
 use super::text_fit::fit;
 use super::{filled, format, label};
 use crate::app::{App, Message, PanelSide};
 use crate::geometry::STATUS_HEIGHT as BAR_HEIGHT;
 use crate::panel::Panel;
+use crate::shortcuts::Action;
 use crate::theme::Palette;
 
 const SEPARATOR: &str = "  ·  ";
@@ -129,7 +130,7 @@ pub fn bar(app: &App) -> Element<'_, Message> {
     }
     let (connected, text) = connection_text(app);
     let (dot, color) = if connected { ("●", palette.ok) } else { ("○", palette.fg_dim) };
-    right = right.push(label(dot, color)).push(label(text, palette.fg_muted));
+    right = right.push(label(dot, color)).push(label(text, palette.fg_muted)).push(agent_button(app));
     let line =
         row![container(left).width(Length::Fill).clip(true), right].spacing(12).align_y(alignment::Vertical::Center);
     container(line)
@@ -140,6 +141,16 @@ pub fn bar(app: &App) -> Element<'_, Message> {
         .clip(true)
         .style(filled(palette.bg))
         .into()
+}
+
+fn agent_button(app: &App) -> Element<'_, Message> {
+    let title = tr("Show or hide the agent");
+    let hint = match app.shortcuts().label_for(Action::ToggleAgent) {
+        Some(keys) => format!("{title} ({keys})"),
+        None => title,
+    };
+    let button = compact_button(&tr("Agent"), Some(Message::AgentToggled), app.palette());
+    hinted(button, hint, tooltip::Position::Top, app.palette())
 }
 
 fn one_line(message: &str) -> String {

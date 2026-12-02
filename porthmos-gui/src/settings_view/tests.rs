@@ -22,6 +22,8 @@ fn settings(editor: Option<&str>) -> GuiSettings {
         logs: Default::default(),
         theme_base: porthmos_core::theme::ThemeBase::Dark,
         language: None,
+        agent_provider: porthmos_core::ProviderKind::Anthropic,
+        agent_model: String::new(),
     }
 }
 
@@ -69,7 +71,7 @@ mod categories {
     fn the_categories_come_in_a_fixed_order_with_their_titles() {
         let titles: Vec<_> = SettingsCategory::ALL.iter().map(|category| category.title()).collect();
 
-        assert_eq!(titles, vec!["General", "Editor and terminal", "Appearance", "Shortcuts", "Updates"]);
+        assert_eq!(titles, vec!["General", "Editor and terminal", "Appearance", "Shortcuts", "Updates", "Agent"]);
     }
 
     #[test]
@@ -91,6 +93,7 @@ mod categories {
             SettingsSection::Updates,
             SettingsSection::Refresh,
             SettingsSection::Logs,
+            SettingsSection::Agent,
         ];
 
         for section in all {

@@ -1,3 +1,4 @@
+use iced::widget::text_editor;
 use iced::widget::text_input::{self, Status};
 use iced::{Background, Border, Color, Theme};
 
@@ -41,6 +42,25 @@ pub fn style(palette: &Palette) -> impl Fn(&Theme, Status) -> text_input::Style 
 pub fn bare_style(palette: &Palette) -> impl Fn(&Theme, Status) -> text_input::Style + use<> {
     let palette = *palette;
     move |_, status| bare(&palette, status)
+}
+
+pub fn editor_face(palette: &Palette, status: text_editor::Status) -> text_editor::Style {
+    let input = face(
+        palette,
+        match status {
+            text_editor::Status::Active => Status::Active,
+            text_editor::Status::Hovered => Status::Hovered,
+            text_editor::Status::Focused { is_hovered } => Status::Focused { is_hovered },
+            text_editor::Status::Disabled => Status::Disabled,
+        },
+    );
+    text_editor::Style {
+        background: input.background,
+        border: Border { radius: 0.0.into(), ..input.border },
+        placeholder: input.placeholder,
+        value: input.value,
+        selection: input.selection,
+    }
 }
 
 #[cfg(test)]

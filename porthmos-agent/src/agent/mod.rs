@@ -12,8 +12,8 @@ use tokio::time::{Instant, sleep, sleep_until};
 
 use crate::retry::retry_delay;
 use crate::{
-    AgentConfig, AgentEvent, CancelHandle, CancelToken, FailureKind, FinishReason, GateDecision, ResultGate,
-    ReviewRequest, SYSTEM_PROMPT, ToolFailure, ToolHost, ToolOutcome, ToolText, cap_result,
+    AgentConfig, AgentEvent, CancelHandle, CancelToken, FailureKind, FinishReason, GateDecision, ReleasedText,
+    ResultGate, ReviewRequest, SYSTEM_PROMPT, ToolFailure, ToolHost, ToolOutcome, ToolText, cap_result,
 };
 
 const EVENT_BUFFER: usize = 64;
@@ -361,7 +361,10 @@ impl Shared {
             .await
             .unwrap_or(GateDecision::Withhold);
         match decision {
-            GateDecision::Release => (text, false, ToolOutcome::Released { truncated }),
+            GateDecision::Release => {
+                let released = ReleasedText::new(&text);
+                (text, false, ToolOutcome::Released { text: released, truncated })
+            }
             GateDecision::Withhold => (error_text(WITHHELD_RESULT), true, ToolOutcome::Withheld),
         }
     }

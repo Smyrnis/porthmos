@@ -111,7 +111,9 @@ impl Engine {
         Ok(self.all_profiles()?.iter().any(|entry| entry.name == name && entry.source == ConnectionSource::SshConfig))
     }
 
-    pub(crate) fn save_ssh_labels(&mut self, name: &str, group: &str, tags: &str, environment: &str) {
+    pub(crate) fn save_ssh_labels(
+        &mut self, name: &str, group: &str, tags: &str, environment: &str, local_model_only: bool,
+    ) {
         match self.is_ssh_host(name) {
             Ok(true) => {}
             Ok(false) => {
@@ -121,7 +123,6 @@ impl Engine {
             Err(err) => return self.report(Severity::Error, format!("{err:#}")),
         }
         let saved_labels = store::load_ssh_labels(&self.host.paths).ok().and_then(|mut all| all.remove(name));
-        let local_model_only = saved_labels.as_ref().is_some_and(|saved| saved.local_model_only);
         let saved = saved_labels.and_then(|saved| saved.environment);
         let environment = match environment_word(environment) {
             Ok(environment) => environment,

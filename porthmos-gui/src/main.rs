@@ -6,6 +6,7 @@ use std::time::Duration;
 use anyhow::Result;
 use porthmos_core::{Environment, Paths};
 
+mod agent;
 mod app;
 mod bookmarks;
 mod breadcrumbs;

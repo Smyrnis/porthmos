@@ -104,6 +104,8 @@ fn opening_shows_the_saved_editor() {
         logs: Default::default(),
         theme_base: porthmos_core::theme::ThemeBase::Dark,
         language: None,
+        agent_provider: porthmos_core::ProviderKind::Anthropic,
+        agent_model: String::new(),
     };
     let mut harness = Harness::with_gui_settings(settings);
 
@@ -1266,5 +1268,221 @@ fn an_out_of_range_logs_number_shows_the_range_and_saves_nothing() {
         assert_eq!(error_of(&harness), range, "{text:?}");
         assert_eq!(config_text(&harness), "", "{text:?}");
         assert_eq!(harness.app.gui_settings().logs, porthmos_core::LogsSettings::default(), "{text:?}");
+    }
+}
+
+mod agent {
+    use porthmos_core::{Command, Locality, ProviderKind, ProviderStatus};
+
+    use super::*;
+    use crate::dialogs::Typed;
+    use crate::settings_view::SettingsCategory;
+    use crate::view::settings::KeyState;
+
+    const SENTINEL: &str = "sk-test-SENTINEL";
+    const CLAUDE: ProviderKind = ProviderKind::Anthropic;
+    const OPENAI: ProviderKind = ProviderKind::OpenAi;
+
+    fn on_the_agent_page() -> Harness {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
+        harness.sent();
+        harness
+    }
+
+    fn status(provider: ProviderKind, configured: bool) -> ProviderStatus {
+        ProviderStatus { provider, configured, model: String::new(), locality: Locality::Cloud }
+    }
+
+    fn type_key(harness: &mut Harness, provider: ProviderKind, text: &str) {
+        harness.press(Message::SettingsAgentKeyTyped(provider, Typed::new(text.to_string())));
+    }
+
+    fn typed_key(harness: &Harness, provider: ProviderKind) -> String {
+        state(harness).agent_key(provider).to_string()
+    }
+
+    #[test]
+    fn opening_the_agent_category_lists_providers_and_nothing_else_does() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        for category in SettingsCategory::ALL {
+            if category != SettingsCategory::Agent {
+                harness.press(Message::SettingsCategoryChosen(category));
+                assert!(harness.sent().is_empty(), "{category:?}");
+            }
+        }
+
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
+
+        assert!(matches!(harness.sent().as_slice(), [Command::ListProviders]));
+    }
+
+    #[test]
+    fn choosing_a_provider_saves_it_clears_the_model_and_tells_core() {
+        let mut harness = on_the_agent_page();
+        harness.press(Message::SettingsAgentModelTyped("claude-x".to_string()));
+        harness.press(Message::SettingsAgentModelApplied);
+        harness.sent();
+
+        harness.press(Message::SettingsAgentProviderChosen(OPENAI));
+
+        assert!(matches!(harness.sent().as_slice(),
+            [Command::SetAgentSettings { provider, model }] if *provider == OPENAI && model.is_empty()));
+        let written = config_text(&harness);
+        assert!(written.contains("provider = \"openai\""), "{written}");
+        assert!(!written.contains("claude-x"), "{written}");
+        assert_eq!(harness.app.gui_settings().agent_provider, OPENAI);
+        assert_eq!(harness.app.gui_settings().agent_model, "");
+        assert_eq!(state(&harness).agent_model_text, "");
+
+        harness.press(Message::SettingsAgentProviderChosen(OPENAI));
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn applying_a_model_writes_the_file_and_tells_core() {
+        let mut harness = on_the_agent_page();
+
+        harness.press(Message::SettingsAgentModelTyped("  claude-x  ".to_string()));
+        assert!(harness.sent().is_empty());
+        harness.press(Message::SettingsAgentModelApplied);
+
+        assert!(matches!(harness.sent().as_slice(),
+            [Command::SetAgentSettings { provider, model }] if *provider == CLAUDE && model == "claude-x"));
+        assert!(config_text(&harness).contains("model = \"claude-x\""));
+        assert_eq!(harness.app.gui_settings().agent_model, "claude-x");
+    }
+
+    #[test]
+    fn saving_a_key_sends_it_once_and_empties_the_field() {
+        let mut harness = on_the_agent_page();
+        type_key(&mut harness, CLAUDE, SENTINEL);
+
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
+
+        assert!(matches!(harness.sent().as_slice(),
+            [Command::SetProviderKey { provider, key }] if *provider == CLAUDE && key.expose() == SENTINEL));
+        assert_eq!(typed_key(&harness, CLAUDE), "");
+    }
+
+    #[test]
+    fn a_blank_key_is_never_sent_by_save() {
+        let mut harness = on_the_agent_page();
+        type_key(&mut harness, CLAUDE, "   ");
+
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
+
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn removing_a_key_sends_an_empty_key_and_lists_again() {
+        let mut harness = on_the_agent_page();
+        type_key(&mut harness, OPENAI, SENTINEL);
+
+        harness.press(Message::SettingsAgentKeyRemoved(OPENAI));
+
+        assert!(matches!(harness.sent().as_slice(),
+            [Command::SetProviderKey { provider, key }] if *provider == OPENAI && key.is_empty()));
+        assert_eq!(typed_key(&harness, OPENAI), "");
+        harness.feed(Event::ProviderKeySaved { provider: OPENAI, session_only: false });
+        assert!(matches!(harness.sent().as_slice(), [Command::ListProviders]));
+    }
+
+    #[test]
+    fn a_key_saved_after_leaving_the_page_lists_nothing() {
+        let mut harness = on_the_agent_page();
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::General));
+
+        harness.feed(Event::ProviderKeySaved { provider: CLAUDE, session_only: false });
+
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn an_unsaved_key_is_dropped_on_category_change_and_window_close() {
+        let mut harness = on_the_agent_page();
+        type_key(&mut harness, CLAUDE, SENTINEL);
+
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::General));
+        assert_eq!(typed_key(&harness, CLAUDE), "");
+
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
+        type_key(&mut harness, CLAUDE, SENTINEL);
+        harness.press(Message::SettingsClosed);
+        open(&mut harness);
+        assert_eq!(typed_key(&harness, CLAUDE), "");
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn debug_of_messages_and_settings_state_never_shows_the_key() {
+        let mut harness = on_the_agent_page();
+        let message = Message::SettingsAgentKeyTyped(CLAUDE, Typed::new(SENTINEL.to_string()));
+        assert!(!format!("{message:?}").contains(SENTINEL));
+        harness.press(message);
+        assert!(!format!("{:?}", state(&harness)).contains(SENTINEL));
+
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
+
+        let sent = harness.sent();
+        assert!(!format!("{sent:?}").contains(SENTINEL));
+        assert!(!config_text(&harness).contains(SENTINEL));
+        assert!(!format!("{:?}", state(&harness)).contains(SENTINEL));
+        assert!(harness.app.notices().iter().all(|notice| !notice.message.to_string().contains(SENTINEL)));
+        assert_eq!(sent.len(), 1);
+    }
+
+    #[test]
+    fn a_failed_config_write_shows_the_error_and_does_not_tell_core() {
+        let mut harness = on_the_agent_page();
+        std::fs::create_dir(config_path(&harness)).unwrap();
+
+        harness.press(Message::SettingsAgentProviderChosen(OPENAI));
+        assert!(!error_of(&harness).is_empty());
+        harness.press(Message::SettingsAgentModelTyped("m".to_string()));
+        harness.press(Message::SettingsAgentModelApplied);
+
+        assert!(harness.sent().is_empty());
+        assert_eq!(harness.app.gui_settings().agent_provider, CLAUDE);
+        assert_eq!(harness.app.gui_settings().agent_model, "");
+    }
+
+    #[test]
+    fn session_only_and_saved_and_missing_are_shown_per_provider() {
+        let mut harness = on_the_agent_page();
+        let shown = |harness: &Harness| [CLAUDE, OPENAI].map(|provider| harness.app.agent_key_state(provider));
+        assert_eq!(shown(&harness), [KeyState::Checking, KeyState::Checking]);
+
+        harness.feed(Event::Providers(vec![status(CLAUDE, true), status(OPENAI, false)]));
+        assert_eq!(shown(&harness), [KeyState::Saved, KeyState::Missing]);
+
+        harness.feed(Event::ProviderKeySaved { provider: OPENAI, session_only: true });
+        harness.feed(Event::Providers(vec![status(CLAUDE, true), status(OPENAI, true)]));
+        assert_eq!(shown(&harness), [KeyState::Saved, KeyState::SessionOnly]);
+
+        harness.press(Message::SettingsClosed);
+        open(&mut harness);
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
+        harness.feed(Event::Providers(vec![status(CLAUDE, true), status(OPENAI, true)]));
+        assert_eq!(shown(&harness), [KeyState::Saved, KeyState::SessionOnly]);
+    }
+
+    #[test]
+    fn the_agent_note_opens_this_category() {
+        let mut harness = Harness::new();
+        harness.sent();
+
+        harness.press(Message::AgentOpenSettings);
+        assert_eq!(state(&harness).category, SettingsCategory::Agent);
+        assert!(matches!(harness.sent().as_slice(), [Command::ListProviders]));
+
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::General));
+        harness.press(Message::AgentOpenSettings);
+        assert_eq!(state(&harness).category, SettingsCategory::Agent);
     }
 }

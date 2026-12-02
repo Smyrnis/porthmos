@@ -16,9 +16,19 @@ pub const DRAWER_HEADER_HEIGHT: f32 = 28.0;
 pub const DRAWER_MIN_HEIGHT: f32 = 144.0;
 pub const DRAWER_WINDOW_SHARE: f32 = 0.35;
 pub const LABELS_MIN_WIDTH: f32 = 900.0;
+pub const AGENT_WIDTH: f32 = 360.0;
+pub const AGENT_MIN_WINDOW: f32 = 760.0;
+pub const AGENT_WINDOW_SHARE: f32 = 0.4;
 pub const LIST_TOP: f32 =
     TAB_HEIGHT + HAIRLINE + TOOLBAR_HEIGHT + HAIRLINE + PATH_BAR_HEIGHT + HAIRLINE + COLUMN_HEADER_HEIGHT + HAIRLINE;
 pub const CHROME_HEIGHT: f32 = LIST_TOP + HAIRLINE + STATUS_HEIGHT + HAIRLINE + STATUS_HEIGHT;
+
+pub fn agent_width(window_width: f32, open: bool) -> f32 {
+    if !open || !window_width.is_finite() || window_width < AGENT_MIN_WINDOW {
+        return 0.0;
+    }
+    AGENT_WIDTH.min(window_width * AGENT_WINDOW_SHARE)
+}
 
 pub fn drawer_height(window_height: f32) -> f32 {
     if !window_height.is_finite() {

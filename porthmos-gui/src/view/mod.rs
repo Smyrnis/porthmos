@@ -1,3 +1,4 @@
+pub mod agent;
 pub mod button;
 pub mod checkbox;
 mod connection_form;
@@ -109,21 +110,19 @@ pub fn root(app: &App) -> Element<'_, Message> {
         container(panel(app, PanelSide::Remote)).width(Length::FillPortion(1)).height(Length::Fill),
     ]
     .height(Length::Fill);
-    let mut page = column![
-        tabs::strip(app),
-        hairline_across(palette),
-        toolbar::bar(app),
-        hairline_across(palette),
-        panels,
-        hairline_across(palette)
-    ];
+    let mut files = column![toolbar::bar(app), hairline_across(palette), panels, hairline_across(palette)];
     if let Some(drawer) = drawer::view(app) {
-        page = page.push(drawer).push(hairline_across(palette));
+        files = files.push(drawer).push(hairline_across(palette));
     }
     if app.queue().is_open() {
-        page = page.push(transfer_queue::pane(app)).push(hairline_across(palette));
+        files = files.push(transfer_queue::pane(app)).push(hairline_across(palette));
     }
-    let page = page.push(status::bar(app));
+    let files = files.width(Length::Fill).height(Length::Fill);
+    let middle: Element<'_, Message> = match agent::panel(app) {
+        Some(side) => row![files, hairline_down(palette), side].height(Length::Fill).into(),
+        None => files.into(),
+    };
+    let page = column![tabs::strip(app), hairline_across(palette), middle, status::bar(app)];
     let page = container(page).width(Length::Fill).height(Length::Fill).style(filled(palette.bg));
     let mut layers = stack![page];
     if let Some(list) = path_bar::candidates(app) {

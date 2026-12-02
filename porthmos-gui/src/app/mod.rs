@@ -152,7 +152,19 @@ pub enum Message {
     LabelsGroupTyped(String),
     LabelsTagsTyped(String),
     LabelsEnvironmentChosen(String),
+    AgentToggled,
+    AgentComposer(iced::widget::text_editor::Action),
+    AgentComposerKey(KeyPress),
+    AgentComposerEscaped,
+    AgentScrolled { at_end: bool },
+    AgentSendPressed,
+    AgentStopPressed,
+    AgentNewChatPressed,
+    AgentRowToggled(String),
+    AgentCopyPressed(usize),
+    AgentOpenSettings,
     LabelsForgetToggled(bool),
+    LabelsLocalModelOnlyToggled(bool),
     LabelsSavePressed,
     MissingHostChosen(MissingChoice),
     PasswordSaveToggled(bool),
@@ -220,6 +232,12 @@ pub enum Message {
     RefreshTick(porthmos_core::RefreshTab),
     SettingsThemeChosen(porthmos_core::theme::ThemeBase),
     SettingsCategoryChosen(crate::settings_view::SettingsCategory),
+    SettingsAgentProviderChosen(porthmos_core::ProviderKind),
+    SettingsAgentModelTyped(String),
+    SettingsAgentModelApplied,
+    SettingsAgentKeyTyped(porthmos_core::ProviderKind, Typed),
+    SettingsAgentKeySaved(porthmos_core::ProviderKind),
+    SettingsAgentKeyRemoved(porthmos_core::ProviderKind),
     ReopenPressed,
     QuickConnectPressed(String),
     SettingsClosed,
@@ -416,6 +434,7 @@ pub struct App {
     filtering: Option<PanelSide>,
     filter_text: String,
     window_size: Size,
+    agent: agent::AgentPanel,
     windows: Windows,
     window_memory_file: Option<PathBuf>,
     reopen_offer: Vec<String>,
@@ -509,6 +528,7 @@ impl App {
             filtering: None,
             filter_text: String::new(),
             window_size: Size::new(1100.0, 700.0),
+            agent: agent::AgentPanel::default(),
             windows: Windows::new(window::Id::unique(), Size::new(1100.0, 700.0)),
             window_memory_file: None,
             reopen_offer: Vec::new(),
@@ -764,7 +784,7 @@ impl App {
     fn hit_at(&self, point: Point) -> Option<Hit> {
         let remote_scroll = self.sessions.active().map_or(0.0, |session| session.pane.scroll);
         let rows = (self.local.panel.rows().len(), self.right_panel().map_or(0, |panel| panel.rows().len()));
-        hit_test(self.window_size, point, (self.local.scroll, remote_scroll), rows, self.queue_extra())
+        hit_test(self.content_size(), point, (self.local.scroll, remote_scroll), rows, self.queue_extra())
     }
 
     pub fn drop_target(&self) -> Option<Hit> {
@@ -961,6 +981,7 @@ impl App {
                     self.abort_staging();
                 }
                 self.terminal_session_ended(session);
+                self.agent.conversations.disconnected(session);
                 self.sessions.remove(session);
                 self.context_menu = None;
                 if self.sessions.is_empty() {
@@ -1062,12 +1083,14 @@ impl App {
             Event::Snippets(rows) => self.snippets_arrived(rows),
             Event::SnippetRan { run, connection, outcome } => self.snippet_outcome_arrived(run, &connection, outcome),
             Event::ToolFinished { .. } | Event::Tools(_) => {}
-            Event::Agent { .. }
-            | Event::AgentRefused { .. }
-            | Event::AgentFailed { .. }
-            | Event::AgentInputRedacted { .. }
-            | Event::Providers(_)
-            | Event::ProviderKeySaved { .. } => {}
+            Event::Agent { agent, event } => self.agent.conversations.apply(agent, event),
+            Event::AgentRefused { agent, message, needs_settings } => {
+                self.agent_refused(agent, message.to_string(), needs_settings)
+            }
+            Event::AgentFailed { agent, message } => self.agent.conversations.failed(agent, message.to_string()),
+            Event::AgentInputRedacted { agent, count } => self.agent.conversations.redacted(agent, count),
+            Event::Providers(statuses) => self.providers_arrived(&statuses),
+            Event::ProviderKeySaved { provider, session_only } => self.provider_key_saved(provider, session_only),
             Event::Tunnels(rows) => self.tunnels_arrived(rows),
             Event::TunnelStatus { key, status } => self.tunnel_status_arrived(&key, status),
             Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),
@@ -1238,7 +1261,7 @@ impl App {
         self.sync_services();
         self.sync_ports();
         self.sync_logs();
-        let task = Task::batch([task, self.logs_snap()]);
+        let task = Task::batch([task, self.logs_snap(), self.agent_snap()]);
         let task =
             if std::mem::take(&mut self.quit_confirmed) { Task::batch([task, self.begin_close()]) } else { task };
         let task = if self.tool_version == tool_before {
@@ -1473,7 +1496,13 @@ impl App {
             | Message::SettingsLogsTyped(..)
             | Message::SettingsLogsApplied(_)
             | Message::SettingsThemeChosen(_)
-            | Message::SettingsCategoryChosen(_)) => return self.settings_message(message),
+            | Message::SettingsCategoryChosen(_)
+            | Message::SettingsAgentProviderChosen(_)
+            | Message::SettingsAgentModelTyped(_)
+            | Message::SettingsAgentModelApplied
+            | Message::SettingsAgentKeyTyped(..)
+            | Message::SettingsAgentKeySaved(_)
+            | Message::SettingsAgentKeyRemoved(_)) => return self.settings_message(message),
             Message::RefreshTick(porthmos_core::RefreshTab::Health) => self.health_tick(),
             Message::RefreshTick(porthmos_core::RefreshTab::Services) => self.services_tick(),
             Message::RefreshTick(porthmos_core::RefreshTab::Ports) => self.ports_tick(),
@@ -1560,6 +1589,7 @@ impl App {
             | Message::LabelsTagsTyped(_)
             | Message::LabelsEnvironmentChosen(_)
             | Message::LabelsForgetToggled(_)
+            | Message::LabelsLocalModelOnlyToggled(_)
             | Message::LabelsSavePressed
             | Message::MissingHostChosen(_)) => return self.editing_message(message),
             message @ (Message::FormTestPressed
@@ -1716,6 +1746,17 @@ impl App {
             Message::ServiceActionRequested(verb) => self.service_action_requested(verb),
             Message::PortsViewSelected => self.show_ports(),
             Message::LogsViewSelected => self.show_logs(),
+            Message::AgentToggled => self.toggle_agent(),
+            message @ (Message::AgentComposer(_)
+            | Message::AgentComposerKey(_)
+            | Message::AgentComposerEscaped
+            | Message::AgentScrolled { .. }
+            | Message::AgentSendPressed
+            | Message::AgentStopPressed
+            | Message::AgentNewChatPressed
+            | Message::AgentRowToggled(_)
+            | Message::AgentCopyPressed(_)
+            | Message::AgentOpenSettings) => return self.agent_message(message),
             Message::LogsSessionChosen(name) => self.logs_session_chosen(name),
             Message::LogsStartRequested => self.logs_start(),
             Message::LogsStopRequested => self.logs_stop(),
@@ -2584,6 +2625,7 @@ impl App {
             Action::History => self.open_history(),
             Action::Sync => self.request_sync(),
             Action::CompareFolders => self.toggle_compare_folders(),
+            Action::ToggleAgent => self.toggle_agent(),
             Action::Palette => self.open_palette(),
             Action::Settings => return self.open_settings(),
             Action::CheckForUpdates => self.check_for_updates(),
@@ -2692,6 +2734,7 @@ impl App {
     }
 }
 
+mod agent;
 mod compare;
 mod connections;
 mod drawer;

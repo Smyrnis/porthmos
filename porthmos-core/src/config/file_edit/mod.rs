@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::{RefreshTab, ReopenMode, UpdateMode};
 use crate::theme::ThemeBase;
+use porthmos_provider::ProviderKind;
 use toml_edit::{Array, DocumentMut, Item, Table, TableLike, Value};
 
 const FILE_NAME: &str = "config.toml";
@@ -31,6 +32,8 @@ pub enum Edit {
     SetLogsInitialLines(u32),
     SetThemeBase(ThemeBase),
     SetLanguage(Option<String>),
+    SetAgentProvider(ProviderKind),
+    SetAgentModel(Option<String>),
 }
 
 impl Edit {
@@ -177,6 +180,13 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
         Edit::SetLanguage(language) => {
             set_in(&mut document, &["general"], "language", Value::from(language.as_deref().unwrap_or("auto")))?
         }
+        Edit::SetAgentProvider(provider) => {
+            set_in(&mut document, &["agent"], "provider", Value::from(provider.name()))?
+        }
+        Edit::SetAgentModel(model) => match model.as_deref().map(str::trim).filter(|model| !model.is_empty()) {
+            Some(model) => set_in(&mut document, &["agent"], "model", Value::from(model))?,
+            None => remove_in(&mut document, &["agent"], "model")?,
+        },
         Edit::SetThemeBase(base) => set_in(&mut document, &[], "base", Value::from(base.name()))?,
         Edit::SetSearchPreview(on) => set_in(&mut document, &["search"], "preview", Value::from(*on))?,
         Edit::SetSearchMaxDepth(depth) => {
