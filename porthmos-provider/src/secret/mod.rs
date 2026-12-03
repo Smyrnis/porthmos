@@ -28,6 +28,8 @@ impl std::fmt::Debug for Secret {
 #[async_trait]
 pub trait TokenSource: Send + Sync {
     async fn bearer(&self) -> Result<Secret, ProviderError>;
+
+    async fn rejected(&self) {}
 }
 
 #[derive(Debug, Clone)]

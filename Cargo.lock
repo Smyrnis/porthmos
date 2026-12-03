@@ -4988,6 +4988,7 @@ version = "2026.5.0-dev.4"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
+ "async-trait",
  "base64 0.22.1",
  "chrono",
  "futures-util",
@@ -5122,13 +5123,16 @@ name = "porthmos-provider"
 version = "2026.5.0-dev.4"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "bytes",
  "futures-util",
+ "getrandom 0.3.4",
  "http-body-util",
  "hyper",
  "hyper-util",
  "reqwest",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
  "zeroize",
 ]

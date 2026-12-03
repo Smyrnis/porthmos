@@ -446,7 +446,51 @@ pub fn provider_choice_label(provider: ProviderKind) -> String {
     match provider {
         ProviderKind::Anthropic => tr("Claude (Anthropic API)"),
         ProviderKind::OpenAi => tr("OpenAI (API)"),
+        ProviderKind::ChatGpt => tr("OpenAI (ChatGPT account)"),
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChatGptState {
+    Checking,
+    SignedOut,
+    Waiting,
+    SignedIn,
+    SignedInSessionOnly,
+    Failed(String),
+}
+
+pub fn chatgpt_state_text(state: &ChatGptState) -> String {
+    match state {
+        ChatGptState::Checking => tr("Checking"),
+        ChatGptState::SignedOut => tr("Not signed in"),
+        ChatGptState::Waiting => tr("Waiting for the browser"),
+        ChatGptState::SignedIn => tr("Signed in. Using your ChatGPT plan"),
+        ChatGptState::SignedInSessionOnly => tr("Signed in until Porthmos quits. Using your ChatGPT plan"),
+        ChatGptState::Failed(reason) => reason.clone(),
+    }
+}
+
+fn chatgpt_rows(app: &App) -> Element<'_, Message> {
+    let palette = app.palette();
+    let state = app.chatgpt_state();
+    let (title, press) = match state {
+        ChatGptState::SignedIn | ChatGptState::SignedInSessionOnly => (tr("Sign out"), Message::ChatGptSignOutPressed),
+        _ => (tr("Sign in with ChatGPT"), Message::ChatGptSignInPressed),
+    };
+    let press = (state != ChatGptState::Checking).then_some(press);
+    let color = if matches!(state, ChatGptState::Failed(_)) { palette.err } else { palette.fg_dim };
+    column![
+        label(provider_choice_label(ProviderKind::ChatGpt), palette.fg),
+        row![
+            text_button(&title, press, Look::Normal, palette),
+            text_button(&tr("Manage usage"), Some(Message::ChatGptUsagePressed), Look::Normal, palette),
+        ]
+        .spacing(SM),
+        wrapped_label(chatgpt_state_text(&state), color),
+    ]
+    .spacing(SM)
+    .into()
 }
 
 pub fn model_placeholder(provider: ProviderKind) -> String {
@@ -510,7 +554,10 @@ fn agent_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Mess
     ]
     .spacing(SM);
     for provider in PROVIDERS {
-        content = content.push(agent_key_rows(app, state, provider));
+        content = content.push(match provider {
+            ProviderKind::ChatGpt => chatgpt_rows(app),
+            _ => agent_key_rows(app, state, provider),
+        });
     }
     let note = tr("Your messages and tool results are redacted, then sent to the provider you choose.");
     content.push(wrapped_label(note, palette.fg_dim)).into()

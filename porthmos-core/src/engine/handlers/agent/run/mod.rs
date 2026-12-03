@@ -1,14 +1,17 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use porthmos_agent::{Agent, AgentConfig, AgentEvent, FinishReason, RunHandle};
 use porthmos_broker::Tier;
 use porthmos_provider::{
-    AnthropicProvider, ErrorKind, Locality, OpenAiProvider, Provider, ProviderError, ProviderKind, Secret, StaticKey,
-    Timeouts,
+    AnthropicProvider, ChatGptAccount, ChatGptEndpoints, ErrorKind, Locality, OpenAiProvider, Provider, ProviderError,
+    ProviderKind, Registration, RegistrationStore, Secret, SignInError, StaticKey, Timeouts,
 };
 use porthmos_redact::{PathRules, redact_text};
 use porthmos_vfs::CommandRunner;
-use tokio::sync::mpsc::{self, UnboundedSender};
+use tokio::sync::{
+    mpsc::{self, UnboundedSender},
+    oneshot,
+};
 use zeroize::Zeroizing;
 
 use super::{
@@ -19,13 +22,14 @@ use super::{
 use crate::{
     Message, Severity,
     config::default_agent_model,
-    engine::{AgentId, Engine, Event, Internal, ProviderKey, ProviderStatus, SessionId},
+    engine::{AgentId, Engine, Event, Internal, ProviderKey, ProviderStatus, SessionId, SignInUrl, report::Reporter},
     i18n,
     secrets::{SecretKey, Secrets},
     tasks::Scope,
 };
 
-const PROVIDERS: [ProviderKind; 2] = [ProviderKind::Anthropic, ProviderKind::OpenAi];
+const PROVIDERS: [ProviderKind; 3] = [ProviderKind::Anthropic, ProviderKind::OpenAi, ProviderKind::ChatGpt];
+const SIGN_IN_WAIT: Duration = Duration::from_secs(300);
 
 pub(crate) type ProviderMaker =
     Arc<dyn Fn(ProviderKind, Secret) -> Result<Arc<dyn Provider>, ProviderError> + Send + Sync>;
@@ -34,30 +38,83 @@ pub(crate) type LocalityOf = Arc<dyn Fn(ProviderKind) -> Locality + Send + Sync>
 
 pub(crate) type KeyedProvider = Option<Result<Arc<dyn Provider>, ProviderError>>;
 
+struct KeyringSignIn {
+    secrets: Secrets,
+    reporter: Reporter,
+}
+
+#[async_trait::async_trait]
+impl RegistrationStore for KeyringSignIn {
+    async fn load(&self) -> Option<Registration> {
+        let saved = read_key(&self.secrets, &account(ProviderKind::ChatGpt)).await?;
+        Registration::parse(&saved)
+    }
+
+    async fn save(&self, registration: &Registration) {
+        let account = account(ProviderKind::ChatGpt);
+        match self.secrets.save(&account, &registration.to_json()).await {
+            Ok(true) => self.secrets.uncache(&account),
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!("saving the ChatGPT sign-in to the system keyring failed: {error}");
+                self.reporter.report(Severity::Warning, i18n::text("chatgpt.not_saved"));
+            }
+        }
+    }
+}
+
 pub(crate) struct AgentRun {
     agents: HashMap<AgentId, Bound>,
     generation: u64,
     provider_epoch: u64,
     locality: LocalityOf,
     make: ProviderMaker,
+    chatgpt: Option<Arc<ChatGptAccount>>,
+    signing_in: Option<oneshot::Sender<()>>,
 }
 
-impl Default for AgentRun {
-    fn default() -> Self {
+impl AgentRun {
+    pub(crate) fn new(secrets: Secrets, reporter: Reporter) -> Self {
+        let chatgpt = chatgpt_account(ChatGptEndpoints::default(), KeyringSignIn { secrets, reporter });
+        let tokens = chatgpt.clone();
         Self {
             agents: HashMap::new(),
             generation: 0,
             provider_epoch: 0,
             locality: Arc::new(real_locality),
-            make: Arc::new(real_provider),
+            make: Arc::new(move |kind, key| real_provider(kind, key, tokens.clone())),
+            chatgpt,
+            signing_in: None,
         }
     }
+}
+
+fn chatgpt_account(endpoints: ChatGptEndpoints, store: KeyringSignIn) -> Option<Arc<ChatGptAccount>> {
+    match ChatGptAccount::new(endpoints, Arc::new(store)) {
+        Ok(account) => Some(Arc::new(account)),
+        Err(error) => {
+            tracing::warn!("ChatGPT sign-in is not available: {error}");
+            None
+        }
+    }
+}
+
+fn sign_in_failure(error: &SignInError) -> Message {
+    Message::new(match error {
+        SignInError::Denied => i18n::text("chatgpt.denied"),
+        SignInError::PlanNotAllowed => i18n::text("chatgpt.plan_not_allowed"),
+        SignInError::TimedOut => i18n::text("chatgpt.timed_out"),
+        SignInError::Network => i18n::text("chatgpt.network"),
+        SignInError::Incomplete => i18n::text("chatgpt.incomplete"),
+        SignInError::Rejected(code) => i18n::text_with("chatgpt.rejected", &[("reason", code)]),
+    })
 }
 
 struct Bound {
     session: SessionId,
     generation: u64,
     provider_epoch: u64,
+    provider: ProviderKind,
     agent: Option<Agent>,
     history: Vec<porthmos_provider::Message>,
     phase: Phase,
@@ -109,15 +166,22 @@ impl Drop for Idle {
 
 fn real_locality(kind: ProviderKind) -> Locality {
     match kind {
-        ProviderKind::Anthropic | ProviderKind::OpenAi => Locality::Cloud,
+        ProviderKind::Anthropic | ProviderKind::OpenAi | ProviderKind::ChatGpt => Locality::Cloud,
     }
 }
 
-fn real_provider(kind: ProviderKind, key: Secret) -> Result<Arc<dyn Provider>, ProviderError> {
+fn real_provider(
+    kind: ProviderKind, key: Secret, chatgpt: Option<Arc<ChatGptAccount>>,
+) -> Result<Arc<dyn Provider>, ProviderError> {
     Ok(match kind {
         ProviderKind::Anthropic => Arc::new(AnthropicProvider::new(key, None, Timeouts::default())?),
         ProviderKind::OpenAi => {
             Arc::new(OpenAiProvider::new(Arc::new(StaticKey::new(key)), None, Timeouts::default())?)
+        }
+        ProviderKind::ChatGpt => {
+            let account = chatgpt.ok_or_else(|| ProviderError::new(ErrorKind::Network, None, "not available"))?;
+            let base = account.api_base().to_string();
+            Arc::new(OpenAiProvider::chatgpt_plan(account, Some(base), Timeouts::default())?)
         }
     })
 }
@@ -157,11 +221,16 @@ fn refused(key: &str) -> Refused {
     Refused { message: refusal(key), needs_settings: false }
 }
 
-fn failure_text(error: &ProviderError) -> String {
+fn failure_text(provider: ProviderKind, error: &ProviderError) -> String {
     let reason = redact_text(&error.to_string()).text;
     match error.kind {
+        ErrorKind::Auth if provider == ProviderKind::ChatGpt => {
+            i18n::text_with("agent.chatgpt_auth_failed", &[("reason", &reason)])
+        }
         ErrorKind::Auth => i18n::text_with("agent.auth_failed", &[("reason", &reason)]),
         ErrorKind::RateLimited { .. } => i18n::text("agent.rate_limited"),
+        ErrorKind::UsageLimit => i18n::text("agent.usage_limit"),
+        ErrorKind::NotEligible => i18n::text("agent.not_eligible"),
         ErrorKind::Overloaded => i18n::text("agent.overloaded"),
         ErrorKind::ContextTooLong => i18n::text("agent.context_full"),
         ErrorKind::Blocked if error.message == NOT_RECORDED => i18n::text("agent.audit_write_failed"),
@@ -254,6 +323,7 @@ impl Engine {
             session,
             generation,
             provider_epoch,
+            provider,
             agent: None,
             history: Vec::new(),
             phase: Phase::Idle,
@@ -263,8 +333,15 @@ impl Engine {
         let secrets = self.secrets.clone();
         let make = self.agent_run.make.clone();
         let idle = Idle { agent, generation, internal: self.internal.clone() };
+        let chatgpt = self.agent_run.chatgpt.clone();
         self.tasks.spawn("agent-key", Scope::Session(session), move |_| async move {
-            let key = read_key(&secrets, &account(provider)).await;
+            let key = match provider {
+                ProviderKind::ChatGpt => match chatgpt {
+                    Some(chatgpt) if chatgpt.signed_in().await => Some(Zeroizing::new(String::new())),
+                    _ => None,
+                },
+                _ => read_key(&secrets, &account(provider)).await,
+            };
             let keyed = key.map(|key| make(provider, Secret::new(String::clone(&key))));
             let _ = idle.internal.send(Internal::AgentReady { agent, generation, provider: keyed });
         });
@@ -288,10 +365,15 @@ impl Engine {
         let provider_kind = plan.provider;
         let provider = match keyed {
             None => {
-                let message = i18n::text_with("agent.no_key", &[("provider", provider_kind.name())]);
+                let message = match provider_kind {
+                    ProviderKind::ChatGpt => i18n::text("agent.not_signed_in"),
+                    _ => i18n::text_with("agent.no_key", &[("provider", provider_kind.name())]),
+                };
                 return self.agent_needs_settings(agent, Message::new(message));
             }
-            Some(Err(error)) => return self.emit(Event::AgentFailed { agent, message: failure_text(&error).into() }),
+            Some(Err(error)) => {
+                return self.emit(Event::AgentFailed { agent, message: failure_text(provider_kind, &error).into() });
+            }
             Some(Ok(provider)) => provider,
         };
         let local_only = plan.local_only || self.local_model_only(&plan.connection);
@@ -325,6 +407,7 @@ impl Engine {
         let generation = self.next_agent_generation();
         bound.generation = generation;
         bound.provider_epoch = provider_epoch;
+        bound.provider = provider_kind;
         bound.phase = Phase::Running(handle);
         bound.agent = Some(fresh);
         let idle = Idle { agent, generation, internal: self.internal.clone() };
@@ -338,7 +421,8 @@ impl Engine {
         match event {
             AgentEvent::Failed(error) => {
                 bound.settle();
-                self.emit(Event::AgentFailed { agent, message: failure_text(&error).into() });
+                let message = failure_text(bound.provider, &error).into();
+                self.emit(Event::AgentFailed { agent, message });
             }
             event => {
                 if matches!(event, AgentEvent::Finished(_)) {
@@ -406,6 +490,9 @@ impl Engine {
     }
 
     pub(crate) fn set_provider_key(&mut self, provider: ProviderKind, key: ProviderKey) {
+        if provider == ProviderKind::ChatGpt {
+            return;
+        }
         let secrets = self.secrets.clone();
         let events = self.events.clone();
         let reporter = self.reporter.clone();
@@ -444,15 +531,67 @@ impl Engine {
         });
     }
 
+    pub(crate) fn chatgpt_sign_in(&mut self) {
+        let Some(chatgpt) = self.agent_run.chatgpt.clone() else {
+            let error = Some(sign_in_failure(&SignInError::Network));
+            return self.emit(Event::ChatGptSignInEnded { error });
+        };
+        let (replace, replaced) = oneshot::channel();
+        self.agent_run.signing_in = Some(replace);
+        let events = self.events.clone();
+        let secrets = self.secrets.clone();
+        self.tasks.spawn("chatgpt-sign-in", Scope::Background, move |_| async move {
+            let attempt = async {
+                let pending = chatgpt.begin_sign_in().await?;
+                let url = SignInUrl::new(pending.url().to_string());
+                let _ = events.send(Event::ChatGptSignInStarted { url });
+                chatgpt.finish_sign_in(pending, SIGN_IN_WAIT).await
+            };
+            let outcome = tokio::select! {
+                _ = replaced => return,
+                outcome = attempt => outcome,
+            };
+            let error = outcome.as_ref().err().map(sign_in_failure);
+            let _ = events.send(Event::ChatGptSignInEnded { error });
+            if outcome.is_ok() {
+                let provider = ProviderKind::ChatGpt;
+                let session_only = secrets.cached(&account(provider)).is_some();
+                let _ = events.send(Event::ProviderKeySaved { provider, session_only });
+            }
+        });
+    }
+
+    pub(crate) fn chatgpt_sign_out(&mut self) {
+        self.agent_run.signing_in = None;
+        let Some(chatgpt) = self.agent_run.chatgpt.clone() else {
+            return;
+        };
+        let events = self.events.clone();
+        let reporter = self.reporter.clone();
+        self.tasks.spawn("chatgpt-sign-out", Scope::Background, move |_| async move {
+            if let Err(error) = chatgpt.sign_out().await {
+                tracing::warn!("revoking the ChatGPT sign-in failed: {error}");
+                reporter.report(Severity::Warning, i18n::text("chatgpt.revoke_failed"));
+            }
+            let provider = ProviderKind::ChatGpt;
+            let _ = events.send(Event::ProviderKeySaved { provider, session_only: false });
+        });
+    }
+
     pub(crate) fn list_providers(&self) {
         let secrets = self.secrets.clone();
         let events = self.events.clone();
         let settings = self.agent_settings.clone();
         let locality_of = self.agent_run.locality.clone();
+        let chatgpt = self.agent_run.chatgpt.clone();
         self.tasks.spawn("list-providers", Scope::Background, move |_| async move {
             let mut statuses = Vec::new();
             for provider in PROVIDERS {
-                let configured = read_key(&secrets, &account(provider)).await.is_some();
+                let configured = match (provider, &chatgpt) {
+                    (ProviderKind::ChatGpt, Some(chatgpt)) => chatgpt.signed_in().await,
+                    (ProviderKind::ChatGpt, None) => false,
+                    _ => read_key(&secrets, &account(provider)).await.is_some(),
+                };
                 let model = if provider == settings.provider {
                     settings.effective_model()
                 } else {
@@ -467,6 +606,12 @@ impl Engine {
             }
             let _ = events.send(Event::Providers(statuses));
         });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn use_chatgpt_endpoints(&mut self, endpoints: ChatGptEndpoints) {
+        let store = KeyringSignIn { secrets: self.secrets.clone(), reporter: self.reporter.clone() };
+        self.agent_run.chatgpt = chatgpt_account(endpoints, store);
     }
 
     #[cfg(test)]

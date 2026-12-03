@@ -68,6 +68,16 @@ fn mentions_context_limit(message: &str) -> bool {
         || (message.contains("maximum") && message.contains("token") && !message.contains("output"))
 }
 
+pub fn plan_kind(code: &str) -> Option<ErrorKind> {
+    match code {
+        "subscription_sharing_usage_limit_exceeded" => Some(ErrorKind::UsageLimit),
+        "subscription_sharing_user_not_eligible" | "subscription_sharing_route_not_supported" => {
+            Some(ErrorKind::NotEligible)
+        }
+        _ => code.starts_with("chatpass_v2_").then_some(ErrorKind::NotEligible),
+    }
+}
+
 pub fn classify(status: u16, retry_after: Option<&str>, body: &str) -> ProviderError {
     if (300..400).contains(&status) {
         return ProviderError::new(ErrorKind::Protocol, Some(status), REDIRECT_MESSAGE);
@@ -76,7 +86,8 @@ pub fn classify(status: u16, retry_after: Option<&str>, body: &str) -> ProviderE
     let message = error.as_ref().and_then(json_error_message);
     let context_limit =
         error.as_ref().is_some_and(has_context_limit_code) || message.as_deref().is_some_and(mentions_context_limit);
-    let kind = match status {
+    let plan = error.as_ref().and_then(|error| error.get("code")).and_then(Value::as_str).and_then(plan_kind);
+    let kind = plan.unwrap_or(match status {
         401 | 403 => ErrorKind::Auth,
         429 => ErrorKind::RateLimited { retry_after: retry_after.and_then(parse_retry_after) },
         503 | 529 => ErrorKind::Overloaded,
@@ -85,7 +96,7 @@ pub fn classify(status: u16, retry_after: Option<&str>, body: &str) -> ProviderE
         400 | 413 | 422 if context_limit => ErrorKind::ContextTooLong,
         400..=499 => ErrorKind::InvalidRequest,
         _ => ErrorKind::Protocol,
-    };
+    });
     ProviderError::new(kind, Some(status), message.as_deref().unwrap_or(GENERIC_ERROR_MESSAGE))
 }
 
@@ -216,6 +227,17 @@ async fn read_capped(response: &mut reqwest::Response) -> Result<Vec<u8>, Provid
 fn parse_models(body: &[u8]) -> Result<Vec<ModelInfo>, ProviderError> {
     let not_understood = || ProviderError::new(ErrorKind::Protocol, None, "the model list was not understood");
     let listing: Value = serde_json::from_slice(body).map_err(|_| not_understood())?;
+    if let Some(plan) = listing["models"].as_array() {
+        let listed = plan.iter().filter(|model| model["visibility"] == "list");
+        return listed
+            .map(|model| {
+                Ok(ModelInfo {
+                    id: model["slug"].as_str().ok_or_else(not_understood)?.to_string(),
+                    display_name: model["display_name"].as_str().map(str::to_string),
+                })
+            })
+            .collect();
+    }
     listing["data"]
         .as_array()
         .ok_or_else(not_understood)?

@@ -9,7 +9,7 @@ use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 use porthmos_agent::AgentEvent;
 use porthmos_provider::{Locality, ProviderKind};
 
-use super::{AgentId, Location, LogId, RequestId, RunId, SessionId, TerminalId};
+use super::{AgentId, Location, LogId, RequestId, RunId, SessionId, SignInUrl, TerminalId};
 use crate::{
     Completion, ConnectionState, Handover, Message, Severity,
     config::{bookmarks::Bookmark, snippets::Snippet},
@@ -200,6 +200,8 @@ pub enum Event {
     AgentInputRedacted { agent: AgentId, count: usize },
     Providers(Vec<ProviderStatus>),
     ProviderKeySaved { provider: ProviderKind, session_only: bool },
+    ChatGptSignInStarted { url: SignInUrl },
+    ChatGptSignInEnded { error: Option<Message> },
     Tunnels(Vec<TunnelInfo>),
     TunnelStatus { key: TunnelKey, status: TunnelStatus },
     TunnelStats(Vec<(TunnelKey, StatsSnapshot)>),

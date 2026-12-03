@@ -13,13 +13,13 @@ use porthmos_core::{Command, ProviderKey, ProviderKind, ProviderStatus, ReopenMo
 use super::{App, Message};
 use crate::refresh;
 use crate::settings_view::{
-    GuiSettings, LogsField, SettingsCategory, SettingsMessage, SettingsState, compare_limit_from_text,
+    ChatGptSignIn, GuiSettings, LogsField, SettingsCategory, SettingsMessage, SettingsState, compare_limit_from_text,
     editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text, provider_index,
     refresh_seconds_from_text, search_depth_from_text, search_results_from_text,
 };
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
 use crate::theme::{Palette, ThemeSettings};
-use crate::view::settings::KeyState;
+use crate::view::settings::{ChatGptState, KeyState};
 use crate::windows::{SETTINGS_WINDOW_SIZE, WindowKind};
 use porthmos_core::config::file_edit::{self, Edit};
 
@@ -135,6 +135,30 @@ impl App {
             Some(true) if self.agent.key_session_only[index] => KeyState::SessionOnly,
             Some(true) => KeyState::Saved,
         }
+    }
+
+    pub fn chatgpt_state(&self) -> ChatGptState {
+        match &self.agent.chatgpt {
+            ChatGptSignIn::Waiting => ChatGptState::Waiting,
+            ChatGptSignIn::Failed(reason) => ChatGptState::Failed(reason.clone()),
+            ChatGptSignIn::Idle => match self.agent_key_state(ProviderKind::ChatGpt) {
+                KeyState::Checking => ChatGptState::Checking,
+                KeyState::Missing => ChatGptState::SignedOut,
+                KeyState::Saved => ChatGptState::SignedIn,
+                KeyState::SessionOnly => ChatGptState::SignedInSessionOnly,
+            },
+        }
+    }
+
+    pub(in crate::app) fn chatgpt_sign_in_started(&mut self, url: String) {
+        self.open_link(url);
+    }
+
+    pub(in crate::app) fn chatgpt_sign_in_ended(&mut self, error: Option<&porthmos_core::Message>) {
+        self.agent.chatgpt = match error {
+            Some(error) => ChatGptSignIn::Failed(error.one_line()),
+            None => ChatGptSignIn::Idle,
+        };
     }
 
     pub(in crate::app) fn providers_arrived(&mut self, statuses: &[ProviderStatus]) {
@@ -500,6 +524,15 @@ impl App {
             }
             Message::SettingsClosed => return self.close_settings(),
             Message::SettingsAgentProviderChosen(provider) => self.choose_agent_provider(provider),
+            Message::ChatGptSignInPressed => {
+                self.agent.chatgpt = ChatGptSignIn::Waiting;
+                self.core.send(Command::ChatGptSignIn);
+            }
+            Message::ChatGptSignOutPressed => {
+                self.agent.chatgpt = ChatGptSignIn::Idle;
+                self.core.send(Command::ChatGptSignOut);
+            }
+            Message::ChatGptUsagePressed => self.open_link(porthmos_core::CHATGPT_USAGE_URL.to_string()),
             Message::SettingsAgentModelTyped(text) => {
                 if let Some(state) = self.settings_state_mut() {
                     state.agent_model_text = text;

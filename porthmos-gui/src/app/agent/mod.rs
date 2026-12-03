@@ -9,6 +9,7 @@ use porthmos_core::{AgentId, Command, ProviderKind, Severity, i18n};
 use super::{App, Message};
 use crate::agent::{Conversations, Entry};
 use crate::geometry::{AGENT_MIN_WINDOW, HAIRLINE, agent_width};
+use crate::settings_view::{ChatGptSignIn, PROVIDERS};
 use crate::shortcuts::{self, Action};
 use crate::view::agent::{Readiness, readiness};
 
@@ -17,7 +18,8 @@ pub struct AgentPanel {
     open: bool,
     pub(in crate::app) conversations: Conversations,
     drafts: HashMap<String, Content>,
-    pub(in crate::app) key_session_only: [bool; 2],
+    pub(in crate::app) key_session_only: [bool; PROVIDERS.len()],
+    pub(in crate::app) chatgpt: ChatGptSignIn,
     pub(in crate::app) escaped: bool,
     shown: Option<String>,
     blank: Content,

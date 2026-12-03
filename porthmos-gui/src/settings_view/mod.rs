@@ -143,8 +143,8 @@ pub struct SettingsState {
     pub logs_max_text: String,
     pub logs_initial_text: String,
     pub agent_model_text: String,
-    pub agent_keys: [Typed; 2],
-    pub agent_configured: [Option<bool>; 2],
+    pub agent_keys: [Typed; PROVIDERS.len()],
+    pub agent_configured: [Option<bool>; PROVIDERS.len()],
     pub message: Option<SettingsMessage>,
 }
 
@@ -164,18 +164,27 @@ impl SettingsState {
             logs_initial_text: settings.logs.initial_lines.to_string(),
             agent_model_text: settings.agent_model.clone(),
             agent_keys: Default::default(),
-            agent_configured: [None; 2],
+            agent_configured: [None; PROVIDERS.len()],
             message: None,
         }
     }
 }
 
-pub const PROVIDERS: [ProviderKind; 2] = [ProviderKind::Anthropic, ProviderKind::OpenAi];
+pub const PROVIDERS: [ProviderKind; 3] = [ProviderKind::Anthropic, ProviderKind::OpenAi, ProviderKind::ChatGpt];
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ChatGptSignIn {
+    #[default]
+    Idle,
+    Waiting,
+    Failed(String),
+}
 
 pub fn provider_index(provider: ProviderKind) -> usize {
     match provider {
         ProviderKind::Anthropic => 0,
         ProviderKind::OpenAi => 1,
+        ProviderKind::ChatGpt => 2,
     }
 }
 

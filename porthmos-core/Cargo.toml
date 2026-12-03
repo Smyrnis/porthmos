@@ -19,6 +19,7 @@ sshd-tests = []
 keyring = ["dep:keyring-core", "dep:zbus-secret-service-keyring-store", "dep:apple-native-keyring-store", "dep:windows-native-keyring-store"]
 
 [dependencies]
+async-trait.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 futures-util.workspace = true

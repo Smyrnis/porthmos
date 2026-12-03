@@ -15,8 +15,8 @@ use std::{
 };
 
 pub use command::{
-    AgentId, Command, Location, LogId, Passphrase, ProviderKey, RequestId, RunId, SessionId, TerminalId, ToolActor,
-    ToolArguments,
+    AgentId, Command, Location, LogId, Passphrase, ProviderKey, RequestId, RunId, SessionId, SignInUrl, TerminalId,
+    ToolActor, ToolArguments,
 };
 pub use event::{
     AuditStatus, Event, LogState, MonitorState, PortsState, ProviderStatus, ServicesState, SnippetOutcome,
@@ -347,6 +347,7 @@ impl Engine {
             });
         });
         let reporter = Reporter::new(events.clone());
+        let agent_run = handlers::AgentRun::new(parts.secrets.clone(), reporter.clone());
         Self {
             host: Host::new(parts.paths, parts.env, parts.protocols, parts.local_fs),
             events,
@@ -384,7 +385,7 @@ impl Engine {
             tunnel_run: handlers::TunnelRun::default(),
             snippet_run: handlers::SnippetRun::default(),
             tool_run: handlers::ToolRun::new(),
-            agent_run: handlers::AgentRun::default(),
+            agent_run,
             agent_settings: parts.agent,
             monitor_run: handlers::MonitorRun::default(),
             ports_run: handlers::Fetches::default(),
@@ -514,6 +515,8 @@ impl Engine {
             Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
             Command::SetAgentSettings { provider, model } => self.set_agent_settings(provider, &model),
             Command::ListProviders => self.list_providers(),
+            Command::ChatGptSignIn => self.chatgpt_sign_in(),
+            Command::ChatGptSignOut => self.chatgpt_sign_out(),
             Command::SaveTunnel { original, spec } => self.save_tunnel(original, *spec),
             Command::DeleteTunnel { key } => self.delete_tunnel(&key),
             Command::StartTunnel { key } => self.start_tunnel(&key),

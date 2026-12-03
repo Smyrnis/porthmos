@@ -590,11 +590,11 @@ async fn a_provider_error_is_localized_by_kind_and_its_message_redacted() {
         (ErrorKind::Blocked, "agent.audit_unavailable", false),
     ];
     let unrecorded = ProviderError::new(ErrorKind::Blocked, None, super::super::audited::NOT_RECORDED);
-    assert_eq!(failure_text(&unrecorded), i18n::text("agent.audit_write_failed"));
+    assert_eq!(failure_text(ProviderKind::Anthropic, &unrecorded), i18n::text("agent.audit_write_failed"));
     for (kind, key, has_reason) in cases {
         let error = ProviderError::new(kind, Some(400), format!("bad key {token} here"));
 
-        let text = failure_text(&error);
+        let text = failure_text(ProviderKind::Anthropic, &error);
 
         assert!(!text.contains(&token), "{text}");
         assert!(!text.starts_with("agent."), "{text}");
@@ -620,7 +620,7 @@ async fn a_failed_turn_is_delivered_as_agent_failed() {
         Event::AgentFailed { agent: AGENT, message } => Some(message.to_string()),
         _ => None,
     });
-    assert_eq!(failed, Some(failure_text(&error)));
+    assert_eq!(failed, Some(failure_text(ProviderKind::Anthropic, &error)));
     assert!(agent_events(&events).is_empty(), "{events:?}");
     assert!(!format!("{events:?}").contains(&token));
 }
@@ -763,9 +763,15 @@ async fn list_providers_never_contains_a_key_and_reads_the_keyring_only_on_deman
                 model: String::new(),
                 locality: Locality::Cloud,
             },
+            ProviderStatus {
+                provider: ProviderKind::ChatGpt,
+                configured: false,
+                model: "auto".to_string(),
+                locality: Locality::Cloud,
+            },
         ]
     );
-    assert_eq!(backend.calls(), ["get provider:anthropic", "get provider:openai"]);
+    assert_eq!(backend.calls(), ["get provider:anthropic", "get provider:openai", "get provider:chatgpt"]);
     assert!(!format!("{listed:?}").contains(&provider_key()));
     assert!(t.engine.secrets.cached(ANTHROPIC_ACCOUNT).is_none());
 }
@@ -1196,4 +1202,262 @@ async fn switching_the_provider_and_back_during_a_run_drops_its_history_too() {
     until_done(&mut rig.t).await;
 
     assert_eq!(message_counts(&rig.provider), [1, 1]);
+}
+
+const CHATGPT_ACCOUNT: &str = "provider:chatgpt";
+
+fn saved_sign_in() -> String {
+    r#"{"host_id":"urn:uuid:h","client_id":"oaiapp_x","refresh_token":"refresh-secret-value"}"#.to_string()
+}
+
+async fn openai_stand_in(status: u16, body: &'static str) -> ChatGptEndpoints {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut request = [0; 4096];
+            let _ = stream.read(&mut request).await;
+            let reply =
+                format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            let _ = stream.write_all(reply.as_bytes()).await;
+        }
+    });
+    ChatGptEndpoints {
+        authorize: format!("{base}/authorize"),
+        token: format!("{base}/token"),
+        revoke: format!("{base}/revoke"),
+        api: base,
+    }
+}
+
+async fn browser_returns(url: &str, query: &str) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let after = |name: &str| url.split(&format!("{name}=")).nth(1).unwrap().split('&').next().unwrap().to_string();
+    let redirect = after("redirect_uri").replace("%3A", ":").replace("%2F", "/");
+    let address = redirect.trim_start_matches("http://").split('/').next().unwrap().to_string();
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let request = format!("GET /auth/callback?{query}&state={} HTTP/1.1\r\n\r\n", after("state"));
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).await.unwrap();
+}
+
+async fn until(t: &mut TestEngine, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
+    let mut seen = Vec::new();
+    for _ in 0..500 {
+        seen.extend(t.drain());
+        if seen.iter().any(&wanted) {
+            return seen;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the event never came: {seen:?}");
+}
+
+fn sign_in_url(events: &[Event]) -> String {
+    events
+        .iter()
+        .find_map(|event| match event {
+            Event::ChatGptSignInStarted { url } => Some(url.expose().to_string()),
+            _ => None,
+        })
+        .expect("a sign-in address")
+}
+
+fn started(event: &Event) -> bool {
+    matches!(event, Event::ChatGptSignInStarted { .. })
+}
+
+fn saved_for_chatgpt(event: &Event) -> bool {
+    matches!(event, Event::ProviderKeySaved { provider: ProviderKind::ChatGpt, .. })
+}
+
+#[tokio::test]
+async fn signing_in_stores_the_sign_in_in_the_keyring_and_shows_no_secret() {
+    let backend = Arc::new(TestBackend::new());
+    let mut t = test_engine_with_secrets(backend.clone());
+    t.engine.use_chatgpt_endpoints(
+        openai_stand_in(
+            200,
+            r#"{"access_token":"access-secret-value","refresh_token":"refresh-secret-value","scope":"chatgpt.tokens.use.direct"}"#,
+        )
+        .await,
+    );
+
+    t.engine.handle_command(Command::ChatGptSignIn);
+    let mut events = until(&mut t, started).await;
+    assert!(!format!("{events:?}").contains("code_challenge"), "{events:?}");
+    browser_returns(&sign_in_url(&events), "code=c&client_id=oaiapp_new").await;
+    events.extend(until(&mut t, saved_for_chatgpt).await);
+
+    assert!(events.iter().any(|event| matches!(event, Event::ChatGptSignInEnded { error: None })), "{events:?}");
+    assert!(events.iter().any(|event| matches!(event, Event::ProviderKeySaved { session_only: false, .. })));
+    let stored = backend.stored(CHATGPT_ACCOUNT).unwrap();
+    assert!(stored.contains("refresh-secret-value") && stored.contains("oaiapp_new"), "stored");
+    assert!(!stored.contains("access-secret-value"));
+    assert!(t.engine.secrets.cached(CHATGPT_ACCOUNT).is_none());
+    t.assert_secret_nowhere("refresh-secret-value", &events);
+    t.assert_secret_nowhere("access-secret-value", &events);
+}
+
+#[tokio::test]
+async fn a_refused_sign_in_says_why_and_stores_no_token() {
+    let backend = Arc::new(TestBackend::new());
+    let mut t = test_engine_with_secrets(backend.clone());
+    t.engine.use_chatgpt_endpoints(openai_stand_in(200, r#"{"access_token":"a","scope":"openid"}"#).await);
+
+    for (query, key) in
+        [("error=access_denied", "chatgpt.denied"), ("code=c&client_id=oaiapp_new", "chatgpt.plan_not_allowed")]
+    {
+        t.engine.handle_command(Command::ChatGptSignIn);
+        let url = sign_in_url(&until(&mut t, started).await);
+        browser_returns(&url, query).await;
+        let events = until(&mut t, |event| matches!(event, Event::ChatGptSignInEnded { .. })).await;
+        let expected = Some(Message::new(i18n::text(key)));
+        assert!(
+            events.iter().any(|event| matches!(event, Event::ChatGptSignInEnded { error } if *error == expected)),
+            "{key}: {events:?}"
+        );
+    }
+    assert!(!backend.stored(CHATGPT_ACCOUNT).unwrap_or_default().contains("refresh_token\":\""));
+}
+
+#[tokio::test]
+async fn a_second_sign_in_replaces_the_first() {
+    let mut t = test_engine();
+    t.engine.use_chatgpt_endpoints(openai_stand_in(200, "{}").await);
+
+    t.engine.handle_command(Command::ChatGptSignIn);
+    let first = sign_in_url(&until(&mut t, started).await);
+    t.engine.handle_command(Command::ChatGptSignIn);
+    let second = sign_in_url(&until(&mut t, started).await);
+    browser_returns(&second, "error=access_denied").await;
+    let events = until(&mut t, |event| matches!(event, Event::ChatGptSignInEnded { .. })).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    assert_ne!(first, second);
+    let ends = events.into_iter().chain(t.drain()).filter(|event| matches!(event, Event::ChatGptSignInEnded { .. }));
+    assert_eq!(ends.count(), 1);
+}
+
+#[tokio::test]
+async fn signing_out_forgets_the_token_and_keeps_the_registration() {
+    let backend = Arc::new(TestBackend::new());
+    backend.put(CHATGPT_ACCOUNT, &saved_sign_in());
+    let mut t = test_engine_with_secrets(backend.clone());
+    t.engine.use_chatgpt_endpoints(openai_stand_in(200, "").await);
+
+    t.engine.handle_command(Command::ChatGptSignOut);
+    let events = until(&mut t, saved_for_chatgpt).await;
+
+    let stored = backend.stored(CHATGPT_ACCOUNT).unwrap();
+    assert!(!stored.contains("refresh-secret-value"), "the token stayed");
+    assert!(stored.contains("oaiapp_x"));
+    t.assert_secret_nowhere("refresh-secret-value", &events);
+}
+
+#[tokio::test]
+async fn chatgpt_is_listed_as_configured_only_with_a_refresh_token() {
+    for (stored, configured) in
+        [(saved_sign_in(), true), (r#"{"host_id":"urn:uuid:h","client_id":"oaiapp_x"}"#.to_string(), false)]
+    {
+        let backend = Arc::new(TestBackend::new());
+        backend.put(CHATGPT_ACCOUNT, &stored);
+        let mut t = test_engine_with_secrets(backend);
+
+        t.engine.handle_command(Command::ListProviders);
+        let events = until(&mut t, |event| matches!(event, Event::Providers(_))).await;
+
+        let listed = events.iter().find_map(|event| match event {
+            Event::Providers(listed) => listed.iter().find(|status| status.provider == ProviderKind::ChatGpt),
+            _ => None,
+        });
+        let status = listed.expect("chatgpt is listed");
+        assert_eq!((status.configured, status.model.as_str()), (configured, "auto"));
+        assert_eq!(status.locality, Locality::Cloud);
+        t.assert_secret_nowhere("refresh-secret-value", &events);
+    }
+}
+
+#[tokio::test]
+async fn a_chatgpt_send_needs_a_sign_in_first_and_then_runs() {
+    let mut rig = rig(vec![answer("one")]);
+    change_settings(&mut rig.t, ProviderKind::ChatGpt, "");
+
+    send(&mut rig.t, rig.session, "first");
+    let events = until_done(&mut rig.t).await;
+    let expected = Message::new(i18n::text("agent.not_signed_in"));
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            Event::AgentRefused { message, needs_settings: true, .. } if *message == expected
+        )),
+        "{events:?}"
+    );
+    assert!(rig.provider.requests().is_empty());
+
+    rig.t.engine.secrets.remember(CHATGPT_ACCOUNT, &saved_sign_in());
+    send(&mut rig.t, rig.session, "again");
+    until_done(&mut rig.t).await;
+
+    assert_eq!(*rig.kinds.lock().unwrap(), [ProviderKind::ChatGpt]);
+    assert_eq!(*rig.keys.lock().unwrap(), [""]);
+    assert_eq!(rig.provider.requests()[0].model, "auto");
+}
+
+#[tokio::test]
+async fn a_chatgpt_auth_failure_asks_for_a_new_sign_in_not_an_api_key() {
+    let failure = Script::new(vec![Err(ProviderError::new(ErrorKind::Auth, Some(401), "expired"))]);
+    let mut rig = rig(vec![failure]);
+    change_settings(&mut rig.t, ProviderKind::ChatGpt, "");
+    rig.t.engine.secrets.remember(CHATGPT_ACCOUNT, &saved_sign_in());
+
+    send(&mut rig.t, rig.session, "first");
+    let events = until_done(&mut rig.t).await;
+
+    let message = events.iter().find_map(|event| match event {
+        Event::AgentFailed { message, .. } => Some(format!("{message:?}")),
+        _ => None,
+    });
+    let message = message.expect("a failure");
+    assert!(message.contains("ChatGPT") && !message.contains("API key"), "{message}");
+}
+
+#[tokio::test]
+async fn an_api_key_command_never_overwrites_the_chatgpt_sign_in() {
+    let backend = Arc::new(TestBackend::new());
+    backend.put(CHATGPT_ACCOUNT, &saved_sign_in());
+    let mut t = test_engine_with_secrets(backend.clone());
+
+    for key in ["typed", ""] {
+        let key = ProviderKey::new(key.to_string());
+        t.engine.handle_command(Command::SetProviderKey { provider: ProviderKind::ChatGpt, key });
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    assert_eq!(backend.stored(CHATGPT_ACCOUNT), Some(saved_sign_in()));
+}
+
+#[tokio::test]
+async fn plan_limits_have_their_own_words() {
+    for (kind, key) in [(ErrorKind::UsageLimit, "agent.usage_limit"), (ErrorKind::NotEligible, "agent.not_eligible")] {
+        let error = ProviderError::new(kind, Some(429), "no");
+        assert_eq!(failure_text(ProviderKind::ChatGpt, &error), i18n::text(key));
+    }
+}
+
+#[tokio::test]
+async fn a_sign_in_that_cannot_be_saved_warns_the_owner() {
+    let backend = Arc::new(TestBackend::new());
+    backend.put(CHATGPT_ACCOUNT, &saved_sign_in());
+    backend.fail_writes();
+    let mut t = test_engine_with_secrets(backend);
+    t.engine.use_chatgpt_endpoints(openai_stand_in(200, "").await);
+
+    t.engine.handle_command(Command::ChatGptSignOut);
+    let events = until(&mut t, saved_for_chatgpt).await;
+
+    assert!(format!("{events:?}").contains(&i18n::text("chatgpt.not_saved")), "{events:?}");
+    t.assert_secret_nowhere("refresh-secret-value", &events);
 }

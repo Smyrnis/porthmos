@@ -344,7 +344,7 @@ fn the_agent_settings_warnings_exist_in_english_and_greek_with_the_same_placehol
     }
 }
 
-const AGENT_KEYS: [&str; 25] = [
+const AGENT_KEYS: [&str; 29] = [
     "agent.session_mismatch",
     "agent.not_connected",
     "agent.no_runner",
@@ -353,6 +353,10 @@ const AGENT_KEYS: [&str; 25] = [
     "agent.no_key",
     "agent.busy",
     "agent.auth_failed",
+    "agent.chatgpt_auth_failed",
+    "agent.not_signed_in",
+    "agent.usage_limit",
+    "agent.not_eligible",
     "agent.rate_limited",
     "agent.overloaded",
     "agent.context_full",

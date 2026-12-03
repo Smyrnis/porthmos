@@ -216,6 +216,7 @@ pub fn default_agent_model(provider: ProviderKind) -> &'static str {
     match provider {
         ProviderKind::Anthropic => "claude-sonnet-5-5",
         ProviderKind::OpenAi => "",
+        ProviderKind::ChatGpt => porthmos_provider::CHATGPT_AUTO_MODEL,
     }
 }
 

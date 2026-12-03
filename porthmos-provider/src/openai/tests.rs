@@ -848,11 +848,11 @@ fn call_item_with_arguments_of(bytes: usize) -> Value {
 
 #[test]
 fn function_call_arguments_past_one_mebibyte_are_refused_by_the_mapper_itself() {
-    let error = super::tool_call(&call_item_with_arguments_of(MAX_TOOL_ARGUMENT_BYTES + 1)).unwrap_err();
+    let error = super::tool_call(&call_item_with_arguments_of(MAX_TOOL_ARGUMENT_BYTES + 1), false).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Protocol);
     assert!(!error.message.contains("xxxx"));
     assert!(matches!(
-        super::tool_call(&call_item_with_arguments_of(MAX_TOOL_ARGUMENT_BYTES)),
+        super::tool_call(&call_item_with_arguments_of(MAX_TOOL_ARGUMENT_BYTES), false),
         Ok(TurnEvent::ToolCall { .. })
     ));
 }
@@ -894,4 +894,174 @@ async fn refusal_deltas_reach_the_owner_as_text() {
         + &completed();
     let outcome = run_large(&body).await;
     assert_eq!(outcome, oks(vec![text("I can't help"), usage(3, 1, 0), TurnEvent::Done(StopReason::EndTurn)]));
+}
+
+fn plan_provider(server: &FixtureServer) -> OpenAiProvider {
+    OpenAiProvider::chatgpt_plan(static_tokens(), Some(server.base_url()), Timeouts::default()).unwrap()
+}
+
+fn with_a_tool(model: &str) -> TurnRequest {
+    let tool = ToolDef {
+        name: "read_logs".to_string(),
+        description: "Read logs".to_string(),
+        schema: json!({"type": "object"}),
+    };
+    TurnRequest { model: model.to_string(), tools: vec![tool], ..request() }
+}
+
+#[tokio::test]
+async fn a_chatgpt_plan_request_groups_tools_in_a_namespace_and_sends_no_output_limit() {
+    let server = FixtureServer::start(vec![sse(fixture("text"))]);
+    let provider = plan_provider(&server);
+
+    outcome_of(&provider, with_a_tool("gpt-test")).await;
+
+    assert_eq!(provider.kind(), ProviderKind::ChatGpt);
+    assert_eq!(provider.locality(), Locality::Cloud);
+    assert_eq!(server.requests()[0].path, "/v1/responses");
+    let body = body_json(&server.requests()[0]);
+    assert_eq!(body.get("max_output_tokens"), None);
+    assert_eq!(body["store"], json!(false));
+    assert_eq!(body["stream"], json!(true));
+    assert_eq!(body["instructions"], json!("be brief"));
+    assert_eq!(body["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(body["tools"][0]["type"], json!("namespace"));
+    assert_eq!(body["tools"][0]["name"], json!("porthmos"));
+    assert_eq!(body["tools"][0]["tools"][0]["name"], json!("read_logs"));
+    assert_eq!(body["tools"][0]["tools"][0]["type"], json!("function"));
+}
+
+#[tokio::test]
+async fn a_chatgpt_plan_turn_resends_its_own_opaque_items_and_not_the_api_ones() {
+    let server = FixtureServer::start(vec![sse(fixture("text"))]);
+    let opaque = |provider, id: &str| Block::Opaque { provider, json: json!({"type": "reasoning", "id": id}) };
+    let content = vec![opaque(ProviderKind::ChatGpt, "mine"), opaque(ProviderKind::OpenAi, "other")];
+    let turn = TurnRequest { messages: vec![Message { role: Role::Assistant, content }], ..request() };
+
+    outcome_of(&plan_provider(&server), turn).await;
+
+    assert_eq!(body_json(&server.requests()[0])["input"], json!([{"type": "reasoning", "id": "mine"}]));
+}
+
+#[tokio::test]
+async fn the_automatic_model_is_the_first_one_the_plan_lists() {
+    let models = r#"{"models":[
+        {"slug":"hidden","visibility":"hide"},
+        {"slug":"gpt-first","display_name":"First","visibility":"list"},
+        {"slug":"gpt-second","visibility":"list"}]}"#;
+    let server = FixtureServer::start(vec![json_body(200, models), sse(fixture("text")), sse(fixture("text"))]);
+    let provider = plan_provider(&server);
+
+    outcome_of(&provider, with_a_tool("auto")).await;
+    outcome_of(&provider, with_a_tool("auto")).await;
+
+    let paths: Vec<String> = server.requests().iter().map(|recorded| recorded.path.clone()).collect();
+    assert_eq!(paths, ["/v1/models", "/v1/responses", "/v1/responses"]);
+    assert_eq!(body_json(&server.requests()[1])["model"], json!("gpt-first"));
+    assert_eq!(body_json(&server.requests()[2])["model"], json!("gpt-first"));
+}
+
+#[tokio::test]
+async fn a_plan_with_no_listed_model_refuses_the_automatic_choice() {
+    let server = FixtureServer::start(vec![json_body(200, r#"{"models":[]}"#)]);
+
+    let outcome = outcome_of(&plan_provider(&server), with_a_tool("auto")).await;
+
+    assert_eq!(last_error(&outcome).kind, ErrorKind::InvalidRequest);
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn a_namespaced_call_name_reaches_the_runtime_unqualified() {
+    let body = fixture("function_call").replace(r#""name":""#, r#""name":"porthmos."#);
+    let server = FixtureServer::start(vec![sse(&body)]);
+
+    let outcome = outcome_of(&plan_provider(&server), with_a_tool("gpt-test")).await;
+
+    let names: Vec<String> = outcome
+        .iter()
+        .filter_map(|event| match event {
+            Ok(TurnEvent::ToolCall { name, .. }) => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(!names.is_empty() && names.iter().all(|name| !name.contains('.')), "{names:?}");
+}
+
+#[tokio::test]
+async fn plan_usage_failures_mid_stream_have_their_own_kinds() {
+    for (code, kind) in [
+        ("subscription_sharing_usage_limit_exceeded", ErrorKind::UsageLimit),
+        ("subscription_sharing_usage_unavailable", ErrorKind::Overloaded),
+        ("subscription_sharing_user_not_eligible", ErrorKind::NotEligible),
+        ("subscription_sharing_unsupported_capability", ErrorKind::InvalidRequest),
+    ] {
+        let failed = json!({"type": "response.failed", "response": {"error": {"code": code, "message": "no"}}});
+        let server = FixtureServer::start(vec![sse(&format!("data: {failed}\n\n"))]);
+
+        let outcome = outcome_of(&plan_provider(&server), with_a_tool("gpt-test")).await;
+
+        assert_eq!(last_error(&outcome).kind, kind, "{code}");
+    }
+}
+
+#[derive(Default)]
+struct Watched(AtomicUsize);
+
+#[async_trait]
+impl TokenSource for Watched {
+    async fn bearer(&self) -> Result<Secret, ProviderError> {
+        Ok(Secret::new(test_token()))
+    }
+
+    async fn rejected(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[tokio::test]
+async fn a_refused_token_is_reported_back_to_its_source() {
+    for (status, reported) in [(401, 1), (500, 0)] {
+        let server = FixtureServer::start(vec![json_body(status, "{}")]);
+        let tokens = Arc::new(Watched::default());
+        let provider =
+            OpenAiProvider::chatgpt_plan(tokens.clone(), Some(server.base_url()), Timeouts::default()).unwrap();
+
+        outcome_of(&provider, with_a_tool("gpt-test")).await;
+
+        assert_eq!(tokens.0.load(Ordering::SeqCst), reported, "{status}");
+    }
+}
+
+#[tokio::test]
+async fn plan_limits_and_eligibility_have_their_own_kinds_before_and_during_the_stream() {
+    for (status, code, kind) in [
+        (429, "subscription_sharing_usage_limit_exceeded", ErrorKind::UsageLimit),
+        (403, "subscription_sharing_user_not_eligible", ErrorKind::NotEligible),
+        (403, "subscription_sharing_route_not_supported", ErrorKind::NotEligible),
+        (403, "chatpass_v2_scope_not_authorized", ErrorKind::NotEligible),
+        (403, "chatpass_v2_invalid_authorization_context", ErrorKind::NotEligible),
+    ] {
+        let body = json!({"error": {"code": code, "message": "no"}}).to_string();
+        let server = FixtureServer::start(vec![json_body(status, &body)]);
+        let outcome = outcome_of(&plan_provider(&server), with_a_tool("gpt-test")).await;
+        assert_eq!(last_error(&outcome).kind, kind, "{code}");
+
+        let failed = json!({"type": "response.failed", "response": {"error": {"code": code, "message": "no"}}});
+        let server = FixtureServer::start(vec![sse(&format!("data: {failed}\n\n"))]);
+        let outcome = outcome_of(&plan_provider(&server), with_a_tool("gpt-test")).await;
+        assert_eq!(last_error(&outcome).kind, kind, "{code}");
+    }
+}
+
+#[tokio::test]
+async fn the_api_key_route_leaves_call_names_alone() {
+    let body = fixture("function_call").replace(r#""name":""#, r#""name":"porthmos."#);
+
+    let (outcome, _server) = run(vec![sse(&body)]).await;
+
+    assert!(outcome.iter().any(|event| matches!(
+        event,
+        Ok(TurnEvent::ToolCall { name, .. }) if name.starts_with("porthmos.")
+    )));
 }

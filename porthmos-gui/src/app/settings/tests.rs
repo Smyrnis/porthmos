@@ -1272,12 +1272,12 @@ fn an_out_of_range_logs_number_shows_the_range_and_saves_nothing() {
 }
 
 mod agent {
-    use porthmos_core::{Command, Locality, ProviderKind, ProviderStatus};
+    use porthmos_core::{Command, Locality, ProviderKind, ProviderStatus, SignInUrl};
 
     use super::*;
     use crate::dialogs::Typed;
     use crate::settings_view::SettingsCategory;
-    use crate::view::settings::KeyState;
+    use crate::view::settings::{ChatGptState, KeyState};
 
     const SENTINEL: &str = "sk-test-SENTINEL";
     const CLAUDE: ProviderKind = ProviderKind::Anthropic;
@@ -1484,5 +1484,68 @@ mod agent {
         harness.press(Message::SettingsCategoryChosen(SettingsCategory::General));
         harness.press(Message::AgentOpenSettings);
         assert_eq!(state(&harness).category, SettingsCategory::Agent);
+    }
+
+    const CHATGPT: ProviderKind = ProviderKind::ChatGpt;
+
+    #[test]
+    fn signing_in_and_out_asks_core_and_follows_its_events() {
+        let mut harness = on_the_agent_page();
+        harness.feed(Event::Providers(vec![status(CHATGPT, false)]));
+        assert_eq!(harness.app.chatgpt_state(), ChatGptState::SignedOut);
+
+        harness.press(Message::ChatGptSignInPressed);
+        assert!(matches!(harness.sent().as_slice(), [Command::ChatGptSignIn]));
+        assert_eq!(harness.app.chatgpt_state(), ChatGptState::Waiting);
+
+        let address = "https://auth.openai.com/authorize?state=s";
+        harness.feed(Event::ChatGptSignInStarted { url: SignInUrl::new(address.to_string()) });
+        let opened = harness.launched();
+        assert_eq!(opened.len(), 1);
+        assert!(opened[0].spec.args.iter().any(|argument| argument == address));
+
+        harness.feed(Event::ChatGptSignInEnded { error: None });
+        harness.feed(Event::ProviderKeySaved { provider: CHATGPT, session_only: false });
+        assert!(harness.sent().iter().any(|command| matches!(command, Command::ListProviders)));
+        harness.feed(Event::Providers(vec![status(CHATGPT, true)]));
+        assert_eq!(harness.app.chatgpt_state(), ChatGptState::SignedIn);
+
+        harness.press(Message::ChatGptSignOutPressed);
+        assert!(matches!(harness.sent().as_slice(), [Command::ChatGptSignOut]));
+    }
+
+    #[test]
+    fn a_failed_sign_in_shows_the_reason_until_the_next_try() {
+        let mut harness = on_the_agent_page();
+        harness.feed(Event::Providers(vec![status(CHATGPT, false)]));
+        harness.press(Message::ChatGptSignInPressed);
+
+        harness.feed(Event::ChatGptSignInEnded { error: Some(porthmos_core::Message::new("refused")) });
+        assert_eq!(harness.app.chatgpt_state(), ChatGptState::Failed("refused".to_string()));
+
+        harness.press(Message::ChatGptSignInPressed);
+        assert_eq!(harness.app.chatgpt_state(), ChatGptState::Waiting);
+    }
+
+    #[test]
+    fn the_usage_page_opens_in_the_browser_and_the_sign_in_address_never_shows_in_debug() {
+        let mut harness = on_the_agent_page();
+
+        harness.press(Message::ChatGptUsagePressed);
+
+        let opened = harness.launched();
+        assert!(opened[0].spec.args.iter().any(|argument| argument == porthmos_core::CHATGPT_USAGE_URL));
+        let event = Event::ChatGptSignInStarted { url: SignInUrl::new("https://x/?state=secret-state".to_string()) };
+        assert!(!format!("{:?}", Message::Core(event)).contains("secret-state"));
+    }
+
+    #[test]
+    fn a_sign_in_kept_only_for_this_session_says_so() {
+        let mut harness = on_the_agent_page();
+
+        harness.feed(Event::ProviderKeySaved { provider: CHATGPT, session_only: true });
+        harness.feed(Event::Providers(vec![status(CHATGPT, true)]));
+
+        assert_eq!(harness.app.chatgpt_state(), ChatGptState::SignedInSessionOnly);
     }
 }

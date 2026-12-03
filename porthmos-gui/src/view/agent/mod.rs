@@ -131,6 +131,7 @@ pub fn provider_label(provider: ProviderKind) -> &'static str {
     match provider {
         ProviderKind::Anthropic => "Claude",
         ProviderKind::OpenAi => "OpenAI",
+        ProviderKind::ChatGpt => "ChatGPT",
     }
 }
 
@@ -143,11 +144,12 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     let readiness = app.agent_readiness();
     let conversation = app.agent_name().and_then(|name| app.agent_conversations().get(name));
     let sent_to = i18n::text_with("gui.agent.sent_to", &[("provider", provider_label(app.agent_provider()))]);
-    let mut content = column![
-        header(app, conversation),
-        container(wrapped_label(sent_to, palette.fg_dim)).padding([XS, SM]),
-        hairline_across(palette),
-    ];
+    let mut disclosure = row![container(wrapped_label(sent_to, palette.fg_dim)).width(Length::Fill)].spacing(SM);
+    if app.agent_provider() == ProviderKind::ChatGpt {
+        disclosure = disclosure.push(compact_button(&tr("Manage usage"), Some(Message::ChatGptUsagePressed), palette));
+    }
+    let mut content =
+        column![header(app, conversation), container(disclosure).padding([XS, SM]), hairline_across(palette)];
     if let Some(reason) = readiness.reason() {
         content = content.push(container(wrapped_label(reason, palette.fg_muted)).padding(SM));
     }

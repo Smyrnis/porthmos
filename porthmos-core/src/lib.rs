@@ -53,8 +53,8 @@ pub use config::{
 pub use connection_state::ConnectionState;
 pub use engine::{
     AgentId, AuditStatus, Command, Event, Location, LogId, LogState, MonitorState, Passphrase, PortsState, ProviderKey,
-    ProviderStatus, RequestId, RunId, ServicesState, SessionId, SnippetOutcome, SnippetResult, TerminalId, ToolActor,
-    ToolArguments, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
+    ProviderStatus, RequestId, RunId, ServicesState, SessionId, SignInUrl, SnippetOutcome, SnippetResult, TerminalId,
+    ToolActor, ToolArguments, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
 };
 pub use error::{
     Severity, connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message,
@@ -83,7 +83,7 @@ pub use porthmos_monitor::{
     Section as HealthSection, Signal as ProcessSignal, Snapshot as HealthSnapshot, Sort as ProcessSort, UNKNOWN_UID,
     arranged, may_signal,
 };
-pub use porthmos_provider::{Locality, ProviderKind, Usage};
+pub use porthmos_provider::{CHATGPT_USAGE_URL, Locality, ProviderKind, Usage};
 pub use porthmos_tunnel::{
     Endpoint, Kind as TunnelKind, Listen, SpecError, StatsSnapshot as TunnelStats, TunnelKey, TunnelSpec,
 };

@@ -7,6 +7,8 @@ const MESSAGE_CAP_CHARS: usize = 200;
 pub enum ErrorKind {
     Auth,
     RateLimited { retry_after: Option<Duration> },
+    UsageLimit,
+    NotEligible,
     Overloaded,
     InvalidRequest,
     ContextTooLong,
@@ -22,6 +24,8 @@ impl fmt::Display for ErrorKind {
         formatter.write_str(match self {
             Self::Auth => "authentication failed",
             Self::RateLimited { .. } => "rate limited",
+            Self::UsageLimit => "usage limit reached",
+            Self::NotEligible => "not eligible",
             Self::Overloaded => "provider overloaded",
             Self::InvalidRequest => "invalid request",
             Self::ContextTooLong => "context too long",

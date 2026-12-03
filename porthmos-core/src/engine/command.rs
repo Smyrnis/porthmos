@@ -68,6 +68,25 @@ impl std::fmt::Debug for ProviderKey {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub struct SignInUrl(String);
+
+impl SignInUrl {
+    pub fn new(url: String) -> Self {
+        Self(url)
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SignInUrl {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SignInUrl(<redacted>)")
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct ToolArguments(String);
 
@@ -188,6 +207,8 @@ pub enum Command {
     AgentReset { agent: AgentId },
     SetProviderKey { provider: porthmos_provider::ProviderKind, key: ProviderKey },
     ListProviders,
+    ChatGptSignIn,
+    ChatGptSignOut,
     SetAgentSettings { provider: porthmos_provider::ProviderKind, model: String },
     SaveTunnel { original: Option<TunnelKey>, spec: Box<TunnelSpec> },
     DeleteTunnel { key: TunnelKey },

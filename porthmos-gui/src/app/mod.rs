@@ -163,6 +163,9 @@ pub enum Message {
     AgentRowToggled(String),
     AgentCopyPressed(usize),
     AgentOpenSettings,
+    ChatGptSignInPressed,
+    ChatGptSignOutPressed,
+    ChatGptUsagePressed,
     LabelsForgetToggled(bool),
     LabelsLocalModelOnlyToggled(bool),
     LabelsSavePressed,
@@ -1091,6 +1094,8 @@ impl App {
             Event::AgentInputRedacted { agent, count } => self.agent.conversations.redacted(agent, count),
             Event::Providers(statuses) => self.providers_arrived(&statuses),
             Event::ProviderKeySaved { provider, session_only } => self.provider_key_saved(provider, session_only),
+            Event::ChatGptSignInStarted { url } => self.chatgpt_sign_in_started(url.expose().to_string()),
+            Event::ChatGptSignInEnded { error } => self.chatgpt_sign_in_ended(error.as_ref()),
             Event::Tunnels(rows) => self.tunnels_arrived(rows),
             Event::TunnelStatus { key, status } => self.tunnel_status_arrived(&key, status),
             Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),
@@ -1502,7 +1507,10 @@ impl App {
             | Message::SettingsAgentModelApplied
             | Message::SettingsAgentKeyTyped(..)
             | Message::SettingsAgentKeySaved(_)
-            | Message::SettingsAgentKeyRemoved(_)) => return self.settings_message(message),
+            | Message::SettingsAgentKeyRemoved(_)
+            | Message::ChatGptSignInPressed
+            | Message::ChatGptSignOutPressed
+            | Message::ChatGptUsagePressed) => return self.settings_message(message),
             Message::RefreshTick(porthmos_core::RefreshTab::Health) => self.health_tick(),
             Message::RefreshTick(porthmos_core::RefreshTab::Services) => self.services_tick(),
             Message::RefreshTick(porthmos_core::RefreshTab::Ports) => self.ports_tick(),

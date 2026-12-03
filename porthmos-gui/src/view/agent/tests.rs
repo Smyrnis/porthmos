@@ -112,6 +112,7 @@ fn every_tool_status_has_its_own_translated_word() {
 fn providers_are_named_as_the_owner_knows_them() {
     assert_eq!(provider_label(ProviderKind::Anthropic), "Claude");
     assert_eq!(provider_label(ProviderKind::OpenAi), "OpenAI");
+    assert_eq!(provider_label(ProviderKind::ChatGpt), "ChatGPT");
 }
 
 #[test]

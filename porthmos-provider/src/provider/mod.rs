@@ -9,6 +9,7 @@ use crate::{ProviderError, TurnEvent, TurnRequest};
 pub enum ProviderKind {
     Anthropic,
     OpenAi,
+    ChatGpt,
 }
 
 impl ProviderKind {
@@ -16,11 +17,12 @@ impl ProviderKind {
         match self {
             Self::Anthropic => "anthropic",
             Self::OpenAi => "openai",
+            Self::ChatGpt => "chatgpt",
         }
     }
 
     pub fn parse(text: &str) -> Option<Self> {
-        [Self::Anthropic, Self::OpenAi].into_iter().find(|kind| kind.name() == text)
+        [Self::Anthropic, Self::OpenAi, Self::ChatGpt].into_iter().find(|kind| kind.name() == text)
     }
 }
 
