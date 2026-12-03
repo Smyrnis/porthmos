@@ -54,13 +54,12 @@ Between runs Porthmos keeps, in the state folder:
   in the interface wins over `[panel]` in `config.toml` for that panel. To go
   back to the configured values, delete that table from `state.toml`.
 
-- the size and position of the window app's windows — main, Settings,
-  connection manager and Search (`gui-windows.toml`), written when the app
-  quits normally, and whether each was maximized (a maximized window keeps its
-  normal size for when you restore it). On Wayland only the size is restored,
-  because the compositor does not tell the app where a window is. Porthmos does
-  not check that a saved position is still on a screen; your window manager
-  normally moves a window that would open off screen;
+- the size and position of the window app's window (`gui-windows.toml`),
+  written when the app quits normally, and whether it was maximized (a
+  maximized window keeps its normal size for when you restore it). On Wayland
+  only the size is restored, because the compositor does not tell the app where
+  a window is. Porthmos does not check that a saved position is still on a
+  screen; your window manager normally moves a window that would open off screen;
 - the transfers that were not finished (`unfinished-transfers.toml`): written
   whenever the set of unfinished transfers changes and every 5 seconds while
   data moves, and read at the next start. A transfer that was running comes

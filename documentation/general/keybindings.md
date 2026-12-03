@@ -3,8 +3,8 @@
 The defaults below can be changed in the `[gui.keys]` table of `config.toml`.
 
 The window app has one flat table of shortcuts, not one per screen. Settings,
-the connection manager and Search open in their own windows. To go to a typed
-path, click the empty part of a panel's path bar. The defaults are below. On macOS `Cmd` stands in for `Ctrl` where the table says
+Connections and Search show inside the main window; `Esc` goes back to the
+files. To go to a typed path, click the empty part of a panel's path bar. The defaults are below. On macOS `Cmd` stands in for `Ctrl` where the table says
 `Cmd/Ctrl`.
 
 | Key | Action |
@@ -33,7 +33,9 @@ path, click the empty part of a panel's path bar. The defaults are below. On mac
 | `p` | Preview |
 | `F4` | Open a terminal here: your shell on the local panel, `ssh` on the remote panel |
 | `Ctrl+T` | Show or hide transfers |
-| `Ctrl+F` | Search (in its window, `Enter` raises the main window, `Shift+Enter` keeps the focus in Search) |
+| `Ctrl+Shift+J` | Show or hide the bottom panel |
+| `Ctrl+Shift+B` | Show or hide the side panel |
+| `Ctrl+F` | Search (`Enter` shows the result in the files) |
 | `Ctrl+B` / `Ctrl+D` | Bookmarks / bookmark this folder |
 | `Ctrl+Y` | Transfer history |
 | `Ctrl+U` | Synchronize |
@@ -48,5 +50,5 @@ Shortcuts can be changed in the app's settings or in the `[gui.keys]` table of
 `config.toml`, named after the action (`move_up`, `cycle_sort`, `palette`, and
 so on). A value is one chord or a list of chords, such as `"Ctrl+G"`. A few
 chords are reserved and cannot be assigned: `Alt+F4`, `Alt+Tab`, `F11`, every
-`Ctrl+Shift` chord except `Ctrl+Shift+A`, and the Windows or Super key outside
+`Ctrl+Shift` chord except `Ctrl+Shift+A`, `Ctrl+Shift+B` and `Ctrl+Shift+J`, and the Windows or Super key outside
 macOS.

@@ -5,8 +5,9 @@
 Porthmos looks for a newer version in the background and, by default, downloads
 and verifies it while you work. It never replaces the running program. When an
 update is ready, `↑ 2026.6.0 installs on quit` appears at the right end of the
-toolbar, and the new version is installed when you quit normally (closing the
-window or `Cmd/Ctrl+Q`). Porthmos then prints
+top bar of the terminal app (in the status bar of the window app), and the new
+version is installed when you quit normally (`q` or `F10` in the terminal app;
+closing the window or `Cmd/Ctrl+Q` in the window app). Porthmos then prints
 `Porthmos updated to 2026.6.0.` to the terminal it was started from, and the
 next start is the new version. Closing the terminal window or killing the
 process installs nothing; the update stays ready for the next normal quit.
