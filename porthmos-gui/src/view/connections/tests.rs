@@ -12,13 +12,6 @@ fn the_empty_hint_depends_on_the_filter() {
     assert_eq!(empty_hint(2, true), None);
 }
 
-#[test]
-fn the_details_pane_hides_in_a_narrow_panel() {
-    assert!(details_visible(crate::windows::CONNECTIONS_WINDOW_SIZE.width));
-    assert!(details_visible(DETAILS_MIN_PANEL));
-    assert!(!details_visible(DETAILS_MIN_PANEL - 1.0));
-}
-
 fn group(name: &str) -> TreeRow {
     TreeRow::Group { path: name.to_string(), name: name.to_string(), depth: 0, count: 1, expanded: true }
 }
@@ -49,23 +42,4 @@ fn groups_after_a_collapsed_group_do_not_confuse_the_heading() {
     let rows = [group("A"), group("B"), connection(0, 0)];
 
     assert!(starts_ungrouped_section(&rows, 2));
-}
-
-#[test]
-fn the_window_view_exists_only_while_the_manager_is_open() {
-    let mut harness = crate::testing::Harness::new();
-    assert!(window(&harness.app).is_none());
-
-    harness.press(crate::app::Message::ManagerToggled);
-
-    assert!(window(&harness.app).is_some());
-}
-
-#[test]
-fn the_window_view_builds_with_a_form_on_top() {
-    let mut harness = crate::testing::Harness::new();
-    harness.press(crate::app::Message::ManagerToggled);
-    harness.press(crate::app::Message::ManagerAddPressed);
-
-    assert!(window(&harness.app).is_some());
 }

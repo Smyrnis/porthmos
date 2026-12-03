@@ -1,6 +1,7 @@
 use crate::view::radius;
 use iced::widget::{checkbox, column, container, mouse_area, pick_list, row, scrollable, space, stack, text_input};
-use iced::{Alignment, Border, Element, Font, Length, Size, alignment};
+use iced::{Alignment, Border, Element, Font, Length, alignment};
+use porthmos_core::EnvironmentTier;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
@@ -13,14 +14,16 @@ use crate::connections::{LabelsState, MissingChoice, Screen};
 use crate::dialogs::Typed;
 use crate::theme::Palette;
 
-pub const FORM_WIDTH: f32 = 560.0;
-pub const FORM_HEIGHT: f32 = 520.0;
 const SMALL_WIDTH: f32 = 440.0;
 const MARGIN: f32 = 16.0;
 const LABEL_WIDTH: f32 = 130.0;
+const DIALOG_CHROME: f32 = 160.0;
 
-pub fn dialog_size(window: Size, width: f32, height: f32) -> Size {
-    Size::new(width.min((window.width - 2.0 * MARGIN).max(0.0)), height.min((window.height - 2.0 * MARGIN).max(0.0)))
+pub fn chosen_tier(fields: &[FieldView]) -> Option<EnvironmentTier> {
+    fields.iter().filter(|field| field.key == "environment").find_map(|field| match &field.kind {
+        FieldKind::Choice { selected, .. } => EnvironmentTier::parse(&selected.value),
+        _ => None,
+    })
 }
 
 pub fn field_label(field: &FieldView) -> String {
@@ -54,13 +57,15 @@ fn control<'a>(state: &'a FormState, field: &FieldView, palette: &Palette) -> El
         FieldKind::Text(value) => input("", value, palette)
             .id(App::form_input_id(&key))
             .on_input(move |typed| Message::FormTextTyped(key.clone(), typed))
+            .on_submit(Message::FormSavePressed)
             .into(),
         FieldKind::Secret { saved, forgotten, .. } => {
             let secret_key = key.clone();
             let field_input = input(&secret_placeholder(*saved, *forgotten), state.secret_text(&key), palette)
                 .id(App::form_input_id(&key))
                 .secure(true)
-                .on_input(move |typed| Message::FormSecretTyped(secret_key.clone(), Typed::new(typed)));
+                .on_input(move |typed| Message::FormSecretTyped(secret_key.clone(), Typed::new(typed)))
+                .on_submit(Message::FormSavePressed);
             let mut line = row![field_input].spacing(8).align_y(Alignment::Center);
             if *saved && !*forgotten {
                 line = line.push(compact_button(&tr("Forget"), Some(Message::FormSecretForgotten(key)), palette));
@@ -87,32 +92,31 @@ fn control<'a>(state: &'a FormState, field: &FieldView, palette: &Palette) -> El
     }
 }
 
-fn form_body<'a>(app: &'a App, state: &'a FormState) -> (Element<'a, Message>, Element<'a, Message>) {
+pub(super) fn form_body<'a>(app: &'a App, state: &'a FormState) -> (Element<'a, Message>, Element<'a, Message>) {
     let palette = app.palette();
-    let mut fields = column![].spacing(8);
+    let mut body = column![].spacing(8);
     for field in state.fields() {
         let line = row![
-            label(field_label(&field), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)),
+            wrapped_label(field_label(&field), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)),
             container(control(state, &field, palette)).width(Length::Fill),
         ]
         .align_y(Alignment::Center)
         .spacing(8);
-        fields = fields.push(line);
-    }
-    let mut body =
-        column![scrollable(fields).style(crate::view::scroll::style(palette)).height(Length::Shrink)].spacing(8);
-    if let Some(error) = &state.error {
-        body = body.push(wrapped_label(error.clone(), palette.err));
+        body = body.push(line);
     }
     if let Some(hint) = app.keyring_hint() {
         body = body.push(wrapped_label(hint, palette.fg_dim));
     }
+    let mut footer = column![].spacing(8);
+    if let Some(error) = &state.error {
+        footer = footer.push(wrapped_label(error.clone(), palette.err));
+    }
     if state.discard_armed {
         let warning = porthmos_core::i18n::text("gui.form.discard_again");
-        body = body.push(wrapped_label(warning, palette.err));
+        footer = footer.push(wrapped_label(warning, palette.err));
     }
     if let Some(line) = test_line(app, state) {
-        body = body.push(line);
+        footer = footer.push(line);
     }
     let test_button = match state.test {
         Some(TestState::Running) => {
@@ -125,15 +129,14 @@ fn form_body<'a>(app: &'a App, state: &'a FormState) -> (Element<'a, Message>, E
             palette,
         ),
     };
-    let footer = row![
-        test_button,
-        space().width(Length::Fill),
-        text_button(&tr("Cancel"), Some(Message::ScreenCancelled), Look::Normal, palette),
+    let buttons = row![
         text_button(&tr("Save"), Some(Message::FormSavePressed), Look::Primary, palette),
+        text_button(&tr("Cancel"), Some(Message::ScreenCancelled), Look::Normal, palette),
+        test_button,
     ]
     .spacing(8)
-    .into();
-    (body.into(), footer)
+    .wrap();
+    (body.into(), footer.push(buttons).into())
 }
 
 fn test_line<'a>(app: &App, state: &FormState) -> Option<Element<'a, Message>> {
@@ -197,12 +200,16 @@ fn environment_line<'a>(selected: &str, palette: &Palette) -> Element<'a, Messag
         .into()
 }
 
-fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element<'a, Message>, Element<'a, Message>) {
+pub(super) fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element<'a, Message>, Element<'a, Message>) {
     let palette = app.palette();
     let line = |name: &str, value: &str, message: fn(String) -> Message, id: &str| -> Element<'a, Message> {
         row![
-            label(name, palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)),
-            input("", value, palette).id(App::form_input_id(id)).on_input(message).width(Length::Fill),
+            wrapped_label(name.to_string(), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)),
+            input("", value, palette)
+                .id(App::form_input_id(id))
+                .on_input(message)
+                .on_submit(Message::LabelsSavePressed)
+                .width(Length::Fill),
         ]
         .align_y(Alignment::Center)
         .spacing(8)
@@ -230,12 +237,11 @@ fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element<'a, Messag
         );
     }
     if let Some(error) = &labels.error {
-        body = body.push(label(error.clone(), palette.err));
+        body = body.push(wrapped_label(error.clone(), palette.err));
     }
     let footer = row![
-        space().width(Length::Fill),
-        text_button(&tr("Cancel"), Some(Message::ScreenCancelled), Look::Normal, palette),
         text_button(&tr("Save"), Some(Message::LabelsSavePressed), Look::Primary, palette),
+        text_button(&tr("Cancel"), Some(Message::ScreenCancelled), Look::Normal, palette),
     ]
     .spacing(8)
     .into();
@@ -285,56 +291,39 @@ fn missing_body<'a>(app: &App, name: &str, shadowed: bool) -> (Element<'a, Messa
     (body.into(), footer)
 }
 
-pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
+pub fn password_prompt(app: &App) -> Option<Element<'_, Message>> {
+    match app.screen()? {
+        Screen::Form(state) => state.prompt.as_ref().map(|prompt| prompt_dialog(app, prompt)),
+        _ => None,
+    }
+}
+
+pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
     let palette = app.palette();
-    let (title, (body, footer), width, height) = match app.screen()? {
-        Screen::List => return None,
-        Screen::Form(state) => (state.title().to_string(), form_body(app, state), FORM_WIDTH, FORM_HEIGHT),
-        Screen::Labels(labels) => (
-            i18n::text_with("gui.form.labels_for", &[("name", &labels.name)]),
-            labels_body(app, labels),
-            SMALL_WIDTH,
-            260.0,
-        ),
-        Screen::ConfirmDelete { name } => (tr("Delete connection"), delete_body(app, name), SMALL_WIDTH, 150.0),
-        Screen::ImportSource(state) => (
-            tr("Import connections"),
-            (
-                super::import_source::body(state.source, &state.path, &state.error, state.waiting, palette),
-                super::import_source::buttons(state.waiting, palette),
-            ),
-            SMALL_WIDTH.max(super::import_source::WIDTH),
-            super::import_source::HEIGHT,
-        ),
-        Screen::ImportReview(view) => (
-            i18n::text_with("gui.import.from", &[("source", view.source().label())]),
-            (super::import_review::body(view, palette), super::import_review::buttons(view, palette)),
-            super::import_review::WIDTH,
-            super::import_review::HEIGHT,
-        ),
-        Screen::MissingHost { name, shadowed } => {
-            (tr("Labelled ssh host"), missing_body(app, name, *shadowed), SMALL_WIDTH, 300.0)
-        }
+    let (title, (body, footer)) = match app.screen()? {
+        Screen::ConfirmDelete { name } => (tr("Delete connection"), delete_body(app, name)),
+        Screen::MissingHost { name, shadowed } => (tr("Labelled ssh host"), missing_body(app, name, *shadowed)),
+        _ => return None,
     };
-    let size = dialog_size(app.connections_window_size(), width, height);
+    let window = app.window_size();
+    let width = SMALL_WIDTH.min((window.width - 2.0 * MARGIN).max(0.0));
+    let height = (window.height - DIALOG_CHROME).max(0.0);
     let surface = palette.surface;
     let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
+    let scrolled = scrollable(body).style(crate::view::scroll::style(palette)).height(Length::Shrink);
     let content = column![
         bold_label(title, palette.fg_bright),
         crate::view::hairline_across(palette),
-        container(body).height(Length::Shrink),
+        container(scrolled).max_height(height),
         crate::view::hairline_across(palette),
         footer
     ]
     .spacing(12);
-    let boxed =
-        container(content).padding(16).width(Length::Fixed(size.width)).max_height(size.height).style(move |_| {
-            container::Style {
-                background: Some(iced::Background::Color(surface)),
-                border,
-                ..container::Style::default()
-            }
-        });
+    let boxed = container(content).padding(16).width(Length::Fixed(width)).style(move |_| container::Style {
+        background: Some(iced::Background::Color(surface)),
+        border,
+        ..container::Style::default()
+    });
     let blocked = mouse_area(boxed).on_press(Message::ManagerIgnored);
     let backdrop = mouse_area(crate::view::scrim(palette)).on_press(Message::ManagerIgnored);
     let placed = container(blocked)
@@ -342,14 +331,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         .height(Length::Fill)
         .align_x(alignment::Horizontal::Center)
         .align_y(alignment::Vertical::Center);
-    let dialog: Element<'_, Message> = stack![backdrop, placed].into();
-    match app.screen() {
-        Some(Screen::Form(state)) if state.prompt.is_some() => {
-            let prompt = state.prompt.as_ref()?;
-            Some(stack![dialog, prompt_dialog(app, prompt)].into())
-        }
-        _ => Some(dialog),
-    }
+    Some(stack![backdrop, placed].into())
 }
 
 #[cfg(test)]

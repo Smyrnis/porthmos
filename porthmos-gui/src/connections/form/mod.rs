@@ -177,9 +177,12 @@ impl FormState {
         form_in(&self.protocols, &self.protocol)
     }
 
+    pub fn changed(&self) -> bool {
+        !self.secrets.is_empty() || self.opened.0 != self.protocol || self.opened.1 != self.values
+    }
+
     pub fn escape_discards(&mut self) -> bool {
-        let changed = !self.secrets.is_empty() || self.opened.0 != self.protocol || self.opened.1 != self.values;
-        let discards = !changed || self.discard_armed;
+        let discards = !self.changed() || self.discard_armed;
         self.discard_armed = !discards;
         discards
     }

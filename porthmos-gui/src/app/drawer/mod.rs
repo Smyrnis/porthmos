@@ -307,7 +307,8 @@ impl App {
 
     pub(in crate::app) fn exited_terminal_chord(&mut self, press: &KeyPress) -> Option<Task<Message>> {
         let exited = self.drawer.active_pane().is_some_and(|pane| pane.exited.is_some());
-        let free = self.drawer.open
+        let free = self.workspace.shows_files()
+            && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
             && exited

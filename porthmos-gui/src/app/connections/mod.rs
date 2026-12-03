@@ -1,54 +1,54 @@
 use iced::keyboard;
 use iced::widget::{Id, operation};
-use iced::{Size, Task, window};
+use iced::{Task, window};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionSource;
 use porthmos_core::{Command, ConnectionState, SessionId, Severity};
 
 use super::{App, Message};
+use crate::connections::trial::TestState;
 use crate::connections::{Manager, ManagerButtons, Screen};
 use crate::drawer::TerminalSource;
 use crate::modal::Modal;
 use crate::shortcuts::KeyPress;
 use crate::view::tunnel_list::stoppable;
-use crate::windows::{CONNECTIONS_WINDOW_SIZE, WindowKind};
+use crate::windows::WindowKind;
+use crate::workspace::Workspace;
 
 impl App {
     pub fn manager_open(&self) -> bool {
-        self.connections_screen.is_some()
+        self.workspace == Workspace::Connections
     }
 
-    pub fn connections_window_size(&self) -> Size {
-        self.windows
-            .id_of(WindowKind::Connections)
-            .and_then(|id| self.windows.size_of(id))
-            .unwrap_or(CONNECTIONS_WINDOW_SIZE)
+    pub(in crate::app) fn connections_has_keys(&self) -> bool {
+        self.manager_open() || self.connection_dialog_open()
     }
 
-    pub(in crate::app) fn reconcile_connections_window(&mut self) -> Task<Message> {
-        let wanted = self.connections_screen.is_some();
-        match (wanted, self.windows.id_of(WindowKind::Connections)) {
-            (true, None) => {
-                let mut opening = None;
-                self.windows.open(WindowKind::Connections, |settings| {
-                    let (id, task) = window::open(settings);
-                    opening = Some(task);
-                    id
-                });
-                opening.map_or_else(Task::none, |task| task.map(Message::WindowOpened))
-            }
-            (false, Some(id)) => {
-                self.windows.close(id);
-                window::close(id)
-            }
-            _ => Task::none(),
+    fn connection_dialog_open(&self) -> bool {
+        matches!(self.connections_screen, Some(Screen::ConfirmDelete { .. } | Screen::MissingHost { .. }))
+    }
+
+    pub(in crate::app) fn show_page(&mut self, screen: Screen) {
+        self.set_screen(Some(screen));
+        self.set_workspace(Workspace::Connections);
+    }
+
+    pub(in crate::app) fn keeps_unfinished_page(&mut self) -> bool {
+        let unfinished = match &self.connections_screen {
+            Some(Screen::Form(state)) => state.changed() || matches!(state.test, Some(TestState::Running)),
+            Some(Screen::Labels(_) | Screen::ImportSource(_) | Screen::ImportReview(_)) => true,
+            _ => false,
+        };
+        if unfinished {
+            self.set_workspace(Workspace::Connections);
+            self.push_notice(Severity::Info, tr("Save or cancel the open page first"));
         }
+        unfinished
     }
 
     pub(in crate::app) fn focus_new_window(&mut self, id: window::Id) -> Task<Message> {
-        match (self.windows.kind_of(id), &self.connections_screen) {
-            (Some(WindowKind::Connections), Some(Screen::List)) => operation::focus(App::filter_input_id()),
-            (Some(WindowKind::Search), _) => operation::focus(App::search_input_id()),
+        match self.windows.kind_of(id) {
+            Some(WindowKind::Search) => operation::focus(App::search_input_id()),
             _ => Task::none(),
         }
     }
@@ -135,10 +135,21 @@ impl App {
         if !matches!(screen, Some(Screen::Form(_))) {
             self.cancel_running_test();
         }
-        if screen.is_none() {
-            self.manager.set_filter(String::new());
-        }
+        let closing = screen.is_none();
         self.connections_screen = screen;
+        if closing {
+            self.manager.set_filter(String::new());
+            if self.manager_open() {
+                self.set_workspace(Workspace::Files);
+            }
+        }
+    }
+
+    fn back_to_files(&mut self) {
+        if matches!(self.connections_screen, Some(Screen::List)) {
+            self.set_screen(None);
+        }
+        self.set_workspace(Workspace::Files);
     }
 
     fn connect_selected(&mut self) {
@@ -153,7 +164,7 @@ impl App {
             return;
         }
         if switching {
-            self.set_screen(None);
+            self.back_to_files();
         } else {
             self.manager_connecting = Some(name);
         }
@@ -172,13 +183,18 @@ impl App {
     pub(in crate::app) fn manager_message(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::ManagerToggled => {
-                if let Some(id) = self.windows.id_of(WindowKind::Connections) {
-                    return window::gain_focus(id);
+                if self.manager_open() {
+                    return Task::none();
                 }
-                self.set_screen(Some(Screen::List));
+                if self.connections_screen.is_none() {
+                    self.set_screen(Some(Screen::List));
+                }
+                self.set_workspace(Workspace::Connections);
                 self.core.send(Command::ListProfiles);
+                if matches!(self.connections_screen, Some(Screen::List)) {
+                    return operation::focus(App::filter_input_id());
+                }
             }
-            Message::ManagerClosed => self.set_screen(None),
             Message::ManagerFilterTyped(text) => self.manager.set_filter(text),
             Message::ManagerRowPressed(row) => self.manager.select_row(row),
             Message::ManagerRowActivated(row) => {
@@ -195,7 +211,19 @@ impl App {
         Task::none()
     }
 
-    pub(in crate::app) fn manager_key(&mut self, press: &KeyPress) {
+    pub(in crate::app) fn connections_key(&mut self, press: &KeyPress) -> Task<Message> {
+        use keyboard::Key;
+        use keyboard::key::Named;
+        let captured = self.form_prompt_open() || self.connection_dialog_open();
+        match &press.key {
+            Key::Named(Named::Escape | Named::Enter | Named::ArrowUp | Named::ArrowDown) => self.manager_key(press),
+            _ if captured => {}
+            _ => return self.global_shortcut(press),
+        }
+        Task::none()
+    }
+
+    fn manager_key(&mut self, press: &KeyPress) {
         use keyboard::Key;
         use keyboard::key::Named;
         if self.form_prompt_open() {

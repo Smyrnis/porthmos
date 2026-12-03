@@ -12,9 +12,6 @@ fn button<'a>(title: &str, message: Message, palette: &Palette) -> Element<'a, M
     text_button(title, Some(message), Look::Normal, palette)
 }
 
-pub const WIDTH: f32 = 560.0;
-pub const HEIGHT: f32 = 250.0;
-
 pub fn cancel_message() -> Message {
     Message::ScreenCancelled
 }

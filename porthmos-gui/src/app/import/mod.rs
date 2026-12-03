@@ -31,10 +31,10 @@ impl App {
     }
 
     pub(in crate::app) fn import_pressed(&mut self) -> Task<Message> {
-        if !matches!(self.connections_screen, Some(Screen::List)) {
+        if self.keeps_unfinished_page() {
             return Task::none();
         }
-        self.set_screen(Some(Screen::ImportSource(ImportSourceState::new(ImportSource::ALL[0]))));
+        self.show_page(Screen::ImportSource(ImportSourceState::new(ImportSource::ALL[0])));
         operation::focus(App::import_input_id())
     }
 

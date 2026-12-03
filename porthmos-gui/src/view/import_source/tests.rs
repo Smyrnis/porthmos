@@ -3,22 +3,22 @@ use porthmos_core::import::ImportSource;
 use super::{browse_labels, read_enabled, source_title};
 use crate::app::Message;
 use crate::testing::Harness;
-use crate::view::connection_form::overlay;
+use crate::view::connections::page;
 
 #[test]
 fn the_source_modal_renders_idle_with_an_error_and_while_reading() {
     let mut harness = Harness::new();
     harness.press(Message::ManagerToggled);
     harness.press(Message::ImportPressed);
-    assert!(overlay(&harness.app).is_some());
+    drop(page(&harness.app));
 
     harness.press(Message::ImportPathTyped(String::new()));
     harness.press(Message::ImportReadPressed);
-    assert!(overlay(&harness.app).is_some());
+    drop(page(&harness.app));
 
     harness.press(Message::ImportPathTyped("/tmp/a.xml".to_string()));
     harness.press(Message::ImportReadPressed);
-    assert!(overlay(&harness.app).is_some());
+    drop(page(&harness.app));
 }
 
 #[test]

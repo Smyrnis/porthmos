@@ -1503,7 +1503,6 @@ gui:
   window:
     main: "Porthmos"
     settings: "Ρυθμίσεις Porthmos"
-    connections: "Συνδέσεις Porthmos"
     search: "Αναζήτηση Porthmos"
   disconnect:
     question: "Η αποσύνδεση από το %{name} σταματά:"
@@ -1656,6 +1655,7 @@ label:
   Open: "Άνοιγμα"
   No_saved_connections_yet: "Δεν υπάρχουν ακόμη αποθηκευμένες συνδέσεις"
   Add_a_connection: "Προσθήκη σύνδεσης"
+  Save_or_cancel_the_open_page_first: "Πρώτα αποθηκεύστε ή ακυρώστε την ανοιχτή σελίδα"
   Connect_to: "Σύνδεση με"
   Change: "Αλλαγή"
   Reset: "Επαναφορά"

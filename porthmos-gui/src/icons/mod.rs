@@ -83,6 +83,8 @@ icons! {
     SidePanel => "rail/panelLeft.svg",
     BottomPanel => "rail/panelBottom.svg",
     AgentPanel => "rail/panelRight.svg",
+    Add => "rail/plus.svg",
+    Import => "rail/import.svg",
     Link => "main/symlink.svg",
 }
 

@@ -8,7 +8,7 @@ use super::{name_hint, rendered_range, row_texts, run_enabled, run_label};
 use crate::app::Message;
 use crate::import_view::ImportView;
 use crate::testing::Harness;
-use crate::view::connection_form::overlay;
+use crate::view::connections::page;
 
 fn new_row(index: usize) -> ImportRow {
     let name = format!("site {index}");
@@ -79,7 +79,7 @@ fn only_the_rows_near_the_viewport_are_built() {
 fn the_review_renders_for_a_few_rows_and_for_five_hundred() {
     for rows in [1, 500] {
         let harness = harness_with(rows);
-        assert!(overlay(&harness.app).is_some());
+        drop(page(&harness.app));
     }
 }
 
@@ -91,7 +91,7 @@ fn scrolling_the_review_moves_the_rendered_window() {
 
     let Some(crate::connections::Screen::ImportReview(view)) = harness.app.screen() else { panic!() };
     assert_eq!(view.scroll(), 2200.0);
-    assert!(overlay(&harness.app).is_some());
+    drop(page(&harness.app));
 }
 
 #[test]

@@ -44,9 +44,6 @@ impl App {
                 crate::view::settings::window(self).unwrap_or_else(|| crate::view::blank(self))
             }
             Some(WindowKind::Search) => crate::view::search::window(self).unwrap_or_else(|| crate::view::blank(self)),
-            Some(WindowKind::Connections) => {
-                crate::view::connections::window(self).unwrap_or_else(|| crate::view::blank(self))
-            }
             Some(WindowKind::Main) => crate::view::root(self),
             None => crate::view::blank(self),
         }
@@ -61,10 +58,6 @@ impl App {
             Some(WindowKind::Main) => self.request_close(),
             Some(WindowKind::Settings) => self.close_settings(),
             Some(WindowKind::Search) => self.close_search(),
-            Some(WindowKind::Connections) => {
-                self.set_screen(None);
-                Task::none()
-            }
             None => window::close(id),
         }
     }
@@ -86,7 +79,6 @@ impl App {
                 self.handle(Message::KeyPressed(press))
             }
             Some(WindowKind::Settings) => self.settings_window_key(&press),
-            Some(WindowKind::Connections) => self.connections_window_key(&press),
             Some(WindowKind::Search) => self.search_window_key(&press),
             None => Task::none(),
         }
@@ -95,19 +87,6 @@ impl App {
     #[cfg(test)]
     pub fn window_id_of(&self, kind: WindowKind) -> Option<window::Id> {
         self.windows.id_of(kind)
-    }
-
-    fn connections_window_key(&mut self, press: &KeyPress) -> Task<Message> {
-        use iced::keyboard::{Key, key::Named};
-        use iced::widget::operation;
-        if !self.modals.is_empty() {
-            return Task::none();
-        }
-        if press.key == Key::Named(Named::Tab) {
-            return if press.modifiers.shift() { operation::focus_previous() } else { operation::focus_next() };
-        }
-        self.manager_key(press);
-        Task::none()
     }
 
     fn settings_window_key(&mut self, press: &KeyPress) -> Task<Message> {

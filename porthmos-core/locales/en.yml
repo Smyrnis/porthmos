@@ -1503,7 +1503,6 @@ gui:
   window:
     main: "Porthmos"
     settings: "Porthmos Settings"
-    connections: "Porthmos Connections"
     search: "Porthmos Search"
   disconnect:
     question: "Disconnecting from %{name} stops:"
@@ -1656,6 +1655,7 @@ label:
   Open: "Open"
   No_saved_connections_yet: "No saved connections yet"
   Add_a_connection: "Add a connection"
+  Save_or_cancel_the_open_page_first: "Save or cancel the open page first"
   Connect_to: "Connect to"
   Change: "Change"
   Reset: "Reset"

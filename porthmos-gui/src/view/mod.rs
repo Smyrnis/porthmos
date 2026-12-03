@@ -1,7 +1,7 @@
 pub mod agent;
 pub mod button;
 pub mod checkbox;
-mod connection_form;
+pub mod connection_form;
 pub mod connections;
 pub mod containers;
 mod context_menu;
@@ -52,6 +52,7 @@ use crate::app::{App, Message, PanelSide, offer_label};
 use crate::geometry::{GAP, HAIRLINE};
 use crate::panel::Panel;
 use crate::theme::Palette;
+use crate::workspace::Workspace;
 
 #[cfg(test)]
 pub fn modal_overlay(app: &App) -> Option<Element<'_, Message>> {
@@ -138,10 +139,10 @@ fn workspace(app: &App) -> Element<'_, Message> {
     if app.workspace().shows_tabs() {
         content = content.push(tabs::strip(app)).push(hairline_across(palette));
     }
-    content = content.push(if app.workspace().shows_files() {
-        files(app)
-    } else {
-        container(space()).width(Length::Fill).height(Length::Fill).into()
+    content = content.push(match app.workspace() {
+        Workspace::Files => files(app),
+        Workspace::Connections => connections::page(app),
+        _ => container(space()).width(Length::Fill).height(Length::Fill).into(),
     });
     container(content).padding(HAIRLINE).width(Length::Fill).height(Length::Fill).style(panel_frame(palette)).into()
 }
@@ -173,6 +174,9 @@ pub fn root(app: &App) -> Element<'_, Message> {
     }
     if let Some(menu) = context_menu::overlay(app) {
         layers = layers.push(opaque(menu));
+    }
+    if let Some(dialog) = connection_form::dialog(app) {
+        layers = layers.push(opaque(dialog));
     }
     if let Some(dialog) = modal::overlay(app) {
         layers = layers.push(opaque(dialog));
@@ -239,7 +243,12 @@ fn saved_connections<'a>(app: &App, offered: bool) -> Element<'a, Message> {
     if names.is_empty() {
         return column![
             label(tr("No saved connections yet"), palette.fg_dim),
-            button::text_button(&tr("Add a connection"), Some(Message::ManagerToggled), button::Look::Primary, palette),
+            button::text_button(
+                &tr("Add a connection"),
+                Some(Message::ManagerAddPressed),
+                button::Look::Primary,
+                palette
+            ),
         ]
         .spacing(8)
         .align_x(iced::Alignment::Center)

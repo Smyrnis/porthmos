@@ -16,6 +16,7 @@ use crate::shortcuts::{self, KeyPress};
 use crate::tools::Tool;
 use crate::view::history::list_height as history_list_height;
 use crate::view::tools::list_height;
+use crate::workspace::Workspace;
 
 fn scroll_history_to(offset: f32) -> Task<Message> {
     operation::scroll_to(App::history_list_id(), operation::AbsoluteOffset { x: None, y: Some(offset) })
@@ -30,7 +31,6 @@ impl App {
         self.tool_scroll
     }
 
-    #[cfg(test)]
     pub fn bookmarks(&self) -> &[Bookmark] {
         &self.bookmarks
     }
@@ -116,19 +116,19 @@ impl App {
                 }
                 return self.reveal_history_selection();
             }
-            _ => {
-                let held = press.modifiers.control() || press.modifiers.alt() || press.modifiers.logo();
-                let typed = matches!(press.key, Key::Character(_)) && !held;
-                let (key, modifiers) = shortcuts::effective(press);
-                if let Some(action) = self.shortcuts.action_for(&key, modifiers)
-                    && !typed
-                    && !action.needs_files()
-                {
-                    return self.perform(action);
-                }
-            }
+            _ => return self.global_shortcut(press),
         }
         Task::none()
+    }
+
+    pub(in crate::app) fn global_shortcut(&mut self, press: &KeyPress) -> Task<Message> {
+        let held = press.modifiers.control() || press.modifiers.alt() || press.modifiers.logo();
+        let typed = matches!(press.key, keyboard::Key::Character(_)) && !held;
+        let (key, modifiers) = shortcuts::effective(press);
+        match self.shortcuts.action_for(&key, modifiers) {
+            Some(action) if !typed && !action.needs_files() => self.perform(action),
+            _ => Task::none(),
+        }
     }
 
     fn reveal_history_selection(&mut self) -> Task<Message> {
@@ -205,23 +205,38 @@ impl App {
         let Some(Tool::Bookmarks(state)) = &self.tool else {
             return;
         };
-        let Some((_, bookmark)) = state.selected() else {
+        let Some(bookmark) = state.selected().map(|(_, bookmark)| bookmark.clone()) else {
             return;
         };
-        match goto(bookmark, &self.sessions) {
-            Goto::Local(path) => {
-                self.close_tool();
-                self.show_location(Location::Local);
-                self.navigate(Location::Local, path);
-            }
-            Goto::Session { id, path } => {
-                self.close_tool();
-                if self.show_location(Location::Session(id)) {
-                    self.navigate(Location::Session(id), path);
-                }
-            }
-            Goto::NotConnected(host) => self.push_notice(Severity::Warning, format!("Connect to {host} first")),
+        if self.visit(&bookmark) {
+            self.close_tool();
         }
+    }
+
+    pub(in crate::app) fn side_bookmark_chosen(&mut self, index: usize) {
+        if !self.modals.is_empty() || self.closing {
+            return;
+        }
+        let Some(bookmark) = self.bookmarks.get(index).cloned() else {
+            return;
+        };
+        self.visit(&bookmark);
+    }
+
+    fn visit(&mut self, bookmark: &Bookmark) -> bool {
+        let (location, path) = match goto(bookmark, &self.sessions) {
+            Goto::Local(path) => (Location::Local, path),
+            Goto::Session { id, path } => (Location::Session(id), path),
+            Goto::NotConnected(host) => {
+                self.push_notice(Severity::Warning, format!("Connect to {host} first"));
+                return false;
+            }
+        };
+        self.set_workspace(Workspace::Files);
+        if self.show_location(location) {
+            self.navigate(location, path);
+        }
+        true
     }
 
     fn remove_bookmark(&mut self) {

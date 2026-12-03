@@ -237,6 +237,7 @@ pub fn details_lines(entry: &ConnectionEntry, protocol_name: &str, link: Connect
         (tr("Host"), entry.host.clone()),
         (tr("Port"), entry.port.to_string()),
         (tr("User"), entry.username.clone()),
+        (tr("Bucket"), entry.bucket().map(|bucket| bucket.to_string()).unwrap_or_default()),
         (tr("Group"), entry.group.clone().unwrap_or_default()),
         (tr("Tags"), entry.tags.join(", ")),
         (tr("Saved password"), if entry.saved_password { tr("yes") } else { String::new() }),
@@ -277,17 +278,6 @@ pub fn announcement(entries: &[ConnectionEntry], announced: &mut HashSet<String>
     }
     announced.extend(missing.into_iter().chain(shadowed));
     Some(sentences.join(" "))
-}
-
-pub fn subtitle(entry: &ConnectionEntry) -> String {
-    if entry.source.is_orphan_labels() {
-        return tr("labels only");
-    }
-    let address = format!("{}@{}:{}", entry.username, entry.host, entry.port);
-    match entry.bucket() {
-        Some(bucket) => format!("{address}/{bucket}"),
-        None => address,
-    }
 }
 
 #[cfg(test)]

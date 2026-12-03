@@ -154,35 +154,17 @@ fn reveal_of_an_unknown_name_changes_nothing() {
 }
 
 #[test]
-fn subtitle_text() {
+fn the_details_name_the_bucket_when_there_is_one() {
     let mut item = entry("a", None, &[]);
-    item.protocol = "webdav".to_string();
-    item.port = 8099;
-    assert_eq!(subtitle(&item), "me@a.example.com:8099");
-}
-
-#[test]
-fn subtitle_names_the_bucket_after_the_port() {
-    let mut item = entry("a", None, &[]);
-    item.protocol = "s3".to_string();
-    item.username = "AK".to_string();
-    item.port = 5000;
     item.options.insert("bucket".to_string(), "data".to_string());
-    assert_eq!(subtitle(&item), "AK@a.example.com:5000/data");
-}
+    let bucket = |item: &ConnectionEntry| {
+        let lines = details_lines(item, "S3", porthmos_core::ConnectionState::Disconnected);
+        lines.into_iter().find(|(name, _)| name == "Bucket").map(|(_, value)| value)
+    };
 
-#[test]
-fn subtitle_has_no_bucket_part_when_the_bucket_is_blank() {
-    let mut item = entry("a", None, &[]);
+    assert_eq!(bucket(&item), Some("data".to_string()));
     item.options.insert("bucket".to_string(), " ".to_string());
-    assert_eq!(subtitle(&item), "me@a.example.com:22");
-}
-
-#[test]
-fn orphan_label_subtitle_says_labels_only() {
-    let mut item = entry("a", None, &[]);
-    item.source = ConnectionSource::MissingSshHost;
-    assert_eq!(subtitle(&item), "labels only");
+    assert_eq!(bucket(&item), None);
 }
 
 #[test]

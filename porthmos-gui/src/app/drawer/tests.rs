@@ -3152,3 +3152,17 @@ async fn a_new_transfer_never_takes_over_a_focused_terminal() {
     assert_eq!(harness.app.bottom_view(), Some(DrawerView::Terminals));
     assert!(harness.app.drawer().focused);
 }
+
+#[tokio::test]
+async fn tab_chords_leave_an_exited_terminal_alone_while_connections_is_shown() {
+    let mut harness = Harness::new();
+    connect(&mut harness, 3, "alpha", "/srv/data");
+    let (first, _a) = open_remote(&mut harness, 3);
+    let (second, _b) = open_remote(&mut harness, 3);
+    exit_shell(&mut harness, second).await;
+    harness.press(Message::ManagerToggled);
+
+    tab_chord(&mut harness, Key::Character("w".into()));
+
+    assert_eq!(tab_ids(&harness), vec![first, second]);
+}

@@ -62,13 +62,11 @@ fn each_window_kind_is_remembered_on_its_own() {
     let mut memory = WindowMemory::default();
     memory.resized(WindowKind::Main, Size::new(900.0, 600.0));
     memory.resized(WindowKind::Settings, Size::new(500.0, 400.0));
-    memory.resized(WindowKind::Connections, Size::new(700.0, 450.0));
     memory.resized(WindowKind::Search, Size::new(640.0, 480.0));
 
     for (kind, expected) in [
         (WindowKind::Main, Size::new(900.0, 600.0)),
         (WindowKind::Settings, Size::new(500.0, 400.0)),
-        (WindowKind::Connections, Size::new(700.0, 450.0)),
         (WindowKind::Search, Size::new(640.0, 480.0)),
     ] {
         assert_eq!(memory.applied_to(kind, defaults()).size, expected);
@@ -279,4 +277,17 @@ fn a_file_without_the_maximized_key_loads_as_not_maximized() {
     let loaded = WindowMemory::load(&file_in(dir.path()));
 
     assert!(!loaded.memory.applied_to(WindowKind::Main, defaults()).maximized);
+}
+
+#[test]
+fn a_file_that_still_has_a_connections_window_loads_the_rest() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = file_in(folder.path());
+    std::fs::write(&file, "[connections]\nwidth = 700.0\nheight = 450.0\n\n[search]\nwidth = 640.0\nheight = 480.0\n")
+        .unwrap();
+
+    let loaded = WindowMemory::load(&file);
+
+    assert!(loaded.warning.is_none());
+    assert_eq!(loaded.memory.applied_to(WindowKind::Search, defaults()).size, Size::new(640.0, 480.0));
 }

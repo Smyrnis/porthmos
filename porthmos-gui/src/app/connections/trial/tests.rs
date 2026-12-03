@@ -345,7 +345,7 @@ fn closing_without_a_form_open_sends_nothing() {
     let mut harness = harness();
     open_manager(&mut harness);
 
-    harness.press(Message::ManagerClosed);
+    harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
 
     assert!(harness.sent().is_empty());
 }
@@ -358,4 +358,21 @@ fn a_test_asking_again_says_the_last_password_was_not_accepted() {
 
     assert!(!heading(false).contains(&rejected));
     assert_eq!(heading(true), format!("{rejected}\n{}", heading(false)));
+}
+
+#[test]
+fn adding_while_a_test_runs_keeps_the_page_and_the_test() {
+    let mut harness = with_profiles(vec![saved("prod")]);
+    select(&mut harness, 0);
+    harness.press(Message::ManagerEditPressed);
+    harness.sent();
+    let test_id = start(&mut harness);
+
+    harness.press(Message::ManagerAddPressed);
+
+    assert!(harness.sent().is_empty());
+    harness.feed(Event::TestFinished { test_id, outcome: connected_report() });
+    assert!(
+        matches!(harness.app.screen(), Some(Screen::Form(state)) if state.original_name() == Some("prod") && state.test.is_some())
+    );
 }

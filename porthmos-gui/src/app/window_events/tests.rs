@@ -112,7 +112,7 @@ fn the_title_follows_the_window_kind() {
 
     assert_eq!(harness.app.title_of(harness.main_id()), "Porthmos");
     assert_eq!(WindowKind::Settings.title(), "Porthmos Settings");
-    assert_eq!(WindowKind::Connections.title(), "Porthmos Connections");
+    assert_eq!(WindowKind::Search.title(), "Porthmos Search");
     assert_eq!(harness.app.title_of(window::Id::unique()), "Porthmos");
 }
 
@@ -220,18 +220,6 @@ fn a_settings_window_destroyed_without_a_close_request_is_forgotten() {
     harness.press(Message::WindowClosed(id));
 
     assert!(harness.app.window_id_of(WindowKind::Settings).is_none());
-}
-
-#[test]
-fn a_connections_window_destroyed_without_a_close_request_closes_the_manager() {
-    let mut harness = Harness::new();
-    harness.press(Message::ManagerToggled);
-    let id = harness.connections_id().unwrap();
-
-    harness.press(Message::WindowClosed(id));
-
-    assert!(!harness.app.manager_open());
-    assert!(harness.app.window_id_of(WindowKind::Connections).is_none());
 }
 
 #[test]

@@ -177,9 +177,9 @@ fn closing_with_no_secondary_window_open_starts_only_the_shutdown() {
 fn closing_the_main_window_with_secondary_windows_open_also_closes_them() {
     let mut harness = Harness::new();
     harness.press(Message::ActionRequested(Action::Settings));
-    harness.press(Message::ManagerToggled);
+    harness.press(Message::ActionRequested(Action::Search));
     assert!(harness.settings_id().is_some());
-    assert!(harness.connections_id().is_some());
+    assert!(harness.search_id().is_some());
     let main = harness.main_id();
 
     let units = harness.app.update(Message::WindowCloseRequested(main)).units();

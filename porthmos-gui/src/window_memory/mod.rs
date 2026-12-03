@@ -32,7 +32,6 @@ struct Placement {
 pub struct WindowMemory {
     main: Placement,
     settings: Placement,
-    connections: Placement,
     search: Placement,
 }
 
@@ -73,7 +72,6 @@ impl WindowMemory {
         match kind {
             WindowKind::Main => &self.main,
             WindowKind::Settings => &self.settings,
-            WindowKind::Connections => &self.connections,
             WindowKind::Search => &self.search,
         }
     }
@@ -82,18 +80,12 @@ impl WindowMemory {
         match kind {
             WindowKind::Main => &mut self.main,
             WindowKind::Settings => &mut self.settings,
-            WindowKind::Connections => &mut self.connections,
             WindowKind::Search => &mut self.search,
         }
     }
 
     fn checked(self) -> WindowMemory {
-        WindowMemory {
-            main: self.main.checked(),
-            settings: self.settings.checked(),
-            connections: self.connections.checked(),
-            search: self.search.checked(),
-        }
+        WindowMemory { main: self.main.checked(), settings: self.settings.checked(), search: self.search.checked() }
     }
 
     pub fn load(file: &Path) -> MemoryLoad {

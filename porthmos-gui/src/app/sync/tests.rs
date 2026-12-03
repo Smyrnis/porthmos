@@ -429,7 +429,7 @@ fn a_plan_is_held_behind_another_tool_and_ctrl_u_reopens_it_with_its_ticks() {
 }
 
 #[test]
-fn a_plan_opens_its_review_while_the_connections_window_is_open() {
+fn a_plan_opens_its_review_while_connections_is_shown() {
     let mut harness = Harness::new();
     harness.press(Message::ManagerToggled);
     assert!(harness.app.connections_screen.is_some());

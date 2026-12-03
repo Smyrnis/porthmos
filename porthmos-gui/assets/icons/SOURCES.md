@@ -79,3 +79,5 @@ From Lucide (https://lucide.dev, ISC License, see LICENSE-LUCIDE.txt), drawn wit
 | rail/panelLeft.svg | panel-left |
 | rail/panelBottom.svg | panel-bottom |
 | rail/panelRight.svg | panel-right |
+| rail/plus.svg | plus |
+| rail/import.svg | download |

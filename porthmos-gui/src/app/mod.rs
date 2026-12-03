@@ -137,7 +137,7 @@ pub enum Message {
     PanelDoubleClicked(PanelSide, usize),
     KeyPressed(KeyPress),
     ManagerToggled,
-    ManagerClosed,
+    SideBookmarkChosen(usize),
     ManagerFilterTyped(String),
     ManagerRowPressed(usize),
     ManagerRowActivated(usize),
@@ -1324,6 +1324,7 @@ impl App {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let shown_before = self.modals.version();
         let prompt_before = self.prompt_version;
+        let workspace_before = self.workspace;
         let tool_before = self.tool_version;
         let task = self.handle(message);
         self.report_active_connection();
@@ -1344,7 +1345,16 @@ impl App {
             }
         };
         self.show_next_conflict();
-        let task = Task::batch([task, self.reconcile_connections_window()]);
+        let left_connections = workspace_before == Workspace::Connections
+            && !self.manager_open()
+            && self.tool.is_none()
+            && self.modals.is_empty()
+            && !self.history_has_keys();
+        let task = if left_connections {
+            Task::batch([task, operation::focus(iced::widget::Id::new("nothing"))])
+        } else {
+            task
+        };
         let task = if self.prompt_version == prompt_before {
             task
         } else {
@@ -1377,12 +1387,6 @@ impl App {
                     Event::Disconnected { session, .. } => self.close_search_on(Location::Session(*session)),
                     _ => Task::none(),
                 };
-                let failure_raised = match &event {
-                    Event::ConnectFailed { name, .. } if self.manager_connecting.as_deref() != Some(name) => {
-                        window::gain_focus(self.windows.main())
-                    }
-                    _ => Task::none(),
-                };
                 let typed_before = self.path_edit.as_ref().map(|edit| edit.text.clone());
                 self.apply(event);
                 let cursor = match &self.path_edit {
@@ -1391,13 +1395,7 @@ impl App {
                     }
                     _ => Task::none(),
                 };
-                return Task::batch([
-                    search_closed,
-                    failure_raised,
-                    self.reveal_focused(),
-                    self.resync_scroll(&before),
-                    cursor,
-                ]);
+                return Task::batch([search_closed, self.reveal_focused(), self.resync_scroll(&before), cursor]);
             }
             Message::CloseRequested => return self.request_close(),
             Message::WindowCloseRequested(id) => return self.window_close_requested(id),
@@ -1598,8 +1596,8 @@ impl App {
             message @ (Message::PaletteTyped(_) | Message::PaletteRowPressed(_) | Message::PaletteRowActivated(_)) => {
                 return self.palette_message(message);
             }
+            Message::SideBookmarkChosen(index) => self.side_bookmark_chosen(index),
             message @ (Message::ManagerToggled
-            | Message::ManagerClosed
             | Message::ManagerFilterTyped(_)
             | Message::ManagerRowPressed(_)
             | Message::ManagerRowActivated(_)
@@ -2416,7 +2414,11 @@ impl App {
     }
 
     fn text_fields_are_shown(&self) -> bool {
-        !self.modals.is_empty() || self.queue.speed_text().is_some() || self.path_edit.is_some() || self.tool.is_some()
+        !self.modals.is_empty()
+            || self.queue.speed_text().is_some()
+            || self.path_edit.is_some()
+            || self.tool.is_some()
+            || self.manager_open()
     }
 
     fn press_key(&mut self, press: KeyPress) -> Task<Message> {
@@ -2519,6 +2521,9 @@ impl App {
         }
         if self.tool.is_some() {
             return self.tool_key(&press);
+        }
+        if self.connections_has_keys() {
+            return self.connections_key(&press);
         }
         if self.history_has_keys() {
             return self.history_key(&press);

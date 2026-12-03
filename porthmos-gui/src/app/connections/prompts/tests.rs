@@ -207,7 +207,7 @@ fn a_question_over_the_manager_leaves_it_open() {
 }
 
 #[test]
-fn a_question_raises_the_main_window_over_the_open_connections_window() {
+fn a_question_raises_the_main_window_while_connections_is_shown() {
     let mut harness = Harness::new();
     open_manager(&mut harness);
 

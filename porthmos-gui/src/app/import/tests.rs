@@ -7,6 +7,8 @@ use porthmos_core::{Command, Event, Severity};
 
 use crate::connections::Screen;
 use crate::testing::Harness;
+use crate::view::rail::Rail;
+use crate::workspace::Workspace;
 
 use super::super::*;
 
@@ -314,27 +316,50 @@ fn an_unrelated_error_while_waiting_does_not_end_the_wait() {
 }
 
 #[test]
-fn closing_the_connections_window_on_the_review_cancels_the_import() {
+fn leaving_the_review_keeps_it_and_cancel_ends_it() {
     let mut harness = fresh();
     let import_id = read(&mut harness, "/tmp/a.xml");
     harness.feed(Event::ImportPlanReady(plan(import_id, vec![new_row("a")])));
 
-    harness.press(Message::ManagerClosed);
+    harness.press(Message::RailChosen(Rail::Files));
+    assert!(matches!(harness.app.screen(), Some(Screen::ImportReview(_))));
+    assert!(harness.sent().is_empty());
+    harness.press(Message::ScreenCancelled);
 
-    assert!(harness.app.screen().is_none());
     assert_eq!(harness.sent(), vec![Command::CancelImport { import_id }]);
 }
 
 #[test]
-fn the_import_button_does_nothing_when_the_connections_window_is_not_on_its_list() {
-    let mut harness = Harness::with_builtin_protocols();
-    harness.press(Message::ManagerToggled);
-    harness.sent();
-    harness.press(Message::ManagerAddPressed);
+fn a_plan_that_arrives_after_leaving_does_not_pull_the_view_back() {
+    let mut harness = fresh();
+    let import_id = read(&mut harness, "/tmp/a.xml");
+    harness.press(Message::RailChosen(Rail::Files));
+
+    harness.feed(Event::ImportPlanReady(plan(import_id, vec![new_row("a")])));
+
+    assert_eq!(harness.app.workspace(), Workspace::Files);
+    assert!(matches!(harness.app.screen(), Some(Screen::ImportReview(_))));
+}
+
+#[test]
+fn import_from_the_files_view_shows_the_import_page() {
+    let mut harness = Harness::new();
 
     harness.press(Message::ImportPressed);
 
-    assert!(!matches!(harness.app.screen(), Some(Screen::ImportSource(_))));
+    assert_eq!(harness.app.workspace(), Workspace::Connections);
+    assert!(matches!(harness.app.screen(), Some(Screen::ImportSource(_))));
+}
+
+#[test]
+fn import_never_replaces_a_typed_form() {
+    let mut harness = Harness::with_builtin_protocols();
+    harness.press(Message::ManagerAddPressed);
+    harness.press(Message::FormTextTyped("host".to_string(), "example.com".to_string()));
+
+    harness.press(Message::ImportPressed);
+
+    assert!(matches!(harness.app.screen(), Some(Screen::Form(_))));
 }
 
 #[test]

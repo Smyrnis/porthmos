@@ -47,22 +47,22 @@ fn opening_a_kind_creates_one_window_and_registers_it() {
 #[test]
 fn opening_the_same_kind_again_returns_the_existing_id() {
     let (mut windows, _) = registry();
-    let (id, _) = open_new(&mut windows, WindowKind::Connections);
+    let (id, _) = open_new(&mut windows, WindowKind::Search);
 
-    assert!(matches!(open_again(&mut windows, WindowKind::Connections), Opened::Existing));
-    assert_eq!(windows.id_of(WindowKind::Connections), Some(id));
+    assert!(matches!(open_again(&mut windows, WindowKind::Search), Opened::Existing));
+    assert_eq!(windows.id_of(WindowKind::Search), Some(id));
 }
 
 #[test]
-fn settings_and_connections_get_different_ids() {
+fn settings_and_search_get_different_ids() {
     let (mut windows, main) = registry();
 
     let (settings, _) = open_new(&mut windows, WindowKind::Settings);
-    let (connections, _) = open_new(&mut windows, WindowKind::Connections);
+    let (search, _) = open_new(&mut windows, WindowKind::Search);
 
-    assert_ne!(settings, connections);
+    assert_ne!(settings, search);
     assert_ne!(settings, main);
-    assert_ne!(connections, main);
+    assert_ne!(search, main);
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn set_size_for_an_unknown_id_is_ignored() {
 
 #[test]
 fn secondary_windows_do_not_exit_on_close_request() {
-    for kind in [WindowKind::Settings, WindowKind::Connections] {
+    for kind in [WindowKind::Settings, WindowKind::Search] {
         assert!(!settings_for(kind).exit_on_close_request, "{kind:?}");
     }
 }
@@ -126,17 +126,17 @@ fn secondary_windows_do_not_exit_on_close_request() {
 #[test]
 fn the_secondary_windows_have_their_own_sizes_and_a_minimum() {
     let settings = settings_for(WindowKind::Settings);
-    let connections = settings_for(WindowKind::Connections);
+    let search = settings_for(WindowKind::Search);
 
     assert_eq!(settings.size, SETTINGS_WINDOW_SIZE);
-    assert_eq!(connections.size, CONNECTIONS_WINDOW_SIZE);
-    assert!(settings.min_size.is_some() && connections.min_size.is_some());
+    assert_eq!(search.size, SEARCH_WINDOW_SIZE);
+    assert!(settings.min_size.is_some() && search.min_size.is_some());
 }
 
 #[cfg(target_os = "linux")]
 #[test]
 fn every_window_carries_the_application_id() {
-    for kind in [WindowKind::Settings, WindowKind::Connections] {
+    for kind in [WindowKind::Settings, WindowKind::Search] {
         assert_eq!(settings_for(kind).platform_specific.application_id, "porthmos-gui");
     }
 }
@@ -206,11 +206,11 @@ fn moving_an_unknown_window_is_ignored() {
 fn remembered_geometry_given_to_the_registry_shapes_the_windows_it_opens() {
     let (mut windows, _) = registry();
     let mut memory = WindowMemory::default();
-    memory.resized(WindowKind::Connections, Size::new(950.0, 600.0));
-    memory.moved(WindowKind::Connections, Point::new(11.0, 12.0));
+    memory.resized(WindowKind::Search, Size::new(950.0, 600.0));
+    memory.moved(WindowKind::Search, Point::new(11.0, 12.0));
     windows.set_memory(memory);
 
-    let (_, settings) = open_new(&mut windows, WindowKind::Connections);
+    let (_, settings) = open_new(&mut windows, WindowKind::Search);
 
     assert_eq!(settings.size, Size::new(950.0, 600.0));
     assert_eq!(position_of(&settings), Some(Point::new(11.0, 12.0)));

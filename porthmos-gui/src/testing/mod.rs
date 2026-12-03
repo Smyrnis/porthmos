@@ -134,16 +134,12 @@ impl Harness {
         self.app.window_id_of(crate::windows::WindowKind::Settings)
     }
 
-    pub fn connections_id(&self) -> Option<iced::window::Id> {
-        self.app.window_id_of(crate::windows::WindowKind::Connections)
-    }
-
     pub fn search_id(&self) -> Option<iced::window::Id> {
         self.app.window_id_of(crate::windows::WindowKind::Search)
     }
 
     pub fn key_target(&self) -> iced::window::Id {
-        self.connections_id().or_else(|| self.settings_id()).or_else(|| self.search_id()).unwrap_or(self.main)
+        self.settings_id().or_else(|| self.search_id()).unwrap_or(self.main)
     }
 
     pub fn resize(&mut self, size: iced::Size) {

@@ -60,9 +60,12 @@ impl App {
     }
 
     fn open_add_form(&mut self) -> Task<Message> {
+        if self.keeps_unfinished_page() {
+            return Task::none();
+        }
         match FormState::new(self.core.protocols(), None) {
             Some(state) => {
-                self.set_screen(Some(Screen::Form(Box::new(state))));
+                self.show_page(Screen::Form(Box::new(state)));
                 operation::focus(App::form_input_id("name"))
             }
             None => {
@@ -79,13 +82,13 @@ impl App {
         match entry.source {
             ConnectionSource::Profile => match FormState::new(self.core.protocols(), Some(&entry)) {
                 Some(state) => {
-                    self.set_screen(Some(Screen::Form(Box::new(state))));
+                    self.show_page(Screen::Form(Box::new(state)));
                     return operation::focus(App::form_input_id("name"));
                 }
                 None => self.push_notice(Severity::Warning, no_protocols()),
             },
             ConnectionSource::SshConfig => {
-                self.set_screen(Some(Screen::Labels(LabelsState::for_entry(&entry))));
+                self.show_page(Screen::Labels(LabelsState::for_entry(&entry)));
                 return operation::focus(App::form_input_id("group"));
             }
             ConnectionSource::MissingSshHost | ConnectionSource::ShadowedSshHost => {

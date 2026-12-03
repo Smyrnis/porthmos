@@ -12,13 +12,12 @@ use crate::view::button::{Look, hinted, text_button};
 use crate::view::text_fit::fit;
 use crate::view::{hairline_across, label};
 
-pub const WIDTH: f32 = 860.0;
-pub const HEIGHT: f32 = 470.0;
 const TABLE_HEIGHT: f32 = 264.0;
 const TICK_WIDTH: f32 = 28.0;
-const NAME_WIDTH: f32 = 170.0;
-const SUMMARY_WIDTH: f32 = 250.0;
-const GROUP_WIDTH: f32 = 110.0;
+const NAME_PORTION: u16 = 17;
+const SUMMARY_PORTION: u16 = 25;
+const GROUP_PORTION: u16 = 11;
+const NOTE_PORTION: u16 = 20;
 const GAP: f32 = 10.0;
 const NAME_CELLS: usize = 24;
 const SUMMARY_CELLS: usize = 36;
@@ -67,7 +66,7 @@ pub fn name_hint(row: &ImportViewRow) -> Option<String> {
 }
 
 fn name_cell<'a>(row: &ImportViewRow, color: Color, palette: &Palette) -> Element<'a, Message> {
-    let shown = cell(row_texts(row).name, Length::Fixed(NAME_WIDTH), color);
+    let shown = cell(row_texts(row).name, Length::FillPortion(NAME_PORTION), color);
     match name_hint(row) {
         Some(full) => hinted(shown, full, tooltip::Position::Bottom, palette),
         None => shown,
@@ -98,9 +97,9 @@ fn table_row<'a>(index: usize, row: &ImportViewRow, palette: &Palette) -> Elemen
         iced::widget::row![
             tick(index, row, palette),
             name_cell(row, name_color, palette),
-            cell(texts.summary, Length::Fixed(SUMMARY_WIDTH), palette.fg_muted),
-            cell(texts.group, Length::Fixed(GROUP_WIDTH), palette.fg_dim),
-            cell(texts.detail, Length::Fill, detail_color),
+            cell(texts.summary, Length::FillPortion(SUMMARY_PORTION), palette.fg_muted),
+            cell(texts.group, Length::FillPortion(GROUP_PORTION), palette.fg_dim),
+            cell(texts.detail, Length::FillPortion(NOTE_PORTION), detail_color),
         ]
         .spacing(GAP)
         .align_y(Alignment::Center),
@@ -114,10 +113,10 @@ fn table_row<'a>(index: usize, row: &ImportViewRow, palette: &Palette) -> Elemen
 fn header<'a>(palette: &Palette) -> Element<'a, Message> {
     row![
         space().width(Length::Fixed(TICK_WIDTH)),
-        cell(tr("Name"), Length::Fixed(NAME_WIDTH), palette.fg_dim),
-        cell(tr("Connection"), Length::Fixed(SUMMARY_WIDTH), palette.fg_dim),
-        cell(tr("Group"), Length::Fixed(GROUP_WIDTH), palette.fg_dim),
-        cell(tr("Note"), Length::Fill, palette.fg_dim),
+        cell(tr("Name"), Length::FillPortion(NAME_PORTION), palette.fg_dim),
+        cell(tr("Connection"), Length::FillPortion(SUMMARY_PORTION), palette.fg_dim),
+        cell(tr("Group"), Length::FillPortion(GROUP_PORTION), palette.fg_dim),
+        cell(tr("Note"), Length::FillPortion(NOTE_PORTION), palette.fg_dim),
     ]
     .spacing(GAP)
     .into()
