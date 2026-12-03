@@ -39,6 +39,7 @@ path, click the empty part of a panel's path bar. The defaults are below. On mac
 | `Ctrl+U` | Synchronize |
 | `=` | Compare the two folders and mark the differences (press again to turn off) |
 | `Ctrl+P` | Command palette (`>` actions only, `@` hosts only, `#` files) |
+| `Ctrl+Shift+A` | Show or hide the agent |
 | `Ctrl+,` | Settings |
 | `Cmd/Ctrl+Q` | Quit |
 
@@ -46,5 +47,6 @@ path, click the empty part of a panel's path bar. The defaults are below. On mac
 Shortcuts can be changed in the app's settings or in the `[gui.keys]` table of
 `config.toml`, named after the action (`move_up`, `cycle_sort`, `palette`, and
 so on). A value is one chord or a list of chords, such as `"Ctrl+G"`. A few
-chords are reserved and cannot be assigned: `Alt+F4`, `Alt+Tab`, `F11`, any
-`Ctrl+Shift` chord, and the Windows or Super key outside macOS.
+chords are reserved and cannot be assigned: `Alt+F4`, `Alt+Tab`, `F11`, every
+`Ctrl+Shift` chord except `Ctrl+Shift+A`, and the Windows or Super key outside
+macOS.
