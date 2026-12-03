@@ -173,8 +173,12 @@ fn cancelled() -> ProtocolError {
 async fn ask_secret(
     client: &S3Client, target: &Target, settings: &S3Settings, prompter: &mut dyn Prompter,
 ) -> Result<(), ProtocolError> {
-    let question =
-        Question::Password { username: settings.access_key.clone(), name: target.name.clone(), secret: SECRET_LABEL };
+    let question = Question::Password {
+        username: settings.access_key.clone(),
+        name: target.name.clone(),
+        secret: SECRET_LABEL,
+        retry: false,
+    };
     let Some(Answer::Password(secret)) = prompter.ask(question).await else {
         return Err(cancelled());
     };

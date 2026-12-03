@@ -193,6 +193,7 @@ impl Protocol for FakeProtocol {
                 username: target.username.clone(),
                 name: target.name.clone(),
                 secret: crate::PASSWORD_LABEL,
+                retry: false,
             };
             match prompter.ask(question).await {
                 None => {

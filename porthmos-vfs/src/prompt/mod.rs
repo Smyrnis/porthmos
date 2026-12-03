@@ -6,7 +6,7 @@ pub const PASSWORD_LABEL: &str = "Password";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Question {
-    Password { username: String, name: String, secret: &'static str },
+    Password { username: String, name: String, secret: &'static str, retry: bool },
     TrustHostKey { name: String, host: String, port: u16, key_type: String, fingerprint: String },
     TrustCertificate { name: String, host: String, port: u16, fingerprint: String, subject: String, expires: String },
 }

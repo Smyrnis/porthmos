@@ -16,7 +16,7 @@ fn trust_host() -> Question {
 fn a_password_question_becomes_a_password_dialog_for_that_request() {
     let dialog = Dialog::from_question(
         7,
-        Question::Password { username: "me".to_string(), name: "alpha".to_string(), secret: "Password" },
+        Question::Password { username: "me".to_string(), name: "alpha".to_string(), secret: "Password", retry: false },
         None,
     );
 
@@ -77,8 +77,12 @@ fn typed_secrets_never_appear_in_debug_output() {
 
 #[test]
 fn a_secret_that_is_not_a_password_is_named_in_the_dialog() {
-    let question =
-        Question::Password { username: "AK".to_string(), name: "s3".to_string(), secret: "Secret access key" };
+    let question = Question::Password {
+        username: "AK".to_string(),
+        name: "s3".to_string(),
+        secret: "Secret access key",
+        retry: false,
+    };
 
     match Dialog::from_question(3, question, None) {
         Dialog::Password { title, prompt, .. } => {
@@ -101,7 +105,7 @@ fn an_ordinary_password_keeps_the_password_wording() {
 }
 
 fn password_question() -> Question {
-    Question::Password { username: "me".to_string(), name: "alpha".to_string(), secret: "Password" }
+    Question::Password { username: "me".to_string(), name: "alpha".to_string(), secret: "Password", retry: false }
 }
 
 #[test]
@@ -149,4 +153,20 @@ fn a_trust_dialog_is_risky_exactly_when_core_says_the_question_is() {
             other => panic!("expected a confirmation, got {other:?}"),
         }
     }
+}
+
+#[test]
+fn asking_again_says_the_last_password_was_not_accepted() {
+    let prompt = |retry| {
+        let question =
+            Question::Password { username: "me".to_string(), name: "alpha".to_string(), secret: "Password", retry };
+        match Dialog::from_question(1, question, None) {
+            Dialog::Password { prompt, .. } => prompt,
+            other => panic!("{other:?}"),
+        }
+    };
+    let rejected = porthmos_core::i18n::text("gui.password.rejected");
+
+    assert!(!prompt(false).contains(&rejected));
+    assert_eq!(prompt(true), format!("{rejected}\n{}", prompt(false)));
 }

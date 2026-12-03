@@ -33,10 +33,10 @@ impl Dialog {
     pub fn from_question(request_id: RequestId, question: Question, save: Option<bool>) -> Dialog {
         let risky = question.is_risky_to_confirm();
         match question {
-            Question::Password { username, name, secret } => Dialog::Password {
+            Question::Password { username, name, secret, retry } => Dialog::Password {
                 request_id,
                 title: secret.to_string(),
-                prompt: format!("{secret} for {username} on {name}"),
+                prompt: asking_again(format!("{secret} for {username} on {name}"), retry),
                 text: Typed::default(),
                 save,
             },
@@ -66,6 +66,10 @@ impl Dialog {
             Dialog::Confirm { request_id, .. } | Dialog::Password { request_id, .. } => *request_id,
         }
     }
+}
+
+pub fn asking_again(prompt: String, retry: bool) -> String {
+    if retry { format!("{}\n{prompt}", porthmos_core::i18n::text("gui.password.rejected")) } else { prompt }
 }
 
 #[cfg(test)]

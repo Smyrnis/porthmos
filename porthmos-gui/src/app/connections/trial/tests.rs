@@ -35,7 +35,7 @@ fn connected_report() -> TestOutcome {
 }
 
 fn password_question() -> Question {
-    Question::Password { username: "me".to_string(), name: "prod".to_string(), secret: "Password" }
+    Question::Password { username: "me".to_string(), name: "prod".to_string(), secret: "Password", retry: false }
 }
 
 fn start(harness: &mut Harness) -> u64 {
@@ -204,8 +204,12 @@ fn a_password_question_opens_a_prompt() {
 fn a_secret_that_is_not_a_password_is_named_in_the_prompt() {
     let mut harness = new_form();
     let id = start(&mut harness);
-    let question =
-        Question::Password { username: "AK".to_string(), name: "s3".to_string(), secret: "Secret access key" };
+    let question = Question::Password {
+        username: "AK".to_string(),
+        name: "s3".to_string(),
+        secret: "Secret access key",
+        retry: false,
+    };
 
     harness.feed(Event::TestQuestion { test_id: id, request_id: 9, question });
 
@@ -344,4 +348,14 @@ fn closing_without_a_form_open_sends_nothing() {
     harness.press(Message::ManagerClosed);
 
     assert!(harness.sent().is_empty());
+}
+
+#[test]
+fn a_test_asking_again_says_the_last_password_was_not_accepted() {
+    use crate::connections::trial::TestPrompt;
+    let heading = |retry| TestPrompt::new(1, "me".to_string(), "prod".to_string(), "Password", retry).heading();
+    let rejected = porthmos_core::i18n::text("gui.password.rejected");
+
+    assert!(!heading(false).contains(&rejected));
+    assert_eq!(heading(true), format!("{rejected}\n{}", heading(false)));
 }

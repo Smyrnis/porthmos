@@ -277,6 +277,10 @@ logs:
   path_too_long: "That file path is too long"
   bad_character: "A file path can't contain a line break or a NUL character"
 connection:
+  refused: "Nothing is accepting connections there. Check the host and port, and that the server is running"
+  timed_out: "The server did not answer in time. Check the host, your network and any firewall"
+  unreachable: "This computer has no route to that host. Check your network or VPN"
+  unknown_host: "That host name could not be found. Check the spelling and your network"
   restored: "%{name}: connection restored"
   lost: "%{name}: connection lost"
   auth_error: "Authentication error for %{name}"
@@ -1499,6 +1503,8 @@ gui:
     transfers:
       one: "%{count} unfinished transfer"
       other: "%{count} unfinished transfers"
+  password:
+    rejected: "That password was not accepted. Try again."
   terminal:
     folder_unsafe: "The terminal opened in your home folder because this folder's name has control characters"
     link_target: "Opens %{target}"

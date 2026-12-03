@@ -16,19 +16,21 @@ pub struct TestPrompt {
     pub username: String,
     pub name: String,
     pub secret: &'static str,
+    pub retry: bool,
     pub text: Typed,
 }
 
 impl TestPrompt {
     pub fn heading(&self) -> String {
-        i18n::text_with(
+        let asked = i18n::text_with(
             "gui.trial.heading",
             &[("secret", &tr(self.secret)), ("username", &self.username), ("name", &self.name)],
-        )
+        );
+        crate::dialogs::asking_again(asked, self.retry)
     }
 
-    pub fn new(request_id: RequestId, username: String, name: String, secret: &'static str) -> TestPrompt {
-        TestPrompt { request_id, username, name, secret, text: Typed::default() }
+    pub fn new(request_id: RequestId, username: String, name: String, secret: &'static str, retry: bool) -> TestPrompt {
+        TestPrompt { request_id, username, name, secret, retry, text: Typed::default() }
     }
 }
 

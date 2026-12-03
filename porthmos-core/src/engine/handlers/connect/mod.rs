@@ -129,6 +129,7 @@ impl Engine {
                 Ok(fs) => Internal::Connected { entry, protocol, fs, typed: prompter.typed.take() },
                 Err(err) => {
                     tracing::debug!("{err:?}");
+                    tracing::warn!("connecting to {}: {err}", entry.name);
                     let message = connect_failure_message(&err, &entry.name, protocol.display_name());
                     let retryable =
                         !matches!(err.kind(), ErrorKind::Cancelled | ErrorKind::Auth | ErrorKind::AuthRejected);
