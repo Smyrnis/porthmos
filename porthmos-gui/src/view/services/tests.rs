@@ -4,6 +4,7 @@ use super::*;
 use crate::app::Message;
 use crate::services_view::tests::{snapshot, unit};
 use crate::testing::Harness;
+use crate::workspace::HealthSection;
 use porthmos_core::{ActiveState, BootState};
 
 fn connect(harness: &mut Harness, session: u64, name: &str) {
@@ -25,7 +26,7 @@ fn shown_in(harness: &mut Harness, state: Option<ServicesEvent>) {
 #[test]
 fn the_tab_builds_in_every_state() {
     let mut harness = Harness::new();
-    harness.press(Message::ServicesViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Services));
     shown_in(&mut harness, None);
 
     connect(&mut harness, 3, "alpha");
@@ -52,7 +53,7 @@ fn the_tab_builds_in_every_state() {
 fn the_detail_strip_and_the_status_panel_build_for_every_kind_of_selection() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::ServicesViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Services));
     shown_in(&mut harness, Some(ServicesEvent::Snapshot(Box::new(snapshot()))));
 
     for name in ["nginx.service", "backup.service", "masked.service", "odd\\x2dname.service", "missing.service"] {
@@ -69,7 +70,7 @@ fn the_detail_strip_and_the_status_panel_build_for_every_kind_of_selection() {
 fn a_snapshot_with_thousands_of_units_and_hostile_text_builds() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::ServicesViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Services));
     let mut big = snapshot();
     let mut template = unit("a.service", ActiveState::Active, "running", Some(BootState::Enabled));
     template.description = format!("x\u{202e}\u{7}{}", "d".repeat(10_000));
@@ -89,7 +90,7 @@ fn the_picker_appears_with_two_connections() {
 
 fn selected_nginx(harness: &mut Harness) {
     connect(harness, 3, "alpha");
-    harness.press(Message::ServicesViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Services));
     shown_in(harness, Some(ServicesEvent::Snapshot(Box::new(snapshot()))));
     harness.press(Message::ServiceSelected("nginx.service".into()));
 }
@@ -143,7 +144,7 @@ fn once_a_snapshot_arrives_again_every_button_sends_its_message_and_has_no_retry
 fn a_button_that_the_unit_does_not_allow_has_no_press_message_even_without_a_failure() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::ServicesViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Services));
     shown_in(&mut harness, Some(ServicesEvent::Snapshot(Box::new(snapshot()))));
     harness.press(Message::ServiceSelected("static.service".into()));
     let state = harness.app.services();
@@ -167,7 +168,7 @@ fn a_cut_service_name_offers_the_whole_name_as_a_tooltip_and_a_short_one_offers_
 fn view_logs_is_enabled_only_for_a_unit_name_the_journal_accepts() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::ServicesViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Services));
     shown_in(&mut harness, Some(ServicesEvent::Snapshot(Box::new(snapshot()))));
 
     harness.press(Message::ServiceSelected("nginx.service".into()));

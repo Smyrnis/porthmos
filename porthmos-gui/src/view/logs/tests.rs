@@ -4,6 +4,7 @@ use porthmos_core::{Command, Event, Location, LogLevel, LogLine, LogState};
 use super::*;
 use crate::app::Message;
 use crate::logs_view::{LogStatus, LogTabs, MAX_LOG_TABS, SourceKind, StoredLine};
+use crate::shortcuts::Action;
 use crate::testing::Harness;
 use crate::theme::ThemeSettings;
 
@@ -241,7 +242,7 @@ fn the_footer_only_appears_once_the_log_has_ended_or_is_unavailable() {
 #[test]
 fn the_view_builds_in_every_state() {
     let mut harness = Harness::new();
-    harness.press(Message::LogsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowLogs));
     let _ = view(&harness.app);
 
     connect(&mut harness, 3, "alpha");

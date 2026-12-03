@@ -10,12 +10,13 @@ use crate::native::DesktopEvent;
 use crate::shortcuts::{Action, KeyPress};
 use crate::testing::Harness;
 use crate::view::rail::Rail;
-use crate::workspace::Workspace;
+use crate::workspace::{HealthSection, Workspace};
 
 fn elsewhere(view: Workspace) -> Harness {
     let mut harness = Harness::new();
     drop_ready(&mut harness, &["a"]);
     harness.app.set_workspace(view);
+    harness.press(Message::DesktopDropFlush);
     harness.sent();
     harness
 }
@@ -44,7 +45,7 @@ fn file_actions_do_nothing_while_the_files_are_not_on_screen() {
 
 #[test]
 fn a_desktop_drop_outside_files_uploads_nothing() {
-    for view in [Workspace::Health, Workspace::Logs] {
+    for view in [Workspace::Health(HealthSection::Overview), Workspace::Logs] {
         let mut harness = elsewhere(view);
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("dropped");
@@ -145,4 +146,17 @@ fn a_path_bar_button_acts_on_its_own_panel() {
     assert_eq!(harness.app.active_side(), PanelSide::Remote);
     let listed = harness.sent();
     assert!(matches!(listed.as_slice(), [Command::List { location: Location::Session(1), .. }]), "{listed:?}");
+}
+
+#[tokio::test]
+async fn a_new_terminal_is_never_opened_off_screen() {
+    for (view, after) in [(Workspace::Connections, Workspace::Files), (Workspace::Snippets, Workspace::Snippets)] {
+        let mut harness = Harness::new();
+        harness.app.set_workspace(view);
+
+        harness.press(Message::ActionRequested(crate::shortcuts::Action::Terminal));
+
+        assert_eq!(harness.app.workspace(), after);
+        assert!(harness.app.drawer().open);
+    }
 }

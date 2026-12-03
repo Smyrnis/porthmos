@@ -119,13 +119,6 @@ pub enum DrawerView {
     Transfers,
     Tunnels,
     History,
-    Health,
-    Services,
-    Ports,
-    Logs,
-    Containers,
-    Snippets,
-    Keys,
 }
 
 #[derive(Default)]

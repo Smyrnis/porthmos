@@ -10,17 +10,13 @@ use super::{bold_label, hairline_across, label};
 use crate::app::{App, Message};
 use crate::keys_view::{ServerKeys, ServerList};
 use crate::theme::Palette;
-use crate::view::spacing::{MD, SM};
+use crate::view::spacing::{MD, SM, XS};
 
 const ROW_HEIGHT: f32 = 28.0;
-const NAME_WIDTH: f32 = 160.0;
 const NAME_CELLS: usize = 20;
 const ALGORITHM_WIDTH: f32 = 110.0;
 const FINGERPRINT_CELLS: usize = 52;
-const COMMENT_WIDTH: f32 = 180.0;
 const COMMENT_CELLS: usize = 24;
-const STATE_WIDTH: f32 = 150.0;
-const OPTIONS_WIDTH: f32 = 220.0;
 const OPTIONS_CELLS: usize = 30;
 const LIST_PORTION: u16 = 3;
 const SERVER_PORTION: u16 = 2;
@@ -44,35 +40,29 @@ pub fn private_color(state: KeyPrivateState, palette: &Palette) -> Color {
 }
 
 fn key_row<'a>(key: &'a LocalKey, palette: &Palette) -> Element<'a, Message> {
-    let mut line = row![
-        container(bold_label(fit(&key.name, NAME_CELLS), palette.fg_bright)).width(Length::Fixed(NAME_WIDTH)),
-        container(label(fit(&key.info.algorithm, NAME_CELLS), palette.fg_muted)).width(Length::Fixed(ALGORITHM_WIDTH)),
-        container(label(fit(&key.info.fingerprint, FINGERPRINT_CELLS), palette.fg_dim)).width(Length::Fill),
-        container(label(fit(&key.info.comment, COMMENT_CELLS), palette.fg_muted)).width(Length::Fixed(COMMENT_WIDTH)),
-        container(label(private_note(key.private), private_color(key.private, palette)))
-            .width(Length::Fixed(STATE_WIDTH)),
+    let about = row![
+        bold_label(fit(&key.name, NAME_CELLS), palette.fg_bright),
+        label(fit(&key.info.algorithm, NAME_CELLS), palette.fg_muted),
+        label(private_note(key.private), private_color(key.private, palette)),
+        label(fit(&key.info.comment, COMMENT_CELLS), palette.fg_muted),
+    ]
+    .spacing(MD)
+    .wrap();
+    let fingerprint = container(label(fit(&key.info.fingerprint, FINGERPRINT_CELLS), palette.fg_dim)).clip(true);
+    let install = Message::KeyInstallRequested(key.name.clone());
+    let usable = key.private != KeyPrivateState::Missing;
+    let actions = row![
+        compact_button(&tr("Copy public key"), Some(Message::KeyCopyPublic(key.name.clone())), palette),
+        compact_button(&tr("Install on server\u{2026}"), Some(install), palette),
+        compact_button(
+            &tr("Use for connection\u{2026}"),
+            usable.then(|| Message::KeyUseRequested(key.name.clone())),
+            palette,
+        ),
     ]
     .spacing(SM)
-    .align_y(Alignment::Center);
-    line = line
-        .push(compact_button(&tr("Copy public key"), Some(Message::KeyCopyPublic(key.name.clone())), palette))
-        .push(compact_button(
-            &tr("Install on server\u{2026}"),
-            Some(Message::KeyInstallRequested(key.name.clone())),
-            palette,
-        ))
-        .push(compact_button(
-            &tr("Use for connection\u{2026}"),
-            (key.private != KeyPrivateState::Missing).then(|| Message::KeyUseRequested(key.name.clone())),
-            palette,
-        ));
-    container(line)
-        .padding([0.0, MD])
-        .width(Length::Fill)
-        .height(Length::Fixed(ROW_HEIGHT))
-        .align_y(alignment::Vertical::Center)
-        .clip(true)
-        .into()
+    .wrap();
+    container(column![about, fingerprint, actions].spacing(XS)).padding([SM, MD]).width(Length::Fill).into()
 }
 
 fn local_list<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
@@ -94,11 +84,15 @@ fn local_list<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
 }
 
 fn entry_row<'a>(entry: &'a AuthorizedEntry, palette: &Palette) -> Element<'a, Message> {
-    let line = row![
+    let about = row![
         container(label(fit(&entry.algorithm, NAME_CELLS), palette.fg_muted)).width(Length::Fixed(ALGORITHM_WIDTH)),
-        container(label(fit(&entry.fingerprint, FINGERPRINT_CELLS), palette.fg_dim)).width(Length::Fill),
-        container(label(fit(&entry.comment, COMMENT_CELLS), palette.fg)).width(Length::Fixed(COMMENT_WIDTH)),
-        container(label(fit(&entry.options, OPTIONS_CELLS), palette.fg_dim)).width(Length::Fixed(OPTIONS_WIDTH)),
+        label(fit(&entry.fingerprint, FINGERPRINT_CELLS), palette.fg_dim),
+        label(fit(&entry.comment, COMMENT_CELLS), palette.fg),
+        label(fit(&entry.options, OPTIONS_CELLS), palette.fg_dim),
+    ]
+    .spacing(MD);
+    let line = row![
+        container(about).width(Length::Fill).clip(true),
         compact_button(&tr("Remove"), Some(Message::KeyRemoveRequested(entry.fingerprint.clone())), palette),
     ]
     .spacing(SM)

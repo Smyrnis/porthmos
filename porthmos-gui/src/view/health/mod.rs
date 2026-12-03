@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use iced::widget::{column, container, mouse_area, pick_list, row, scrollable, space, text_input};
+use iced::widget::{column, container, mouse_area, pick_list, responsive, row, scrollable, space, text_input};
 use iced::{Alignment, Element, Font, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
@@ -24,6 +24,7 @@ const NAME_WIDTH: f32 = 72.0;
 const METER_WIDTH: f32 = 96.0;
 const METER_HEIGHT: f32 = 6.0;
 const ALERT_FRACTION: f32 = 0.9;
+const STACK_BELOW: f32 = SUMMARY_WIDTH + 340.0;
 const PICKER_WIDTH: f32 = 220.0;
 const PID_WIDTH: f32 = 64.0;
 const USER_WIDTH: f32 = 96.0;
@@ -47,22 +48,46 @@ fn centered<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message
     container(content).width(Length::Fill).height(Length::Fill).center_x(Length::Fill).center_y(Length::Fill).into()
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum Gauge {
+    Load,
+    Space,
+}
+
+pub fn load_word(gauge: Gauge, used: f32) -> Option<String> {
+    (used >= ALERT_FRACTION).then(|| match gauge {
+        Gauge::Load => tr("High"),
+        Gauge::Space => tr("Full"),
+    })
+}
+
+pub fn meter_color(palette: &Palette) -> iced::Color {
+    palette.idle
+}
+
+pub fn stacks_summary(width: f32) -> bool {
+    width < STACK_BELOW
+}
+
 fn meter<'a>(used: f32, palette: &Palette) -> Element<'a, Message> {
     let used = used.clamp(0.0, 1.0);
-    let color = if used >= ALERT_FRACTION { palette.err } else { palette.accent };
-    let bar = container(space()).width(METER_WIDTH * used).height(METER_HEIGHT).style(filled(color));
+    let fill = filled(meter_color(palette));
+    let bar = container(space()).width(METER_WIDTH * used).height(METER_HEIGHT).style(fill);
     container(bar).width(METER_WIDTH).height(METER_HEIGHT).style(filled(palette.line)).into()
 }
 
-fn stat_row<'a>(name: String, used: Option<f32>, value: String, palette: &Palette) -> Element<'a, Message> {
+fn stat_row<'a>(name: String, used: Option<(Gauge, f32)>, value: String, palette: &Palette) -> Element<'a, Message> {
+    let word = used.and_then(|(gauge, used)| load_word(gauge, used));
     let bar: Element<Message> = match used {
-        Some(used) => meter(used, palette),
+        Some((_, used)) => meter(used, palette),
         None => container(space()).width(METER_WIDTH).height(METER_HEIGHT).into(),
     };
-    row![container(label(name, palette.fg_muted)).width(NAME_WIDTH).clip(true), bar, label(value, palette.fg)]
-        .spacing(SM)
-        .align_y(Alignment::Center)
-        .into()
+    let name = container(label(name, palette.fg_muted)).width(NAME_WIDTH).clip(true);
+    let mut line = row![name, bar, label(value, palette.fg_bright)].spacing(SM).align_y(Alignment::Center);
+    if let Some(word) = word {
+        line = line.push(label(word, palette.fg_muted));
+    }
+    line.into()
 }
 
 fn cores_text(cores: Option<u32>) -> String {
@@ -93,7 +118,7 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
     }
     lines = lines.push(stat_row(
         tr("CPU"),
-        snapshot.cpu.percent.map(|percent| percent / 100.0),
+        snapshot.cpu.percent.map(|percent| (Gauge::Load, percent / 100.0)),
         cpu_text(&snapshot.cpu),
         palette,
     ));
@@ -109,13 +134,17 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
     if let Some(memory) = snapshot.memory {
         lines = lines.push(stat_row(
             tr("Memory"),
-            Some(fraction(memory_used(&memory), memory.total)),
+            Some((Gauge::Load, fraction(memory_used(&memory), memory.total))),
             memory_text(&memory),
             palette,
         ));
         if let Some(text) = swap_text(&memory) {
-            lines =
-                lines.push(stat_row(tr("Swap"), Some(fraction(swap_used(&memory), memory.swap_total)), text, palette));
+            lines = lines.push(stat_row(
+                tr("Swap"),
+                Some((Gauge::Space, fraction(swap_used(&memory), memory.swap_total))),
+                text,
+                palette,
+            ));
         }
     }
     if !snapshot.disks.is_empty() {
@@ -123,7 +152,7 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
         for disk in &snapshot.disks {
             lines = lines.push(stat_row(
                 fit(&disk.mount, MOUNT_CELLS).to_string(),
-                Some(fraction(disk.used, disk.total)),
+                Some((Gauge::Space, fraction(disk.used, disk.total))),
                 disk_text(disk),
                 palette,
             ));
@@ -142,7 +171,7 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
     }
     scrollable(container(lines).padding(MD))
         .style(super::scroll::style(palette))
-        .width(Length::Fixed(SUMMARY_WIDTH))
+        .width(Length::Fill)
         .height(Length::Fill)
         .into()
 }
@@ -308,14 +337,18 @@ fn snapshot_page<'a>(
     if let Some(message) = failure.clone() {
         page = page.push(failing_bar(message, palette));
     }
-    page.push(row![
-        summary(snapshot, &summary_palette),
-        hairline_down(palette),
-        processes(app, snapshot, failure.is_some(), palette)
-    ])
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .into()
+    let palette = *palette;
+    let failing = failure.is_some();
+    let columns = responsive(move |size| {
+        let summary = summary(snapshot, &summary_palette);
+        let processes = processes(app, snapshot, failing, &palette);
+        if stacks_summary(size.width) {
+            column![summary, hairline_across(&palette), processes].into()
+        } else {
+            row![container(summary).width(SUMMARY_WIDTH), hairline_down(&palette), processes].into()
+        }
+    });
+    page.push(columns).width(Length::Fill).height(Length::Fill).into()
 }
 
 fn body<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {

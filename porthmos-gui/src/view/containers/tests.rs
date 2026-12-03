@@ -6,6 +6,7 @@ use super::*;
 use crate::app::Message;
 use crate::containers_view::tests::{details, reference, snapshot};
 use crate::testing::Harness;
+use crate::workspace::HealthSection;
 
 fn connect(harness: &mut Harness, session: u64, name: &str) {
     harness.feed(Event::Connected { session, name: name.to_string(), shell_available: false });
@@ -26,7 +27,7 @@ fn shown_in(harness: &mut Harness, state: Option<ContainersEvent>) {
 #[test]
 fn the_tab_builds_in_every_state() {
     let mut harness = Harness::new();
-    harness.press(Message::ContainersViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Containers));
     shown_in(&mut harness, None);
 
     connect(&mut harness, 3, "alpha");
@@ -47,7 +48,7 @@ fn the_tab_builds_in_every_state() {
 fn the_details_build_while_reading_when_read_and_when_they_fail() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::ContainersViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Containers));
     shown_in(&mut harness, Some(ContainersEvent::Snapshot(Box::new(snapshot(Privilege::Direct)))));
     harness.press(Message::ContainerSelected(reference("aaa")));
     shown_in(&mut harness, None);

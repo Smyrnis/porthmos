@@ -3,15 +3,14 @@ use iced::widget::operation::{self, RelativeOffset};
 use porthmos_core::Command;
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
-use porthmos_core::i18n::label as tr;
 use porthmos_core::{LogId, LogState, Severity};
 
 use super::{App, Message, PanelSide};
-use crate::drawer::DrawerView;
 use crate::logs_view::{
     LogStatus, LogTabs, LogsState, SourceKind, default_file_name, save_text, tabs_full_text, write_lines,
 };
 use crate::view::logs::skipped_text;
+use crate::workspace::Workspace;
 
 async fn save_lines(name: String, text: String) -> Result<Option<std::path::PathBuf>, String> {
     let Some(handle) = rfd::AsyncFileDialog::new().set_file_name(name).save_file().await else {
@@ -29,10 +28,6 @@ impl App {
 
     pub fn log_tabs(&self) -> &LogTabs {
         &self.logs
-    }
-
-    pub fn logs_tab_label(&self) -> String {
-        tr("Logs")
     }
 
     pub(in crate::app) fn logs_tab_for_new_source(&mut self) -> bool {
@@ -98,7 +93,7 @@ impl App {
     }
 
     pub(in crate::app) fn show_logs(&mut self) {
-        self.show_bottom(DrawerView::Logs);
+        self.show_view(Workspace::Logs);
     }
 
     pub fn logs_list_id() -> iced::widget::Id {
@@ -111,7 +106,7 @@ impl App {
     }
 
     pub(in crate::app) fn logs_list_present(&self) -> bool {
-        self.drawer.open && self.drawer.view == DrawerView::Logs && self.logs_shown() && self.logs().view_len() > 0
+        self.workspace == Workspace::Logs && self.logs_shown() && self.logs().view_len() > 0
     }
 
     pub(in crate::app) fn logs_snap(&mut self) -> Task<Message> {

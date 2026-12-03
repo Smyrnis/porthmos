@@ -11,6 +11,8 @@ use crate::logs_view::{SourceKind, TabName};
 use crate::modal::Modal;
 use crate::shortcuts::Action;
 use crate::testing::{Harness, shell_pipe};
+use crate::view::rail::Rail;
+use crate::workspace::{HealthSection, Workspace};
 
 fn connect(harness: &mut Harness, session: u64, name: &str) {
     harness.feed(Event::Connected { session, name: name.to_string(), shell_available: false });
@@ -31,30 +33,21 @@ fn about_containers(sent: Vec<Command>) -> Vec<String> {
 
 fn watching(harness: &mut Harness, privilege: Privilege) {
     connect(harness, 3, "alpha");
-    harness.press(Message::ContainersViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Containers));
     harness.feed(Event::Containers { session: 3, state: ContainersEvent::Snapshot(Box::new(snapshot(privilege))) });
     harness.sent();
 }
 
 #[test]
-fn the_containers_entry_follows_logs_in_the_strip() {
-    let harness = Harness::new();
-
-    let labels = crate::view::drawer::strip_labels(&harness.app);
-
-    assert_eq!(&labels[5..8], ["Ports", "Logs", "Containers"]);
-}
-
-#[test]
 fn the_tab_fetches_when_shown_stops_when_left_and_follows_the_connection() {
     let mut harness = Harness::new();
-    harness.press(Message::ContainersViewSelected);
-    assert_eq!(harness.app.drawer().view, DrawerView::Containers);
+    harness.press(Message::HealthSectionChosen(HealthSection::Containers));
+    assert_eq!(harness.app.workspace(), Workspace::Health(HealthSection::Containers));
     assert!(about_containers(harness.sent()).is_empty());
 
     connect(&mut harness, 3, "alpha");
     assert_eq!(about_containers(harness.sent()), ["StartContainers"]);
-    harness.press(Message::ContainersViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Containers));
     harness.press(Message::ContainersFilterChanged("x".into()));
     harness.press(Message::ContainersStatusFilterChanged(ContainerFilter::Stopped));
     assert!(about_containers(harness.sent()).is_empty());
@@ -62,12 +55,12 @@ fn the_tab_fetches_when_shown_stops_when_left_and_follows_the_connection() {
     harness.press(Message::ContainersRefresh);
     assert_eq!(about_containers(harness.sent()), ["RefreshContainers"]);
 
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::RailChosen(Rail::Files));
     assert_eq!(about_containers(harness.sent()), ["StopContainers"]);
     harness.press(Message::ContainersRefresh);
     assert!(about_containers(harness.sent()).is_empty());
 
-    harness.press(Message::ContainersViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Containers));
     harness.sent();
     harness.feed(Event::SessionHealth { session: 3, healthy: false });
     assert_eq!(about_containers(harness.sent()), ["StopContainers"]);
@@ -160,13 +153,12 @@ fn the_question_names_the_container_and_sudo_only_when_used() {
 }
 
 #[test]
-fn the_show_containers_action_opens_the_drawer_on_containers() {
+fn the_show_containers_action_selects_containers() {
     let mut harness = Harness::new();
 
     harness.press(Message::ActionRequested(Action::ShowContainers));
 
-    assert_eq!(harness.app.drawer().view, DrawerView::Containers);
-    assert!(harness.app.drawer().open);
+    assert_eq!(harness.app.workspace(), Workspace::Health(HealthSection::Containers));
     assert_eq!(Action::ShowContainers.title(), "Show containers");
 }
 
@@ -190,18 +182,18 @@ fn logs_opens_a_followed_tab_for_a_listed_container_and_reuses_it() {
     harness.sent();
     harness.press(Message::ContainerLogsRequested);
 
-    assert_eq!(harness.app.drawer().view, DrawerView::Logs);
+    assert_eq!(harness.app.workspace(), Workspace::Logs);
     let expected = LogSource::Container { container: reference("bbb"), privilege: Privilege::Sudo };
     assert_eq!(log_starts(&harness.sent()), [(3, expected)]);
 
-    harness.press(Message::ContainersViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Containers));
     harness
         .feed(Event::Containers { session: 3, state: ContainersEvent::Snapshot(Box::new(snapshot(Privilege::Sudo))) });
     harness.press(Message::ContainerSelected(reference("bbb")));
     harness.sent();
     harness.press(Message::ContainerLogsRequested);
     assert!(log_starts(&harness.sent()).is_empty());
-    assert_eq!(harness.app.drawer().view, DrawerView::Logs);
+    assert_eq!(harness.app.workspace(), Workspace::Logs);
     assert_eq!(harness.app.log_tabs().tabs().len(), 1);
 }
 
@@ -286,4 +278,25 @@ async fn a_new_tab_or_split_from_a_container_shell_is_an_ordinary_shell() {
     let mut typed = [0u8; 1];
     let read = tokio::time::timeout(std::time::Duration::from_millis(300), end.from_client.read(&mut typed)).await;
     assert!(read.is_err(), "no cd is typed into a container");
+}
+
+#[tokio::test]
+async fn a_container_shell_opens_a_terminal_and_keeps_containers_on_screen() {
+    let mut harness = Harness::new();
+
+    open_shell_pane(&mut harness);
+
+    assert_eq!(harness.app.workspace(), Workspace::Health(HealthSection::Containers));
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Terminals));
+}
+
+#[test]
+fn view_logs_from_containers_selects_logs() {
+    let mut harness = Harness::new();
+    watching(&mut harness, Privilege::Direct);
+    harness.press(Message::ContainerSelected(reference("aaa")));
+
+    harness.press(Message::ContainerLogsRequested);
+
+    assert_eq!(harness.app.workspace(), Workspace::Logs);
 }

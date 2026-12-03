@@ -258,6 +258,9 @@ impl RunView {
             SnippetOutcome::ConnectionLost => RunPhase::ConnectionLost,
             SnippetOutcome::Failed(message) => RunPhase::Failed(message.to_string()),
         };
+        if matches!(&row.phase, RunPhase::Done(result) if result.status != Some(0)) {
+            row.expanded = true;
+        }
     }
 
     pub fn summary(&self) -> RunSummary {

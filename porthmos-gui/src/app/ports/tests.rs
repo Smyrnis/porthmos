@@ -3,12 +3,13 @@ use std::time::Duration;
 use porthmos_core::{Command, Entry, Event, Location, PortsState as PortsEvent, RefreshSetting, RefreshTab, VfsPath};
 
 use crate::app::Message;
-use crate::drawer::DrawerView;
 use crate::ports_view::PortsPane;
 use crate::ports_view::tests::snapshot;
 use crate::settings_view::GuiSettings;
 use crate::shortcuts::Action;
 use crate::testing::Harness;
+use crate::view::rail::Rail;
+use crate::workspace::{HealthSection, Workspace};
 
 fn connect(harness: &mut Harness, session: u64, name: &str) {
     harness.feed(Event::Connected { session, name: name.to_string(), shell_available: false });
@@ -44,25 +45,15 @@ fn with_auto(seconds: u64) -> Harness {
 }
 
 #[test]
-fn the_ports_entry_follows_services_in_the_strip() {
-    let harness = Harness::new();
-
-    let labels = crate::view::drawer::strip_labels(&harness.app);
-
-    assert_eq!(&labels[3..6], ["Health", "Services", "Ports"]);
-}
-
-#[test]
 fn showing_ports_without_a_connection_shows_the_empty_state_and_sends_nothing() {
     let mut harness = Harness::new();
     harness.sent();
 
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
 
-    assert_eq!(harness.app.drawer().view, DrawerView::Ports);
-    assert!(harness.app.drawer().open);
+    assert_eq!(harness.app.workspace(), Workspace::Health(HealthSection::Ports));
     assert!(harness.sent().is_empty());
-    assert!(crate::view::drawer::view(&harness.app).is_some());
+    let _ = crate::view::root(&harness.app);
 }
 
 #[test]
@@ -71,8 +62,8 @@ fn becoming_visible_sends_one_start_and_nothing_more() {
     connect(&mut harness, 3, "alpha");
     harness.sent();
 
-    harness.press(Message::PortsViewSelected);
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.press(Message::PortsFilterChanged("x".into()));
     harness.press(Message::PortsViewChosen(PortsPane::Interfaces));
 
@@ -82,25 +73,19 @@ fn becoming_visible_sends_one_start_and_nothing_more() {
 }
 
 #[test]
-fn hiding_the_tab_closing_the_drawer_or_disconnecting_stops_the_fetching() {
+fn leaving_the_view_or_disconnecting_stops_the_fetching() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::RailChosen(Rail::Files));
     assert_eq!(stops(&harness.sent()), [3]);
 
-    harness.press(Message::PortsViewSelected);
-    harness.sent();
-    harness.press(Message::ActionRequested(Action::TerminalToggle));
-    assert!(!harness.app.drawer().open);
-    assert_eq!(stops(&harness.sent()), [3]);
-
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
     harness.feed(Event::Disconnected { session: 3, name: "alpha".into() });
     assert_eq!(stops(&harness.sent()), [3]);
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     assert!(starts(&harness.sent()).is_empty());
 }
 
@@ -108,14 +93,14 @@ fn hiding_the_tab_closing_the_drawer_or_disconnecting_stops_the_fetching() {
 fn switching_to_health_stops_ports_and_back_starts_it_once() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
 
-    harness.press(Message::HealthViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Overview));
     let sent = harness.sent();
     assert_eq!(stops(&sent), [3], "{sent:?}");
 
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     assert_eq!(starts(&harness.sent()), [3]);
 }
 
@@ -125,7 +110,7 @@ fn choosing_another_connection_stops_the_old_and_starts_the_new() {
     connect(&mut harness, 3, "alpha");
     connect(&mut harness, 4, "beta");
     harness.press(Message::HealthSessionChosen("alpha".into()));
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
 
     harness.press(Message::HealthSessionChosen("beta".into()));
@@ -148,7 +133,7 @@ fn the_connection_choice_is_shared_with_health() {
     assert_eq!(harness.app.health_target(), Some(3));
     harness.press(Message::HealthSessionChosen("beta".into()));
 
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     assert_eq!(harness.app.ports().started, Some(4));
 }
 
@@ -156,7 +141,7 @@ fn the_connection_choice_is_shared_with_health() {
 fn a_lost_connection_stops_ports_and_a_restored_one_starts_it_again() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
 
     harness.feed(Event::SessionHealth { session: 3, healthy: false });
@@ -185,7 +170,7 @@ fn events_update_the_state_for_the_shown_session_only() {
     connect(&mut harness, 3, "alpha");
     connect(&mut harness, 4, "beta");
     harness.press(Message::HealthSessionChosen("alpha".into()));
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
 
     harness.feed(Event::Ports { session: 4, state: PortsEvent::Snapshot(Box::new(snapshot())) });
     assert!(harness.app.ports().state.is_none());
@@ -203,7 +188,7 @@ fn a_late_event_after_switching_connection_is_not_shown_on_the_new_one() {
     connect(&mut harness, 3, "alpha");
     connect(&mut harness, 4, "beta");
     harness.press(Message::HealthSessionChosen("alpha".into()));
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.press(Message::HealthSessionChosen("beta".into()));
 
     harness.feed(Event::Ports { session: 3, state: PortsEvent::Snapshot(Box::new(snapshot())) });
@@ -215,8 +200,8 @@ fn a_late_event_after_switching_connection_is_not_shown_on_the_new_one() {
 fn an_event_after_the_tab_was_hidden_is_not_kept() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
+    harness.press(Message::RailChosen(Rail::Files));
 
     harness.feed(Event::Ports { session: 3, state: PortsEvent::Snapshot(Box::new(snapshot())) });
 
@@ -227,7 +212,7 @@ fn an_event_after_the_tab_was_hidden_is_not_kept() {
 fn refresh_sends_exactly_one_refresh_command() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
 
     harness.press(Message::PortsRefresh);
@@ -241,7 +226,7 @@ fn refresh_sends_exactly_one_refresh_command() {
 fn retry_sends_one_refresh_and_keeps_the_dimmed_snapshot() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.feed(Event::Ports { session: 3, state: PortsEvent::Snapshot(Box::new(snapshot())) });
     harness.feed(Event::Ports { session: 3, state: PortsEvent::Failing("down".into()) });
     harness.sent();
@@ -257,7 +242,7 @@ fn retry_sends_one_refresh_and_keeps_the_dimmed_snapshot() {
 #[test]
 fn refresh_and_retry_do_nothing_while_no_connection_is_shown() {
     let mut harness = Harness::new();
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
 
     harness.press(Message::PortsRefresh);
@@ -270,27 +255,26 @@ fn refresh_and_retry_do_nothing_while_no_connection_is_shown() {
 fn the_pane_and_filter_are_kept_across_events_and_tab_switches() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.press(Message::PortsViewChosen(PortsPane::Connections));
     harness.press(Message::PortsFilterChanged("ssh".into()));
 
     harness.feed(Event::Ports { session: 3, state: PortsEvent::Snapshot(Box::new(snapshot())) });
     harness.press(Message::TunnelsViewSelected);
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
 
     assert_eq!(harness.app.ports().pane, PortsPane::Connections);
     assert_eq!(harness.app.ports().filter, "ssh");
 }
 
 #[test]
-fn the_show_ports_action_opens_the_drawer_on_ports() {
+fn the_show_ports_action_selects_ports() {
     let mut harness = Harness::new();
 
     harness.press(Message::ActionRequested(Action::ShowPorts));
 
-    assert!(harness.app.drawer().open);
-    assert_eq!(harness.app.drawer().view, DrawerView::Ports);
-    assert!(crate::view::drawer::view(&harness.app).is_some());
+    assert_eq!(harness.app.workspace(), Workspace::Health(HealthSection::Ports));
+    let _ = crate::view::root(&harness.app);
 }
 
 #[test]
@@ -310,12 +294,12 @@ fn a_tick_asks_for_a_refresh_only_while_the_tab_is_visible() {
     harness.press(Message::RefreshTick(RefreshTab::Ports));
     assert!(harness.sent().is_empty(), "hidden tab");
 
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
     harness.press(Message::RefreshTick(RefreshTab::Ports));
     assert_eq!(refreshes(&harness.sent()), [3]);
 
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::RailChosen(Rail::Files));
     harness.sent();
     harness.press(Message::RefreshTick(RefreshTab::Ports));
     assert!(harness.sent().is_empty(), "hidden again");
@@ -325,7 +309,7 @@ fn a_tick_asks_for_a_refresh_only_while_the_tab_is_visible() {
 fn a_tick_for_another_tab_does_not_refresh_ports() {
     let mut harness = with_auto(10);
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
 
     harness.press(Message::RefreshTick(RefreshTab::Health));
@@ -337,7 +321,7 @@ fn a_tick_for_another_tab_does_not_refresh_ports() {
 #[test]
 fn a_tick_without_a_connection_sends_nothing() {
     let mut harness = with_auto(10);
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.sent();
 
     harness.press(Message::RefreshTick(RefreshTab::Ports));
@@ -349,16 +333,16 @@ fn a_tick_without_a_connection_sends_nothing() {
 fn the_timer_runs_only_while_the_tab_is_visible_started_and_auto_is_on() {
     let mut off = Harness::new();
     connect(&mut off, 3, "alpha");
-    off.press(Message::PortsViewSelected);
+    off.press(Message::HealthSectionChosen(HealthSection::Ports));
     assert_eq!(off.app.ports_tick_interval(), None);
 
     let mut on = with_auto(15);
     assert_eq!(on.app.ports_tick_interval(), None, "hidden");
-    on.press(Message::PortsViewSelected);
+    on.press(Message::HealthSectionChosen(HealthSection::Ports));
     assert_eq!(on.app.ports_tick_interval(), None, "visible but no connection, so nothing started");
     connect(&mut on, 3, "alpha");
     assert_eq!(on.app.ports_tick_interval(), Some(Duration::from_secs(15)));
-    on.press(Message::TunnelsViewSelected);
+    on.press(Message::RailChosen(Rail::Files));
     assert_eq!(on.app.ports_tick_interval(), None, "hidden again");
 }
 
@@ -366,7 +350,7 @@ fn the_timer_runs_only_while_the_tab_is_visible_started_and_auto_is_on() {
 fn the_timer_slows_down_while_failing() {
     let mut harness = with_auto(10);
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
 
     harness.feed(Event::Ports { session: 3, state: PortsEvent::Failing("down".into()) });
     assert_eq!(harness.app.ports_tick_interval(), Some(Duration::from_secs(30)));
@@ -378,7 +362,7 @@ fn the_timer_slows_down_while_failing() {
 fn the_subscription_builds_while_the_timer_runs() {
     let mut harness = with_auto(10);
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
 
     assert_eq!(harness.app.ports_tick_interval(), Some(Duration::from_secs(10)));
     let _ = harness.app.subscription();

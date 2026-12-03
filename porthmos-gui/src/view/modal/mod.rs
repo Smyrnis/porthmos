@@ -206,6 +206,13 @@ fn conflict_buttons<'a>(diff: &DiffPane, palette: &Palette) -> Element<'a, Messa
     }
 }
 
+pub fn vertical_place(modal: Option<&Modal>) -> alignment::Vertical {
+    match modal {
+        Some(Modal::Snippet { .. } | Modal::SnippetRun(_)) => alignment::Vertical::Top,
+        _ => alignment::Vertical::Center,
+    }
+}
+
 pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
     let palette = app.palette();
     let (title, content, buttons) = match app.modal()? {
@@ -455,7 +462,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         .width(Length::Fill)
         .height(Length::Fill)
         .align_x(alignment::Horizontal::Center)
-        .align_y(alignment::Vertical::Center);
+        .align_y(vertical_place(app.modal()));
     Some(stack![backdrop, placed].into())
 }
 

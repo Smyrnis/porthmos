@@ -1,31 +1,26 @@
 use std::time::Duration;
 
 use iced::Subscription;
-use porthmos_core::i18n::label as tr;
 use porthmos_core::{Command, Privilege, RefreshTab, ServiceVerb, ServicesState as ServicesEvent, SessionId, UnitName};
 
 use super::{App, Message};
-use crate::drawer::DrawerView;
 use crate::logs_view::SourceKind;
 use crate::modal::Modal;
 use crate::refresh;
 use crate::services_view::{ActionState, action_state, status_allowed};
+use crate::workspace::{HealthSection, Workspace};
 
 impl App {
     pub fn services(&self) -> &crate::services_view::ServicesState {
         &self.services
     }
 
-    pub fn services_tab_label(&self) -> String {
-        tr("Services")
-    }
-
     fn services_visible(&self) -> bool {
-        self.drawer.open && self.drawer.view == DrawerView::Services
+        self.workspace == Workspace::Health(HealthSection::Services)
     }
 
     pub(in crate::app) fn show_services(&mut self) {
-        self.show_bottom(DrawerView::Services);
+        self.show_health_section(HealthSection::Services);
     }
 
     pub(in crate::app) fn sync_services(&mut self) {

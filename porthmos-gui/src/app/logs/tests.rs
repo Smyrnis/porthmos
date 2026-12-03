@@ -3,11 +3,12 @@ use porthmos_core::{
 };
 
 use crate::app::Message;
-use crate::drawer::DrawerView;
 use crate::logs_view::{LogStatus, SourceKind};
 use crate::settings_view::GuiSettings;
 use crate::shortcuts::Action;
 use crate::testing::Harness;
+use crate::view::rail::Rail;
+use crate::workspace::{HealthSection, Workspace};
 
 fn connect(harness: &mut Harness, session: u64, name: &str) {
     harness.feed(Event::Connected { session, name: name.to_string(), shell_available: false });
@@ -394,36 +395,26 @@ fn lowering_the_line_cap_in_settings_trims_the_buffer_at_once() {
 }
 
 #[test]
-fn the_log_keeps_running_when_the_drawer_shows_another_tab() {
+fn the_log_keeps_running_while_another_view_is_shown() {
     let mut harness = ready();
-    harness.press(Message::LogsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowLogs));
     started(&mut harness);
     harness.sent();
 
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::RailChosen(Rail::Files));
 
     assert!(stops(&harness.sent()).is_empty());
     assert!(harness.app.logs().running.is_some());
 }
 
 #[test]
-fn the_show_logs_action_opens_the_drawer_on_logs() {
+fn the_show_logs_action_selects_logs() {
     let mut harness = Harness::new();
 
     harness.press(Message::ActionRequested(Action::ShowLogs));
 
-    assert!(harness.app.drawer().open);
-    assert_eq!(harness.app.drawer().view, DrawerView::Logs);
-    assert!(crate::view::drawer::view(&harness.app).is_some());
-}
-
-#[test]
-fn the_logs_entry_follows_ports_in_the_strip() {
-    let harness = Harness::new();
-
-    let labels = crate::view::drawer::strip_labels(&harness.app);
-
-    assert_eq!(&labels[3..7], ["Health", "Services", "Ports", "Logs"]);
+    assert_eq!(harness.app.workspace(), Workspace::Logs);
+    let _ = crate::view::root(&harness.app);
 }
 
 #[test]
@@ -485,7 +476,7 @@ fn scrolling_up_stops_following_and_the_end_resumes_it() {
 #[test]
 fn the_buffer_and_the_reason_stay_shown_after_the_only_connection_is_lost() {
     let mut harness = Harness::new();
-    harness.press(Message::LogsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowLogs));
     assert!(!harness.app.logs_shown());
     connect(&mut harness, 3, "alpha");
     assert!(harness.app.logs_shown());
@@ -502,9 +493,9 @@ fn the_buffer_and_the_reason_stay_shown_after_the_only_connection_is_lost() {
 }
 
 #[test]
-fn the_list_exists_only_with_a_connection_a_shown_logs_tab_and_lines_to_show() {
+fn logs_follow_only_while_the_logs_view_is_shown() {
     let mut harness = Harness::new();
-    harness.press(Message::LogsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowLogs));
     assert!(!harness.app.logs_list_present());
 
     connect(&mut harness, 3, "alpha");
@@ -523,7 +514,7 @@ fn the_list_exists_only_with_a_connection_a_shown_logs_tab_and_lines_to_show() {
     harness.feed(Event::Log { id, state: batch(&["b"], 0) });
     assert!(harness.app.logs_list_present());
 
-    harness.press(Message::HealthViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Overview));
     assert!(!harness.app.logs_list_present());
 }
 
@@ -678,7 +669,7 @@ fn showing_the_first_of_two_tabs_with_lines() -> Harness {
     let (mut harness, first, second) = two_running_tabs();
     harness.feed(Event::Log { id: first, state: batch(&["a", "b"], 0) });
     harness.feed(Event::Log { id: second, state: batch(&["c", "d"], 0) });
-    harness.press(Message::LogsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowLogs));
     harness.press(Message::LogsTabSelected(0));
     harness.press(Message::LogsTabSelected(1));
     harness
@@ -844,7 +835,7 @@ fn the_list_is_absent_when_the_filter_matches_nothing_and_back_when_it_does() {
     let mut harness = ready();
     let id = started(&mut harness);
     harness.feed(Event::Log { id, state: batch(&["disk a", "net b"], 0) });
-    harness.press(Message::LogsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowLogs));
     assert!(harness.app.logs_list_present());
 
     harness.press(Message::LogsFilterChanged("zzz".into()));
@@ -898,7 +889,7 @@ fn the_list_snaps_to_the_end_when_the_view_grows_back_from_nothing() {
     let mut harness = ready();
     let id = started(&mut harness);
     harness.feed(Event::Log { id, state: batch(&["disk a", "net b"], 0) });
-    harness.press(Message::LogsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowLogs));
     harness.app.logs.active_mut().set_filter_text("zzz".into());
     let _ = harness.app.logs_snap();
     assert!(!harness.app.logs_list_present());
@@ -1097,8 +1088,7 @@ fn choosing_it_opens_the_logs_and_starts_the_file_on_that_session() {
     assert_eq!(started.len(), 1);
     assert_eq!(started[0].1, 3);
     assert_eq!(started[0].2, LogSource::File("/srv/other.log".to_string()));
-    assert_eq!(harness.app.drawer().view, DrawerView::Logs);
-    assert!(harness.app.drawer().open);
+    assert_eq!(harness.app.workspace(), Workspace::Logs);
 }
 
 #[test]
@@ -1218,7 +1208,7 @@ fn choosing_follow_as_log_from_a_menu_that_did_not_offer_it_does_nothing() {
     harness.press(Message::MenuItemChosen(crate::menus::MenuItem::FollowAsLog));
 
     assert!(starts(&harness.sent()).is_empty());
-    assert_ne!(harness.app.drawer().view, DrawerView::Logs);
+    assert_ne!(harness.app.workspace(), Workspace::Logs);
     assert!(harness.app.log_tabs().active().is_pristine());
 }
 

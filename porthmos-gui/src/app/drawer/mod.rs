@@ -149,6 +149,7 @@ impl App {
 
     fn show_new_terminal(&mut self) -> TerminalId {
         self.dismiss_inline_editors();
+        self.keep_bottom_panel_on_screen();
         let id = self.drawer.allocate_id();
         self.drawer.view = DrawerView::Terminals;
         self.drawer.open = true;
@@ -270,7 +271,7 @@ impl App {
     }
 
     pub(in crate::app) fn terminal_has_keys(&self) -> bool {
-        self.workspace.shows_files()
+        self.workspace.shows_tabs()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
@@ -283,7 +284,7 @@ impl App {
     }
 
     fn ended_terminal_is_focused(&self) -> bool {
-        self.workspace.shows_files()
+        self.workspace.shows_tabs()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
@@ -307,7 +308,7 @@ impl App {
 
     pub(in crate::app) fn exited_terminal_chord(&mut self, press: &KeyPress) -> Option<Task<Message>> {
         let exited = self.drawer.active_pane().is_some_and(|pane| pane.exited.is_some());
-        let free = self.workspace.shows_files()
+        let free = self.workspace.shows_tabs()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
@@ -793,7 +794,7 @@ impl App {
 
     pub(in crate::app) fn show_bottom(&mut self, view: DrawerView) {
         self.dismiss_inline_editors();
-        self.set_workspace(Workspace::Files);
+        self.keep_bottom_panel_on_screen();
         self.drawer.view = view;
         self.drawer.open = true;
         self.drawer.focused = view == DrawerView::Terminals && self.drawer.active_pane().is_some();
@@ -806,7 +807,7 @@ impl App {
     }
 
     pub(in crate::app) fn toggle_transfers(&mut self) {
-        if self.workspace.shows_files() && self.bottom_view() == Some(DrawerView::Transfers) {
+        if self.workspace.shows_tabs() && self.bottom_view() == Some(DrawerView::Transfers) {
             self.toggle_terminal();
         } else {
             self.show_transfers();
@@ -824,7 +825,7 @@ impl App {
     }
 
     pub(crate) fn toggle_terminal(&mut self) {
-        if !self.workspace.shows_files() {
+        if !self.workspace.shows_tabs() {
             self.set_workspace(Workspace::Files);
             self.drawer.open = false;
         } else if self.drawer.open {
@@ -850,7 +851,7 @@ impl App {
 
     pub(in crate::app) fn focus_terminal(&mut self) {
         if self.drawer.active_pane().is_some() || !self.drawer.wanted.is_empty() {
-            self.set_workspace(Workspace::Files);
+            self.keep_bottom_panel_on_screen();
             self.dismiss_inline_editors();
             self.drawer.view = DrawerView::Terminals;
             self.drawer.open = true;

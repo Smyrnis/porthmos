@@ -1,5 +1,5 @@
 use super::Rail;
-use crate::workspace::Workspace;
+use crate::workspace::{HealthSection, Workspace};
 
 #[test]
 fn the_rail_has_settings_last_and_marks_one_view_active() {
@@ -8,13 +8,14 @@ fn the_rail_has_settings_last_and_marks_one_view_active() {
     for view in [
         Workspace::Files,
         Workspace::Connections,
-        Workspace::Health,
+        Workspace::Health(HealthSection::Overview),
+        Workspace::Health(HealthSection::Ports),
         Workspace::Logs,
         Workspace::Keys,
         Workspace::Snippets,
         Workspace::Settings,
     ] {
-        let marked = Rail::ALL.iter().filter(|rail| rail.view() == Some(view)).count();
+        let marked = Rail::ALL.iter().filter(|rail| rail.shows(view)).count();
         assert_eq!(marked, 1, "{view:?}");
     }
 }

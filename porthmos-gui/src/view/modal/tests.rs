@@ -130,3 +130,11 @@ fn the_properties_overlay_builds_in_a_tiny_window() {
 
     assert!(overlay(&harness.app).is_some());
 }
+
+#[test]
+fn the_snippet_dialogs_keep_their_top_while_they_grow() {
+    let draft = Box::new(crate::snippet_form::SnippetDraft::default());
+    let form = Modal::Snippet { draft, problem: None };
+    assert_eq!(super::vertical_place(Some(&form)), iced::alignment::Vertical::Top);
+    assert_eq!(super::vertical_place(None), iced::alignment::Vertical::Center);
+}

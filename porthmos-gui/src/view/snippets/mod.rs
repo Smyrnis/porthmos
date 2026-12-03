@@ -82,10 +82,14 @@ pub fn elapsed_text(result: &SnippetResult) -> String {
 
 fn snippet_row<'a>(snippet: &'a Snippet, palette: &Palette) -> Element<'a, Message> {
     let tags = snippet.tags.iter().map(|tag| format!("#{tag}")).collect::<Vec<_>>().join(" ");
-    let line = row![
+    let about = row![
         container(bold_label(fit(&snippet.name, NAME_CELLS), palette.fg_bright)).width(Length::Fixed(NAME_WIDTH)),
         container(label(fit(&tags, TAG_CELLS), palette.fg_muted)).width(Length::Fixed(TAG_WIDTH)),
-        container(label(fit(&first_line(&snippet.command), COMMAND_CELLS), palette.fg_dim)).width(Length::Fill),
+        label(fit(&first_line(&snippet.command), COMMAND_CELLS), palette.fg_dim),
+    ]
+    .spacing(SM);
+    let line = row![
+        container(about).width(Length::Fill).clip(true),
         text_button(&tr("Run"), Some(Message::SnippetRunRequested(snippet.name.clone())), Look::Normal, palette),
         compact_button(&tr("Edit"), Some(Message::SnippetFormRequested(Some(snippet.name.clone()))), palette),
         compact_button(&tr("Delete"), Some(Message::SnippetDeleteRequested(snippet.name.clone())), palette),

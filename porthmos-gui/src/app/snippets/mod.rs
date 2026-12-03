@@ -7,6 +7,7 @@ use crate::drawer::{DrawerView, TerminalSource};
 use crate::modal::Modal;
 use crate::snippet_form::{DraftChange, SnippetDraft};
 use crate::snippets_view::{RunDialog, RunView, SnippetsState, TargetInfo, TargetMode};
+use crate::workspace::Workspace;
 
 #[derive(Default)]
 pub(in crate::app) struct SnippetFeed {
@@ -20,10 +21,6 @@ impl App {
         &self.snippet_feed.state
     }
 
-    pub fn snippets_tab_label(&self) -> String {
-        tr("Snippets")
-    }
-
     pub(in crate::app) fn snippets_arrived(&mut self, rows: Vec<Snippet>) {
         self.snippet_feed.state.apply_list(rows);
     }
@@ -33,7 +30,7 @@ impl App {
     }
 
     pub(in crate::app) fn show_snippets(&mut self) {
-        self.show_bottom(DrawerView::Snippets);
+        self.show_view(Workspace::Snippets);
     }
 
     pub(in crate::app) fn snippet_form_requested(&mut self, original: Option<String>) {
@@ -169,6 +166,7 @@ impl App {
         let Some(session) = self.sessions.by_name(connection).map(|session| session.id) else {
             return self.push_notice(Severity::Warning, tr("Connect to a server first"));
         };
+        self.keep_bottom_panel_on_screen();
         self.drawer.view = DrawerView::Terminals;
         self.drawer.open = true;
         self.drawer.focused = true;

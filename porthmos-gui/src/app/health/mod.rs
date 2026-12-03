@@ -1,22 +1,17 @@
 use std::time::Duration;
 
 use iced::Subscription;
-use porthmos_core::i18n::label as tr;
 use porthmos_core::{Command, MonitorState, Nice, ProcessSignal, RefreshTab, SessionId};
 
 use super::{App, Message};
-use crate::drawer::DrawerView;
 use crate::health_view::{ActionState, HealthState, action_state};
 use crate::modal::Modal;
 use crate::refresh;
+use crate::workspace::{HealthSection, Workspace};
 
 impl App {
     pub fn health(&self) -> &HealthState {
         &self.health
-    }
-
-    pub fn health_tab_label(&self) -> String {
-        tr("Health")
     }
 
     pub fn health_target(&self) -> Option<SessionId> {
@@ -29,11 +24,11 @@ impl App {
     }
 
     pub(in crate::app) fn show_health(&mut self) {
-        self.show_bottom(DrawerView::Health);
+        self.show_health_section(HealthSection::Overview);
     }
 
     pub(in crate::app) fn sync_monitor(&mut self) {
-        let visible = self.drawer.open && self.drawer.view == DrawerView::Health;
+        let visible = self.workspace == Workspace::Health(HealthSection::Overview);
         let wanted = if visible { self.health_target() } else { None };
         if wanted == self.health.started {
             return;
@@ -52,7 +47,7 @@ impl App {
     }
 
     fn health_visible(&self) -> bool {
-        self.drawer.open && self.drawer.view == DrawerView::Health
+        self.workspace == Workspace::Health(HealthSection::Overview)
     }
 
     pub(in crate::app) fn health_refresh(&mut self) {

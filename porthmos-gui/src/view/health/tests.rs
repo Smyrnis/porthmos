@@ -5,9 +5,13 @@ use porthmos_core::{
     PROCESS_ACTION_MAX_AGE, ProcessSort,
 };
 
+use crate::theme::{Palette, ThemeSettings};
+use porthmos_core::theme::ColorScheme;
+
 use super::*;
 use crate::health_view::tests::{process, snapshot};
 use crate::testing::Harness;
+use crate::workspace::HealthSection;
 
 fn connect(harness: &mut Harness, session: u64, name: &str) {
     harness.feed(Event::Connected { session, name: name.to_string(), shell_available: false });
@@ -50,7 +54,7 @@ fn shown_in(harness: &mut Harness, state: Option<MonitorState>) {
 #[test]
 fn the_tab_builds_in_every_state() {
     let mut harness = Harness::new();
-    harness.press(crate::app::Message::HealthViewSelected);
+    harness.press(crate::app::Message::HealthSectionChosen(HealthSection::Overview));
     shown_in(&mut harness, None);
 
     connect(&mut harness, 3, "alpha");
@@ -98,7 +102,7 @@ fn pressed(press: &Option<crate::app::Message>) -> Option<String> {
 
 fn watching(harness: &mut Harness) {
     connect(harness, 3, "alpha");
-    harness.press(crate::app::Message::HealthViewSelected);
+    harness.press(crate::app::Message::HealthSectionChosen(HealthSection::Overview));
     shown_in(harness, Some(MonitorState::Snapshot(Box::new(full()))));
     harness.press(crate::app::Message::HealthProcessSelected(10));
 }
@@ -144,7 +148,7 @@ fn another_users_process_has_no_press_message_and_the_needs_root_tooltip_and_no_
     let mut other = full();
     other.processes[0].uid = 33;
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::HealthViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Overview));
     shown_in(&mut harness, Some(MonitorState::Snapshot(Box::new(other))));
     let state = harness.app.health();
     let live = state.snapshot().expect("the table");
@@ -191,7 +195,7 @@ fn the_summary_is_drawn_in_the_dim_palette_only_while_updating_has_failed() {
 fn the_first_event_of_a_pair_shows_unknown_cpu_and_rates_until_the_second_fills_them_in() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(crate::app::Message::HealthViewSelected);
+    harness.press(crate::app::Message::HealthSectionChosen(HealthSection::Overview));
     let mut first = full();
     first.cpu.percent = None;
     first.interfaces[0].rx_per_second = None;
@@ -214,7 +218,7 @@ fn the_first_event_of_a_pair_shows_unknown_cpu_and_rates_until_the_second_fills_
 fn a_failure_after_a_snapshot_and_a_failure_with_none_both_build() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(crate::app::Message::HealthViewSelected);
+    harness.press(crate::app::Message::HealthSectionChosen(HealthSection::Overview));
     shown_in(&mut harness, Some(MonitorState::Failing("early".into())));
     shown_in(&mut harness, Some(MonitorState::Snapshot(Box::new(full()))));
     shown_in(&mut harness, Some(MonitorState::Failing("late".into())));
@@ -288,4 +292,22 @@ fn a_failing_update_keeps_the_retry_first_reason_even_when_the_kept_list_is_also
         assert!(press.is_none());
         assert_eq!(tooltip, reason, "{message:?}");
     }
+}
+
+#[test]
+fn load_never_colours_a_metric() {
+    for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
+        let palette = Palette::new(&ThemeSettings::default().with_scheme(scheme));
+        assert_eq!(meter_color(&palette), palette.idle);
+    }
+    assert_eq!(load_word(Gauge::Load, 0.05), None);
+    assert_eq!(load_word(Gauge::Load, 0.99), Some("High".to_string()));
+    assert_eq!(load_word(Gauge::Space, 0.05), None);
+    assert_eq!(load_word(Gauge::Space, 0.99), Some("Full".to_string()));
+}
+
+#[test]
+fn the_overview_stacks_when_the_two_columns_do_not_fit() {
+    assert!(stacks_summary(SUMMARY_WIDTH + 300.0));
+    assert!(!stacks_summary(1000.0));
 }

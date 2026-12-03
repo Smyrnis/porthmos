@@ -3,7 +3,7 @@ use iced::Task;
 use super::{App, Message};
 use crate::geometry::{Frame, agent_needs, frame};
 use crate::view::rail::Rail;
-use crate::workspace::Workspace;
+use crate::workspace::{HealthSection, Workspace};
 
 impl App {
     pub fn workspace(&self) -> Workspace {
@@ -38,6 +38,22 @@ impl App {
         self.workspace = next;
     }
 
+    pub(in crate::app) fn show_view(&mut self, next: Workspace) {
+        self.set_workspace(next);
+        self.drawer.focused = false;
+        self.history_focused = false;
+    }
+
+    pub(in crate::app) fn show_health_section(&mut self, section: HealthSection) {
+        self.show_view(Workspace::Health(section));
+    }
+
+    pub(in crate::app) fn keep_bottom_panel_on_screen(&mut self) {
+        if !self.workspace.shows_tabs() {
+            self.set_workspace(Workspace::Files);
+        }
+    }
+
     pub(in crate::app) fn toggle_side(&mut self) {
         self.side_wanted = !self.side_wanted;
     }
@@ -46,7 +62,10 @@ impl App {
         if !self.modals.is_empty() || self.closing {
             return Task::none();
         }
-        if !matches!(rail, Rail::Connections | Rail::Settings) {
+        if rail == Rail::Health && rail.shows(self.workspace) {
+            return Task::none();
+        }
+        if matches!(rail, Rail::Files | Rail::Terminal | Rail::Tunnels) {
             self.set_workspace(Workspace::Files);
         }
         if let Some(action) = rail.action() {

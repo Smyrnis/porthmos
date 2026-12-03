@@ -4,7 +4,7 @@ use crate::geometry::SideWish;
 const ALL: [Workspace; 8] = [
     Workspace::Files,
     Workspace::Connections,
-    Workspace::Health,
+    Workspace::Health(HealthSection::Overview),
     Workspace::Logs,
     Workspace::Keys,
     Workspace::Snippets,
@@ -31,7 +31,7 @@ fn connection_tabs_show_where_a_connection_matters() {
 #[test]
 fn three_views_need_the_side_panel_and_the_rest_follow_the_wish() {
     for view in ALL {
-        let needs = matches!(view, Workspace::Connections | Workspace::Health | Workspace::Settings);
+        let needs = matches!(view, Workspace::Connections | Workspace::Health(_) | Workspace::Settings);
         let (wanted, unwanted) =
             if needs { (SideWish::Required, SideWish::Required) } else { (SideWish::Shown, SideWish::Hidden) };
         assert_eq!(view.side_wish(true), wanted, "{view:?}");

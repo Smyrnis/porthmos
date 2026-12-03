@@ -5,6 +5,7 @@ use crate::app::Message;
 use crate::ports_view::PortsPane;
 use crate::ports_view::tests::snapshot;
 use crate::testing::Harness;
+use crate::workspace::HealthSection;
 
 fn connect(harness: &mut Harness, session: u64, name: &str) {
     harness.feed(Event::Connected { session, name: name.to_string(), shell_available: false });
@@ -25,7 +26,7 @@ fn shown_in(harness: &mut Harness, state: Option<PortsEvent>) {
 #[test]
 fn the_tab_builds_in_every_state() {
     let mut harness = Harness::new();
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     shown_in(&mut harness, None);
 
     connect(&mut harness, 3, "alpha");
@@ -56,7 +57,7 @@ fn the_tab_builds_in_every_state() {
 fn a_snapshot_with_problems_and_a_huge_number_of_sockets_builds() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     let mut big = snapshot();
     big.problems = vec![porthmos_core::PortsSection::Sockets, porthmos_core::PortsSection::Interfaces];
     let template = big.listening[0].clone();
@@ -86,7 +87,7 @@ fn the_filter_narrows_the_socket_rows_and_ignores_case() {
 fn the_filter_does_not_apply_to_interfaces() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha");
-    harness.press(Message::PortsViewSelected);
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
     harness.press(Message::PortsFilterChanged("no such socket".into()));
     harness.press(Message::PortsViewChosen(PortsPane::Interfaces));
 
@@ -133,4 +134,16 @@ fn a_cut_address_or_owner_offers_its_whole_text_as_a_tooltip_and_a_short_one_off
     assert_eq!(owner_tooltip(0, &short), None);
     assert_eq!(owner_tooltip(1000, &unknown), Some(porthmos_core::i18n::text("gui.ports.run_as_root")));
     assert_eq!(owner_tooltip(0, &unknown), None);
+}
+
+#[test]
+fn an_unknown_process_is_explained() {
+    let mut all = snapshot();
+    assert!(hidden_owner_hint(&all).is_some_and(|hint| hint.contains("cannot see")));
+
+    for socket in all.listening.iter_mut().chain(all.connections.iter_mut()) {
+        socket.owner = Some((1, "x".to_string()));
+    }
+
+    assert_eq!(hidden_owner_hint(&all), None);
 }

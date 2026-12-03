@@ -300,3 +300,15 @@ fn send_to_terminal_needs_exactly_one_connected_target_that_runs_commands() {
     assert_eq!(dialog("df", TargetChoice::Chosen(set(&["a", "b"]))).send_target(), None);
     assert_eq!(dialog("df", TargetChoice::Connected).send_target(), None);
 }
+
+#[test]
+fn a_run_that_failed_opens_its_output_by_itself() {
+    let targets = list(&["ok", "bad"]);
+    let mut view = RunView::new(1, "disk", "df -h", &targets);
+
+    view.apply_outcome(1, "ok", SnippetOutcome::Finished(result(Some(0), "fine", "")));
+    view.apply_outcome(1, "bad", SnippetOutcome::Finished(result(Some(2), "", "no such folder")));
+
+    assert!(!view.rows[0].expanded);
+    assert!(view.rows[1].expanded);
+}

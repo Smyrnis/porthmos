@@ -11,6 +11,7 @@ use crate::shortcuts::Action;
 use crate::snippet_form::DraftChange;
 use crate::snippets_view::{RunPhase, TargetMode};
 use crate::testing::{Harness, shell_pipe};
+use crate::workspace::Workspace;
 
 fn saved(name: &str, protocol: &str) -> ConnectionEntry {
     ConnectionEntry {
@@ -85,17 +86,13 @@ fn finished(status: u32) -> SnippetOutcome {
 }
 
 #[tokio::test]
-async fn the_snippets_entry_closes_the_strip_and_the_action_opens_it_without_a_terminal() {
+async fn the_snippets_action_opens_the_view_without_a_terminal() {
     let mut harness = Harness::new();
-    let labels = crate::view::drawer::strip_labels(&harness.app);
-    assert_eq!(labels[labels.len() - 2], "Snippets");
-
     harness.press(Message::ActionRequested(Action::ShowSnippets));
 
-    assert!(harness.app.drawer().open);
-    assert_eq!(harness.app.drawer().view, DrawerView::Snippets);
+    assert_eq!(harness.app.workspace(), Workspace::Snippets);
     assert!(!harness.app.terminal_has_keys());
-    assert!(crate::view::drawer::view(&harness.app).is_some());
+    let _ = crate::view::root(&harness.app);
 }
 
 #[tokio::test]
@@ -206,7 +203,7 @@ async fn the_run_dialog_defaults_to_the_connected_ones_and_runs_them() {
 
     assert!(harness.app.modal().is_none());
     assert_eq!(runs(&harness.sent()), vec![(1, "df -h".to_string(), vec!["alpha".to_string()])]);
-    assert_eq!(harness.app.drawer().view, DrawerView::Snippets);
+    assert_eq!(harness.app.workspace(), Workspace::Snippets);
     let run = harness.app.snippets().run.as_ref().expect("a run view");
     assert_eq!(run.rows.len(), 1);
 }
@@ -311,7 +308,7 @@ async fn outcomes_of_a_replaced_run_are_ignored() {
 }
 
 #[tokio::test]
-async fn row_toggle_and_copy_all_work_and_the_drawer_builds_with_every_phase() {
+async fn row_toggle_and_copy_all_work_and_the_view_builds_with_every_phase() {
     let mut harness = ready(vec![snippet("disk", "df -h")]);
     connect(&mut harness, 3, "alpha");
     harness.press(Message::SnippetRunRequested("disk".to_string()));
@@ -325,11 +322,12 @@ async fn row_toggle_and_copy_all_work_and_the_drawer_builds_with_every_phase() {
         outcome: SnippetOutcome::Unsupported(porthmos_core::Message::new("no")),
     });
 
+    assert!(harness.app.snippets().run.as_ref().unwrap().rows[0].expanded);
     harness.press(Message::SnippetRowToggled("alpha".to_string()));
     let _ = harness.app.update(Message::SnippetCopyAll);
 
-    assert!(harness.app.snippets().run.as_ref().unwrap().rows[0].expanded);
-    assert!(crate::view::drawer::view(&harness.app).is_some());
+    assert!(!harness.app.snippets().run.as_ref().unwrap().rows[0].expanded);
+    let _ = crate::view::root(&harness.app);
 }
 
 #[tokio::test]
@@ -410,4 +408,25 @@ async fn send_to_terminal_writes_straight_into_an_open_terminal_of_that_connecti
     assert_eq!(typed, b"df -h");
     assert_eq!(harness.app.drawer().view, DrawerView::Terminals);
     assert!(harness.sent().iter().all(|command| !matches!(command, Command::OpenTerminal { .. })));
+}
+
+#[tokio::test]
+async fn running_a_snippet_in_the_terminal_keeps_the_snippets_view() {
+    let mut harness = ready(vec![snippet("disk", "df -h")]);
+    connect(&mut harness, 3, "alpha");
+    harness.press(Message::ActionRequested(Action::ShowSnippets));
+    harness.press(Message::SnippetRunRequested("disk".to_string()));
+
+    harness.press(Message::SnippetSendRequested);
+
+    assert_eq!(harness.app.workspace(), Workspace::Snippets);
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Terminals));
+    assert!(harness.app.drawer().focused);
+}
+
+#[test]
+fn the_bottom_panel_has_three_fixed_tabs_after_the_terminals() {
+    let harness = Harness::new();
+
+    assert_eq!(crate::view::drawer::strip_labels(&harness.app), ["Transfers", "Tunnels", "History"]);
 }

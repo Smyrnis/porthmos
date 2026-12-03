@@ -56,7 +56,7 @@ use crate::transfers::{QueuePane, RowButton, TransferState, transfer_command};
 use crate::update_view::UpdateView;
 use crate::view::rail::Rail;
 use crate::window_memory::WindowMemory;
-use crate::workspace::Workspace;
+use crate::workspace::{HealthSection, Workspace};
 
 const PERMISSION_BITS: u32 = 0o7777;
 const UNKNOWN_MODE: u32 = 0o644;
@@ -322,8 +322,8 @@ pub enum Message {
     TransfersViewSelected,
     HistoryViewSelected,
     TunnelsViewSelected,
-    SnippetsViewSelected,
     KeysViewSelected,
+    HealthSectionChosen(HealthSection),
     KeyGenerateRequested,
     KeyImportRequested,
     KeyImportPicked(Option<std::path::PathBuf>),
@@ -351,7 +351,6 @@ pub enum Message {
     SnippetRowToggled(String),
     SnippetCopyAll,
     SnippetDeleteRequested(String),
-    HealthViewSelected,
     HealthSessionChosen(String),
     HealthFilterChanged(String),
     HealthSortChosen(porthmos_core::ProcessSort),
@@ -362,8 +361,6 @@ pub enum Message {
     HealthKillRequested,
     HealthReniceRequested,
     HealthReniceChanged(String),
-    ServicesViewSelected,
-    ContainersViewSelected,
     ContainersRefresh,
     ContainersFilterChanged(String),
     ContainersStatusFilterChanged(porthmos_core::ContainerFilter),
@@ -378,8 +375,6 @@ pub enum Message {
     ServiceSelected(String),
     ServiceStatusRequested,
     ServiceActionRequested(porthmos_core::ServiceVerb),
-    PortsViewSelected,
-    LogsViewSelected,
     LogsTabSelected(usize),
     LogsTabAdded,
     LogsTabClosed(usize),
@@ -1344,7 +1339,7 @@ impl App {
             }
         };
         self.show_next_conflict();
-        let left_a_page = matches!(workspace_before, Workspace::Connections | Workspace::Settings | Workspace::Search)
+        let left_a_page = workspace_before != Workspace::Files
             && self.workspace != workspace_before
             && self.workspace != Workspace::Search
             && self.tool.is_none()
@@ -1798,7 +1793,6 @@ impl App {
             Message::TransfersViewSelected => self.show_transfers(),
             Message::HistoryViewSelected => return self.show_history(),
             Message::TunnelsViewSelected => self.show_tunnels(),
-            Message::SnippetsViewSelected => self.show_snippets(),
             Message::KeysViewSelected => self.show_keys(),
             Message::KeyGenerateRequested => self.key_generate_requested(),
             Message::KeyImportRequested => return self.key_import_requested(),
@@ -1827,7 +1821,7 @@ impl App {
             Message::SnippetRowToggled(name) => self.snippet_row_toggled(&name),
             Message::SnippetCopyAll => return self.snippet_copy_all(),
             Message::SnippetDeleteRequested(name) => self.modals.push(Modal::ConfirmDeleteSnippet { name }),
-            Message::HealthViewSelected => self.show_health(),
+            Message::HealthSectionChosen(section) => self.show_health_section(section),
             Message::HealthSessionChosen(name) => self.health_session_chosen(name),
             Message::HealthFilterChanged(text) => self.health.filter = text,
             Message::HealthSortChosen(sort) => self.health.sort = sort,
@@ -1839,8 +1833,6 @@ impl App {
             Message::HealthKillRequested => self.health_signal_requested(porthmos_core::ProcessSignal::Kill),
             Message::HealthReniceRequested => self.health_renice_requested(),
             Message::HealthReniceChanged(text) => self.health_renice_changed(text),
-            Message::ServicesViewSelected => self.show_services(),
-            Message::ContainersViewSelected => self.show_containers(),
             Message::ContainersRefresh => self.containers_refresh(),
             Message::ContainersFilterChanged(text) => self.containers.filter = text,
             Message::ContainersStatusFilterChanged(status) => self.containers.status = status,
@@ -1854,8 +1846,6 @@ impl App {
             Message::ServiceSelected(name) => self.services.select(name),
             Message::ServiceStatusRequested => self.service_status_requested(),
             Message::ServiceActionRequested(verb) => self.service_action_requested(verb),
-            Message::PortsViewSelected => self.show_ports(),
-            Message::LogsViewSelected => self.show_logs(),
             Message::AgentToggled => self.toggle_agent(),
             Message::AgentSelectorOpened => self.agent_selector_opened(),
             Message::AgentModelPicked(provider, model) => self.agent_model_picked(provider, model),

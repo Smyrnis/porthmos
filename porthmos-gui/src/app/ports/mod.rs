@@ -1,28 +1,23 @@
 use std::time::Duration;
 
 use iced::Subscription;
-use porthmos_core::i18n::label as tr;
 use porthmos_core::{Command, PortsState as PortsEvent, RefreshTab, SessionId};
 
 use super::{App, Message};
-use crate::drawer::DrawerView;
 use crate::refresh;
+use crate::workspace::{HealthSection, Workspace};
 
 impl App {
     pub fn ports(&self) -> &crate::ports_view::PortsState {
         &self.ports
     }
 
-    pub fn ports_tab_label(&self) -> String {
-        tr("Ports")
-    }
-
     fn ports_visible(&self) -> bool {
-        self.drawer.open && self.drawer.view == DrawerView::Ports
+        self.workspace == Workspace::Health(HealthSection::Ports)
     }
 
     pub(in crate::app) fn show_ports(&mut self) {
-        self.show_bottom(DrawerView::Ports);
+        self.show_health_section(HealthSection::Ports);
     }
 
     pub(in crate::app) fn sync_ports(&mut self) {

@@ -7,7 +7,7 @@ use porthmos_core::{NetInterface, PortsSnapshot, PortsState as PortsEvent, Socke
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM};
 use super::text_fit::{fit, full_text_hint};
-use super::{hairline_across, label};
+use super::{hairline_across, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::geometry::ROW_HEIGHT;
 use crate::ports_view::{
@@ -36,6 +36,15 @@ pub fn shows_session_picker(app: &App) -> bool {
 
 pub fn shows_filter(pane: PortsPane) -> bool {
     pane != PortsPane::Interfaces
+}
+
+pub fn hidden_owner_hint(snapshot: &PortsSnapshot) -> Option<String> {
+    snapshot
+        .listening
+        .iter()
+        .chain(&snapshot.connections)
+        .any(|socket| socket.owner.is_none())
+        .then(|| i18n::text("gui.ports.hidden_owner"))
 }
 
 pub fn shown_listening<'a>(state: &PortsState, snapshot: &'a PortsSnapshot) -> Vec<&'a Socket> {
@@ -213,7 +222,12 @@ fn snapshot_page<'a>(
     if let Some(partial) = partial(snapshot, palette) {
         page = page.push(partial);
     }
-    page.push(tables(state, snapshot, state.failing(), palette)).into()
+    let hint = hidden_owner_hint(snapshot).filter(|_| state.pane != PortsPane::Interfaces);
+    page = page.push(container(tables(state, snapshot, state.failing(), palette)).height(Length::Fill));
+    if let Some(hint) = hint {
+        page = page.push(container(wrapped_label(hint, palette.fg_dim)).padding([SM, MD]).width(Length::Fill));
+    }
+    page.into()
 }
 
 fn body<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {

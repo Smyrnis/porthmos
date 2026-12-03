@@ -1,4 +1,3 @@
-use porthmos_core::i18n::label as tr;
 use porthmos_core::{
     Command, ContainerDetails, ContainerRef, ContainerVerb, ContainersState as ContainersEvent, Message as CoreMessage,
     SessionId,
@@ -6,25 +5,21 @@ use porthmos_core::{
 
 use super::App;
 use crate::containers_view::{ContainersState, action_blocked, logs_blocked, shell_blocked};
-use crate::drawer::DrawerView;
 use crate::logs_view::{ContainerSource, SourceKind};
 use crate::modal::Modal;
+use crate::workspace::{HealthSection, Workspace};
 
 impl App {
     pub fn containers(&self) -> &ContainersState {
         &self.containers
     }
 
-    pub fn containers_tab_label(&self) -> String {
-        tr("Containers")
-    }
-
     pub(in crate::app) fn show_containers(&mut self) {
-        self.show_bottom(DrawerView::Containers);
+        self.show_health_section(HealthSection::Containers);
     }
 
     pub(in crate::app) fn sync_containers(&mut self) {
-        let visible = self.drawer.open && self.drawer.view == DrawerView::Containers;
+        let visible = self.workspace == Workspace::Health(HealthSection::Containers);
         let wanted = if visible { self.health_target() } else { None };
         if wanted == self.containers.started {
             return;

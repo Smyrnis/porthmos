@@ -10,7 +10,7 @@ use crate::app::{App, Message};
 use crate::geometry::RAIL_WIDTH;
 use crate::icons::Icon;
 use crate::shortcuts::Action;
-use crate::workspace::Workspace;
+use crate::workspace::{HealthSection, Workspace};
 
 const ICON_SIZE: f32 = 18.0;
 const BUTTON_SIZE: f32 = 34.0;
@@ -47,13 +47,20 @@ impl Rail {
         Some(match self {
             Rail::Files => Workspace::Files,
             Rail::Connections => Workspace::Connections,
-            Rail::Health => Workspace::Health,
+            Rail::Health => Workspace::Health(HealthSection::Overview),
             Rail::Logs => Workspace::Logs,
             Rail::Keys => Workspace::Keys,
             Rail::Snippets => Workspace::Snippets,
             Rail::Settings => Workspace::Settings,
             Rail::Terminal | Rail::Tunnels => return None,
         })
+    }
+
+    pub fn shows(self, workspace: Workspace) -> bool {
+        match (self, workspace) {
+            (Rail::Health, Workspace::Health(_)) => true,
+            _ => self.view() == Some(workspace),
+        }
     }
 
     pub fn action(self) -> Option<Action> {
@@ -102,7 +109,7 @@ impl Rail {
 fn item<'a>(app: &'a App, rail: Rail) -> Element<'a, Message> {
     let palette = app.palette();
     let hint = with_keys(app.shortcuts(), rail.title(), rail.action().unwrap_or(Action::Terminal));
-    let selected = rail.view() == Some(app.workspace());
+    let selected = rail.shows(app.workspace());
     let button = icon_button(rail.icon(), ICON_SIZE, BUTTON_SIZE, selected, Some(Message::RailChosen(rail)), palette);
     hinted(button, hint, tooltip::Position::Right, palette)
 }

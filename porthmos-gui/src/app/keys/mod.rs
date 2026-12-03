@@ -1,12 +1,11 @@
 use iced::Task;
 use porthmos_core::i18n;
-use porthmos_core::i18n::label as tr;
 use porthmos_core::{AuthorizedEntry, Command, Message as CoreMessage, Passphrase, Severity};
 
 use super::{App, Message};
-use crate::drawer::DrawerView;
 use crate::keys_view::{DraftChange, ImportChange, ImportDraft, InstallDialog, KeyDraft, KeysState};
 use crate::modal::Modal;
+use crate::workspace::Workspace;
 
 async fn pick_key_file() -> Option<std::path::PathBuf> {
     let start = std::env::home_dir().map(|home| home.join(".ssh")).filter(|path| path.is_dir());
@@ -25,10 +24,6 @@ pub(in crate::app) struct KeyFeed {
 impl App {
     pub fn keys(&self) -> &KeysState {
         &self.key_feed.state
-    }
-
-    pub fn keys_tab_label(&self) -> String {
-        tr("Keys")
     }
 
     pub(in crate::app) fn keys_arrived(&mut self, keys: Vec<porthmos_core::LocalKey>) {
@@ -62,8 +57,14 @@ impl App {
     }
 
     pub(in crate::app) fn show_keys(&mut self) {
-        self.show_bottom(DrawerView::Keys);
+        self.show_view(Workspace::Keys);
         self.core.send(Command::ListKeys);
+        if self.key_feed.state.server.is_none()
+            && let Some(connection) = self.sessions.active().map(|session| session.name.clone())
+            && self.command_connections().contains(&connection)
+        {
+            self.key_server_chosen(connection);
+        }
     }
 
     pub(in crate::app) fn key_generate_requested(&mut self) {

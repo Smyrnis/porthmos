@@ -1244,6 +1244,7 @@ gui:
     renice_note: "From -20 (most important) to 19 (least important). Making a process more important usually needs root; the server decides."
     nice_invalid: "Enter a whole number from -20 to 19"
   ports:
+    hidden_owner: "A dash means the login user cannot see which process owns that socket"
     loading: "Reading the server's ports…"
     nothing: "Nothing to show"
     partial: "Some readings aren't available on this server"
@@ -1971,6 +1972,9 @@ label:
   CPU: "CPU"
   Memory: "Memory"
   Swap: "Swap"
+  Overview: "Overview"
+  High: "High"
+  Full: "Full"
   Disks: "Disks"
   Network: "Network"
   PID: "PID"

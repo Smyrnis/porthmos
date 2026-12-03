@@ -52,7 +52,9 @@ use crate::app::{App, Message, PanelSide, offer_label};
 use crate::geometry::{GAP, HAIRLINE};
 use crate::panel::Panel;
 use crate::theme::Palette;
-use crate::workspace::Workspace;
+use crate::workspace::{HealthSection, Workspace};
+use rail::Rail;
+use spacing::{MD, SM};
 
 #[cfg(test)]
 pub fn modal_overlay(app: &App) -> Option<Element<'_, Message>> {
@@ -126,11 +128,22 @@ fn files(app: &App) -> Element<'_, Message> {
         container(panel(app, PanelSide::Remote)).width(Length::FillPortion(1)).height(Length::Fill),
     ]
     .height(Length::Fill);
-    let mut files = column![panels];
-    if let Some(drawer) = drawer::view(app) {
-        files = files.push(hairline_across(palette)).push(drawer);
-    }
-    files.width(Length::Fill).height(Length::Fill).into()
+    panels.into()
+}
+
+fn titled<'a>(app: &'a App, title: String, body: Element<'a, Message>) -> Element<'a, Message> {
+    let heading = container(page_title(title, app.palette())).padding([SM, MD]).width(Length::Fill);
+    column![heading, body].width(Length::Fill).height(Length::Fill).into()
+}
+
+fn health_page(app: &App, section: HealthSection) -> Element<'_, Message> {
+    let body = match section {
+        HealthSection::Overview => health::view(app),
+        HealthSection::Services => services::view(app),
+        HealthSection::Ports => ports::view(app),
+        HealthSection::Containers => containers::view(app),
+    };
+    titled(app, section.title(), body)
 }
 
 fn workspace(app: &App) -> Element<'_, Message> {
@@ -139,13 +152,22 @@ fn workspace(app: &App) -> Element<'_, Message> {
     if app.workspace().shows_tabs() {
         content = content.push(tabs::strip(app)).push(hairline_across(palette));
     }
-    content = content.push(match app.workspace() {
+    let body = match app.workspace() {
         Workspace::Files => files(app),
         Workspace::Connections => connections::page(app),
         Workspace::Settings => settings::page(app).unwrap_or_else(|| blank(app)),
         Workspace::Search => search::page(app).unwrap_or_else(|| blank(app)),
-        _ => container(space()).width(Length::Fill).height(Length::Fill).into(),
-    });
+        Workspace::Health(section) => health_page(app, section),
+        Workspace::Logs => titled(app, Rail::Logs.title(), logs::view(app)),
+        Workspace::Keys => titled(app, Rail::Keys.title(), keys::view(app)),
+        Workspace::Snippets => titled(app, Rail::Snippets.title(), snippets::view(app)),
+    };
+    content = content.push(container(body).width(Length::Fill).height(Length::Fill).clip(true));
+    if app.workspace().shows_tabs()
+        && let Some(drawer) = drawer::view(app)
+    {
+        content = content.push(hairline_across(palette)).push(drawer);
+    }
     container(content).padding(HAIRLINE).width(Length::Fill).height(Length::Fill).style(panel_frame(palette)).into()
 }
 
