@@ -1,7 +1,7 @@
 use std::{collections::VecDeque, future::pending, time::Duration};
 
 use porthmos_broker::{Consent, ConsentRequest};
-use porthmos_provider::ProviderKind;
+use porthmos_provider::ProviderId;
 use porthmos_vfs::async_trait;
 use tokio::sync::{mpsc::UnboundedSender, oneshot};
 
@@ -107,7 +107,7 @@ impl Cards {
         self.waiting.clear();
     }
 
-    pub(crate) fn head(&self, provider: ProviderKind) -> Option<ApprovalCard> {
+    pub(crate) fn head(&self, provider: ProviderId) -> Option<ApprovalCard> {
         let head = self.waiting.front()?;
         let ask = match &head.question.body {
             Body::Run { command } => ApprovalAsk::Run { command: command.clone() },

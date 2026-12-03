@@ -86,7 +86,7 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
         logs: settings.logs,
         theme_base: porthmos_core::theme::file::read_base(&paths.theme_file()),
         language: settings.language.clone(),
-        agent_provider: settings.agent.provider,
+        agent_provider: settings.agent.provider.clone(),
         agent_model: settings.agent.model.clone(),
     };
     let config_file = paths.config_file();

@@ -28,6 +28,7 @@ impl Script {
 
 #[derive(Debug, Default)]
 struct State {
+    models: Option<Result<Vec<ModelInfo>, ProviderError>>,
     scripts: VecDeque<Script>,
     requests: Vec<TurnRequest>,
 }
@@ -41,8 +42,13 @@ pub struct ScriptedProvider {
 
 impl ScriptedProvider {
     pub fn new(kind: ProviderKind, locality: Locality, scripts: Vec<Script>) -> Self {
-        let state = State { scripts: scripts.into(), requests: Vec::new() };
+        let state = State { scripts: scripts.into(), requests: Vec::new(), models: None };
         Self { kind, locality, state: Arc::new(Mutex::new(state)) }
+    }
+
+    pub fn with_models(self, models: Result<Vec<ModelInfo>, ProviderError>) -> Self {
+        self.state().models = Some(models);
+        self
     }
 
     pub fn requests(&self) -> Vec<TurnRequest> {
@@ -88,7 +94,7 @@ impl Provider for ScriptedProvider {
     }
 
     async fn models(&self) -> Result<Vec<ModelInfo>, ProviderError> {
-        Ok(Vec::new())
+        self.state().models.clone().unwrap_or_else(|| Ok(Vec::new()))
     }
 }
 

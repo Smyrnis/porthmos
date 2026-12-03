@@ -715,8 +715,8 @@ async fn models_lists_ids() {
     assert_eq!(
         provider.models().await.unwrap(),
         vec![
-            ModelInfo { id: "gpt-test".to_string(), display_name: None },
-            ModelInfo { id: "gpt-test-mini".to_string(), display_name: None },
+            ModelInfo { id: "gpt-test".to_string(), display_name: None, ..ModelInfo::default() },
+            ModelInfo { id: "gpt-test-mini".to_string(), display_name: None, ..ModelInfo::default() },
         ]
     );
     assert_eq!(provider.models().await.unwrap_err().kind, ErrorKind::Auth);
@@ -1064,4 +1064,32 @@ async fn the_api_key_route_leaves_call_names_alone() {
         event,
         Ok(TurnEvent::ToolCall { name, .. }) if name.starts_with("porthmos.")
     )));
+}
+
+#[tokio::test]
+async fn the_api_list_keeps_chat_models_only_in_order() {
+    let ids = [
+        "whisper-1",
+        "gpt-test-mini",
+        "text-embedding-3-small",
+        "tts-1",
+        "dall-e-3",
+        "omni-moderation-latest",
+        "babbage-002",
+        "davinci-002",
+        "gpt-4o-realtime-preview",
+        "gpt-4o-audio-preview",
+        "gpt-4o-transcribe",
+        "gpt-image-1",
+        "sora-2",
+        "gpt-test",
+        "o3",
+    ];
+    let data: Vec<_> = ids.iter().map(|id| json!({"id": id, "object": "model"})).collect();
+    let server = FixtureServer::start(vec![json_body(200, &json!({"data": data}).to_string())]);
+
+    let listed = provider_for(server.base_url()).models().await.unwrap();
+
+    let listed: Vec<&str> = listed.iter().map(|model| model.id.as_str()).collect();
+    assert_eq!(listed, ["gpt-test", "gpt-test-mini", "o3"]);
 }

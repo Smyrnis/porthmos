@@ -859,7 +859,7 @@ fn agent_defaults_match_the_spec() {
 
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(settings.agent, AgentSettings::default());
-    assert_eq!(settings.agent.provider, ProviderKind::Anthropic);
+    assert_eq!(settings.agent.provider, ProviderKind::Anthropic.into());
     assert_eq!(settings.agent.model, "");
     assert_eq!(settings.agent.max_turns, 20);
     assert_eq!(settings.agent.context_limit, 150_000);
@@ -886,7 +886,7 @@ fn a_full_agent_table_loads() {
     assert_eq!(
         settings.agent,
         AgentSettings {
-            provider: ProviderKind::OpenAi,
+            provider: ProviderKind::OpenAi.into(),
             model: "gpt-test".to_string(),
             max_turns: 5,
             context_limit: 90_000,
@@ -915,7 +915,7 @@ fn the_effective_model_is_the_setting_or_the_provider_default() {
     assert_eq!(anthropic.effective_model(), "claude-sonnet-5-5");
     let named = AgentSettings { model: "claude-other".to_string(), ..AgentSettings::default() };
     assert_eq!(named.effective_model(), "claude-other");
-    let openai = AgentSettings { provider: ProviderKind::OpenAi, ..AgentSettings::default() };
+    let openai = AgentSettings { provider: ProviderKind::OpenAi.into(), ..AgentSettings::default() };
     assert_eq!(openai.effective_model(), "");
     assert_eq!(openai.config().model, "");
 }
@@ -932,7 +932,7 @@ fn a_blank_model_means_unset() {
 fn an_unknown_provider_name_warns_and_keeps_the_default() {
     let (settings, warnings) = parsed("[agent]\nprovider = \"gemini\"\nmax_turns = 7\n");
 
-    assert_eq!(settings.agent.provider, ProviderKind::Anthropic);
+    assert_eq!(settings.agent.provider, ProviderKind::Anthropic.into());
     assert_eq!(settings.agent.max_turns, 7);
     assert_eq!(warnings, vec!["Unknown agent.provider \"gemini\", using \"anthropic\"".to_string()]);
 }
@@ -943,7 +943,7 @@ fn a_provider_name_is_trimmed_and_case_insensitive() {
         let (settings, warnings) = parsed(&format!("[agent]\nprovider = \"{name}\"\n"));
 
         assert!(warnings.is_empty(), "{name:?}: {warnings:?}");
-        assert_eq!(settings.agent.provider, ProviderKind::OpenAi, "{name:?}");
+        assert_eq!(settings.agent.provider, ProviderKind::OpenAi.into(), "{name:?}");
     }
 }
 
@@ -1028,7 +1028,7 @@ fn agent_settings_round_trip_through_a_save() {
     let (before, before_warnings) = parsed(original);
     let (after, after_warnings) = parsed(&saved);
     assert_eq!(after.agent, before.agent);
-    assert_eq!(after.agent.provider, ProviderKind::OpenAi);
+    assert_eq!(after.agent.provider, ProviderKind::OpenAi.into());
     assert_eq!(after.agent.max_turns, 9);
     assert!(before_warnings.is_empty() && after_warnings.is_empty());
 }
@@ -1053,7 +1053,7 @@ fn a_provider_or_model_that_is_not_text_warns_and_keeps_every_other_setting() {
                 "[panel]\nshow_hidden = true\n[logs]\nmax_lines = 5000\n[agent]\n{key} = {value}\nmax_turns = 7\n"
             ));
 
-            assert_eq!(settings.agent.provider, ProviderKind::Anthropic, "{key} = {value}");
+            assert_eq!(settings.agent.provider, ProviderKind::Anthropic.into(), "{key} = {value}");
             assert_eq!(settings.agent.model, "", "{key} = {value}");
             assert_eq!(settings.agent.max_turns, 7, "{key} = {value}");
             assert!(settings.panel.show_hidden, "{key} = {value}");
@@ -1067,7 +1067,7 @@ fn a_provider_or_model_that_is_not_text_warns_and_keeps_every_other_setting() {
 fn a_valid_provider_alongside_a_bad_model_keeps_the_provider() {
     let (settings, warnings) = parsed("[agent]\nprovider = \"openai\"\nmodel = 5\n");
 
-    assert_eq!(settings.agent.provider, ProviderKind::OpenAi);
+    assert_eq!(settings.agent.provider, ProviderKind::OpenAi.into());
     assert_eq!(settings.agent.model, "");
     assert_eq!(warnings, vec!["agent.model must be text, using the default".to_string()]);
 }
@@ -1077,12 +1077,12 @@ fn agent_provider_and_model_edits_round_trip_through_the_settings_parser() {
     use crate::config::file_edit::{Edit, apply};
 
     let text = "[agent]\n# keep me\nmax_turns = 5\n";
-    let text = apply(text, &Edit::SetAgentProvider(ProviderKind::OpenAi)).unwrap();
+    let text = apply(text, &Edit::SetAgentProvider(ProviderKind::OpenAi.into())).unwrap();
     let text = apply(&text, &Edit::SetAgentModel(Some(" gpt-test ".to_string()))).unwrap();
 
     let (settings, warnings) = parsed(&text);
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(settings.agent.provider, ProviderKind::OpenAi);
+    assert_eq!(settings.agent.provider, ProviderKind::OpenAi.into());
     assert_eq!(settings.agent.model, "gpt-test");
     assert_eq!(settings.agent.max_turns, 5);
     assert!(text.contains("# keep me"));
@@ -1091,4 +1091,12 @@ fn agent_provider_and_model_edits_round_trip_through_the_settings_parser() {
         let cleared = apply(&text, &Edit::SetAgentModel(removing)).unwrap();
         assert!(!cleared.contains("model"), "{cleared}");
     }
+}
+
+#[test]
+fn a_compatible_server_keeps_the_case_of_its_name() {
+    let (settings, warnings) = parsed("[agent]\nprovider = \" Compatible:MyGate \"\n");
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.agent.provider.to_string(), "compatible:MyGate");
 }

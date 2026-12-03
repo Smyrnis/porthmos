@@ -13,7 +13,7 @@ fn run(command: &str) -> ApprovalCard {
 }
 
 fn send(text: &str, truncated: bool) -> ApprovalCard {
-    let ask = ApprovalAsk::Send { text: CardText::new(text), truncated, provider: ProviderKind::Anthropic };
+    let ask = ApprovalAsk::Send { text: CardText::new(text), truncated, provider: ProviderKind::Anthropic.into() };
     ApprovalCard { id: 1, connection: "web".to_string(), tool: "read_file".to_string(), ask }
 }
 

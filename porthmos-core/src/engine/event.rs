@@ -7,7 +7,7 @@ use porthmos_tunnel::{StatsSnapshot, TunnelKey, TunnelSpec};
 use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 
 use porthmos_agent::AgentEvent;
-use porthmos_provider::{Locality, ProviderKind};
+use porthmos_provider::{Locality, ModelInfo, ProviderId};
 
 use super::{AgentId, CardId, CardText, Location, LogId, RequestId, RunId, SessionId, SignInUrl, TerminalId};
 use crate::{
@@ -83,7 +83,7 @@ pub struct ToolListing {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderStatus {
-    pub provider: ProviderKind,
+    pub provider: ProviderId,
     pub configured: bool,
     pub model: String,
     pub locality: Locality,
@@ -137,7 +137,7 @@ pub struct ApprovalCard {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApprovalAsk {
     Run { command: CardText },
-    Send { text: CardText, truncated: bool, provider: ProviderKind },
+    Send { text: CardText, truncated: bool, provider: ProviderId },
 }
 
 #[derive(Debug, Clone)]
@@ -215,7 +215,8 @@ pub enum Event {
     AgentApproval { agent: AgentId, card: Option<ApprovalCard>, waiting: usize },
     AgentApprovalExpired { agent: AgentId },
     Providers(Vec<ProviderStatus>),
-    ProviderKeySaved { provider: ProviderKind, session_only: bool },
+    Models { provider: ProviderId, request: RequestId, outcome: Result<Vec<ModelInfo>, Message>, needs_key: bool },
+    ProviderKeySaved { provider: ProviderId, session_only: bool },
     ChatGptSignInStarted { url: SignInUrl },
     ChatGptSignInEnded { error: Option<Message> },
     Tunnels(Vec<TunnelInfo>),

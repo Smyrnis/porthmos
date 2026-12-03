@@ -2,7 +2,7 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use iced::widget::text::Wrapping;
 use iced::widget::text_editor::{Binding, KeyPress, Status};
-use iced::widget::{button, column, container, row, scrollable, space, text_editor, tooltip};
+use iced::widget::{button, column, container, pick_list, row, scrollable, space, text_editor, tooltip};
 use iced::{Element, Font, Length, alignment};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionEntry;
@@ -14,7 +14,7 @@ use super::spacing::{SM, XS};
 use super::text_fit::{fit, multiline};
 use super::{bold_label, filled, hairline_across, label, wrapped_label};
 use crate::agent::{Conversation, Entry, Notice, ToolRow, ToolStatus};
-use crate::app::{App, Message};
+use crate::app::{App, Message, PanelModel};
 use crate::geometry::{DRAWER_HEADER_HEIGHT, agent_width};
 use crate::sessions::Session;
 use crate::shortcuts;
@@ -131,6 +131,10 @@ pub fn status_text(status: ToolStatus) -> String {
 
 pub fn provider_label(provider: ProviderKind) -> &'static str {
     match provider {
+        ProviderKind::Ollama => "Ollama",
+        ProviderKind::LmStudio => "LM Studio",
+        ProviderKind::LlamaCpp => "llama.cpp",
+        ProviderKind::Compatible => "OpenAI-compatible",
         ProviderKind::Anthropic => "Claude",
         ProviderKind::OpenAi => "OpenAI",
         ProviderKind::ChatGpt => "ChatGPT",
@@ -148,6 +152,7 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     let card = conversation.and_then(|conversation| conversation.card.as_ref());
     let mut about = column![];
     if card.is_none() {
+        about = about.push(container(selector(app)).padding([XS, SM]));
         let sent_to = i18n::text_with("gui.agent.sent_to", &[("provider", provider_label(app.agent_provider()))]);
         let mut disclosure = row![container(wrapped_label(sent_to, palette.fg_dim)).width(Length::Fill)].spacing(SM);
         if app.agent_provider() == ProviderKind::ChatGpt {
@@ -176,6 +181,23 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
         content = content.push(hairline_across(palette)).push(composer(app, running));
     }
     Some(container(content).width(Length::Fixed(width)).height(Length::Fill).style(filled(palette.bg)).into())
+}
+
+fn selector(app: &App) -> Element<'_, Message> {
+    let palette = app.palette();
+    let chosen = app.agent_chosen();
+    if !app.agent_selector_enabled() {
+        return label(chosen.to_string(), palette.fg_dim).into();
+    }
+    pick_list(app.agent_selector_options(), Some(chosen), |picked: PanelModel| {
+        Message::AgentModelPicked(picked.provider, picked.model)
+    })
+    .on_open(Message::AgentSelectorOpened)
+    .text_size(13.0)
+    .width(Length::Fill)
+    .style(crate::view::dropdown::style(palette))
+    .menu_style(crate::view::dropdown::menu_style(palette))
+    .into()
 }
 
 pub fn mode_text(readiness: Readiness) -> String {

@@ -526,6 +526,7 @@ impl Engine {
             Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
             Command::SetAgentSettings { provider, model } => self.set_agent_settings(provider, &model),
             Command::ListProviders => self.list_providers(),
+            Command::ListModels { provider, request } => self.list_models(provider, request),
             Command::ChatGptSignIn => self.chatgpt_sign_in(),
             Command::ChatGptSignOut => self.chatgpt_sign_out(),
             Command::SaveTunnel { original, spec } => self.save_tunnel(original, *spec),

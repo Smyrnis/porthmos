@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::{RefreshTab, ReopenMode, UpdateMode};
 use crate::theme::ThemeBase;
-use porthmos_provider::ProviderKind;
+use porthmos_provider::ProviderId;
 use toml_edit::{Array, DocumentMut, Item, Table, TableLike, Value};
 
 const FILE_NAME: &str = "config.toml";
@@ -32,7 +32,7 @@ pub enum Edit {
     SetLogsInitialLines(u32),
     SetThemeBase(ThemeBase),
     SetLanguage(Option<String>),
-    SetAgentProvider(ProviderKind),
+    SetAgentProvider(ProviderId),
     SetAgentModel(Option<String>),
 }
 
@@ -181,7 +181,7 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
             set_in(&mut document, &["general"], "language", Value::from(language.as_deref().unwrap_or("auto")))?
         }
         Edit::SetAgentProvider(provider) => {
-            set_in(&mut document, &["agent"], "provider", Value::from(provider.name()))?
+            set_in(&mut document, &["agent"], "provider", Value::from(provider.to_string()))?
         }
         Edit::SetAgentModel(model) => match model.as_deref().map(str::trim).filter(|model| !model.is_empty()) {
             Some(model) => set_in(&mut document, &["agent"], "model", Value::from(model))?,

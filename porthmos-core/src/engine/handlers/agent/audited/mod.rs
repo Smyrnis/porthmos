@@ -4,7 +4,8 @@ use futures_util::{StreamExt, stream};
 use porthmos_audit::{Entry, Outcome};
 use porthmos_broker::{AuditSink, SinkError};
 use porthmos_provider::{
-    ErrorKind, Locality, ModelInfo, Provider, ProviderError, ProviderKind, TurnEvent, TurnRequest, TurnStream, Usage,
+    ErrorKind, Locality, ModelInfo, Provider, ProviderError, ProviderId, ProviderKind, TurnEvent, TurnRequest,
+    TurnStream, Usage,
 };
 use porthmos_vfs::async_trait;
 use tokio::time::Instant;
@@ -17,6 +18,7 @@ pub(super) const NOT_RECORDED: &str = "the audit log could not record the end of
 
 pub(crate) struct AuditedProvider {
     inner: Arc<dyn Provider>,
+    id: ProviderId,
     sink: Arc<dyn AuditSink>,
     connection: String,
     environment: String,
@@ -24,9 +26,9 @@ pub(crate) struct AuditedProvider {
 
 impl AuditedProvider {
     pub(crate) fn new(
-        inner: Arc<dyn Provider>, sink: Arc<dyn AuditSink>, connection: String, environment: String,
+        inner: Arc<dyn Provider>, id: ProviderId, sink: Arc<dyn AuditSink>, connection: String, environment: String,
     ) -> Self {
-        Self { inner, sink, connection, environment }
+        Self { inner, id, sink, connection, environment }
     }
 }
 
@@ -127,7 +129,7 @@ impl Provider for AuditedProvider {
             environment: self.environment.clone(),
             summary: format!(
                 "provider={} model={} messages={} tools={}",
-                label(self.inner.kind().name()),
+                label(&self.id.to_string()),
                 label(&request.model),
                 request.messages.len(),
                 request.tools.len()

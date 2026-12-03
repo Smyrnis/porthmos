@@ -237,7 +237,11 @@ pub enum Message {
     RefreshTick(porthmos_core::RefreshTab),
     SettingsThemeChosen(porthmos_core::theme::ThemeBase),
     SettingsCategoryChosen(crate::settings_view::SettingsCategory),
-    SettingsAgentProviderChosen(porthmos_core::ProviderKind),
+    SettingsAgentProviderChosen(porthmos_core::ProviderId),
+    SettingsAgentModelChosen(String),
+    SettingsAgentModelsRefreshed,
+    AgentSelectorOpened,
+    AgentModelPicked(porthmos_core::ProviderId, String),
     SettingsAgentModelTyped(String),
     SettingsAgentModelApplied,
     SettingsAgentKeyTyped(porthmos_core::ProviderKind, Typed),
@@ -1097,7 +1101,12 @@ impl App {
             Event::AgentApproval { agent, card, waiting } => self.agent.conversations.approval(agent, card, waiting),
             Event::AgentApprovalExpired { agent } => self.agent.conversations.expired(agent),
             Event::Providers(statuses) => self.providers_arrived(&statuses),
-            Event::ProviderKeySaved { provider, session_only } => self.provider_key_saved(provider, session_only),
+            Event::Models { provider, request, outcome, needs_key } => {
+                self.models_arrived(provider, request, outcome, needs_key)
+            }
+            Event::ProviderKeySaved { provider, session_only } => {
+                self.provider_key_saved(provider.kind(), session_only)
+            }
             Event::ChatGptSignInStarted { url } => self.chatgpt_sign_in_started(url.expose().to_string()),
             Event::ChatGptSignInEnded { error } => self.chatgpt_sign_in_ended(error.as_ref()),
             Event::Tunnels(rows) => self.tunnels_arrived(rows),
@@ -1507,6 +1516,8 @@ impl App {
             | Message::SettingsThemeChosen(_)
             | Message::SettingsCategoryChosen(_)
             | Message::SettingsAgentProviderChosen(_)
+            | Message::SettingsAgentModelChosen(_)
+            | Message::SettingsAgentModelsRefreshed
             | Message::SettingsAgentModelTyped(_)
             | Message::SettingsAgentModelApplied
             | Message::SettingsAgentKeyTyped(..)
@@ -1759,6 +1770,8 @@ impl App {
             Message::PortsViewSelected => self.show_ports(),
             Message::LogsViewSelected => self.show_logs(),
             Message::AgentToggled => self.toggle_agent(),
+            Message::AgentSelectorOpened => self.agent_selector_opened(),
+            Message::AgentModelPicked(provider, model) => self.agent_model_picked(provider, model),
             message @ (Message::AgentComposer(_)
             | Message::AgentComposerKey(_)
             | Message::AgentComposerEscaped
@@ -2749,6 +2762,7 @@ impl App {
 }
 
 mod agent;
+pub use agent::PanelModel;
 mod compare;
 mod connections;
 mod drawer;

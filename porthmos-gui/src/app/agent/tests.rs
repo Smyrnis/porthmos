@@ -410,7 +410,8 @@ fn changing_the_provider_starts_a_new_conversation_on_the_next_send() {
     let mut harness = ready(&["web"]);
     let (agent, ..) = send(&mut harness, "one");
     harness.press(Message::AgentOpenSettings);
-    harness.press(Message::SettingsAgentProviderChosen(porthmos_core::ProviderKind::OpenAi));
+    harness.press(Message::SettingsAgentProviderChosen(porthmos_core::ProviderKind::OpenAi.into()));
+    harness.press(Message::SettingsAgentModelChosen("gpt-a".to_string()));
     harness.sent();
     assert!(running(&harness, "web"));
     event(&mut harness, agent, AgentEvent::Finished(porthmos_core::FinishReason::Answered));
@@ -507,7 +508,11 @@ fn run_ask() -> ApprovalAsk {
 }
 
 fn send_ask(text: &str) -> ApprovalAsk {
-    ApprovalAsk::Send { text: CardText::new(text), truncated: false, provider: porthmos_core::ProviderKind::Anthropic }
+    ApprovalAsk::Send {
+        text: CardText::new(text),
+        truncated: false,
+        provider: porthmos_core::ProviderKind::Anthropic.into(),
+    }
 }
 
 fn asks(harness: &mut Harness, agent: AgentId, id: CardId, ask: ApprovalAsk, waiting: usize) {
@@ -731,4 +736,175 @@ fn each_card_that_replaces_another_flips_its_widget_slot() {
     assert_eq!(slot(&mut harness), !first);
     asks(&mut harness, agent, 11, run_ask(), 1);
     assert_eq!(slot(&mut harness), first);
+}
+
+fn listed_models(harness: &mut Harness, provider: porthmos_core::ProviderKind, ids: &[&str]) {
+    let models = ids
+        .iter()
+        .map(|id| porthmos_core::ModelInfo { id: (*id).to_string(), ..porthmos_core::ModelInfo::default() })
+        .collect();
+    models_event(harness, provider, Ok(models), false);
+}
+
+fn models_event(
+    harness: &mut Harness, provider: porthmos_core::ProviderKind,
+    outcome: Result<Vec<porthmos_core::ModelInfo>, porthmos_core::Message>, needs_key: bool,
+) {
+    let request = harness.app.agent_models_request(&provider.into());
+    harness.feed(Event::Models { provider: provider.into(), request, outcome, needs_key });
+}
+
+fn asked_lists(harness: &mut Harness) -> Vec<String> {
+    harness
+        .sent()
+        .iter()
+        .filter_map(|command| match command {
+            Command::ListModels { provider, .. } => Some(provider.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn pick(harness: &mut Harness, provider: porthmos_core::ProviderKind, model: &str) {
+    harness.press(Message::AgentModelPicked(provider.into(), model.to_string()));
+}
+
+#[test]
+fn the_selector_lists_only_providers_that_returned_models() {
+    use porthmos_core::ProviderKind::{Anthropic, ChatGpt, OpenAi};
+    let mut harness = ready(&["web"]);
+    listed_models(&mut harness, OpenAi, &["gpt-a", "gpt-b"]);
+    models_event(&mut harness, ChatGpt, Err("signed out".to_string().into()), true);
+
+    let labels: Vec<String> = harness.app.agent_choices().iter().map(ToString::to_string).collect();
+
+    assert_eq!(labels, ["OpenAI \u{b7} gpt-a", "OpenAI \u{b7} gpt-b"]);
+    let chosen = harness.app.agent_chosen();
+    assert_eq!(chosen.provider, Anthropic.into());
+    assert_eq!(chosen.model, porthmos_core::default_agent_model(Anthropic));
+}
+
+#[test]
+fn opening_the_selector_asks_only_for_lists_it_does_not_have() {
+    use porthmos_core::ProviderKind::OpenAi;
+    let mut harness = ready(&["web"]);
+    harness.press(Message::AgentSelectorOpened);
+    assert_eq!(asked_lists(&mut harness), ["anthropic", "openai", "chatgpt"]);
+
+    harness.press(Message::AgentSelectorOpened);
+    assert!(asked_lists(&mut harness).is_empty());
+
+    listed_models(&mut harness, OpenAi, &["gpt-a"]);
+    models_event(&mut harness, porthmos_core::ProviderKind::Anthropic, Err("no key".to_string().into()), true);
+    models_event(&mut harness, porthmos_core::ProviderKind::ChatGpt, Err("offline".to_string().into()), false);
+    harness.press(Message::AgentSelectorOpened);
+    assert_eq!(asked_lists(&mut harness), ["chatgpt"]);
+
+    harness
+        .feed(Event::ProviderKeySaved { provider: porthmos_core::ProviderKind::Anthropic.into(), session_only: false });
+    harness.press(Message::AgentSelectorOpened);
+    assert_eq!(asked_lists(&mut harness), ["anthropic"]);
+}
+
+#[test]
+fn a_changed_key_forgets_that_providers_list() {
+    use porthmos_core::ProviderKind::OpenAi;
+    let mut harness = ready(&["web"]);
+    listed_models(&mut harness, OpenAi, &["gpt-a"]);
+
+    harness.feed(Event::ProviderKeySaved { provider: OpenAi.into(), session_only: false });
+
+    assert!(harness.app.agent_choices().is_empty());
+}
+
+#[test]
+fn picking_a_model_in_the_panel_sets_provider_and_model() {
+    use porthmos_core::ProviderKind::OpenAi;
+    let mut harness = ready(&["web"]);
+
+    pick(&mut harness, OpenAi, "gpt-a");
+
+    assert!(matches!(harness.sent().as_slice(),
+        [Command::SetAgentSettings { provider, model }] if *provider == OpenAi.into() && model == "gpt-a"));
+    assert_eq!(harness.app.agent_chosen().to_string(), "OpenAI \u{b7} gpt-a");
+}
+
+#[test]
+fn a_pick_is_ignored_while_a_run_is_going() {
+    let mut harness = ready(&["web"]);
+    send(&mut harness, "one");
+    assert!(!harness.app.agent_selector_enabled());
+
+    pick(&mut harness, porthmos_core::ProviderKind::OpenAi, "gpt-a");
+
+    assert!(harness.sent().is_empty());
+    assert_eq!(harness.app.agent_provider(), porthmos_core::ProviderKind::Anthropic);
+}
+
+#[test]
+fn the_selector_always_offers_the_model_in_use() {
+    use porthmos_core::ProviderKind::OpenAi;
+    let mut harness = ready(&["web"]);
+    assert_eq!(harness.app.agent_selector_options(), [harness.app.agent_chosen()]);
+
+    listed_models(&mut harness, OpenAi, &["gpt-a"]);
+    let options: Vec<String> = harness.app.agent_selector_options().iter().map(ToString::to_string).collect();
+    assert_eq!(options, ["Claude \u{b7} claude-sonnet-5-5", "OpenAI \u{b7} gpt-a"]);
+
+    pick(&mut harness, OpenAi, "gpt-a");
+    assert_eq!(harness.app.agent_selector_options(), harness.app.agent_choices());
+}
+
+#[test]
+fn picking_the_model_already_in_use_changes_nothing() {
+    let mut harness = ready(&["web"]);
+    let chosen = harness.app.agent_chosen();
+
+    harness.press(Message::AgentModelPicked(chosen.provider, chosen.model));
+
+    assert!(harness.sent().is_empty());
+    assert_eq!(harness.app.gui_settings().agent_model, "");
+}
+
+#[test]
+fn a_reply_to_an_older_request_is_dropped() {
+    use porthmos_core::ProviderKind::OpenAi;
+    let mut harness = ready(&["web"]);
+    harness.press(Message::AgentSelectorOpened);
+    let old = harness.app.agent_models_request(&OpenAi.into());
+
+    harness.feed(Event::ProviderKeySaved { provider: OpenAi.into(), session_only: false });
+    let stale = Ok(vec![porthmos_core::ModelInfo { id: "stale".to_string(), ..porthmos_core::ModelInfo::default() }]);
+    harness.feed(Event::Models { provider: OpenAi.into(), request: old, outcome: stale.clone(), needs_key: false });
+    assert!(harness.app.agent_choices().is_empty());
+
+    harness.press(Message::AgentSelectorOpened);
+    listed_models(&mut harness, OpenAi, &["fresh"]);
+    harness.feed(Event::Models { provider: OpenAi.into(), request: old, outcome: stale, needs_key: false });
+
+    let labels: Vec<String> = harness.app.agent_choices().iter().map(ToString::to_string).collect();
+    assert_eq!(labels, ["OpenAI \u{b7} fresh"]);
+}
+
+#[test]
+fn a_pick_is_ignored_while_a_card_is_waiting() {
+    let (mut harness, _) = asked(send_ask("short"));
+    harness.sent();
+    assert!(!harness.app.agent_selector_enabled());
+
+    pick(&mut harness, porthmos_core::ProviderKind::OpenAi, "gpt-a");
+
+    assert!(harness.sent().is_empty());
+}
+
+#[test]
+fn a_pick_that_cannot_be_saved_says_so() {
+    let mut harness = ready(&["web"]);
+    std::fs::create_dir(harness.scratch().join("config.toml")).unwrap();
+    let before = harness.app.notices().len();
+
+    pick(&mut harness, porthmos_core::ProviderKind::OpenAi, "gpt-a");
+
+    assert!(harness.sent().is_empty());
+    assert!(harness.app.notices().len() > before);
 }

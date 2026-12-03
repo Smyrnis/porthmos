@@ -21,7 +21,7 @@ pub use event::{StopReason, TurnEvent, Usage};
 pub use http::{Timeouts, classify, client, error_for_response, events, transport_error};
 pub use message::{Block, Message, Role, ToolDef, TurnRequest};
 pub use openai::{CHATGPT_AUTO_MODEL, OpenAiProvider};
-pub use provider::{Locality, ModelInfo, Provider, ProviderKind, TurnStream};
+pub use provider::{Locality, MAX_SERVER_NAME_CHARS, ModelInfo, Provider, ProviderId, ProviderKind, TurnStream};
 pub use secret::{Secret, StaticKey, TokenSource};
 pub use sse::{SseEvent, SseParser};
 #[cfg(any(test, feature = "testing"))]

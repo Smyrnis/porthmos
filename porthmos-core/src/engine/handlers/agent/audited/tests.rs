@@ -6,7 +6,7 @@ use std::time::Duration;
 use futures_util::{FutureExt, StreamExt, stream};
 use porthmos_audit::{Actor, Entry, Outcome};
 use porthmos_provider::{
-    Block, ErrorKind, Locality, Message, ModelInfo, Provider, ProviderError, ProviderKind, Role, Script,
+    Block, ErrorKind, Locality, Message, ModelInfo, Provider, ProviderError, ProviderId, ProviderKind, Role, Script,
     ScriptedProvider, StopReason, ToolDef, TurnEvent, TurnRequest, TurnStream, Usage,
 };
 use porthmos_vfs::async_trait;
@@ -45,7 +45,7 @@ impl Provider for LoggingProvider {
 
     async fn models(&self) -> Result<Vec<ModelInfo>, ProviderError> {
         self.note("provider:models");
-        Ok(vec![ModelInfo { id: "claude-test".to_string(), display_name: None }])
+        Ok(vec![ModelInfo { id: "claude-test".to_string(), display_name: None, ..ModelInfo::default() }])
     }
 }
 
@@ -83,7 +83,13 @@ fn fixture(scripts: Vec<Script>) -> Fixture {
     let scripted = ScriptedProvider::new(ProviderKind::Anthropic, Locality::Cloud, scripts);
     let sink = Arc::new(RecordingSink::with_log(log.clone()));
     let inner = Arc::new(LoggingProvider { inner: scripted.clone(), log });
-    let provider = AuditedProvider::new(inner, sink.clone(), "web-1".to_string(), "staging".to_string());
+    let provider = AuditedProvider::new(
+        inner,
+        ProviderKind::Anthropic.into(),
+        sink.clone(),
+        "web-1".to_string(),
+        "staging".to_string(),
+    );
     Fixture { provider, scripted, sink }
 }
 
@@ -213,8 +219,13 @@ async fn dropping_the_stream_mid_turn_writes_cancelled() {
 #[tokio::test]
 async fn a_panic_while_streaming_writes_failed() {
     let sink = Arc::new(RecordingSink::default());
-    let provider =
-        AuditedProvider::new(Arc::new(PanickingProvider), sink.clone(), "web-1".to_string(), "dev".to_string());
+    let provider = AuditedProvider::new(
+        Arc::new(PanickingProvider),
+        ProviderKind::Anthropic.into(),
+        sink.clone(),
+        "web-1".to_string(),
+        "dev".to_string(),
+    );
     let stream = provider.turn(request()).await.expect("the turn starts");
     let polled = catch_unwind(AssertUnwindSafe(move || {
         let mut stream = stream;
@@ -324,7 +335,7 @@ async fn the_environment_and_connection_are_recorded() {
 async fn models_is_not_audited() {
     let fixture = fixture(Vec::new());
     let models = fixture.provider.models().await.expect("models are listed");
-    assert_eq!(models, vec![ModelInfo { id: "claude-test".to_string(), display_name: None }]);
+    assert_eq!(models, vec![ModelInfo { id: "claude-test".to_string(), display_name: None, ..ModelInfo::default() }]);
     assert_eq!(fixture.sink.log(), vec!["provider:models"]);
     assert_eq!(fixture.provider.kind(), ProviderKind::Anthropic);
     assert_eq!(fixture.provider.locality(), Locality::Cloud);
@@ -340,4 +351,16 @@ async fn polling_a_finished_turn_again_yields_nothing_and_writes_nothing() {
         assert!(stream.next().await.is_none());
     }
     assert_eq!(outcomes(&fixture.sink.entries()), vec![Outcome::Requested, Outcome::Ok]);
+}
+
+#[tokio::test]
+async fn the_audit_summary_names_the_configured_provider() {
+    let sink = Arc::new(RecordingSink::with_log(Log::default()));
+    let scripted = ScriptedProvider::new(ProviderKind::Compatible, Locality::Cloud, vec![Script::new(answer())]);
+    let id = ProviderId::parse("compatible:gateway").expect("an id");
+    let provider = AuditedProvider::new(Arc::new(scripted), id, sink.clone(), "web-1".to_string(), String::new());
+
+    run(&provider, request()).await;
+
+    assert!(sink.entries()[0].summary.starts_with("provider=compatible:gateway model=claude-test"));
 }

@@ -8,7 +8,7 @@ use iced::widget::Id;
 use iced::widget::operation::{self, RelativeOffset};
 use iced::{Size, Task, window};
 use porthmos_core::theme::{self, ThemeBase};
-use porthmos_core::{Command, ProviderKey, ProviderKind, ProviderStatus, ReopenMode, UpdateMode};
+use porthmos_core::{Command, ProviderId, ProviderKey, ProviderKind, ProviderStatus, ReopenMode, Severity, UpdateMode};
 
 use super::{App, Message};
 use crate::refresh;
@@ -128,7 +128,9 @@ impl App {
     }
 
     pub fn agent_key_state(&self, provider: ProviderKind) -> KeyState {
-        let index = provider_index(provider);
+        let Some(index) = provider_index(provider) else {
+            return KeyState::Missing;
+        };
         match self.settings_state.as_ref().and_then(|state| state.agent_configured[index]) {
             None => KeyState::Checking,
             Some(false) => KeyState::Missing,
@@ -164,36 +166,62 @@ impl App {
     pub(in crate::app) fn providers_arrived(&mut self, statuses: &[ProviderStatus]) {
         if let Some(state) = self.settings_state.as_mut() {
             for status in statuses {
-                state.agent_configured[provider_index(status.provider)] = Some(status.configured);
+                if let Some(index) = provider_index(status.provider.kind()) {
+                    state.agent_configured[index] = Some(status.configured);
+                }
             }
         }
     }
 
     pub(in crate::app) fn provider_key_saved(&mut self, provider: ProviderKind, session_only: bool) {
-        self.agent.key_session_only[provider_index(provider)] = session_only;
+        if let Some(index) = provider_index(provider) {
+            self.agent.key_session_only[index] = session_only;
+        }
+        self.forget_models(&provider.into());
         if self.settings_state.as_ref().is_some_and(|state| state.category == SettingsCategory::Agent) {
             self.core.send(Command::ListProviders);
+            self.request_models(provider.into());
         }
     }
 
-    fn choose_agent_provider(&mut self, provider: ProviderKind) {
-        if provider == self.gui_settings.agent_provider
-            || !self.save_setting(Edit::SetAgentModel(None))
-            || !self.save_setting(Edit::SetAgentProvider(provider))
+    fn view_agent_provider(&mut self, provider: ProviderId) {
+        let saved = (provider == self.gui_settings.agent_provider).then(|| self.gui_settings.agent_model.clone());
+        let Some(state) = self.settings_state_mut() else {
+            return;
+        };
+        if state.agent_viewed == provider {
+            return;
+        }
+        state.agent_viewed = provider.clone();
+        state.agent_model_text = saved.unwrap_or_default();
+        state.agent_keys = Default::default();
+        state.message = None;
+        self.request_models(provider);
+    }
+
+    fn use_viewed_provider(&mut self, model: String) {
+        let Some(provider) = self.settings_state.as_ref().map(|state| state.agent_viewed.clone()) else {
+            return;
+        };
+        self.use_agent_model(provider, model.trim().to_string());
+    }
+
+    pub(in crate::app) fn use_agent_model(&mut self, provider: ProviderId, model: String) {
+        let changed = provider != self.gui_settings.agent_provider;
+        if !self.save_setting(Edit::SetAgentModel((!model.is_empty()).then(|| model.clone())))
+            || (changed && !self.save_setting(Edit::SetAgentProvider(provider.clone())))
         {
             return;
         }
-        self.gui_settings.agent_provider = provider;
-        self.agent.conversations.provider_changed();
-        self.apply_agent_model(String::new());
-    }
-
-    fn apply_agent_model(&mut self, model: String) {
+        if changed {
+            self.agent.conversations.provider_changed();
+        }
+        self.gui_settings.agent_provider = provider.clone();
         self.gui_settings.agent_model = model.clone();
-        if let Some(state) = self.settings_state_mut() {
+        if let Some(state) = self.settings_state_mut().filter(|state| state.agent_viewed == provider) {
             state.agent_model_text = model.clone();
         }
-        self.core.send(Command::SetAgentSettings { provider: self.gui_settings.agent_provider, model });
+        self.core.send(Command::SetAgentSettings { provider, model });
         self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
     }
 
@@ -202,8 +230,13 @@ impl App {
     }
 
     fn show_settings_message(&mut self, message: Option<SettingsMessage>) {
-        if let Some(state) = self.settings_state_mut() {
-            state.message = message;
+        match self.settings_state_mut() {
+            Some(state) => state.message = message,
+            None => {
+                if let Some(SettingsMessage::Error(text)) = message {
+                    self.push_notice(Severity::Error, text);
+                }
+            }
         }
     }
 
@@ -518,12 +551,20 @@ impl App {
                 state.message = None;
                 state.agent_keys = Default::default();
                 if category == SettingsCategory::Agent {
+                    let viewed = state.agent_viewed.clone();
                     self.core.send(Command::ListProviders);
+                    self.request_models(viewed);
                 }
                 return operation::snap_to(App::settings_list_id(), RelativeOffset::START);
             }
             Message::SettingsClosed => return self.close_settings(),
-            Message::SettingsAgentProviderChosen(provider) => self.choose_agent_provider(provider),
+            Message::SettingsAgentProviderChosen(provider) => self.view_agent_provider(provider),
+            Message::SettingsAgentModelChosen(model) => self.use_viewed_provider(model),
+            Message::SettingsAgentModelsRefreshed => {
+                if let Some(viewed) = self.settings_state.as_ref().map(|state| state.agent_viewed.clone()) {
+                    self.request_models(viewed);
+                }
+            }
             Message::ChatGptSignInPressed => {
                 self.agent.chatgpt = ChatGptSignIn::Waiting;
                 self.core.send(Command::ChatGptSignIn);
@@ -539,37 +580,33 @@ impl App {
                 }
             }
             Message::SettingsAgentModelApplied => {
-                let Some(state) = self.settings_state.as_ref() else {
-                    return Task::none();
-                };
-                let model = state.agent_model_text.trim().to_string();
-                if self.save_setting(Edit::SetAgentModel((!model.is_empty()).then(|| model.clone()))) {
-                    self.apply_agent_model(model);
+                if let Some(typed) = self.settings_state.as_ref().map(|state| state.agent_model_text.clone()) {
+                    self.use_viewed_provider(typed);
                 }
             }
             Message::SettingsAgentKeyTyped(provider, typed) => {
-                if let Some(state) = self.settings_state_mut() {
-                    state.agent_keys[provider_index(provider)] = typed;
+                if let Some((state, index)) = self.settings_state_mut().zip(provider_index(provider)) {
+                    state.agent_keys[index] = typed;
                 }
             }
             Message::SettingsAgentKeySaved(provider) => {
-                let Some(state) = self.settings_state_mut() else {
+                let Some((state, index)) = self.settings_state_mut().zip(provider_index(provider)) else {
                     return Task::none();
                 };
-                let field = &mut state.agent_keys[provider_index(provider)];
+                let field = &mut state.agent_keys[index];
                 if field.as_str().trim().is_empty() {
                     return Task::none();
                 }
                 let key = ProviderKey::new(std::mem::take(field).into_string());
-                self.core.send(Command::SetProviderKey { provider, key });
+                self.core.send(Command::SetProviderKey { provider: provider.into(), key });
             }
             Message::SettingsAgentKeyRemoved(provider) => {
-                let Some(state) = self.settings_state_mut() else {
+                let Some((state, index)) = self.settings_state_mut().zip(provider_index(provider)) else {
                     return Task::none();
                 };
-                state.agent_keys[provider_index(provider)] = Default::default();
+                state.agent_keys[index] = Default::default();
                 let key = ProviderKey::new(String::new());
-                self.core.send(Command::SetProviderKey { provider, key });
+                self.core.send(Command::SetProviderKey { provider: provider.into(), key });
             }
             _ => {}
         }

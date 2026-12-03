@@ -104,7 +104,7 @@ fn opening_shows_the_saved_editor() {
         logs: Default::default(),
         theme_base: porthmos_core::theme::ThemeBase::Dark,
         language: None,
-        agent_provider: porthmos_core::ProviderKind::Anthropic,
+        agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),
     };
     let mut harness = Harness::with_gui_settings(settings);
@@ -1272,10 +1272,11 @@ fn an_out_of_range_logs_number_shows_the_range_and_saves_nothing() {
 }
 
 mod agent {
-    use porthmos_core::{Command, Locality, ProviderKind, ProviderStatus, SignInUrl};
+    use porthmos_core::{Command, Locality, ModelInfo, ProviderKind, ProviderStatus, SignInUrl};
 
     use super::*;
     use crate::dialogs::Typed;
+    use crate::settings_view::ModelList;
     use crate::settings_view::SettingsCategory;
     use crate::view::settings::{ChatGptState, KeyState};
 
@@ -1292,7 +1293,7 @@ mod agent {
     }
 
     fn status(provider: ProviderKind, configured: bool) -> ProviderStatus {
-        ProviderStatus { provider, configured, model: String::new(), locality: Locality::Cloud }
+        ProviderStatus { provider: provider.into(), configured, model: String::new(), locality: Locality::Cloud }
     }
 
     fn type_key(harness: &mut Harness, provider: ProviderKind, text: &str) {
@@ -1316,29 +1317,105 @@ mod agent {
 
         harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
 
-        assert!(matches!(harness.sent().as_slice(), [Command::ListProviders]));
+        assert!(matches!(harness.sent().as_slice(),
+            [Command::ListProviders, Command::ListModels { provider, .. }] if *provider == CLAUDE.into()));
+    }
+
+    fn models(ids: &[&str]) -> Vec<ModelInfo> {
+        ids.iter().map(|id| ModelInfo { id: (*id).to_string(), ..ModelInfo::default() }).collect()
+    }
+
+    fn view(harness: &mut Harness, provider: ProviderKind) {
+        harness.press(Message::SettingsAgentProviderChosen(provider.into()));
+    }
+
+    fn arrived(harness: &mut Harness, provider: ProviderKind, outcome: Result<Vec<ModelInfo>, porthmos_core::Message>) {
+        let request = harness.app.agent_models_request(&provider.into());
+        harness.feed(Event::Models { provider: provider.into(), request, outcome, needs_key: false });
     }
 
     #[test]
-    fn choosing_a_provider_saves_it_clears_the_model_and_tells_core() {
+    fn selecting_a_provider_asks_for_its_models_and_saves_nothing() {
+        let mut harness = on_the_agent_page();
+
+        view(&mut harness, OPENAI);
+
+        assert!(matches!(harness.sent().as_slice(),
+            [Command::ListModels { provider, .. }] if *provider == OPENAI.into()));
+        assert_eq!(state(&harness).agent_viewed, OPENAI.into());
+        assert_eq!(harness.app.gui_settings().agent_provider, CLAUDE.into());
+        assert_eq!(config_text(&harness), "");
+        assert_eq!(harness.app.agent_models(&OPENAI.into()), Some(&ModelList::Loading));
+    }
+
+    #[test]
+    fn choosing_a_model_saves_provider_and_model_together() {
+        let mut harness = on_the_agent_page();
+        view(&mut harness, OPENAI);
+        arrived(&mut harness, OPENAI, Ok(models(&["gpt-a", "gpt-b"])));
+        harness.sent();
+
+        harness.press(Message::SettingsAgentModelChosen("gpt-b".to_string()));
+
+        assert!(matches!(harness.sent().as_slice(),
+            [Command::SetAgentSettings { provider, model }] if *provider == OPENAI.into() && model == "gpt-b"));
+        let written = config_text(&harness);
+        assert!(written.contains("provider = \"openai\""), "{written}");
+        assert!(written.contains("model = \"gpt-b\""), "{written}");
+        assert_eq!(harness.app.gui_settings().agent_provider, OPENAI.into());
+        assert_eq!(harness.app.gui_settings().agent_model, "gpt-b");
+    }
+
+    #[test]
+    fn using_a_provider_with_an_empty_name_takes_its_default_model() {
         let mut harness = on_the_agent_page();
         harness.press(Message::SettingsAgentModelTyped("claude-x".to_string()));
         harness.press(Message::SettingsAgentModelApplied);
+        view(&mut harness, CHATGPT);
+        assert_eq!(state(&harness).agent_model_text, "");
         harness.sent();
 
-        harness.press(Message::SettingsAgentProviderChosen(OPENAI));
+        harness.press(Message::SettingsAgentModelApplied);
 
         assert!(matches!(harness.sent().as_slice(),
-            [Command::SetAgentSettings { provider, model }] if *provider == OPENAI && model.is_empty()));
-        let written = config_text(&harness);
-        assert!(written.contains("provider = \"openai\""), "{written}");
-        assert!(!written.contains("claude-x"), "{written}");
-        assert_eq!(harness.app.gui_settings().agent_provider, OPENAI);
-        assert_eq!(harness.app.gui_settings().agent_model, "");
-        assert_eq!(state(&harness).agent_model_text, "");
+            [Command::SetAgentSettings { provider, model }] if *provider == CHATGPT.into() && model.is_empty()));
+        assert!(!config_text(&harness).contains("claude-x"));
+    }
 
-        harness.press(Message::SettingsAgentProviderChosen(OPENAI));
-        assert!(harness.sent().is_empty());
+    #[test]
+    fn a_typed_name_is_kept_when_the_list_fails() {
+        let mut harness = on_the_agent_page();
+        harness.press(Message::SettingsAgentModelTyped("my-model".to_string()));
+
+        arrived(&mut harness, CLAUDE, Err(porthmos_core::Message::new("no luck".to_string())));
+
+        assert_eq!(state(&harness).agent_model_text, "my-model");
+        assert_eq!(harness.app.agent_models(&CLAUDE.into()), Some(&ModelList::Failed("no luck".to_string())));
+        assert_eq!(config_text(&harness), "");
+    }
+
+    #[test]
+    fn a_late_list_for_another_provider_does_not_replace_the_viewed_one() {
+        let mut harness = on_the_agent_page();
+        view(&mut harness, OPENAI);
+
+        arrived(&mut harness, CLAUDE, Ok(models(&["claude-x"])));
+
+        assert_eq!(harness.app.agent_models(&OPENAI.into()), Some(&ModelList::Loading));
+        assert_eq!(harness.app.agent_models(&CLAUDE.into()), Some(&ModelList::Ready(models(&["claude-x"]))));
+    }
+
+    #[test]
+    fn refresh_asks_again_for_the_viewed_provider() {
+        let mut harness = on_the_agent_page();
+        view(&mut harness, OPENAI);
+        arrived(&mut harness, OPENAI, Ok(models(&["gpt-a"])));
+        harness.sent();
+
+        harness.press(Message::SettingsAgentModelsRefreshed);
+
+        assert!(matches!(harness.sent().as_slice(),
+            [Command::ListModels { provider, .. }] if *provider == OPENAI.into()));
     }
 
     #[test]
@@ -1350,7 +1427,7 @@ mod agent {
         harness.press(Message::SettingsAgentModelApplied);
 
         assert!(matches!(harness.sent().as_slice(),
-            [Command::SetAgentSettings { provider, model }] if *provider == CLAUDE && model == "claude-x"));
+            [Command::SetAgentSettings { provider, model }] if *provider == CLAUDE.into() && model == "claude-x"));
         assert!(config_text(&harness).contains("model = \"claude-x\""));
         assert_eq!(harness.app.gui_settings().agent_model, "claude-x");
     }
@@ -1364,7 +1441,7 @@ mod agent {
         harness.press(Message::SettingsAgentKeySaved(CLAUDE));
 
         assert!(matches!(harness.sent().as_slice(),
-            [Command::SetProviderKey { provider, key }] if *provider == CLAUDE && key.expose() == SENTINEL));
+            [Command::SetProviderKey { provider, key }] if *provider == CLAUDE.into() && key.expose() == SENTINEL));
         assert_eq!(typed_key(&harness, CLAUDE), "");
     }
 
@@ -1386,10 +1463,11 @@ mod agent {
         harness.press(Message::SettingsAgentKeyRemoved(OPENAI));
 
         assert!(matches!(harness.sent().as_slice(),
-            [Command::SetProviderKey { provider, key }] if *provider == OPENAI && key.is_empty()));
+            [Command::SetProviderKey { provider, key }] if *provider == OPENAI.into() && key.is_empty()));
         assert_eq!(typed_key(&harness, OPENAI), "");
-        harness.feed(Event::ProviderKeySaved { provider: OPENAI, session_only: false });
-        assert!(matches!(harness.sent().as_slice(), [Command::ListProviders]));
+        harness.feed(Event::ProviderKeySaved { provider: OPENAI.into(), session_only: false });
+        assert!(matches!(harness.sent().as_slice(),
+            [Command::ListProviders, Command::ListModels { provider, .. }] if *provider == OPENAI.into()));
     }
 
     #[test]
@@ -1397,7 +1475,7 @@ mod agent {
         let mut harness = on_the_agent_page();
         harness.press(Message::SettingsCategoryChosen(SettingsCategory::General));
 
-        harness.feed(Event::ProviderKeySaved { provider: CLAUDE, session_only: false });
+        harness.feed(Event::ProviderKeySaved { provider: CLAUDE.into(), session_only: false });
 
         assert!(harness.sent().is_empty());
     }
@@ -1442,13 +1520,15 @@ mod agent {
         let mut harness = on_the_agent_page();
         std::fs::create_dir(config_path(&harness)).unwrap();
 
-        harness.press(Message::SettingsAgentProviderChosen(OPENAI));
+        view(&mut harness, OPENAI);
+        harness.sent();
+        harness.press(Message::SettingsAgentModelChosen("gpt-a".to_string()));
         assert!(!error_of(&harness).is_empty());
         harness.press(Message::SettingsAgentModelTyped("m".to_string()));
         harness.press(Message::SettingsAgentModelApplied);
 
         assert!(harness.sent().is_empty());
-        assert_eq!(harness.app.gui_settings().agent_provider, CLAUDE);
+        assert_eq!(harness.app.gui_settings().agent_provider, CLAUDE.into());
         assert_eq!(harness.app.gui_settings().agent_model, "");
     }
 
@@ -1461,7 +1541,7 @@ mod agent {
         harness.feed(Event::Providers(vec![status(CLAUDE, true), status(OPENAI, false)]));
         assert_eq!(shown(&harness), [KeyState::Saved, KeyState::Missing]);
 
-        harness.feed(Event::ProviderKeySaved { provider: OPENAI, session_only: true });
+        harness.feed(Event::ProviderKeySaved { provider: OPENAI.into(), session_only: true });
         harness.feed(Event::Providers(vec![status(CLAUDE, true), status(OPENAI, true)]));
         assert_eq!(shown(&harness), [KeyState::Saved, KeyState::SessionOnly]);
 
@@ -1479,7 +1559,7 @@ mod agent {
 
         harness.press(Message::AgentOpenSettings);
         assert_eq!(state(&harness).category, SettingsCategory::Agent);
-        assert!(matches!(harness.sent().as_slice(), [Command::ListProviders]));
+        assert!(matches!(harness.sent().as_slice(), [Command::ListProviders, Command::ListModels { .. }]));
 
         harness.press(Message::SettingsCategoryChosen(SettingsCategory::General));
         harness.press(Message::AgentOpenSettings);
@@ -1505,7 +1585,7 @@ mod agent {
         assert!(opened[0].spec.args.iter().any(|argument| argument == address));
 
         harness.feed(Event::ChatGptSignInEnded { error: None });
-        harness.feed(Event::ProviderKeySaved { provider: CHATGPT, session_only: false });
+        harness.feed(Event::ProviderKeySaved { provider: CHATGPT.into(), session_only: false });
         assert!(harness.sent().iter().any(|command| matches!(command, Command::ListProviders)));
         harness.feed(Event::Providers(vec![status(CHATGPT, true)]));
         assert_eq!(harness.app.chatgpt_state(), ChatGptState::SignedIn);
@@ -1543,7 +1623,7 @@ mod agent {
     fn a_sign_in_kept_only_for_this_session_says_so() {
         let mut harness = on_the_agent_page();
 
-        harness.feed(Event::ProviderKeySaved { provider: CHATGPT, session_only: true });
+        harness.feed(Event::ProviderKeySaved { provider: CHATGPT.into(), session_only: true });
         harness.feed(Event::Providers(vec![status(CHATGPT, true)]));
 
         assert_eq!(harness.app.chatgpt_state(), ChatGptState::SignedInSessionOnly);

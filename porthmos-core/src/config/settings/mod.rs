@@ -1,5 +1,5 @@
 use porthmos_agent::AgentConfig;
-use porthmos_provider::ProviderKind;
+use porthmos_provider::{ProviderId, ProviderKind};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -203,7 +203,7 @@ pub const MAX_AGENT_TOOL_RESULT_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentSettings {
-    pub provider: ProviderKind,
+    pub provider: ProviderId,
     pub model: String,
     pub max_turns: u32,
     pub context_limit: u64,
@@ -217,6 +217,7 @@ pub fn default_agent_model(provider: ProviderKind) -> &'static str {
         ProviderKind::Anthropic => "claude-sonnet-5-5",
         ProviderKind::OpenAi => "",
         ProviderKind::ChatGpt => porthmos_provider::CHATGPT_AUTO_MODEL,
+        ProviderKind::Ollama | ProviderKind::LmStudio | ProviderKind::LlamaCpp | ProviderKind::Compatible => "",
     }
 }
 
@@ -224,7 +225,7 @@ impl Default for AgentSettings {
     fn default() -> Self {
         let agent = AgentConfig::default();
         Self {
-            provider: ProviderKind::Anthropic,
+            provider: ProviderKind::Anthropic.into(),
             model: String::new(),
             max_turns: agent.max_turns,
             context_limit: agent.context_limit,
@@ -237,7 +238,7 @@ impl Default for AgentSettings {
 
 impl AgentSettings {
     pub fn effective_model(&self) -> &str {
-        if self.model.is_empty() { default_agent_model(self.provider) } else { &self.model }
+        if self.model.is_empty() { default_agent_model(self.provider.kind()) } else { &self.model }
     }
 
     pub fn config(&self) -> AgentConfig {
@@ -483,16 +484,22 @@ fn agent_text(key: &str, value: Option<toml::Value>, warnings: &mut Vec<String>)
     }
 }
 
+fn provider_from_text(text: &str) -> Option<ProviderId> {
+    let text = text.trim();
+    let (kind, name) = text.split_at(text.find(':').unwrap_or(text.len()));
+    ProviderId::parse(&format!("{}{name}", kind.to_lowercase()))
+}
+
 fn agent_from_file(file: AgentSettingsFile, warnings: &mut Vec<String>) -> AgentSettings {
     let default = AgentSettings::default();
     let provider = match agent_text("provider", file.provider, warnings) {
         None => default.provider,
-        Some(name) => ProviderKind::parse(&name.trim().to_lowercase()).unwrap_or_else(|| {
+        Some(name) => provider_from_text(&name).unwrap_or_else(|| {
             warnings.push(crate::i18n::text_with(
                 "config.agent_unknown_provider",
-                &[("value", &name), ("default", default.provider.name())],
+                &[("value", &name), ("default", &default.provider.to_string())],
             ));
-            default.provider
+            default.provider.clone()
         }),
     };
     let model = agent_text("model", file.model, warnings).unwrap_or_default();

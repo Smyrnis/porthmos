@@ -5,14 +5,41 @@ use iced::widget::Id;
 use iced::widget::operation::{self, RelativeOffset};
 use iced::widget::text_editor::{Action as Edit, Content, Motion};
 use iced::{Size, Task};
-use porthmos_core::{AgentId, CardId, Command, ProviderKind, Severity, i18n};
+use porthmos_core::{
+    AgentId, CardId, Command, ModelInfo, ProviderId, ProviderKind, RequestId, Severity, default_agent_model, i18n,
+};
 
 use super::{App, Message};
 use crate::agent::{Conversations, Entry};
 use crate::geometry::{AGENT_MIN_WINDOW, HAIRLINE, agent_width};
-use crate::settings_view::{ChatGptSignIn, PROVIDERS};
+use crate::settings_view::{ChatGptSignIn, ModelList, PROVIDERS};
 use crate::shortcuts::{self, Action};
-use crate::view::agent::{Readiness, readiness};
+use crate::view::agent::{Readiness, provider_label, readiness};
+use crate::view::text_fit::fit;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PanelModel {
+    pub provider: ProviderId,
+    pub model: String,
+    label: String,
+}
+
+impl PanelModel {
+    fn new(provider: ProviderId, model: &str, name: &str) -> Self {
+        let service = provider_label(provider.kind());
+        let label =
+            if name.is_empty() { service.to_string() } else { format!("{service} \u{b7} {}", fit(name, MODEL_CELLS)) };
+        Self { provider, model: model.to_string(), label }
+    }
+}
+
+impl std::fmt::Display for PanelModel {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.label)
+    }
+}
+
+const MODEL_CELLS: usize = 28;
 
 #[derive(Default)]
 pub struct AgentPanel {
@@ -21,6 +48,9 @@ pub struct AgentPanel {
     drafts: HashMap<String, Content>,
     pub(in crate::app) key_session_only: [bool; PROVIDERS.len()],
     pub(in crate::app) chatgpt: ChatGptSignIn,
+    models: HashMap<ProviderId, ModelList>,
+    model_requests: HashMap<ProviderId, RequestId>,
+    last_model_request: RequestId,
     pub(in crate::app) escaped: bool,
     shown: Option<String>,
     shown_card: Option<CardId>,
@@ -41,7 +71,99 @@ impl App {
     }
 
     pub fn agent_provider(&self) -> ProviderKind {
-        self.gui_settings.agent_provider
+        self.gui_settings.agent_provider.kind()
+    }
+
+    pub fn agent_models(&self, provider: &ProviderId) -> Option<&ModelList> {
+        self.agent.models.get(provider)
+    }
+
+    pub fn agent_choices(&self) -> Vec<PanelModel> {
+        let mut choices = Vec::new();
+        for kind in PROVIDERS {
+            if let Some(ModelList::Ready(models)) = self.agent.models.get(&kind.into()) {
+                choices.extend(models.iter().map(|model| {
+                    PanelModel::new(kind.into(), &model.id, model.display_name.as_deref().unwrap_or(&model.id))
+                }));
+            }
+        }
+        choices
+    }
+
+    pub fn agent_chosen(&self) -> PanelModel {
+        let provider = self.gui_settings.agent_provider.clone();
+        let saved = self.gui_settings.agent_model.as_str();
+        let model = if saved.is_empty() { default_agent_model(provider.kind()) } else { saved };
+        let listed =
+            self.agent_choices().into_iter().find(|choice| choice.provider == provider && choice.model == model);
+        listed.unwrap_or_else(|| PanelModel::new(provider, model, model))
+    }
+
+    pub fn agent_selector_options(&self) -> Vec<PanelModel> {
+        let mut options = self.agent_choices();
+        let chosen = self.agent_chosen();
+        if !options.contains(&chosen) {
+            options.insert(0, chosen);
+        }
+        options
+    }
+
+    pub fn agent_selector_enabled(&self) -> bool {
+        let shown = self.agent_name().and_then(|name| self.agent.conversations.get(name));
+        shown.is_none_or(|conversation| !conversation.running && conversation.card.is_none())
+    }
+
+    pub(in crate::app) fn agent_selector_opened(&mut self) {
+        for kind in PROVIDERS {
+            let id = ProviderId::from(kind);
+            if matches!(self.agent.models.get(&id), None | Some(ModelList::Failed(_))) {
+                self.request_models(id);
+            }
+        }
+    }
+
+    pub(in crate::app) fn agent_model_picked(&mut self, provider: ProviderId, model: String) {
+        let chosen = self.agent_chosen();
+        let unchanged = chosen.provider == provider && chosen.model == model;
+        if self.agent_selector_enabled() && !unchanged {
+            self.use_agent_model(provider, model);
+        }
+    }
+
+    pub(in crate::app) fn forget_models(&mut self, provider: &ProviderId) {
+        self.agent.models.remove(provider);
+        self.next_model_request(provider.clone());
+    }
+
+    pub fn agent_models_request(&self, provider: &ProviderId) -> RequestId {
+        self.agent.model_requests.get(provider).copied().unwrap_or_default()
+    }
+
+    fn next_model_request(&mut self, provider: ProviderId) -> RequestId {
+        self.agent.last_model_request += 1;
+        self.agent.model_requests.insert(provider, self.agent.last_model_request);
+        self.agent.last_model_request
+    }
+
+    pub(in crate::app) fn request_models(&mut self, provider: ProviderId) {
+        self.agent.models.insert(provider.clone(), ModelList::Loading);
+        let request = self.next_model_request(provider.clone());
+        self.core.send(Command::ListModels { provider, request });
+    }
+
+    pub(in crate::app) fn models_arrived(
+        &mut self, provider: ProviderId, request: RequestId, outcome: Result<Vec<ModelInfo>, porthmos_core::Message>,
+        needs_key: bool,
+    ) {
+        if request != self.agent_models_request(&provider) {
+            return;
+        }
+        let list = match outcome {
+            Ok(models) => ModelList::Ready(models),
+            Err(_) if needs_key => ModelList::NeedsKey,
+            Err(message) => ModelList::Failed(message.one_line()),
+        };
+        self.agent.models.insert(provider, list);
     }
 
     pub fn agent_conversations(&self) -> &Conversations {

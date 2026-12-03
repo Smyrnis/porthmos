@@ -22,7 +22,7 @@ fn settings(editor: Option<&str>) -> GuiSettings {
         logs: Default::default(),
         theme_base: porthmos_core::theme::ThemeBase::Dark,
         language: None,
-        agent_provider: porthmos_core::ProviderKind::Anthropic,
+        agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),
     }
 }

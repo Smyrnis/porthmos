@@ -1,7 +1,7 @@
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::theme::ThemeBase;
-use porthmos_core::{LogsSettings, ProviderKind, RefreshSettings, ReopenMode, UpdateMode};
+use porthmos_core::{LogsSettings, ModelInfo, ProviderId, ProviderKind, RefreshSettings, ReopenMode, UpdateMode};
 
 use crate::dialogs::Typed;
 use crate::shortcuts::Action;
@@ -23,7 +23,7 @@ pub struct GuiSettings {
     pub logs: LogsSettings,
     pub theme_base: ThemeBase,
     pub language: Option<String>,
-    pub agent_provider: ProviderKind,
+    pub agent_provider: ProviderId,
     pub agent_model: String,
 }
 
@@ -45,7 +45,7 @@ impl Default for GuiSettings {
             logs: LogsSettings::default(),
             theme_base: ThemeBase::Dark,
             language: None,
-            agent_provider: ProviderKind::Anthropic,
+            agent_provider: ProviderKind::Anthropic.into(),
             agent_model: String::new(),
         }
     }
@@ -143,6 +143,7 @@ pub struct SettingsState {
     pub logs_max_text: String,
     pub logs_initial_text: String,
     pub agent_model_text: String,
+    pub agent_viewed: ProviderId,
     pub agent_keys: [Typed; PROVIDERS.len()],
     pub agent_configured: [Option<bool>; PROVIDERS.len()],
     pub message: Option<SettingsMessage>,
@@ -163,6 +164,7 @@ impl SettingsState {
             logs_max_text: settings.logs.max_lines.to_string(),
             logs_initial_text: settings.logs.initial_lines.to_string(),
             agent_model_text: settings.agent_model.clone(),
+            agent_viewed: settings.agent_provider.clone(),
             agent_keys: Default::default(),
             agent_configured: [None; PROVIDERS.len()],
             message: None,
@@ -180,17 +182,21 @@ pub enum ChatGptSignIn {
     Failed(String),
 }
 
-pub fn provider_index(provider: ProviderKind) -> usize {
-    match provider {
-        ProviderKind::Anthropic => 0,
-        ProviderKind::OpenAi => 1,
-        ProviderKind::ChatGpt => 2,
-    }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelList {
+    Loading,
+    Ready(Vec<ModelInfo>),
+    NeedsKey,
+    Failed(String),
+}
+
+pub fn provider_index(provider: ProviderKind) -> Option<usize> {
+    PROVIDERS.iter().position(|listed| *listed == provider)
 }
 
 impl SettingsState {
     pub fn agent_key(&self, provider: ProviderKind) -> &str {
-        self.agent_keys[provider_index(provider)].as_str()
+        provider_index(provider).map_or("", |index| self.agent_keys[index].as_str())
     }
 }
 

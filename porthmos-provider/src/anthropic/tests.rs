@@ -477,8 +477,12 @@ async fn models_lists_ids() {
     assert_eq!(
         provider.models().await.unwrap(),
         vec![
-            ModelInfo { id: "claude-sonnet-5-5".to_string(), display_name: Some("Claude Sonnet 5.5".to_string()) },
-            ModelInfo { id: "claude-haiku-5-5".to_string(), display_name: None },
+            ModelInfo {
+                id: "claude-sonnet-5-5".to_string(),
+                display_name: Some("Claude Sonnet 5.5".to_string()),
+                ..ModelInfo::default()
+            },
+            ModelInfo { id: "claude-haiku-5-5".to_string(), display_name: None, ..ModelInfo::default() },
         ]
     );
     assert_eq!(provider.models().await.unwrap_err().kind, ErrorKind::Auth);

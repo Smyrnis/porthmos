@@ -121,10 +121,31 @@ impl Provider for OpenAiProvider {
         let deadline = Instant::now() + self.timeouts.hard;
         let (builder, token) = self.authorized(Method::GET, "/v1/models", deadline).await?;
         match fetch_models(builder, deadline).await {
+            Ok(models) if self.kind == ProviderKind::OpenAi => Ok(chat_models(models)),
             Ok(models) => Ok(models),
             Err(error) => Err(self.refused(error, &token).await),
         }
     }
+}
+
+const NOT_CHAT: [&str; 11] = [
+    "audio",
+    "babbage",
+    "dall-e",
+    "davinci",
+    "embedding",
+    "image",
+    "moderation",
+    "realtime",
+    "sora",
+    "transcribe",
+    "tts",
+];
+
+fn chat_models(mut models: Vec<ModelInfo>) -> Vec<ModelInfo> {
+    models.retain(|model| !model.id.starts_with("whisper") && !NOT_CHAT.iter().any(|part| model.id.contains(part)));
+    models.sort_by(|first, second| first.id.cmp(&second.id));
+    models
 }
 
 fn protocol(message: &str) -> ProviderError {

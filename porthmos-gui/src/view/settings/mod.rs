@@ -1,21 +1,22 @@
 use iced::widget::{checkbox, column, container, row, scrollable, text_input};
 use iced::{Alignment, Element, Font, Length, Size};
+use porthmos_core::RefreshTab;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
-use porthmos_core::{ProviderKind, RefreshTab, default_agent_model};
 
 use super::button::{Look, nav_item, text_button};
-use super::spacing::{LG, MD, SM, XL};
+use super::spacing::{LG, MD, XL};
 use super::{bold_label, hairline_across, hairline_down, label, wrapped_label};
 use crate::app::{App, Message};
-use crate::dialogs::Typed;
 use crate::geometry::ROW_HEIGHT;
 use crate::refresh;
-use crate::settings_view::{
-    LogsField, PROVIDERS, SettingsCategory, SettingsMessage, SettingsSection, SettingsState, logs_bounds,
-};
+use crate::settings_view::{LogsField, SettingsCategory, SettingsMessage, SettingsSection, SettingsState, logs_bounds};
 use crate::shortcuts::{Action, Shortcuts};
 use crate::theme::Palette;
+
+mod agent;
+
+pub use agent::{ChatGptState, KeyState};
 
 pub const SETTINGS_CHROME: f32 = 140.0;
 const UNBOUND: &str = "\u{2014}";
@@ -425,144 +426,6 @@ fn updates_section<'a>(app: &'a App) -> Element<'a, Message> {
     .into()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KeyState {
-    Checking,
-    Missing,
-    Saved,
-    SessionOnly,
-}
-
-pub fn key_state_text(state: KeyState) -> String {
-    match state {
-        KeyState::Checking => tr("Checking\u{2026}"),
-        KeyState::Missing => tr("No key"),
-        KeyState::Saved => tr("Key saved"),
-        KeyState::SessionOnly => tr("Kept for this session only"),
-    }
-}
-
-pub fn provider_choice_label(provider: ProviderKind) -> String {
-    match provider {
-        ProviderKind::Anthropic => tr("Claude (Anthropic API)"),
-        ProviderKind::OpenAi => tr("OpenAI (API)"),
-        ProviderKind::ChatGpt => tr("OpenAI (ChatGPT account)"),
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ChatGptState {
-    Checking,
-    SignedOut,
-    Waiting,
-    SignedIn,
-    SignedInSessionOnly,
-    Failed(String),
-}
-
-pub fn chatgpt_state_text(state: &ChatGptState) -> String {
-    match state {
-        ChatGptState::Checking => tr("Checking"),
-        ChatGptState::SignedOut => tr("Not signed in"),
-        ChatGptState::Waiting => tr("Waiting for the browser"),
-        ChatGptState::SignedIn => tr("Signed in. Using your ChatGPT plan"),
-        ChatGptState::SignedInSessionOnly => tr("Signed in until Porthmos quits. Using your ChatGPT plan"),
-        ChatGptState::Failed(reason) => reason.clone(),
-    }
-}
-
-fn chatgpt_rows(app: &App) -> Element<'_, Message> {
-    let palette = app.palette();
-    let state = app.chatgpt_state();
-    let (title, press) = match state {
-        ChatGptState::SignedIn | ChatGptState::SignedInSessionOnly => (tr("Sign out"), Message::ChatGptSignOutPressed),
-        _ => (tr("Sign in with ChatGPT"), Message::ChatGptSignInPressed),
-    };
-    let press = (state != ChatGptState::Checking).then_some(press);
-    let color = if matches!(state, ChatGptState::Failed(_)) { palette.err } else { palette.fg_dim };
-    column![
-        label(provider_choice_label(ProviderKind::ChatGpt), palette.fg),
-        row![
-            text_button(&title, press, Look::Normal, palette),
-            text_button(&tr("Manage usage"), Some(Message::ChatGptUsagePressed), Look::Normal, palette),
-        ]
-        .spacing(SM),
-        wrapped_label(chatgpt_state_text(&state), color),
-    ]
-    .spacing(SM)
-    .into()
-}
-
-pub fn model_placeholder(provider: ProviderKind) -> String {
-    match default_agent_model(provider) {
-        "" => tr("A model name is required"),
-        model => model.to_string(),
-    }
-}
-
-fn agent_key_rows<'a>(app: &'a App, state: &'a SettingsState, provider: ProviderKind) -> Element<'a, Message> {
-    let palette = app.palette();
-    let key_state = app.agent_key_state(provider);
-    let typed = state.agent_key(provider);
-    let field = text_input("", typed)
-        .secure(true)
-        .style(crate::view::input::style(palette))
-        .on_input(move |text| Message::SettingsAgentKeyTyped(provider, Typed::new(text)))
-        .on_submit(Message::SettingsAgentKeySaved(provider))
-        .size(13.0)
-        .font(Font::DEFAULT);
-    let save = (!typed.trim().is_empty()).then_some(Message::SettingsAgentKeySaved(provider));
-    let remove = matches!(key_state, KeyState::Saved | KeyState::SessionOnly)
-        .then_some(Message::SettingsAgentKeyRemoved(provider));
-    column![
-        label(format!("{} \u{b7} {}", provider_choice_label(provider), tr("API key")), palette.fg),
-        row![
-            field,
-            text_button(&tr("Save"), save, Look::Normal, palette),
-            text_button(&tr("Remove"), remove, Look::Normal, palette),
-        ]
-        .spacing(SM)
-        .align_y(Alignment::Center),
-        label(key_state_text(key_state), palette.fg_dim),
-    ]
-    .spacing(SM)
-    .into()
-}
-
-fn agent_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
-    let palette = app.palette();
-    let current = app.agent_provider();
-    let mut choices = row![].spacing(SM);
-    for provider in PROVIDERS {
-        let look = if provider == current { Look::Chosen } else { Look::Normal };
-        let press = Some(Message::SettingsAgentProviderChosen(provider));
-        choices = choices.push(text_button(&provider_choice_label(provider), press, look, palette));
-    }
-    let model = text_input(&model_placeholder(current), &state.agent_model_text)
-        .style(crate::view::input::style(palette))
-        .on_input(Message::SettingsAgentModelTyped)
-        .on_submit(Message::SettingsAgentModelApplied)
-        .size(13.0)
-        .font(Font::DEFAULT);
-    let apply = text_button(&tr("Apply"), Some(Message::SettingsAgentModelApplied), Look::Normal, palette);
-    let mut content = column![
-        section(&tr("Agent"), palette),
-        label(tr("Provider"), palette.fg),
-        choices,
-        label(tr("Model"), palette.fg),
-        row![model, apply].spacing(SM).align_y(Alignment::Center),
-    ]
-    .spacing(SM);
-    for provider in PROVIDERS {
-        content = content.push(match provider {
-            ProviderKind::ChatGpt => chatgpt_rows(app),
-            _ => agent_key_rows(app, state, provider),
-        });
-    }
-    let note = tr("Your messages and tool results are redacted, then sent to the provider you choose.");
-    content.push(wrapped_label(note, palette.fg_dim)).into()
-}
-
 fn message_line<'a>(state: &SettingsState, palette: &Palette) -> Element<'a, Message> {
     let line = match &state.message {
         Some(SettingsMessage::Error(text)) => label(text.clone(), palette.err),
@@ -608,7 +471,7 @@ fn section_view<'a>(app: &'a App, state: &'a SettingsState, which: SettingsSecti
         SettingsSection::Updates => updates_section(app),
         SettingsSection::Refresh => refresh_section(app, state),
         SettingsSection::Logs => logs_section(app, state),
-        SettingsSection::Agent => agent_section(app, state),
+        SettingsSection::Agent => agent::section_view(app, state),
     }
 }
 

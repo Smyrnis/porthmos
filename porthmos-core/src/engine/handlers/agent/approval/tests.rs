@@ -15,7 +15,7 @@ fn push(cards: &mut Cards, id: u64) -> (bool, Receiver<bool>) {
 }
 
 fn head(cards: &Cards) -> Option<u64> {
-    cards.head(ProviderKind::Anthropic).map(|card| card.id)
+    cards.head(ProviderKind::Anthropic.into()).map(|card| card.id)
 }
 
 #[test]

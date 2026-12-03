@@ -234,6 +234,7 @@ fn parse_models(body: &[u8]) -> Result<Vec<ModelInfo>, ProviderError> {
                 Ok(ModelInfo {
                     id: model["slug"].as_str().ok_or_else(not_understood)?.to_string(),
                     display_name: model["display_name"].as_str().map(str::to_string),
+                    ..ModelInfo::default()
                 })
             })
             .collect();
@@ -246,6 +247,7 @@ fn parse_models(body: &[u8]) -> Result<Vec<ModelInfo>, ProviderError> {
             Ok(ModelInfo {
                 id: model["id"].as_str().ok_or_else(not_understood)?.to_string(),
                 display_name: model["display_name"].as_str().map(str::to_string),
+                ..ModelInfo::default()
             })
         })
         .collect()

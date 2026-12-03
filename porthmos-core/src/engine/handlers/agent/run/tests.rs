@@ -6,7 +6,7 @@ use std::{
 
 use porthmos_agent::{FailureKind, ToolOutcome};
 use porthmos_audit::{Outcome, Record};
-use porthmos_provider::{Block, Script, ScriptedProvider, StopReason, TurnEvent};
+use porthmos_provider::{Block, ModelInfo, Script, ScriptedProvider, StopReason, TurnEvent};
 use porthmos_vfs::{
     CommandOutput,
     testing::{FakeFs, FakeRunner},
@@ -333,7 +333,7 @@ async fn a_local_provider_on_a_local_model_only_host_is_allowed() {
 #[tokio::test]
 async fn a_provider_without_a_model_is_refused() {
     let mut rig = rig(vec![answer("never")]);
-    rig.t.engine.agent_settings.provider = ProviderKind::OpenAi;
+    rig.t.engine.agent_settings.provider = ProviderKind::OpenAi.into();
     rig.t.engine.agent_settings.model = String::new();
     let session = rig.session;
 
@@ -609,7 +609,7 @@ async fn the_key_is_read_from_the_keyring_on_each_send_and_not_kept() {
 
 async fn set_key(t: &mut TestEngine, key: &str) -> Vec<Event> {
     t.engine.handle_command(Command::SetProviderKey {
-        provider: ProviderKind::Anthropic,
+        provider: ProviderKind::Anthropic.into(),
         key: ProviderKey::new(key.to_string()),
     });
     let mut events = Vec::new();
@@ -636,7 +636,7 @@ async fn set_provider_key_stores_it_in_the_keyring_and_never_echoes_it() {
     assert!(
         events.iter().any(|event| matches!(
             event,
-            Event::ProviderKeySaved { provider: ProviderKind::Anthropic, session_only: false }
+            Event::ProviderKeySaved { provider, session_only: false } if provider.kind() == ProviderKind::Anthropic
         )),
         "{events:?}"
     );
@@ -716,19 +716,19 @@ async fn list_providers_never_contains_a_key_and_reads_the_keyring_only_on_deman
         listed,
         [
             ProviderStatus {
-                provider: ProviderKind::Anthropic,
+                provider: ProviderKind::Anthropic.into(),
                 configured: true,
                 model: "claude-sonnet-5-5".to_string(),
                 locality: Locality::Cloud,
             },
             ProviderStatus {
-                provider: ProviderKind::OpenAi,
+                provider: ProviderKind::OpenAi.into(),
                 configured: false,
                 model: String::new(),
                 locality: Locality::Cloud,
             },
             ProviderStatus {
-                provider: ProviderKind::ChatGpt,
+                provider: ProviderKind::ChatGpt.into(),
                 configured: false,
                 model: "auto".to_string(),
                 locality: Locality::Cloud,
@@ -762,7 +762,8 @@ async fn no_event_debug_output_contains_the_key_or_the_owners_text_secrets() {
         assert!(!shown.contains(&key), "{shown}");
         assert!(!shown.contains(&token), "{shown}");
     }
-    let command = Command::SetProviderKey { provider: ProviderKind::Anthropic, key: ProviderKey::new(key.clone()) };
+    let command =
+        Command::SetProviderKey { provider: ProviderKind::Anthropic.into(), key: ProviderKey::new(key.clone()) };
     assert!(!format!("{command:?}").contains(&key));
     rig.t.assert_secret_nowhere(&key, &events);
     rig.t.assert_secret_nowhere(&token, &events);
@@ -980,7 +981,7 @@ async fn list_providers_reports_each_providers_own_locality() {
 }
 
 fn change_settings(t: &mut TestEngine, provider: ProviderKind, model: &str) {
-    t.engine.handle_command(Command::SetAgentSettings { provider, model: model.to_string() });
+    t.engine.handle_command(Command::SetAgentSettings { provider: provider.into(), model: model.to_string() });
 }
 
 fn message_counts(provider: &ScriptedProvider) -> Vec<usize> {
@@ -1176,7 +1177,7 @@ fn started(event: &Event) -> bool {
 }
 
 fn saved_for_chatgpt(event: &Event) -> bool {
-    matches!(event, Event::ProviderKeySaved { provider: ProviderKind::ChatGpt, .. })
+    matches!(event, Event::ProviderKeySaved { provider, .. } if provider.kind() == ProviderKind::ChatGpt)
 }
 
 #[tokio::test]
@@ -1276,7 +1277,7 @@ async fn chatgpt_is_listed_as_configured_only_with_a_refresh_token() {
         let events = until(&mut t, |event| matches!(event, Event::Providers(_))).await;
 
         let listed = events.iter().find_map(|event| match event {
-            Event::Providers(listed) => listed.iter().find(|status| status.provider == ProviderKind::ChatGpt),
+            Event::Providers(listed) => listed.iter().find(|status| status.provider == ProviderKind::ChatGpt.into()),
             _ => None,
         });
         let status = listed.expect("chatgpt is listed");
@@ -1338,7 +1339,7 @@ async fn an_api_key_command_never_overwrites_the_chatgpt_sign_in() {
 
     for key in ["typed", ""] {
         let key = ProviderKey::new(key.to_string());
-        t.engine.handle_command(Command::SetProviderKey { provider: ProviderKind::ChatGpt, key });
+        t.engine.handle_command(Command::SetProviderKey { provider: ProviderKind::ChatGpt.into(), key });
     }
     tokio::time::sleep(Duration::from_millis(100)).await;
 
@@ -1468,7 +1469,9 @@ async fn nothing_reaches_the_provider_until_the_result_is_approved() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     pump(&mut rig.t);
 
-    assert!(matches!(card.ask, ApprovalAsk::Send { provider: ProviderKind::Anthropic, truncated: false, .. }));
+    assert!(
+        matches!(&card.ask, ApprovalAsk::Send { provider, truncated: false, .. } if provider.kind() == ProviderKind::Anthropic)
+    );
     assert_eq!(rig.runner.calls(), 2);
     assert_eq!(rig.provider.turn_count(), 1);
 }
@@ -1701,7 +1704,7 @@ async fn a_provider_change_mid_run_does_not_redirect_a_pending_result() {
     decide(&mut rig.t, &card, true);
     until_done(&mut rig.t).await;
 
-    assert!(matches!(card.ask, ApprovalAsk::Send { provider: ProviderKind::Anthropic, .. }));
+    assert!(matches!(&card.ask, ApprovalAsk::Send { provider, .. } if provider.kind() == ProviderKind::Anthropic));
     assert_eq!(*rig.kinds.lock().unwrap(), [ProviderKind::Anthropic]);
     assert_eq!(rig.provider.turn_count(), 2);
 }
@@ -1752,4 +1755,100 @@ async fn only_the_front_card_keeps_a_timer_and_stop_leaves_none() {
     rig.t.engine.handle_command(Command::AgentCancel { agent: AGENT });
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(timers(&rig.t), 0);
+}
+
+async fn listed(t: &mut TestEngine) -> (ProviderId, Result<Vec<ModelInfo>, Message>, Vec<Event>) {
+    let events = until(t, |event| matches!(event, Event::Models { .. })).await;
+    let found = events.iter().find_map(|event| match event {
+        Event::Models { provider, outcome, .. } => Some((provider.clone(), outcome.clone())),
+        _ => None,
+    });
+    let (provider, outcome) = found.expect("a model list");
+    (provider, outcome, events)
+}
+
+fn list(t: &mut TestEngine, kind: ProviderKind) {
+    t.engine.handle_command(Command::ListModels { provider: kind.into(), request: 41 });
+}
+
+fn small_model() -> ModelInfo {
+    ModelInfo { id: "claude-test".to_string(), context: Some(200_000), tools: Some(true), ..ModelInfo::default() }
+}
+
+#[tokio::test]
+async fn listing_sends_back_the_providers_models() {
+    let mut rig = rig(Vec::new());
+    let provider = rig.provider.clone().with_models(Ok(vec![small_model()]));
+    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _| Ok(Arc::new(provider.clone())));
+
+    list(&mut rig.t, ProviderKind::Anthropic);
+
+    let (provider, outcome, _) = listed(&mut rig.t).await;
+    assert_eq!(provider.to_string(), "anthropic");
+    assert_eq!(outcome, Ok(vec![small_model()]));
+}
+
+#[tokio::test]
+async fn listing_without_a_key_reports_it_and_makes_no_request() {
+    let mut rig = rig_on(test_engine(), Vec::new(), None, Locality::Cloud);
+
+    list(&mut rig.t, ProviderKind::Anthropic);
+
+    let (_, outcome, _) = listed(&mut rig.t).await;
+    let expected = i18n::text_with("agent.no_key", &[("provider", "anthropic")]);
+    assert_eq!(outcome, Err(Message::new(expected)));
+    assert!(rig.kinds.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_listing_carries_a_message_without_the_key() {
+    let mut rig = rig(Vec::new());
+    let failure = ProviderError::new(ErrorKind::Auth, Some(401), format!("bad key {}", provider_key()));
+    let provider = rig.provider.clone().with_models(Err(failure));
+    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _| Ok(Arc::new(provider.clone())));
+
+    list(&mut rig.t, ProviderKind::Anthropic);
+
+    let (_, outcome, events) = listed(&mut rig.t).await;
+    assert!(outcome.is_err());
+    rig.t.assert_secret_nowhere(&provider_key(), &events);
+}
+
+#[tokio::test]
+async fn chatgpt_lists_models_only_when_signed_in() {
+    let mut rig = rig_on(test_engine(), Vec::new(), None, Locality::Cloud);
+    let provider = rig.provider.clone().with_models(Ok(vec![small_model()]));
+    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _| Ok(Arc::new(provider.clone())));
+
+    list(&mut rig.t, ProviderKind::ChatGpt);
+
+    let (_, outcome, _) = listed(&mut rig.t).await;
+    assert_eq!(outcome, Err(Message::new(i18n::text("agent.not_signed_in"))));
+}
+
+#[tokio::test]
+async fn a_list_answers_with_its_request_and_says_when_a_key_is_missing() {
+    let mut rig = rig_on(test_engine(), Vec::new(), None, Locality::Cloud);
+
+    list(&mut rig.t, ProviderKind::Anthropic);
+    let (.., events) = listed(&mut rig.t).await;
+    assert!(events.iter().any(|event| matches!(event, Event::Models { request: 41, needs_key: true, .. })));
+
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+    list(&mut rig.t, ProviderKind::Anthropic);
+    let (.., events) = listed(&mut rig.t).await;
+    assert!(events.iter().any(|event| matches!(event, Event::Models { request: 41, needs_key: false, .. })));
+}
+
+#[tokio::test]
+async fn a_signed_in_chatgpt_account_lists_its_models() {
+    let mut rig = rig_on(test_engine(), Vec::new(), None, Locality::Cloud);
+    rig.t.engine.secrets.remember(CHATGPT_ACCOUNT, &saved_sign_in());
+    let provider = rig.provider.clone().with_models(Ok(vec![small_model()]));
+    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _| Ok(Arc::new(provider.clone())));
+
+    list(&mut rig.t, ProviderKind::ChatGpt);
+
+    let (_, outcome, _) = listed(&mut rig.t).await;
+    assert_eq!(outcome, Ok(vec![small_model()]));
 }
