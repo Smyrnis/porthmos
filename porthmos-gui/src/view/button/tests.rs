@@ -53,10 +53,8 @@ fn primary_has_an_accent_border_and_accent_text() {
 fn every_other_button_has_a_line_strong_border() {
     let palette = palette();
 
-    for look in [Look::Normal, Look::Disabled] {
-        for status in [Status::Active, Status::Hovered, Status::Pressed] {
-            assert_eq!(face(&palette, look, status).border.color, palette.line_strong);
-        }
+    for status in [Status::Active, Status::Hovered, Status::Pressed] {
+        assert_eq!(face(&palette, Look::Normal, status).border.color, palette.line_strong);
     }
 }
 
@@ -230,4 +228,14 @@ mod nav {
             assert_eq!(nav_face(&palette, selected, Status::Active).border.width, 0.0);
         }
     }
+}
+
+#[test]
+fn a_disabled_button_has_a_fainter_edge_than_one_that_can_be_pressed() {
+    let palette = palette();
+
+    for status in [Status::Active, Status::Hovered, Status::Pressed] {
+        assert_eq!(face(&palette, Look::Disabled, status).border.color, palette.line);
+    }
+    assert_ne!(palette.line, palette.line_strong);
 }

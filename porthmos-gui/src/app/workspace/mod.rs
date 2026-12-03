@@ -30,6 +30,9 @@ impl App {
         }
         self.dismiss_inline_editors();
         self.cancel_drag();
+        if self.workspace == Workspace::Settings {
+            self.settings_state = None;
+        }
         self.workspace = next;
     }
 

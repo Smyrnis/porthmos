@@ -176,16 +176,14 @@ fn closing_with_no_secondary_window_open_starts_only_the_shutdown() {
 #[test]
 fn closing_the_main_window_with_secondary_windows_open_also_closes_them() {
     let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(Action::Settings));
     harness.press(Message::ActionRequested(Action::Search));
-    assert!(harness.settings_id().is_some());
     assert!(harness.search_id().is_some());
     let main = harness.main_id();
 
     let units = harness.app.update(Message::WindowCloseRequested(main)).units();
 
     assert!(harness.app.is_closing());
-    assert_eq!(units, 3);
+    assert_eq!(units, 2);
 }
 
 #[test]
@@ -244,15 +242,15 @@ fn quitting_saves_the_window_sizes_and_positions() {
 #[test]
 fn a_secondary_window_closed_earlier_is_still_saved_on_quit() {
     let mut harness = Harness::with_window_memory(Default::default());
-    harness.press(Message::ActionRequested(crate::shortcuts::Action::Settings));
-    let settings_id = harness.settings_id().expect("settings window is open");
-    harness.press(Message::WindowSizeSettled(settings_id, iced::Size::new(640.0, 480.0), false));
-    harness.press(Message::WindowCloseRequested(settings_id));
+    harness.press(Message::ActionRequested(crate::shortcuts::Action::Search));
+    let search_id = harness.search_id().expect("search window is open");
+    harness.press(Message::WindowSizeSettled(search_id, iced::Size::new(640.0, 480.0), false));
+    harness.press(Message::WindowCloseRequested(search_id));
 
     harness.press(Message::CloseRequested);
 
     let saved = crate::window_memory::WindowMemory::load(&harness.window_memory_file()).memory;
-    let settings = saved.applied_to(crate::windows::WindowKind::Settings, crate::main_window::settings());
+    let settings = saved.applied_to(crate::windows::WindowKind::Search, crate::main_window::settings());
     assert_eq!(settings.size, iced::Size::new(640.0, 480.0));
 }
 

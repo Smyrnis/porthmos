@@ -6,15 +6,12 @@ use iced::{Point, Size, window};
 use crate::main_window;
 use crate::window_memory::WindowMemory;
 
-pub const SETTINGS_WINDOW_SIZE: Size = Size::new(760.0, 600.0);
 pub const SEARCH_WINDOW_SIZE: Size = Size::new(720.0, 560.0);
 const SEARCH_MINIMUM: Size = Size::new(480.0, 360.0);
-const SETTINGS_MINIMUM: Size = Size::new(420.0, 320.0);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum WindowKind {
     Main,
-    Settings,
     Search,
 }
 
@@ -32,7 +29,6 @@ pub struct Windows {
 pub fn settings_for(kind: WindowKind) -> window::Settings {
     let (size, min_size) = match kind {
         WindowKind::Main => return main_window::settings(),
-        WindowKind::Settings => (SETTINGS_WINDOW_SIZE, SETTINGS_MINIMUM),
         WindowKind::Search => (SEARCH_WINDOW_SIZE, SEARCH_MINIMUM),
     };
     window::Settings { size, min_size: Some(min_size), ..main_window::settings() }
@@ -42,7 +38,6 @@ impl WindowKind {
     pub fn title(self) -> String {
         i18n::text(match self {
             WindowKind::Main => "gui.window.main",
-            WindowKind::Settings => "gui.window.settings",
             WindowKind::Search => "gui.window.search",
         })
     }

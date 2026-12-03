@@ -266,7 +266,6 @@ pub enum Message {
     SettingsServerRemoved,
     ReopenPressed,
     QuickConnectPressed(String),
-    SettingsClosed,
     MoreMenuToggled,
     RowRightPressed(PanelSide, usize),
     BackgroundRightPressed(PanelSide),
@@ -1345,16 +1344,13 @@ impl App {
             }
         };
         self.show_next_conflict();
-        let left_connections = workspace_before == Workspace::Connections
-            && !self.manager_open()
+        let left_a_page = matches!(workspace_before, Workspace::Connections | Workspace::Settings)
+            && self.workspace != workspace_before
             && self.tool.is_none()
             && self.modals.is_empty()
             && !self.history_has_keys();
-        let task = if left_connections {
-            Task::batch([task, operation::focus(iced::widget::Id::new("nothing"))])
-        } else {
-            task
-        };
+        let task =
+            if left_a_page { Task::batch([task, operation::focus(iced::widget::Id::new("nothing"))]) } else { task };
         let task = if self.prompt_version == prompt_before {
             task
         } else {
@@ -1557,7 +1553,6 @@ impl App {
             | Message::SettingsSearchResultsTyped(_)
             | Message::SettingsSearchResultsApplied
             | Message::SettingsSearchPreviewToggled(_)
-            | Message::SettingsClosed
             | Message::SettingsUpdateModeChosen(_)
             | Message::SettingsLanguageChosen(_)
             | Message::SettingsReopenChosen(_)
@@ -2419,11 +2414,16 @@ impl App {
             || self.path_edit.is_some()
             || self.tool.is_some()
             || self.manager_open()
+            || self.workspace == Workspace::Settings
     }
 
     fn press_key(&mut self, press: KeyPress) -> Task<Message> {
         if self.closing {
             return Task::none();
+        }
+        let tab = press.key == keyboard::Key::Named(keyboard::key::Named::Tab);
+        if self.recording_shortcut() && !tab && self.modals.is_empty() && self.tool.is_none() {
+            return self.settings_page_key(&press);
         }
         if self.drawer.search().open && self.modals.is_empty() && self.tool.is_none() {
             if press.key == keyboard::Key::Named(keyboard::key::Named::Escape) {
@@ -2524,6 +2524,9 @@ impl App {
         }
         if self.connections_has_keys() {
             return self.connections_key(&press);
+        }
+        if self.workspace == Workspace::Settings {
+            return self.settings_page_key(&press);
         }
         if self.history_has_keys() {
             return self.history_key(&press);

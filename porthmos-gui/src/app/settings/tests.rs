@@ -5,7 +5,8 @@ use porthmos_core::{RefreshSetting, RefreshSettings, RefreshTab, UpdateMode};
 use crate::settings_view::{GuiSettings, LogsField, SettingsMessage};
 use crate::shortcuts::{Action, KeyPress};
 use crate::testing::Harness;
-use crate::windows::WindowKind;
+use crate::view::rail::Rail;
+use crate::workspace::Workspace;
 
 use super::super::*;
 
@@ -17,7 +18,7 @@ fn press(harness: &mut Harness, key: Key, modifiers: Modifiers) {
         Key::Character(text) => Some(text.to_string()),
         _ => None,
     };
-    let window = harness.settings_id().unwrap_or(harness.main_id());
+    let window = harness.main_id();
     harness.press(Message::WindowKey(window, KeyPress { key: key.clone(), modified_key: key, modifiers, text }));
 }
 
@@ -523,18 +524,6 @@ fn typing_in_the_editor_field_does_not_fire_panel_shortcuts() {
 }
 
 #[test]
-fn the_overlay_closes_with_the_button_and_escape() {
-    let mut harness = Harness::new();
-    open(&mut harness);
-    harness.press(Message::SettingsClosed);
-    assert!(!harness.app.settings_open());
-
-    open(&mut harness);
-    named(&mut harness, Named::Escape);
-    assert!(!harness.app.settings_open());
-}
-
-#[test]
 fn the_palette_lists_settings_and_runs_it() {
     let mut harness = Harness::new();
     harness.press(Message::ActionRequested(Action::Palette));
@@ -578,33 +567,6 @@ fn a_failed_save_leaves_the_search_preview_setting_unchanged() {
     assert!(matches!(state(&harness).message, Some(SettingsMessage::Error(_))));
 }
 
-fn settings_windows(harness: &Harness) -> Option<iced::window::Id> {
-    harness.app.window_id_of(WindowKind::Settings)
-}
-
-#[test]
-fn opening_settings_registers_one_settings_window_and_creates_its_state() {
-    let mut harness = Harness::new();
-
-    open(&mut harness);
-
-    assert!(harness.app.settings_open());
-    assert!(settings_windows(&harness).is_some());
-    assert_eq!(harness.settings_id(), settings_windows(&harness));
-}
-
-#[test]
-fn opening_settings_twice_keeps_one_window() {
-    let mut harness = Harness::new();
-    open(&mut harness);
-    let first = settings_windows(&harness);
-
-    open(&mut harness);
-
-    assert_eq!(settings_windows(&harness), first);
-    assert!(harness.app.settings_open());
-}
-
 #[test]
 fn settings_open_beside_another_tool_without_replacing_it() {
     let mut harness = Harness::new();
@@ -615,34 +577,6 @@ fn settings_open_beside_another_tool_without_replacing_it() {
 
     assert!(harness.app.settings_open());
     assert!(harness.app.search_state().is_some());
-}
-
-#[test]
-fn esc_in_the_settings_window_closes_only_that_window() {
-    let mut harness = Harness::new();
-    harness.press(Message::PathEditStarted(PanelSide::Local));
-    open(&mut harness);
-
-    named(&mut harness, Named::Escape);
-
-    assert!(!harness.app.settings_open());
-    assert_eq!(settings_windows(&harness), None);
-    assert!(harness.app.path_edit().is_some());
-    assert!(!harness.app.is_closing());
-}
-
-#[test]
-fn the_close_request_of_the_settings_window_clears_its_state_and_leaves_the_main_window() {
-    let mut harness = Harness::new();
-    open(&mut harness);
-    let id = harness.settings_id().unwrap();
-
-    harness.press(Message::WindowCloseRequested(id));
-
-    assert!(!harness.app.settings_open());
-    assert_eq!(settings_windows(&harness), None);
-    assert!(!harness.app.is_closing());
-    assert!(harness.app.is_main(harness.main_id()));
 }
 
 #[test]
@@ -658,7 +592,7 @@ fn reopening_settings_starts_from_the_saved_values_not_the_old_draft() {
 }
 
 #[test]
-fn a_key_in_the_settings_window_does_not_run_main_shortcuts() {
+fn file_keys_do_nothing_on_the_settings_page() {
     let mut harness = Harness::new();
     open(&mut harness);
     let cursor = harness.app.local().panel.cursor();
@@ -676,68 +610,6 @@ fn a_key_in_the_settings_window_does_not_run_main_shortcuts() {
 }
 
 #[test]
-fn a_key_in_the_main_window_does_not_reach_the_settings() {
-    let mut harness = Harness::new();
-    open(&mut harness);
-    let main = harness.main_id();
-
-    harness.press(Message::WindowKey(
-        main,
-        KeyPress {
-            key: Key::Named(Named::Escape),
-            modified_key: Key::Named(Named::Escape),
-            modifiers: Modifiers::empty(),
-            text: None,
-        },
-    ));
-
-    assert!(harness.app.settings_open());
-}
-
-#[test]
-fn resizing_the_settings_window_changes_only_its_own_size() {
-    let mut harness = Harness::new();
-    open(&mut harness);
-    let id = harness.settings_id().unwrap();
-    let main_before = harness.app.window_size();
-
-    harness.press(Message::WindowSized(id, iced::Size::new(700.0, 480.0)));
-
-    assert_eq!(harness.app.settings_window_size(), iced::Size::new(700.0, 480.0));
-    assert_eq!(harness.app.window_size(), main_before);
-}
-
-#[test]
-fn the_settings_window_builds_its_view() {
-    let mut harness = Harness::new();
-    open(&mut harness);
-    let id = harness.settings_id().unwrap();
-
-    drop(harness.app.view_of(id));
-}
-
-#[test]
-fn opening_settings_a_second_time_raises_the_window_with_one_task() {
-    let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(Action::Settings));
-
-    let units = harness.app.update(Message::ActionRequested(Action::Settings)).units();
-
-    assert_eq!(units, 1);
-}
-
-#[test]
-fn settings_open_behind_a_notice_is_still_raised() {
-    let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(Action::Settings));
-    harness.app.modals.push(crate::modal::Modal::Info { title: "t".to_string(), body: "b".to_string() });
-
-    let units = harness.app.open_settings().units();
-
-    assert_eq!(units, 1);
-}
-
-#[test]
 fn settings_are_not_opened_while_a_modal_is_up() {
     let mut harness = Harness::new();
     harness.app.modals.push(crate::modal::Modal::Info { title: "t".to_string(), body: "b".to_string() });
@@ -745,7 +617,7 @@ fn settings_are_not_opened_while_a_modal_is_up() {
     let units = harness.app.open_settings().units();
 
     assert_eq!(units, 0);
-    assert!(harness.settings_id().is_none());
+    assert!(!harness.app.settings_open());
 }
 
 #[test]
@@ -1028,7 +900,7 @@ mod categories {
         let mut harness = Harness::new();
         open(&mut harness);
         harness.press(Message::SettingsCategoryChosen(SettingsCategory::Updates));
-        harness.press(Message::SettingsClosed);
+        harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
 
         open(&mut harness);
 
@@ -1494,7 +1366,7 @@ mod agent {
     }
 
     #[test]
-    fn an_unsaved_key_is_dropped_on_category_change_and_window_close() {
+    fn an_unsaved_key_is_dropped_on_category_change_and_on_leaving() {
         let mut harness = on_the_agent_page();
         type_key(&mut harness, CLAUDE, SENTINEL);
 
@@ -1503,7 +1375,7 @@ mod agent {
 
         harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
         type_key(&mut harness, CLAUDE, SENTINEL);
-        harness.press(Message::SettingsClosed);
+        harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
         open(&mut harness);
         assert_eq!(typed_key(&harness, CLAUDE), "");
         harness.press(Message::SettingsAgentKeySaved(CLAUDE.into()));
@@ -1558,7 +1430,7 @@ mod agent {
         harness.feed(Event::Providers(vec![status(CLAUDE, true), status(OPENAI, true)]));
         assert_eq!(shown(&harness), [KeyState::Saved, KeyState::SessionOnly]);
 
-        harness.press(Message::SettingsClosed);
+        harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
         open(&mut harness);
         harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
         harness.feed(Event::Providers(vec![status(CLAUDE, true), status(OPENAI, true)]));
@@ -1833,4 +1705,155 @@ mod agent {
             Command::SetAgentSettings { provider, model } if *provider == CLAUDE.into() && model.is_empty())));
         assert!(!config_text(&harness).contains("gateway"));
     }
+}
+
+fn choose(harness: &mut Harness, rail: Rail) {
+    harness.press(Message::RailChosen(rail));
+}
+
+#[test]
+fn settings_open_in_the_main_window() {
+    let mut harness = Harness::new();
+
+    open(&mut harness);
+
+    assert_eq!(harness.app.workspace(), Workspace::Settings);
+    assert!(harness.app.settings_open());
+    assert_eq!(harness.key_target(), harness.main_id());
+    let main = harness.main_id();
+    drop(harness.app.view_of(main));
+}
+
+#[test]
+fn choosing_settings_again_keeps_what_was_typed() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    harness.press(Message::SettingsEditorTyped("half typed".to_string()));
+
+    choose(&mut harness, Rail::Settings);
+
+    assert_eq!(state(&harness).editor_text, "half typed");
+}
+
+#[test]
+fn leaving_settings_drops_a_shortcut_being_recorded() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    harness.press(Message::SettingsChangePressed(Action::Refresh));
+
+    choose(&mut harness, Rail::Files);
+    assert!(!harness.app.settings_open());
+    choose(&mut harness, Rail::Settings);
+    ctrl(&mut harness, "o");
+
+    assert_eq!(state(&harness).capturing, None);
+    assert_eq!(lookup(&harness, character("o"), Modifiers::CTRL), None);
+    assert!(!config_path(&harness).exists());
+}
+
+#[test]
+fn leaving_settings_for_another_view_by_any_route_drops_the_state() {
+    for leave in [Rail::Connections, Rail::Tunnels] {
+        let mut harness = Harness::new();
+        open(&mut harness);
+
+        choose(&mut harness, leave);
+
+        assert!(!harness.app.settings_open(), "{leave:?}");
+        assert_ne!(harness.app.workspace(), Workspace::Settings, "{leave:?}");
+    }
+}
+
+#[test]
+fn escape_in_settings_returns_to_files() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    named(&mut harness, Named::Escape);
+
+    assert_eq!(harness.app.workspace(), Workspace::Files);
+    assert!(!harness.app.settings_open());
+}
+
+#[test]
+fn the_settings_shortcut_closes_the_settings_again() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    ctrl(&mut harness, ",");
+
+    assert_eq!(harness.app.workspace(), Workspace::Files);
+}
+
+#[test]
+fn agent_settings_opens_on_the_agent_category() {
+    let mut harness = Harness::new();
+
+    harness.press(Message::AgentOpenSettings);
+
+    assert_eq!(harness.app.workspace(), Workspace::Settings);
+    assert_eq!(state(&harness).category, crate::settings_view::SettingsCategory::Agent);
+}
+
+#[test]
+fn typing_in_a_settings_field_never_runs_a_file_action() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    harness.press(Message::SettingsEditorTyped("vim".to_string()));
+    let cursor = harness.app.local().panel.cursor();
+
+    for key in ["j", "q", "e", "p"] {
+        press(&mut harness, character(key), Modifiers::empty());
+    }
+    named(&mut harness, Named::Delete);
+    named(&mut harness, Named::F5);
+
+    assert!(harness.app.modal().is_none());
+    assert!(!harness.app.is_closing());
+    assert_eq!(harness.app.local().panel.cursor(), cursor);
+    assert!(harness.sent().is_empty());
+    assert_eq!(state(&harness).editor_text, "vim");
+}
+
+#[test]
+fn a_global_shortcut_still_works_on_the_settings_page() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    ctrl(&mut harness, "p");
+
+    assert!(matches!(harness.app.tool(), Some(crate::tools::Tool::Palette(_))));
+}
+
+#[test]
+fn recording_takes_the_terminal_focus_chord_instead_of_leaving() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    harness.press(Message::SettingsChangePressed(Action::Refresh));
+
+    press(&mut harness, Key::Named(Named::Space), Modifiers::CTRL | Modifiers::SHIFT);
+
+    assert_eq!(harness.app.workspace(), Workspace::Settings);
+    assert!(state(&harness).capturing.is_none() || state(&harness).message.is_some());
+}
+
+#[test]
+fn a_new_transfer_does_not_leave_the_settings() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    harness.app.open_for_new_transfers();
+
+    assert_eq!(harness.app.workspace(), Workspace::Settings);
+    assert!(harness.app.settings_open());
+}
+
+#[test]
+fn leaving_settings_takes_the_keyboard_focus_with_it() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    let units = harness.app.update(Message::RailChosen(Rail::Files)).units();
+
+    assert_eq!(units, 1);
 }

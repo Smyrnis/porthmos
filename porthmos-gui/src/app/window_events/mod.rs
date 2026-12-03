@@ -40,9 +40,6 @@ impl App {
 
     pub fn view_of(&self, id: window::Id) -> Element<'_, Message> {
         match self.windows.kind_of(id) {
-            Some(WindowKind::Settings) => {
-                crate::view::settings::window(self).unwrap_or_else(|| crate::view::blank(self))
-            }
             Some(WindowKind::Search) => crate::view::search::window(self).unwrap_or_else(|| crate::view::blank(self)),
             Some(WindowKind::Main) => crate::view::root(self),
             None => crate::view::blank(self),
@@ -56,7 +53,6 @@ impl App {
     pub(in crate::app) fn window_close_requested(&mut self, id: window::Id) -> Task<Message> {
         match self.windows.kind_of(id) {
             Some(WindowKind::Main) => self.request_close(),
-            Some(WindowKind::Settings) => self.close_settings(),
             Some(WindowKind::Search) => self.close_search(),
             None => window::close(id),
         }
@@ -78,7 +74,6 @@ impl App {
                 }
                 self.handle(Message::KeyPressed(press))
             }
-            Some(WindowKind::Settings) => self.settings_window_key(&press),
             Some(WindowKind::Search) => self.search_window_key(&press),
             None => Task::none(),
         }
@@ -87,15 +82,6 @@ impl App {
     #[cfg(test)]
     pub fn window_id_of(&self, kind: WindowKind) -> Option<window::Id> {
         self.windows.id_of(kind)
-    }
-
-    fn settings_window_key(&mut self, press: &KeyPress) -> Task<Message> {
-        use iced::keyboard::{Key, key::Named};
-        use iced::widget::operation;
-        if press.key == Key::Named(Named::Tab) {
-            return if press.modifiers.shift() { operation::focus_previous() } else { operation::focus_next() };
-        }
-        self.settings_key(press)
     }
 
     pub(in crate::app) fn window_sized(&mut self, id: window::Id, size: Size) -> Task<Message> {

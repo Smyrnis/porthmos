@@ -259,12 +259,12 @@ fn a_refused_send_keeps_what_was_typed_since() {
 }
 
 #[test]
-fn open_settings_opens_the_settings_window() {
+fn open_settings_shows_the_settings() {
     let mut harness = ready(&["web"]);
 
     harness.press(Message::AgentOpenSettings);
 
-    assert!(harness.settings_id().is_some());
+    assert_eq!(harness.app.workspace(), crate::workspace::Workspace::Settings);
 }
 
 #[test]
@@ -941,7 +941,7 @@ fn the_panel_says_when_a_local_model_is_needed() {
     harness.press(Message::AgentOpenSettings);
     harness.press(Message::SettingsAgentProviderChosen(porthmos_core::ProviderKind::Ollama.into()));
     harness.press(Message::SettingsEndpointRunsHere(true));
-    harness.press(Message::SettingsClosed);
+    harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
 
     assert_eq!(harness.app.agent_readiness(), Readiness::Ready);
 }

@@ -51,7 +51,7 @@ pub fn face(palette: &Palette, look: Look, status: Status) -> button::Style {
         Look::Normal => (palette.fg_bright, palette.line_strong),
         Look::Primary => (palette.accent, palette.accent),
         Look::Chosen => (palette.fg_focus, palette.accent),
-        Look::Disabled => (palette.fg_dim, palette.line_strong),
+        Look::Disabled => (palette.fg_dim, palette.line),
     };
     button::Style {
         background: Some(Background::Color(fill)),

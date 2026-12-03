@@ -142,6 +142,7 @@ fn workspace(app: &App) -> Element<'_, Message> {
     content = content.push(match app.workspace() {
         Workspace::Files => files(app),
         Workspace::Connections => connections::page(app),
+        Workspace::Settings => settings::page(app).unwrap_or_else(|| blank(app)),
         _ => container(space()).width(Length::Fill).height(Length::Fill).into(),
     });
     container(content).padding(HAIRLINE).width(Length::Fill).height(Length::Fill).style(panel_frame(palette)).into()

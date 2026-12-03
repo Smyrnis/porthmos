@@ -1,9 +1,7 @@
-use iced::Size;
 use iced::keyboard::{Key, Modifiers};
 
-use super::{SETTINGS_CHROME, reset_enabled, window_list_height};
+use super::reset_enabled;
 use crate::app::Message;
-use crate::geometry::ROW_HEIGHT;
 use crate::settings_view::LogsField;
 use crate::shortcuts::{Action, Chord, Shortcuts};
 use crate::testing::Harness;
@@ -14,7 +12,7 @@ fn the_window_builds_with_every_action_row() {
     let mut harness = Harness::new();
     harness.press(Message::ActionRequested(Action::Settings));
 
-    assert!(super::window(&harness.app).is_some());
+    assert!(super::page(&harness.app).is_some());
 }
 
 #[test]
@@ -23,14 +21,7 @@ fn the_window_builds_while_capturing_and_with_a_message() {
     harness.press(Message::ActionRequested(Action::Settings));
     harness.press(Message::SettingsChangePressed(Action::Refresh));
 
-    assert!(super::window(&harness.app).is_some());
-}
-
-#[test]
-fn there_is_no_settings_window_while_the_settings_are_closed() {
-    let harness = Harness::new();
-
-    assert!(super::window(&harness.app).is_none());
+    assert!(super::page(&harness.app).is_some());
 }
 
 #[test]
@@ -45,17 +36,6 @@ fn reset_is_disabled_for_an_action_with_its_defaults() {
 }
 
 #[test]
-fn the_list_fills_the_window_below_the_chrome() {
-    assert_eq!(window_list_height(Size::new(760.0, 600.0)), 600.0 - SETTINGS_CHROME);
-}
-
-#[test]
-fn the_list_keeps_one_row_in_a_tiny_window() {
-    assert!(window_list_height(Size::new(480.0, 320.0)) >= ROW_HEIGHT);
-    assert_eq!(window_list_height(Size::new(10.0, 10.0)), ROW_HEIGHT);
-}
-
-#[test]
 fn the_window_builds_for_every_category() {
     use crate::settings_view::SettingsCategory;
     let mut harness = Harness::new();
@@ -63,7 +43,7 @@ fn the_window_builds_for_every_category() {
 
     for category in SettingsCategory::ALL {
         harness.press(Message::SettingsCategoryChosen(category));
-        assert!(super::window(&harness.app).is_some(), "{category:?}");
+        assert!(super::page(&harness.app).is_some(), "{category:?}");
     }
 }
 
@@ -81,7 +61,7 @@ fn a_refresh_seconds_field_is_enabled_only_while_its_checkbox_is_ticked() {
     assert!(!super::refresh_field_enabled(&harness.app, RefreshTab::Health));
     assert!(super::refresh_field_enabled(&harness.app, RefreshTab::Services));
     assert!(!super::refresh_field_enabled(&harness.app, RefreshTab::Ports));
-    assert!(super::window(&harness.app).is_some());
+    assert!(super::page(&harness.app).is_some());
 }
 
 #[test]
@@ -90,7 +70,7 @@ fn every_refresh_seconds_field_is_labelled_with_its_unit_and_the_window_builds_w
     harness.press(Message::ActionRequested(Action::Settings));
 
     assert_eq!(super::refresh_unit_label(), "seconds");
-    assert!(super::window(&harness.app).is_some());
+    assert!(super::page(&harness.app).is_some());
 }
 
 #[test]
@@ -100,5 +80,24 @@ fn the_logs_rows_name_their_range_and_the_window_builds_with_them() {
 
     assert_eq!(super::logs_field_label(LogsField::MaxLines), "Most lines to keep (1000 to 200000)");
     assert_eq!(super::logs_field_label(LogsField::InitialLines), "Lines to load when a log starts (0 to 5000)");
-    assert!(super::window(&harness.app).is_some());
+    assert!(super::page(&harness.app).is_some());
+}
+
+#[test]
+fn every_action_starts_with_reset_disabled() {
+    let (loaded, warnings) = Shortcuts::from_frontend(&toml::Table::new());
+    assert!(warnings.is_empty());
+
+    let enabled: Vec<Action> = Action::all().filter(|action| reset_enabled(&loaded, *action)).collect();
+
+    assert_eq!(enabled, Vec::new());
+}
+
+#[test]
+fn the_smallest_window_stacks_the_shortcut_buttons_and_the_default_one_does_not() {
+    let side = crate::geometry::SideWish::Required;
+    let workspace = |width, height| crate::geometry::frame(iced::Size::new(width, height), side, false).workspace;
+
+    assert!(super::stacks_shortcut_buttons(workspace(640.0, 420.0).width));
+    assert!(!super::stacks_shortcut_buttons(workspace(1280.0, 800.0).width));
 }

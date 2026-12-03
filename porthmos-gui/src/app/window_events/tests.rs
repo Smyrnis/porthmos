@@ -111,7 +111,6 @@ fn the_title_follows_the_window_kind() {
     let harness = Harness::new();
 
     assert_eq!(harness.app.title_of(harness.main_id()), "Porthmos");
-    assert_eq!(WindowKind::Settings.title(), "Porthmos Settings");
     assert_eq!(WindowKind::Search.title(), "Porthmos Search");
     assert_eq!(harness.app.title_of(window::Id::unique()), "Porthmos");
 }
@@ -120,14 +119,14 @@ fn the_title_follows_the_window_kind() {
 fn a_file_dropped_on_a_secondary_window_does_nothing() {
     let mut harness = Harness::new();
     drop_ready(&mut harness, &[]);
-    harness.press(Message::ActionRequested(Action::Settings));
-    let settings = harness.settings_id().unwrap();
+    harness.press(Message::ActionRequested(Action::Search));
+    let search = harness.search_id().unwrap();
     let (_keep, paths) = desktop_files(&["a.txt"]);
     let at = drag_point(&harness, PanelSide::Remote, 10);
     let dropped = crate::native::DesktopEvent::Dropped { paths, at: Some(at) };
 
     harness.sent();
-    harness.press(Message::FromWindow(settings, Box::new(Message::Desktop(dropped))));
+    harness.press(Message::FromWindow(search, Box::new(Message::Desktop(dropped))));
     harness.press(Message::DesktopDropFlush);
 
     assert_eq!(harness.sent(), Vec::new());
@@ -156,13 +155,13 @@ fn a_move_of_the_main_window_is_remembered() {
 #[test]
 fn a_move_of_a_secondary_window_is_remembered_under_its_own_kind() {
     let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(crate::shortcuts::Action::Settings));
-    let settings_id = harness.settings_id().expect("settings window is open");
+    harness.press(Message::ActionRequested(crate::shortcuts::Action::Search));
+    let search_id = harness.search_id().expect("search window is open");
 
-    harness.press(Message::WindowMoveSettled(settings_id, Point::new(7.0, 8.0), false));
+    harness.press(Message::WindowMoveSettled(search_id, Point::new(7.0, 8.0), false));
 
     let memory = harness.app.windows.memory();
-    let settings = memory.applied_to(WindowKind::Settings, crate::main_window::settings());
+    let settings = memory.applied_to(WindowKind::Search, crate::main_window::settings());
     let main = memory.applied_to(WindowKind::Main, crate::main_window::settings());
     assert!(matches!(settings.position, window::Position::Specific(p) if p == Point::new(7.0, 8.0)));
     assert!(matches!(main.position, window::Position::Default));
@@ -180,12 +179,12 @@ fn a_move_of_an_unknown_window_is_ignored() {
 #[test]
 fn a_resize_of_a_secondary_window_is_remembered() {
     let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(crate::shortcuts::Action::Settings));
-    let settings_id = harness.settings_id().expect("settings window is open");
+    harness.press(Message::ActionRequested(crate::shortcuts::Action::Search));
+    let search_id = harness.search_id().expect("search window is open");
 
-    harness.press(Message::WindowSizeSettled(settings_id, Size::new(640.0, 480.0), false));
+    harness.press(Message::WindowSizeSettled(search_id, Size::new(640.0, 480.0), false));
 
-    let settings = harness.app.windows.memory().applied_to(WindowKind::Settings, crate::main_window::settings());
+    let settings = harness.app.windows.memory().applied_to(WindowKind::Search, crate::main_window::settings());
     assert_eq!(settings.size, Size::new(640.0, 480.0));
 }
 
@@ -209,17 +208,6 @@ fn a_search_window_destroyed_without_a_close_request_is_forgotten() {
 
     assert!(harness.app.search_state().is_none());
     assert!(harness.app.window_id_of(WindowKind::Search).is_none());
-}
-
-#[test]
-fn a_settings_window_destroyed_without_a_close_request_is_forgotten() {
-    let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(Action::Settings));
-    let id = harness.app.window_id_of(WindowKind::Settings).unwrap();
-
-    harness.press(Message::WindowClosed(id));
-
-    assert!(harness.app.window_id_of(WindowKind::Settings).is_none());
 }
 
 #[test]

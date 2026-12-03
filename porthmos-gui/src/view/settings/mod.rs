@@ -1,14 +1,13 @@
 use iced::widget::{checkbox, column, container, row, scrollable, text_input};
-use iced::{Alignment, Element, Font, Length, Size};
+use iced::{Alignment, Element, Font, Length};
 use porthmos_core::RefreshTab;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, nav_item, text_button};
-use super::spacing::{LG, MD, XL};
-use super::{bold_label, hairline_across, hairline_down, label, page_title, wrapped_label};
+use super::spacing::{LG, MD, SM, XL, XS};
+use super::{bold_label, hairline_across, label, page_title, wrapped_label};
 use crate::app::{App, Message};
-use crate::geometry::ROW_HEIGHT;
 use crate::refresh;
 use crate::settings_view::{LogsField, SettingsCategory, SettingsMessage, SettingsSection, SettingsState, logs_bounds};
 use crate::shortcuts::{Action, Shortcuts};
@@ -19,7 +18,8 @@ pub use agent::warned_model_label;
 
 pub use agent::{ChatGptState, KeyState};
 
-pub const SETTINGS_CHROME: f32 = 140.0;
+const PAGE_WIDTH: f32 = 720.0;
+const SHORTCUT_ROW_MIN_WIDTH: f32 = 560.0;
 const UNBOUND: &str = "\u{2014}";
 fn capture_hint() -> String {
     tr("Press the new shortcut, Esc to cancel")
@@ -77,6 +77,10 @@ pub fn reset_enabled(shortcuts: &Shortcuts, action: Action) -> bool {
     shortcuts.is_modified(action)
 }
 
+pub fn stacks_shortcut_buttons(workspace_width: f32) -> bool {
+    workspace_width < SHORTCUT_ROW_MIN_WIDTH
+}
+
 pub fn shortcut_text(shortcuts: &Shortcuts, action: Action) -> String {
     let labels: Vec<String> = shortcuts.chords_for(action).iter().map(|chord| chord.label()).collect();
     if labels.is_empty() { UNBOUND.to_string() } else { labels.join(", ") }
@@ -90,22 +94,28 @@ fn shortcut_row<'a>(app: &App, state: &SettingsState, action: Action) -> Element
     let palette = app.palette();
     let capturing = state.capturing == Some(action);
     let current = if capturing {
-        label(capture_hint(), palette.accent)
+        wrapped_label(capture_hint(), palette.accent)
     } else {
-        label(shortcut_text(app.shortcuts(), action), palette.fg_dim)
+        wrapped_label(shortcut_text(app.shortcuts(), action), palette.fg_dim)
     };
     let change_look = if capturing { Look::Primary } else { Look::Normal };
     let reset = reset_enabled(app.shortcuts(), action).then_some(Message::SettingsResetPressed(action));
-    row![
-        container(label(action.title().to_string(), palette.fg)).width(Length::FillPortion(3)).clip(true),
-        container(current).width(Length::FillPortion(3)).clip(true),
+    let told = row![
+        container(wrapped_label(action.title().to_string(), palette.fg)).width(Length::FillPortion(1)),
+        container(current).width(Length::FillPortion(1)),
+    ]
+    .spacing(SM)
+    .align_y(Alignment::Center);
+    let buttons = row![
         text_button(&tr("Change"), Some(Message::SettingsChangePressed(action)), change_look, palette),
         text_button(&tr("Reset"), reset, Look::Normal, palette),
     ]
-    .spacing(8)
-    .align_y(Alignment::Center)
-    .height(Length::Fixed(ROW_HEIGHT + 8.0))
-    .into()
+    .spacing(SM);
+    if stacks_shortcut_buttons(app.frame().workspace.width) {
+        column![told, buttons].spacing(XS).padding([XS, 0.0]).into()
+    } else {
+        row![told, buttons].spacing(SM).align_y(Alignment::Center).into()
+    }
 }
 
 fn update_choices<'a>(app: &App) -> Element<'a, Message> {
@@ -116,7 +126,7 @@ fn update_choices<'a>(app: &App) -> Element<'a, Message> {
         let look = if mode == current { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&title, Some(Message::SettingsUpdateModeChosen(mode)), look, palette));
     }
-    line.into()
+    line.wrap().into()
 }
 
 fn reopen_choices<'a>(app: &App) -> Element<'a, Message> {
@@ -127,7 +137,7 @@ fn reopen_choices<'a>(app: &App) -> Element<'a, Message> {
         let look = if mode == current { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&title, Some(Message::SettingsReopenChosen(mode)), look, palette));
     }
-    line.into()
+    line.wrap().into()
 }
 
 fn theme_choices<'a>(app: &App) -> Element<'a, Message> {
@@ -138,14 +148,14 @@ fn theme_choices<'a>(app: &App) -> Element<'a, Message> {
         let look = if base == current { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&title, Some(Message::SettingsThemeChosen(base)), look, palette));
     }
-    line.into()
+    line.wrap().into()
 }
 
 fn appearance_section<'a>(app: &'a App) -> Element<'a, Message> {
     let palette = app.palette();
     column![
         section(&tr("Appearance"), palette),
-        label(tr("Colour theme:"), palette.fg),
+        wrapped_label(tr("Colour theme:"), palette.fg),
         theme_choices(app),
         wrapped_label(theme_help(), palette.fg_dim),
     ]
@@ -161,14 +171,14 @@ fn language_choices<'a>(app: &App) -> Element<'a, Message> {
         let look = if code == current { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&title, Some(Message::SettingsLanguageChosen(code)), look, palette));
     }
-    line.into()
+    line.wrap().into()
 }
 
 fn language_section<'a>(app: &'a App) -> Element<'a, Message> {
     let palette = app.palette();
     column![
         section(&tr("Language"), palette),
-        label(tr("Language of the interface:"), palette.fg),
+        wrapped_label(tr("Language of the interface:"), palette.fg),
         language_choices(app),
         wrapped_label(tr("Applies at once. Automatic follows the language of the system."), palette.fg_dim),
     ]
@@ -180,7 +190,7 @@ fn startup_section<'a>(app: &'a App) -> Element<'a, Message> {
     let palette = app.palette();
     column![
         section(&tr("Startup"), palette),
-        label(tr("Connections that were open when you last quit:"), palette.fg),
+        wrapped_label(tr("Connections that were open when you last quit:"), palette.fg),
         reopen_choices(app),
         wrapped_label(tr("Only saved connections are remembered, and only while this is on."), palette.fg_dim),
     ]
@@ -284,7 +294,7 @@ fn logs_row<'a>(app: &'a App, state: &'a SettingsState, field: LogsField) -> Ele
         .on_input(move |text| Message::SettingsLogsTyped(field, text))
         .on_submit(Message::SettingsLogsApplied(field));
     column![
-        label(logs_field_label(field), palette.fg),
+        wrapped_label(logs_field_label(field), palette.fg),
         row![input, text_button(&tr("Apply"), Some(Message::SettingsLogsApplied(field)), Look::Normal, palette)]
             .spacing(8)
             .align_y(Alignment::Center),
@@ -419,7 +429,7 @@ fn updates_section<'a>(app: &'a App) -> Element<'a, Message> {
     let palette = app.palette();
     column![
         section(&tr("Updates"), palette),
-        label(tr("Check for new versions:"), palette.fg),
+        wrapped_label(tr("Check for new versions:"), palette.fg),
         update_choices(app),
         restart_line(palette),
     ]
@@ -436,27 +446,11 @@ fn message_line<'a>(state: &SettingsState, palette: &Palette) -> Element<'a, Mes
     container(line).width(Length::Fill).clip(true).into()
 }
 
-pub fn window_list_height(window: Size) -> f32 {
-    (window.height - SETTINGS_CHROME).max(ROW_HEIGHT)
-}
-
-pub fn window(app: &App) -> Option<Element<'_, Message>> {
-    let state = app.settings_state()?;
-    let palette = app.palette();
-    let ground = palette.bg;
-    let content = container(body(app, state)).padding(16).width(Length::Fill).height(Length::Fill).style(move |_| {
-        container::Style { background: Some(iced::Background::Color(ground)), ..container::Style::default() }
-    });
-    Some(content.into())
-}
-
-const SIDEBAR_WIDTH: f32 = 170.0;
-
 fn section_view<'a>(app: &'a App, state: &'a SettingsState, which: SettingsSection) -> Element<'a, Message> {
     let palette = app.palette();
     match which {
         SettingsSection::Shortcuts => {
-            let mut shortcuts = column![section(&tr("Keyboard shortcuts"), palette)].spacing(2);
+            let mut shortcuts = column![section(&tr("Keyboard shortcuts"), palette)].spacing(XS);
             for action in Action::all() {
                 shortcuts = shortcuts.push(shortcut_row(app, state, action));
             }
@@ -476,7 +470,8 @@ fn section_view<'a>(app: &'a App, state: &'a SettingsState, which: SettingsSecti
     }
 }
 
-fn sidebar<'a>(app: &App, state: &SettingsState) -> Element<'a, Message> {
+pub fn side(app: &App) -> Option<Element<'_, Message>> {
+    let state = app.settings_state()?;
     let palette = app.palette();
     let mut entries = column![].spacing(2);
     for category in SettingsCategory::ALL {
@@ -484,34 +479,26 @@ fn sidebar<'a>(app: &App, state: &SettingsState) -> Element<'a, Message> {
         entries =
             entries.push(nav_item(&category.title(), selected, Message::SettingsCategoryChosen(category), palette));
     }
-    container(entries).width(Length::Fixed(SIDEBAR_WIDTH)).padding([0, 8]).into()
+    Some(scrollable(container(entries).padding(8)).style(crate::view::scroll::style(palette)).into())
 }
 
-fn body<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
+pub fn page(app: &App) -> Option<Element<'_, Message>> {
+    let state = app.settings_state()?;
     let palette = app.palette();
-    let mut content = column![].spacing(XL).padding([0.0, LG]);
+    let mut content = column![].spacing(XL);
     for section in state.category.sections() {
         content = content.push(section_view(app, state, *section));
     }
-    let list = scrollable(content)
+    let room = iced::Padding { right: LG, ..iced::Padding::ZERO };
+    let list = scrollable(container(content).max_width(PAGE_WIDTH).padding(room))
         .style(crate::view::scroll::style(palette))
         .id(App::settings_list_id())
         .width(Length::Fill)
-        .height(Length::Fixed(window_list_height(app.settings_window_size())));
-    column![
-        page_title(tr("Settings"), palette),
-        hairline_across(palette),
-        row![sidebar(app, state), hairline_down(palette), list].spacing(8),
-        hairline_across(palette),
-        row![
-            message_line(state, palette),
-            text_button(&tr("Close"), Some(Message::SettingsClosed), Look::Primary, palette)
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center),
-    ]
-    .spacing(MD)
-    .into()
+        .height(Length::Fill);
+    let page =
+        column![page_title(tr("Settings"), palette), hairline_across(palette), list, message_line(state, palette)]
+            .spacing(MD);
+    Some(container(page).padding(LG).width(Length::Fill).height(Length::Fill).into())
 }
 
 #[cfg(test)]

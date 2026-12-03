@@ -1502,7 +1502,6 @@ gui:
     more: "Showing the first %{shown} of %{total} matches. Keep typing to narrow them."
   window:
     main: "Porthmos"
-    settings: "Porthmos Settings"
     search: "Porthmos Search"
   disconnect:
     question: "Disconnecting from %{name} stops:"

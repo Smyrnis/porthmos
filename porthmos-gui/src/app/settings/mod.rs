@@ -2,11 +2,11 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use std::path::PathBuf;
 
+use iced::Task;
 use iced::keyboard::Key;
 use iced::keyboard::key::Named;
 use iced::widget::Id;
 use iced::widget::operation::{self, RelativeOffset};
-use iced::{Size, Task, window};
 use porthmos_core::config::{
     DEFAULT_CONTEXT_WINDOW, EndpointSettings, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW, address_problem, is_this_computer,
 };
@@ -24,7 +24,7 @@ use crate::settings_view::{
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
 use crate::theme::{Palette, ThemeSettings};
 use crate::view::settings::{ChatGptState, KeyState};
-use crate::windows::{SETTINGS_WINDOW_SIZE, WindowKind};
+use crate::workspace::Workspace;
 use porthmos_core::config::file_edit::{self, Edit};
 
 fn restart_note() -> String {
@@ -93,36 +93,30 @@ impl App {
         self.settings_state.is_some()
     }
 
-    pub fn settings_window_size(&self) -> Size {
-        self.windows.id_of(WindowKind::Settings).and_then(|id| self.windows.size_of(id)).unwrap_or(SETTINGS_WINDOW_SIZE)
-    }
-
     pub(in crate::app) fn open_settings(&mut self) -> Task<Message> {
-        if let Some(id) = self.windows.id_of(WindowKind::Settings) {
-            return window::gain_focus(id);
+        if self.workspace != Workspace::Settings && self.modals.is_empty() {
+            self.set_workspace(Workspace::Settings);
+            self.settings_state = Some(SettingsState::new(&self.gui_settings));
         }
-        if self.modals.front().is_some() {
-            return Task::none();
-        }
-        let mut opening = Task::none();
-        self.windows.open(WindowKind::Settings, |settings| {
-            let (id, task) = window::open(settings);
-            opening = task.map(Message::WindowOpened);
-            id
-        });
-        self.settings_state = Some(SettingsState::new(&self.gui_settings));
-        opening
+        Task::none()
     }
 
     pub(in crate::app) fn close_settings(&mut self) -> Task<Message> {
-        self.settings_state = None;
-        match self.windows.id_of(WindowKind::Settings) {
-            Some(id) => {
-                self.windows.close(id);
-                window::close(id)
-            }
-            None => Task::none(),
+        if self.workspace == Workspace::Settings {
+            self.set_workspace(Workspace::Files);
         }
+        Task::none()
+    }
+
+    pub(in crate::app) fn recording_shortcut(&self) -> bool {
+        self.settings_state.as_ref().is_some_and(|state| state.capturing.is_some())
+    }
+
+    pub(in crate::app) fn settings_page_key(&mut self, press: &KeyPress) -> Task<Message> {
+        let (key, modifiers) = effective(press);
+        let closes = press.key == Key::Named(Named::Escape)
+            || self.shortcuts.action_for(&key, modifiers) == Some(Action::Settings);
+        if closes || self.recording_shortcut() { self.settings_key(press) } else { self.global_shortcut(press) }
     }
 
     pub(in crate::app) fn open_agent_settings(&mut self) -> Task<Message> {
@@ -441,7 +435,7 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn settings_key(&mut self, press: &KeyPress) -> Task<Message> {
+    fn settings_key(&mut self, press: &KeyPress) -> Task<Message> {
         let Some(state) = self.settings_state.as_ref() else {
             return Task::none();
         };
@@ -683,7 +677,6 @@ impl App {
                 }
                 return operation::snap_to(App::settings_list_id(), RelativeOffset::START);
             }
-            Message::SettingsClosed => return self.close_settings(),
             Message::SettingsAgentProviderChosen(provider) => self.view_agent_provider(provider),
             Message::SettingsAgentModelChosen(model) => self.use_viewed_provider(model),
             Message::SettingsAgentModelsRefreshed => {

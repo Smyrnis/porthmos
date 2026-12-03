@@ -10,7 +10,8 @@ pub fn empty_text(saved: usize) -> Option<String> {
 }
 
 pub fn panel(app: &App, width: f32) -> Element<'_, Message> {
-    container(super::connections::side(app))
+    let content = super::settings::side(app).unwrap_or_else(|| super::connections::side(app));
+    container(content)
         .width(Length::Fixed(width))
         .height(Length::Fill)
         .clip(true)

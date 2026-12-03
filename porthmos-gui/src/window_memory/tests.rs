@@ -49,9 +49,9 @@ fn a_size_without_a_position_keeps_the_default_position() {
 #[test]
 fn a_position_without_a_size_keeps_the_default_size() {
     let mut memory = WindowMemory::default();
-    memory.moved(WindowKind::Settings, Point::new(40.0, 60.0));
+    memory.moved(WindowKind::Search, Point::new(40.0, 60.0));
 
-    let settings = memory.applied_to(WindowKind::Settings, defaults());
+    let settings = memory.applied_to(WindowKind::Search, defaults());
 
     assert_eq!(settings.size, Size::new(1100.0, 700.0));
     assert_eq!(specific(&settings), Some(Point::new(40.0, 60.0)));
@@ -61,14 +61,10 @@ fn a_position_without_a_size_keeps_the_default_size() {
 fn each_window_kind_is_remembered_on_its_own() {
     let mut memory = WindowMemory::default();
     memory.resized(WindowKind::Main, Size::new(900.0, 600.0));
-    memory.resized(WindowKind::Settings, Size::new(500.0, 400.0));
     memory.resized(WindowKind::Search, Size::new(640.0, 480.0));
 
-    for (kind, expected) in [
-        (WindowKind::Main, Size::new(900.0, 600.0)),
-        (WindowKind::Settings, Size::new(500.0, 400.0)),
-        (WindowKind::Search, Size::new(640.0, 480.0)),
-    ] {
+    for (kind, expected) in [(WindowKind::Main, Size::new(900.0, 600.0)), (WindowKind::Search, Size::new(640.0, 480.0))]
+    {
         assert_eq!(memory.applied_to(kind, defaults()).size, expected);
     }
 }
@@ -280,10 +276,10 @@ fn a_file_without_the_maximized_key_loads_as_not_maximized() {
 }
 
 #[test]
-fn a_file_that_still_has_a_connections_window_loads_the_rest() {
+fn a_file_that_still_has_removed_windows_loads_the_rest() {
     let folder = tempfile::tempdir().unwrap();
     let file = file_in(folder.path());
-    std::fs::write(&file, "[connections]\nwidth = 700.0\nheight = 450.0\n\n[search]\nwidth = 640.0\nheight = 480.0\n")
+    std::fs::write(&file, "[settings]\nwidth = 500.0\nheight = 400.0\n\n[connections]\nwidth = 700.0\nheight = 450.0\n\n[search]\nwidth = 640.0\nheight = 480.0\n")
         .unwrap();
 
     let loaded = WindowMemory::load(&file);
