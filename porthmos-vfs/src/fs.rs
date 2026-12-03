@@ -47,6 +47,9 @@ pub trait FileSystem: Send + Sync {
     ) -> Result<ShellStream, ProtocolError> {
         Err(ProtocolError::new(ErrorKind::Unsupported, anyhow::anyhow!("this connection can't open a terminal")))
     }
+    async fn open_command(&self, _command: &str, _term: &str, _size: ShellSize) -> Result<ShellStream, ProtocolError> {
+        Err(ProtocolError::new(ErrorKind::Unsupported, anyhow::anyhow!("this connection can't open a terminal")))
+    }
     fn can_forward(&self) -> bool {
         false
     }

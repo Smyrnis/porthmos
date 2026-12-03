@@ -14,6 +14,7 @@ mod cli;
 mod conflicts;
 mod connections;
 mod console;
+mod containers_view;
 mod dialogs;
 mod display;
 mod drag;

@@ -23,6 +23,7 @@ use crate::dialogs::{Dialog, Typed};
 use crate::editing::waiting_notice;
 use crate::modal::{DiffPane, Modal, delete_lines, edit_question_title, quit_text};
 use crate::theme::Palette;
+use crate::view::containers;
 use crate::view::text_fit::fit;
 use porthmos_core::edit::{EditChoice, EditQuestionKind, printable};
 use porthmos_core::permissions::{mode_text, symbolic};
@@ -390,6 +391,11 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             services::title(*verb),
             services::body(unit, *verb, *privilege, palette),
             cautious_buttons(&services::accept(*verb), &tr("Cancel"), palette),
+        ),
+        Modal::ConfirmContainerAction { name, verb, privilege, .. } => (
+            containers::title(*verb),
+            containers::question_body(name, *verb, *privilege, palette),
+            cautious_buttons(&containers::accept(*verb), &tr("Cancel"), palette),
         ),
         Modal::Renice { name, pid, text, error, .. } => (
             tr("Change priority"),

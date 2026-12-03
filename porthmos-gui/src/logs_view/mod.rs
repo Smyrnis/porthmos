@@ -12,7 +12,7 @@ pub use save::{default_file_name, save_text, write_lines};
 pub use tabs::MAX_LOG_TABS;
 pub use tabs::{LogTabs, tabs_full_text};
 
-use porthmos_core::{LogId, LogLevel, LogLine, LogSource, SessionId, UnitName};
+use porthmos_core::{ContainerRef, LogId, LogLevel, LogLine, LogSource, Privilege, SessionId, UnitName};
 
 const FOLLOW_TOLERANCE: f32 = 2.0;
 pub const MAX_BUFFER_BYTES: usize = 32 * 1024 * 1024;
@@ -26,6 +26,14 @@ pub enum SourceKind {
     #[default]
     File,
     Journal,
+    Container,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContainerSource {
+    pub container: ContainerRef,
+    pub privilege: Privilege,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -43,6 +51,7 @@ pub enum TabName {
     Empty,
     File(String),
     Journal(Option<String>),
+    Container(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +67,7 @@ pub struct LogsState {
     pub kind: SourceKind,
     pub path: String,
     pub unit: String,
+    pub container: Option<ContainerSource>,
     pub lines: VecDeque<StoredLine>,
     pub next_seq: u64,
     pub held_back: u64,
@@ -80,6 +90,7 @@ impl Default for LogsState {
             kind: SourceKind::File,
             path: String::new(),
             unit: String::new(),
+            container: None,
             lines: VecDeque::new(),
             next_seq: 0,
             held_back: 0,
@@ -111,6 +122,10 @@ impl LogsState {
                 }
                 UnitName::new(unit).map(|name| LogSource::Journal(Some(name)))
             }
+            SourceKind::Container => self.container.as_ref().map(|source| LogSource::Container {
+                container: source.container.clone(),
+                privilege: source.privilege,
+            }),
         }
     }
 
@@ -127,6 +142,9 @@ impl LogsState {
                 let unit = self.unit.trim();
                 TabName::Journal((!unit.is_empty()).then(|| unit.to_string()))
             }
+            SourceKind::Container => {
+                self.container.as_ref().map_or(TabName::Empty, |source| TabName::Container(source.name.clone()))
+            }
         }
     }
 
@@ -136,6 +154,7 @@ impl LogsState {
             && self.status == LogStatus::Idle
             && self.path.trim().is_empty()
             && self.unit.trim().is_empty()
+            && self.container.is_none()
     }
 
     pub fn append(&mut self, lines: Vec<LogLine>, skipped: u64, max_lines: usize) {

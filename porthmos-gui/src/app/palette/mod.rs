@@ -74,6 +74,7 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::ShowServices, |_| true),
     (Action::ShowPorts, |_| true),
     (Action::ShowLogs, |_| true),
+    (Action::ShowContainers, |_| true),
     (Action::Settings, |_| true),
     (Action::CheckForUpdates, |_| true),
     (Action::Quit, |_| true),

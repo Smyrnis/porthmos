@@ -85,7 +85,7 @@ fn the_drawer_shows_focus_only_while_it_can_take_keys() {
     drawer.wanted = vec![Wanted {
         id: 1,
         source: TerminalSource::Local,
-        directory: VfsPath::new("/"),
+        directory: Some(VfsPath::new("/")),
         placement: Placement::NewTab,
     }];
     assert!(drawer.shows_focus());

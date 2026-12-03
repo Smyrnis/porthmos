@@ -163,6 +163,13 @@ pub enum Modal {
         verb: porthmos_core::ServiceVerb,
         privilege: porthmos_core::Privilege,
     },
+    ConfirmContainerAction {
+        session: porthmos_core::SessionId,
+        container: porthmos_core::ContainerRef,
+        name: String,
+        verb: porthmos_core::ContainerVerb,
+        privilege: porthmos_core::Privilege,
+    },
     Renice {
         session: porthmos_core::SessionId,
         pid: u32,
@@ -187,6 +194,7 @@ impl Modal {
                 | Modal::ConfirmRemoveKey { .. }
                 | Modal::ConfirmSignal { .. }
                 | Modal::ConfirmServiceAction { .. }
+                | Modal::ConfirmContainerAction { .. }
         )
     }
 }

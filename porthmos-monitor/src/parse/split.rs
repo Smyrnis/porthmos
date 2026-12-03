@@ -33,6 +33,9 @@ pub(crate) enum Name {
     Systemd,
     Units,
     Files,
+    Access,
+    Containers,
+    Inspect,
     End,
 }
 
@@ -66,6 +69,9 @@ impl Name {
             b"systemd" => Self::Systemd,
             b"units" => Self::Units,
             b"files" => Self::Files,
+            b"access" => Self::Access,
+            b"containers" => Self::Containers,
+            b"inspect" => Self::Inspect,
             b"end" => Self::End,
             _ => return None,
         })

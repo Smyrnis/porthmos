@@ -47,14 +47,17 @@ impl Privilege {
     pub fn for_uid(uid: u32) -> Self {
         if uid == 0 { Self::Direct } else { Self::Sudo }
     }
+
+    pub(crate) fn prefix(self) -> &'static str {
+        match self {
+            Self::Direct => "",
+            Self::Sudo => "sudo -n ",
+        }
+    }
 }
 
 pub fn service_command(verb: ServiceVerb, unit: &UnitName, privilege: Privilege) -> String {
-    let prefix = match privilege {
-        Privilege::Direct => "",
-        Privilege::Sudo => "sudo -n ",
-    };
-    format!("{prefix}systemctl {} {} </dev/null", verb.word(), unit.as_str())
+    format!("{}systemctl {} {} </dev/null", privilege.prefix(), verb.word(), unit.as_str())
 }
 
 pub fn status_command(unit: &UnitName) -> String {

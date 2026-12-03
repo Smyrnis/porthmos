@@ -78,7 +78,7 @@ pub enum Placement {
 pub struct Wanted {
     pub id: TerminalId,
     pub source: TerminalSource,
-    pub directory: VfsPath,
+    pub directory: Option<VfsPath>,
     pub placement: Placement,
 }
 
@@ -121,6 +121,7 @@ pub enum DrawerView {
     Services,
     Ports,
     Logs,
+    Containers,
     Snippets,
     Keys,
 }

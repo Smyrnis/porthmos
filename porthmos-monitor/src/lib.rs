@@ -2,6 +2,7 @@ use std::time::Duration;
 
 mod arrange;
 mod command;
+mod containers;
 mod logs;
 mod model;
 mod parse;
@@ -15,6 +16,12 @@ mod testing;
 pub use arrange::{Sort, arranged};
 pub use command::{
     CommandError, Nice, SHELL_COMMAND, Signal, change_script, may_signal, renice_command, signal_command,
+};
+pub use containers::{
+    Container, ContainerDetails, ContainerFilter, ContainerRef, ContainerState, ContainerVerb, ContainersSnapshot,
+    DockerProblem, MAX_CONTAINERS, ParsedContainers, ParsedInspect, SudoFallback, arranged_containers,
+    container_allows, container_command, containers_command, docker_problem, inspect_command, parse_containers,
+    parse_inspect, shell_command,
 };
 pub use logs::{
     LineSplitter, LogLevel, LogLine, LogSource, LogSourceError, MAX_INITIAL_LINES, MAX_LOG_LINE_BYTES, detect_level,

@@ -356,3 +356,91 @@ fn near_misses_of_the_new_rows_do_not_ask() {
     ];
     all(&commands, None);
 }
+
+#[test]
+fn a_variable_action_after_a_container_group_asks() {
+    for command in ["docker container $VERB web", "docker volume $X v", "podman system \"$X\""] {
+        assert_eq!(caution(command), Some(Caution::Unreadable), "{command}");
+    }
+}
+
+#[test]
+fn removing_container_data_asks() {
+    let commands = [
+        "docker rm web",
+        "docker rm -f web",
+        "sudo docker rmi x",
+        "docker -H h rm x",
+        "docker --context prod rm x",
+        "docker -Htcp://h rm x",
+        "docker rm -f \"$NAME\"",
+        "docker container rm x",
+        "docker image remove x",
+        "docker volume rm v",
+        "docker network rm n",
+        "docker system prune -af",
+        "docker image prune",
+        "docker container prune",
+        "docker builder prune",
+        "docker buildx prune",
+        "podman rm x",
+        "podman pod rm p",
+        "podman system reset",
+        "docker compose down -v",
+        "docker compose -f x.yml -p shop down --volumes",
+        "docker compose down --rmi all",
+        "docker-compose down --rmi=all",
+        "docker compose rm",
+        "docker-compose rm -f web",
+        "docker --unknown value rm x",
+        "ls | xargs docker rm",
+    ];
+    all(&commands, Some(Caution::Removes));
+}
+
+#[test]
+fn a_command_inside_a_container_is_checked_like_any_other() {
+    all(
+        &[
+            "docker exec web rm -rf /data",
+            "docker container exec web rm -rf /data",
+            "docker compose exec -T db rm -rf /data",
+            "docker exec --user root web rm -rf /data",
+            "podman exec web rm -rf /data",
+        ],
+        Some(Caution::Removes),
+    );
+    all(&["docker exec -it -u root web mkfs.ext4 /dev/sdb"], Some(Caution::Disk));
+    all(&["docker exec web reboot"], Some(Caution::Power));
+    all(
+        &["docker compose exec db sh -c 'x'", "docker exec web bash -c 'rm -rf /'", "echo x | docker exec -i web sh"],
+        Some(Caution::Unreadable),
+    );
+    all(&["docker $ACTION web"], Some(Caution::Unreadable));
+}
+
+#[test]
+fn ordinary_container_commands_do_not_ask() {
+    let commands = [
+        "docker ps -a",
+        "docker logs -f web",
+        "docker restart web",
+        "docker stop web",
+        "docker run --rm alpine ls",
+        "docker run alpine rm /tmp/x",
+        "docker compose up -d",
+        "docker compose down",
+        "docker compose down --remove-orphans -t 5",
+        "docker inspect web",
+        "docker volume ls",
+        "docker image ls",
+        "docker system df",
+        "docker exec web grep -r x .",
+        "docker exec web",
+        "docker --version",
+        "docker",
+        "podman images",
+        "docker -H \"$HOST\" ps",
+    ];
+    all(&commands, None);
+}

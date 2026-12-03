@@ -107,6 +107,7 @@ pub struct FakeFs {
     name_rules: NameRules,
     remove_dir_support: bool,
     shell_sizes: Option<Arc<Mutex<Vec<ShellSize>>>>,
+    shell_commands: Arc<Mutex<Vec<String>>>,
     forwarder: Option<Arc<dyn PortForwarder>>,
     runner: Option<Arc<dyn CommandRunner>>,
 }
@@ -130,6 +131,7 @@ impl FakeFs {
             name_rules: NameRules::Permissive,
             remove_dir_support: true,
             shell_sizes: None,
+            shell_commands: Arc::default(),
             forwarder: None,
             runner: None,
         };
@@ -154,6 +156,10 @@ impl FakeFs {
 
     pub fn shell_sizes(&self) -> Vec<ShellSize> {
         self.shell_sizes.as_ref().map(|sizes| sizes.lock().unwrap().clone()).unwrap_or_default()
+    }
+
+    pub fn shell_commands(&self) -> Vec<String> {
+        self.shell_commands.lock().unwrap().clone()
     }
 
     pub fn denying_stat(&self, path: impl Into<VfsPath>) -> &Self {
@@ -452,6 +458,12 @@ impl FileSystem for FakeFs {
             resize: Box::new(move |size| sizes.lock().unwrap().push(size)),
             exit,
         })
+    }
+
+    async fn open_command(&self, command: &str, term: &str, size: ShellSize) -> Result<ShellStream, ProtocolError> {
+        let stream = self.open_shell(term, size, &[]).await?;
+        self.shell_commands.lock().unwrap().push(command.to_string());
+        Ok(stream)
     }
 
     async fn set_modified(&self, path: &VfsPath, seconds: u64) -> Result<(), ProtocolError> {

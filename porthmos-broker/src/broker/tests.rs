@@ -959,7 +959,7 @@ fn describe_for_agent_excludes_run_command() {
     let broker = Broker::new(Registry::standard(), Policy::default(), sink, consent, CONSENT_TIMEOUT);
     let for_agent: Vec<&str> = broker.describe(&agent(), None).iter().map(|info| info.name).collect();
     assert!(!for_agent.contains(&"run_command"));
-    assert_eq!(for_agent.len(), 10);
+    assert_eq!(for_agent.len(), 13);
     let for_user: Vec<&str> = broker.describe(&Actor::User, None).iter().map(|info| info.name).collect();
     assert!(for_user.contains(&"run_command"));
 }

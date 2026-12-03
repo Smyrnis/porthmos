@@ -22,6 +22,7 @@ use crate::logs_view::{LogStatus, LogTabs, LogsState, SourceKind, StoredLine, Ta
 use crate::theme::Palette;
 
 pub const OVERSCAN: usize = 6;
+const CONTAINER_CELLS: usize = 40;
 const LINE_CELLS: usize = 400;
 const FOOTER_HEIGHT: f32 = 28.0;
 const TAB_TITLE_CELLS: usize = 24;
@@ -60,6 +61,7 @@ pub fn start_press(state: &LogsState) -> Press {
     let reason = match state.kind {
         SourceKind::File => i18n::text("logs.empty_path"),
         SourceKind::Journal => i18n::text("gui.services.unsafe_name"),
+        SourceKind::Container => i18n::text("containers.unknown"),
     };
     (None, Some(reason))
 }
@@ -150,7 +152,7 @@ pub fn tab_title(app: &App, index: usize) -> String {
     };
     let base = match tab.name() {
         TabName::Empty => i18n::text("gui.logs.new_tab"),
-        TabName::File(name) => printable(&name),
+        TabName::File(name) | TabName::Container(name) => printable(&name),
         TabName::Journal(Some(unit)) => printable(&unit),
         TabName::Journal(None) => i18n::text("gui.logs.journal_title"),
     };
@@ -205,9 +207,14 @@ fn kind_choice<'a>(title: String, kind: SourceKind, current: SourceKind, palette
 }
 
 fn source_input<'a>(state: &LogsState, palette: &Palette) -> Element<'a, Message> {
+    if let Some(source) = state.container.as_ref() {
+        let name = fit(&source.name, CONTAINER_CELLS);
+        let title = i18n::text_with("gui.containers.log_of", &[("name", &name)]);
+        return container(label(title, palette.fg)).width(Length::Fill).clip(true).into();
+    }
     let input = match state.kind {
         SourceKind::File => text_input(&tr("Path of a log file"), &state.path).on_input(Message::LogsPathChanged),
-        SourceKind::Journal => {
+        SourceKind::Journal | SourceKind::Container => {
             text_input(&tr("Unit (empty for the whole journal)"), &state.unit).on_input(Message::LogsUnitChanged)
         }
     };
@@ -227,9 +234,15 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
         let shown = state.running.map(|(_, session)| session).or_else(|| app.health_target());
         line = line.push(session_picker(app, shown, Message::LogsSessionChosen, palette));
     }
+    if state.kind != SourceKind::Container {
+        line = line.push(kind_choice(tr("File"), SourceKind::File, state.kind, palette)).push(kind_choice(
+            tr("Journal"),
+            SourceKind::Journal,
+            state.kind,
+            palette,
+        ));
+    }
     line = line
-        .push(kind_choice(tr("File"), SourceKind::File, state.kind, palette))
-        .push(kind_choice(tr("Journal"), SourceKind::Journal, state.kind, palette))
         .push(source_input(state, palette))
         .push(action(&tr("Start"), start_press(state), palette))
         .push(action(&tr("Stop"), stop_press(state), palette))

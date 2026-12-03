@@ -145,6 +145,12 @@ impl FileSystem for SftpFs {
         porthmos_ssh::open_shell_stream(&self.session, term, size, env).await
     }
 
+    async fn open_command(
+        &self, command: &str, term: &str, size: porthmos_vfs::ShellSize,
+    ) -> Result<porthmos_vfs::ShellStream, ProtocolError> {
+        porthmos_ssh::open_command_stream(&self.session, command, term, size).await
+    }
+
     async fn connection_alive(&self) -> Option<bool> {
         Some(!self.session.is_closed())
     }

@@ -3,6 +3,7 @@ use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::Arc};
 use chrono::{DateTime, Utc};
 
 use porthmos_keys::{authorized::Entry as AuthorizedEntry, local::LocalKey};
+use porthmos_monitor::{ContainerDetails, ContainerRef, ContainersSnapshot};
 use porthmos_tunnel::{StatsSnapshot, TunnelKey, TunnelSpec};
 use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 
@@ -100,6 +101,13 @@ pub enum MonitorState {
 #[derive(Debug, Clone)]
 pub enum PortsState {
     Snapshot(Box<porthmos_monitor::PortsSnapshot>),
+    Unavailable(Message),
+    Failing(Message),
+}
+
+#[derive(Debug, Clone)]
+pub enum ContainersState {
+    Snapshot(Box<ContainersSnapshot>),
     Unavailable(Message),
     Failing(Message),
 }
@@ -229,4 +237,6 @@ pub enum Event {
     Services { session: SessionId, state: ServicesState },
     Log { id: LogId, state: LogState },
     ServiceStatus { session: SessionId, unit: String, text: String },
+    Containers { session: SessionId, state: ContainersState },
+    ContainerDetails { session: SessionId, container: ContainerRef, details: Result<Box<ContainerDetails>, Message> },
 }

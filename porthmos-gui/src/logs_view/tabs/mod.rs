@@ -99,6 +99,14 @@ impl LogTabs {
         })
     }
 
+    pub fn following_container(&self, container: &porthmos_core::ContainerRef, session: SessionId) -> Option<usize> {
+        self.tabs.iter().position(|tab| {
+            tab.kind == SourceKind::Container
+                && tab.container.as_ref().is_some_and(|source| &source.container == container)
+                && tab.running.is_some_and(|(_, running)| running == session)
+        })
+    }
+
     pub fn following_file(&self, path: &str, session: SessionId) -> Option<usize> {
         self.tabs.iter().position(|tab| {
             tab.kind == SourceKind::File

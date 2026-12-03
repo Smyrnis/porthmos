@@ -63,6 +63,7 @@ pub enum Action {
     ShowServices,
     ShowPorts,
     ShowLogs,
+    ShowContainers,
     Search,
     Bookmarks,
     BookmarkHere,
@@ -76,7 +77,7 @@ pub enum Action {
     Quit,
 }
 
-const NAMES: [(Action, &str); 70] = [
+const NAMES: [(Action, &str); 71] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -136,6 +137,7 @@ const NAMES: [(Action, &str); 70] = [
     (Action::ShowServices, "show_services"),
     (Action::ShowPorts, "show_ports"),
     (Action::ShowLogs, "show_logs"),
+    (Action::ShowContainers, "show_containers"),
     (Action::Search, "search"),
     (Action::Bookmarks, "bookmarks"),
     (Action::BookmarkHere, "bookmark_here"),
@@ -256,6 +258,7 @@ impl Action {
             Action::ShowServices => tr("Show services"),
             Action::ShowPorts => tr("Show ports"),
             Action::ShowLogs => tr("Show logs"),
+            Action::ShowContainers => tr("Show containers"),
             Action::Search => tr("Search\u{2026}"),
             Action::Bookmarks => tr("Bookmarks\u{2026}"),
             Action::BookmarkHere => tr("Bookmark this folder"),

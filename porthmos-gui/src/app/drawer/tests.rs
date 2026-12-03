@@ -413,7 +413,7 @@ async fn a_local_terminal_runs_in_the_local_panel_directory() {
     let wanted = Wanted {
         id: 1,
         source: TerminalSource::Local,
-        directory: folder.clone(),
+        directory: Some(folder.clone()),
         placement: crate::drawer::Placement::NewTab,
     };
     harness.app.start_local_terminal(wanted);
@@ -2431,7 +2431,7 @@ async fn a_split_whose_target_pane_is_missing_drops_the_stream() {
     harness.app.drawer.wanted.push(Wanted {
         id: 900,
         source: TerminalSource::Remote(3),
-        directory: VfsPath::new("/srv/data"),
+        directory: Some(VfsPath::new("/srv/data")),
         placement: Placement::Split { tab: first, target: 777, direction: Direction::Right },
     });
     let (stream, mut late) = shell_pipe();

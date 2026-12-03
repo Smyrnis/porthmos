@@ -1,10 +1,11 @@
 use super::{MAX_INITIAL_LINES, MAX_LOG_PATH_BYTES};
-use crate::{UnitName, change_script};
+use crate::{ContainerRef, Privilege, UnitName, change_script};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogSource {
     File(String),
     Journal(Option<UnitName>),
+    Container { container: ContainerRef, privilege: Privilege },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +57,10 @@ pub fn log_script(source: &LogSource, initial_lines: u32) -> Result<String, LogS
         LogSource::Journal(unit) => {
             let unit = unit.as_ref().map(|unit| format!(" -u {}", quoted(unit.as_str()))).unwrap_or_default();
             format!("exec journalctl -f -n {lines} --no-pager --all -o short-iso{unit} 2>&1 </dev/null")
+        }
+        LogSource::Container { container, privilege } => {
+            let (prefix, container) = (privilege.prefix(), container.as_str());
+            format!("exec {prefix}docker logs -f --tail {lines} {container} 2>&1 </dev/null")
         }
     };
     Ok(change_script(&command))

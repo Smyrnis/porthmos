@@ -8,7 +8,10 @@ use crate::registry::Registry;
 use crate::tool::{Tool, ToolError};
 
 const PATH_TOOLS: [&str; 4] = ["list_directory", "read_file", "read_logs", "search_logs"];
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 9] = [
+    "inspect_container",
+    "list_containers",
+    "read_container_logs",
     "get_listening_ports",
     "get_server_info",
     "get_service_status",
@@ -24,12 +27,13 @@ fn tool(name: &str) -> std::sync::Arc<dyn Tool> {
 fn sample(name: &str) -> Value {
     match name {
         "get_service_status" => json!({"unit": "nginx.service"}),
+        "inspect_container" | "read_container_logs" => json!({"container": "web"}),
         _ => json!({}),
     }
 }
 
 fn listing_tools() -> impl Iterator<Item = &'static str> {
-    NAMES.into_iter().filter(|name| *name != "get_service_status")
+    NAMES.into_iter().filter(|name| !["get_service_status", "read_container_logs"].contains(name))
 }
 
 #[test]
@@ -80,6 +84,9 @@ fn schemas_name_exactly_the_arguments_each_tool_accepts() {
     assert_eq!(properties("list_services"), ["filter", "status"]);
     assert_eq!(properties("get_service_status"), ["unit"]);
     assert_eq!(properties("get_listening_ports"), ["filter"]);
+    assert_eq!(properties("list_containers"), ["filter", "status"]);
+    assert_eq!(properties("inspect_container"), ["container"]);
+    assert_eq!(properties("read_container_logs"), ["container", "lines"]);
 }
 
 #[tokio::test]

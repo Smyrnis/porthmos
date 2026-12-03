@@ -19,8 +19,8 @@ pub use command::{
     SessionId, SignInUrl, TerminalId, ToolActor, ToolArguments,
 };
 pub use event::{
-    ApprovalAsk, ApprovalCard, AuditStatus, Event, LogState, MonitorState, PortsState, ProviderStatus, ServicesState,
-    SnippetOutcome, SnippetResult, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
+    ApprovalAsk, ApprovalCard, AuditStatus, ContainersState, Event, LogState, MonitorState, PortsState, ProviderStatus,
+    ServicesState, SnippetOutcome, SnippetResult, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
 };
 use host::Host;
 use porthmos_vfs::{Environment, FileSystem, Protocol, VfsPath};
@@ -169,6 +169,19 @@ pub(crate) enum Internal {
     ServiceChanged {
         session: SessionId,
     },
+    Containers {
+        session: SessionId,
+        generation: u64,
+        update: handlers::ContainersUpdate,
+    },
+    ContainersChanged {
+        session: SessionId,
+    },
+    ContainerDetails {
+        session: SessionId,
+        container: porthmos_monitor::ContainerRef,
+        details: Result<Box<porthmos_monitor::ContainerDetails>, crate::Message>,
+    },
     Log {
         id: LogId,
         run: u64,
@@ -298,6 +311,9 @@ pub(crate) struct Engine {
     monitor_run: handlers::MonitorRun,
     ports_run: handlers::Fetches<()>,
     services_run: handlers::Fetches<porthmos_monitor::ServicesSnapshot>,
+    containers_run: handlers::Fetches<porthmos_monitor::ContainersSnapshot>,
+    listed_containers: std::collections::HashSet<(SessionId, porthmos_monitor::ContainerRef)>,
+    details_waiting: std::collections::HashMap<SessionId, Option<porthmos_monitor::ContainerRef>>,
     logs_run: handlers::LogsRun,
     previews: handlers::PreviewSlots,
     properties: handlers::PropertiesState,
@@ -403,6 +419,9 @@ impl Engine {
             monitor_run: handlers::MonitorRun::default(),
             ports_run: handlers::Fetches::default(),
             services_run: handlers::Fetches::default(),
+            containers_run: handlers::Fetches::default(),
+            listed_containers: std::collections::HashSet::new(),
+            details_waiting: std::collections::HashMap::new(),
             logs_run: handlers::LogsRun::default(),
             previews: handlers::PreviewSlots::default(),
             properties: handlers::PropertiesState::default(),
@@ -502,6 +521,9 @@ impl Engine {
             Command::PrepareShell { session, directory } => self.prepare_shell(session, directory),
             Command::PrepareLocalShell { directory } => self.prepare_local_shell(&directory),
             Command::OpenTerminal { id, session, size } => self.open_terminal(id, session, size),
+            Command::OpenContainerShell { id, session, container, size } => {
+                self.open_container_shell(id, session, &container, size)
+            }
             Command::ListKeys => self.list_keys(),
             Command::GenerateKey { kind, name, comment, passphrase } => {
                 self.generate_key(kind, name, comment, passphrase)
@@ -551,6 +573,11 @@ impl Engine {
             Command::StartServices { session } => self.start_services(session),
             Command::RefreshServices { session } => self.refresh_services(session),
             Command::StopServices { session } => self.stop_services(session),
+            Command::StartContainers { session } => self.start_containers(session),
+            Command::RefreshContainers { session } => self.refresh_containers(session),
+            Command::StopContainers { session } => self.stop_containers(session),
+            Command::ContainerAction { session, container, verb } => self.container_action(session, &container, verb),
+            Command::ContainerDetails { session, container } => self.container_details(session, &container),
             Command::StartLog { id, session, source, initial_lines } => {
                 self.start_log(id, session, &source, initial_lines)
             }
@@ -686,6 +713,11 @@ impl Engine {
             Internal::Ports { session, generation, update } => self.ports_update(session, generation, update),
             Internal::Services { session, generation, update } => self.services_update(session, generation, update),
             Internal::ServiceChanged { session } => self.service_changed(session),
+            Internal::Containers { session, generation, update } => self.containers_update(session, generation, update),
+            Internal::ContainersChanged { session } => self.containers_changed(session),
+            Internal::ContainerDetails { session, container, details } => {
+                self.container_details_ready(session, container, details)
+            }
             Internal::Log { id, run, state } => self.log_progressed(id, run, state),
             Internal::LogEnded { id, run, state } => self.log_ended(id, run, state),
             Internal::ServiceStatus { session, unit, text } => self.service_status_ready(session, unit, text),

@@ -354,6 +354,14 @@ pub enum Message {
     HealthReniceRequested,
     HealthReniceChanged(String),
     ServicesViewSelected,
+    ContainersViewSelected,
+    ContainersRefresh,
+    ContainersFilterChanged(String),
+    ContainersStatusFilterChanged(porthmos_core::ContainerFilter),
+    ContainerSelected(porthmos_core::ContainerRef),
+    ContainerActionRequested(porthmos_core::ContainerVerb),
+    ContainerLogsRequested,
+    ContainerShellRequested,
     ServicesRefresh,
     ServicesRetry,
     ServicesFilterChanged(String),
@@ -434,6 +442,7 @@ pub struct App {
     key_feed: keys::KeyFeed,
     health: crate::health_view::HealthState,
     services: crate::services_view::ServicesState,
+    containers: crate::containers_view::ContainersState,
     ports: crate::ports_view::PortsState,
     logs: crate::logs_view::LogTabs,
     core: CoreHandle,
@@ -529,6 +538,7 @@ impl App {
             key_feed: keys::KeyFeed::default(),
             health: crate::health_view::HealthState::default(),
             services: crate::services_view::ServicesState::default(),
+            containers: crate::containers_view::ContainersState::default(),
             ports: crate::ports_view::PortsState::default(),
             logs: crate::logs_view::LogTabs::default(),
             events,
@@ -1122,6 +1132,10 @@ impl App {
             Event::Monitor { session, state } => self.health_arrived(session, state),
             Event::Ports { session, state } => self.ports_arrived(session, state),
             Event::Services { session, state } => self.services_arrived(session, state),
+            Event::Containers { session, state } => self.containers_arrived(session, state),
+            Event::ContainerDetails { session, container, details } => {
+                self.container_details_arrived(session, container, details)
+            }
             Event::ServiceStatus { session, unit, text } => self.service_status_arrived(session, &unit, text),
             Event::Log { id, state } => self.logs_arrived(id, state),
             Event::SyncPlanReady(plan) => self.sync_plan_arrived(plan),
@@ -1284,6 +1298,7 @@ impl App {
         self.report_active_connection();
         self.sync_monitor();
         self.sync_services();
+        self.sync_containers();
         self.sync_ports();
         self.sync_logs();
         let task = Task::batch([task, self.logs_snap(), self.agent_snap()]);
@@ -1776,6 +1791,14 @@ impl App {
             Message::HealthReniceRequested => self.health_renice_requested(),
             Message::HealthReniceChanged(text) => self.health_renice_changed(text),
             Message::ServicesViewSelected => self.show_services(),
+            Message::ContainersViewSelected => self.show_containers(),
+            Message::ContainersRefresh => self.containers_refresh(),
+            Message::ContainersFilterChanged(text) => self.containers.filter = text,
+            Message::ContainersStatusFilterChanged(status) => self.containers.status = status,
+            Message::ContainerSelected(container) => self.container_selected(container),
+            Message::ContainerActionRequested(verb) => self.container_action_requested(verb),
+            Message::ContainerLogsRequested => self.container_logs_requested(),
+            Message::ContainerShellRequested => self.container_shell_requested(),
             Message::ServicesRefresh | Message::ServicesRetry => self.services_refresh(),
             Message::ServicesFilterChanged(text) => self.services.filter = text,
             Message::ServicesStatusFilterChanged(status) => self.services.status = status,
@@ -1813,7 +1836,7 @@ impl App {
                 self.logs.active_mut().scrolled(offset, viewport, content)
             }
             Message::ServiceLogsRequested => self.service_logs_requested(),
-            Message::LogsKindChosen(kind) => self.logs.active_mut().kind = kind,
+            Message::LogsKindChosen(kind) => self.logs_kind_chosen(kind),
             Message::LogsPathChanged(text) => self.logs.active_mut().path = text,
             Message::LogsUnitChanged(text) => self.logs.active_mut().unit = text,
             Message::LogsSaveRequested => return self.logs_save_requested(),
@@ -2242,6 +2265,9 @@ impl App {
             (true, Modal::ConfirmServiceAction { session, unit, verb, .. }) => {
                 self.core.send(Command::ServiceAction { session, unit, verb })
             }
+            (true, Modal::ConfirmContainerAction { session, container, verb, .. }) => {
+                self.core.send(Command::ContainerAction { session, container, verb })
+            }
             (true, Modal::Renice { session, pid, name, text, .. }) => self.send_renice(session, pid, name, &text),
             (true, Modal::ConfirmDelete { side, entries, count, .. }) => {
                 self.stop_counting(count);
@@ -2658,6 +2684,7 @@ impl App {
             Action::NewSnippet => self.snippet_form_requested(None),
             Action::ShowHealth => self.show_health(),
             Action::ShowServices => self.show_services(),
+            Action::ShowContainers => self.show_containers(),
             Action::ShowPorts => self.show_ports(),
             Action::ShowLogs => self.show_logs(),
             Action::NewTunnel => self.tunnel_form_requested(None),
@@ -2781,6 +2808,7 @@ mod agent;
 pub use agent::PanelModel;
 mod compare;
 mod connections;
+mod containers;
 mod drawer;
 mod editing;
 mod health;

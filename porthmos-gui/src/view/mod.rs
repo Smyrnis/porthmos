@@ -3,6 +3,7 @@ pub mod button;
 pub mod checkbox;
 mod connection_form;
 pub mod connections;
+pub mod containers;
 mod context_menu;
 mod drag_overlay;
 pub mod drawer;

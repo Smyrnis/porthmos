@@ -2,6 +2,7 @@ mod agent;
 mod audit;
 mod bookmarks;
 mod connect;
+mod containers;
 mod count;
 mod edit;
 mod fetch;
@@ -40,8 +41,9 @@ mod update;
 use std::fmt::Display;
 
 pub(crate) use agent::{AgentRun, KeyedProvider, Question};
+pub(crate) use containers::ContainersUpdate;
 pub(crate) use edit::{EditEvent, EditState};
-pub(crate) use fetch::{FAILURES_BEFORE_NOTICE, Fetches, first_line, run_change};
+pub(crate) use fetch::{FAILURES_BEFORE_NOTICE, Fetches, first_line, run_change, run_change_within};
 pub(crate) use history::HistoryLog;
 pub(crate) use import::ImportState;
 pub(crate) use last_used::LastUsedLog;

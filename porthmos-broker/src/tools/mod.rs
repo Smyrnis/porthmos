@@ -8,6 +8,7 @@ use crate::registry::Registry;
 use crate::tool::{ToolContext, ToolError, ToolOutput};
 
 mod command;
+mod containers;
 mod files;
 mod logs;
 mod ports;
@@ -27,6 +28,7 @@ pub(crate) fn register(registry: &mut Registry) {
     ports::register(registry);
     files::register(registry);
     logs::register(registry);
+    containers::register(registry);
     command::register(registry);
 }
 

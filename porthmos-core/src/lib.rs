@@ -52,10 +52,10 @@ pub use config::{
 };
 pub use connection_state::ConnectionState;
 pub use engine::{
-    AgentId, ApprovalAsk, ApprovalCard, AuditStatus, CardAnswer, CardId, CardText, Command, Event, Location, LogId,
-    LogState, MonitorState, Passphrase, PortsState, ProviderKey, ProviderStatus, RequestId, RunId, ServicesState,
-    SessionId, SignInUrl, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments, ToolListing, ToolReply,
-    TunnelInfo, TunnelStatus,
+    AgentId, ApprovalAsk, ApprovalCard, AuditStatus, CardAnswer, CardId, CardText, Command, ContainersState, Event,
+    Location, LogId, LogState, MonitorState, Passphrase, PortsState, ProviderKey, ProviderStatus, RequestId, RunId,
+    ServicesState, SessionId, SignInUrl, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments,
+    ToolListing, ToolReply, TunnelInfo, TunnelStatus,
 };
 pub use error::{
     Severity, connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message,
@@ -76,9 +76,10 @@ pub use porthmos_keys::{
 };
 pub use porthmos_lfs::{from_os_path, to_os_path};
 pub use porthmos_monitor::{
-    ActiveState, BootState, LogLevel, LogLine, LogSource, NetInterface, PortsSection, PortsSnapshot, Privilege,
-    ServiceVerb, ServicesSnapshot, Socket, SocketProtocol, SocketState, StatusFilter, Unit, UnitName, arranged_sockets,
-    arranged_units, verb_allowed,
+    ActiveState, BootState, Container, ContainerDetails, ContainerFilter, ContainerRef, ContainerState, ContainerVerb,
+    ContainersSnapshot, LogLevel, LogLine, LogSource, NetInterface, PortsSection, PortsSnapshot, Privilege,
+    ServiceVerb, ServicesSnapshot, Socket, SocketProtocol, SocketState, StatusFilter, Unit, UnitName,
+    arranged_containers, arranged_sockets, arranged_units, container_allows, verb_allowed,
 };
 pub use porthmos_monitor::{
     Cpu, Disk, Host, Interface, Load, Memory, Nice, PROCESS_ACTION_MAX_AGE, Process as HealthProcess,

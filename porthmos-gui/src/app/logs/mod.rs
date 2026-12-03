@@ -172,6 +172,13 @@ impl App {
         }
     }
 
+    pub(in crate::app) fn logs_kind_chosen(&mut self, kind: SourceKind) {
+        let tab = self.logs.active_mut();
+        if tab.container.is_none() {
+            tab.kind = kind;
+        }
+    }
+
     pub(in crate::app) fn logs_tab_selected(&mut self, index: usize) {
         self.logs.select(index);
     }

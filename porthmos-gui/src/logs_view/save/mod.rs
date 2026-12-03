@@ -23,7 +23,7 @@ pub fn save_text(state: &LogsState, skipped: impl Fn(u64) -> String) -> String {
 pub fn default_file_name(state: &LogsState, date: NaiveDate) -> String {
     let source = match state.name() {
         TabName::Empty => String::new(),
-        TabName::File(name) => name,
+        TabName::File(name) | TabName::Container(name) => name,
         TabName::Journal(Some(unit)) => unit,
         TabName::Journal(None) => "journal".to_string(),
     };

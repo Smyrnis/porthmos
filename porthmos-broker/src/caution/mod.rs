@@ -68,6 +68,53 @@ const PREFIXES: [Prefix; 21] = [
     prefix("setpriv", "", "", 0),
 ];
 
+struct Options {
+    short_switches: &'static str,
+    short_valued: &'static str,
+    long_switches: &'static [&'static str],
+    long_valued: &'static [&'static str],
+}
+
+const ENGINE_OPTIONS: Options = Options {
+    short_switches: "Dv",
+    short_valued: "Hcl",
+    long_switches: &["debug", "tls", "tlsverify", "remote", "version", "help"],
+    long_valued: &["config", "context", "host", "log-level", "tlscacert", "tlscert", "tlskey", "url", "connection"],
+};
+
+const COMPOSE_OPTIONS: Options = Options {
+    short_switches: "v",
+    short_valued: "fp",
+    long_switches: &["compatibility", "dry-run", "verbose", "all-resources", "version", "help"],
+    long_valued: &["file", "project-name", "project-directory", "profile", "env-file", "ansi", "progress", "parallel"],
+};
+
+const EXEC_OPTIONS: Options = Options {
+    short_switches: "ditT",
+    short_valued: "euw",
+    long_switches: &["detach", "interactive", "tty", "no-TTY", "privileged"],
+    long_valued: &["env", "env-file", "user", "workdir", "detach-keys", "index"],
+};
+
+const ENGINE_GROUPS: [&str; 14] = [
+    "container",
+    "image",
+    "volume",
+    "network",
+    "system",
+    "builder",
+    "buildx",
+    "context",
+    "secret",
+    "config",
+    "service",
+    "stack",
+    "plugin",
+    "pod",
+];
+
+const ENGINE_REMOVALS: [&str; 5] = ["rm", "rmi", "remove", "prune", "reset"];
+
 pub fn caution(command: &str) -> Option<Caution> {
     if command.len() > MAX_COMMAND_BYTES {
         return Some(Caution::Unreadable);
@@ -227,6 +274,8 @@ fn is_interpreter(name: &str) -> bool {
 
 fn named(name: &str, arguments: &[Word], piped: bool) -> Option<Caution> {
     match name {
+        "docker" | "podman" => container_engine(arguments, piped),
+        "docker-compose" => compose(arguments, piped),
         "rm" => has_flag(arguments, &['r', 'R', 'f'], &["recursive", "force"]).then_some(Caution::Removes),
         "shred" => Some(Caution::Removes),
         "find" => found_by_find(arguments, piped),
@@ -276,6 +325,98 @@ fn named(name: &str, arguments: &[Word], piped: bool) -> Option<Caution> {
             (takes_text || piped).then_some(Caution::Unreadable)
         }
         other => other.starts_with("mkfs.").then_some(Caution::Disk),
+    }
+}
+
+fn first_operand(options: &Options, words: &[Word]) -> Option<usize> {
+    let mut at = 0;
+    while let Some(word) = words.get(at) {
+        let text = word.text.as_str();
+        if let Some(long) = text.strip_prefix("--") {
+            if options.long_valued.contains(&long) {
+                at += 1;
+            } else if !long.contains('=') && !options.long_switches.contains(&long) {
+                return None;
+            }
+        } else if let Some(flags) = text.strip_prefix('-').filter(|flags| !flags.is_empty()) {
+            for (index, flag) in flags.char_indices() {
+                if options.short_valued.contains(flag) {
+                    at += usize::from(index + flag.len_utf8() == flags.len());
+                    break;
+                }
+                if !options.short_switches.contains(flag) {
+                    return None;
+                }
+            }
+        } else {
+            return Some(at);
+        }
+        at += 1;
+    }
+    Some(words.len())
+}
+
+fn unparsed_engine(arguments: &[Word]) -> Option<Caution> {
+    if has_word(arguments, &ENGINE_REMOVALS) {
+        return Some(Caution::Removes);
+    }
+    has_word(arguments, &["exec"]).then_some(Caution::Unreadable)
+}
+
+fn subcommand<'a>(options: &Options, arguments: &'a [Word]) -> Result<Option<(&'a Word, &'a [Word])>, Option<Caution>> {
+    let at = first_operand(options, arguments).ok_or_else(|| unparsed_engine(arguments))?;
+    match arguments.get(at) {
+        Some(word) if word.expands => Err(Some(Caution::Unreadable)),
+        Some(word) => Ok(Some((word, &arguments[at + 1..]))),
+        None => Ok(None),
+    }
+}
+
+fn inside_container(arguments: &[Word], piped: bool) -> Option<Caution> {
+    let Some(at) = first_operand(&EXEC_OPTIONS, arguments) else {
+        return anywhere(arguments, piped);
+    };
+    invocation(arguments.get(at + 1..)?, piped)
+}
+
+fn container_engine(arguments: &[Word], piped: bool) -> Option<Caution> {
+    let (command, rest) = match subcommand(&ENGINE_OPTIONS, arguments) {
+        Ok(found) => found?,
+        Err(caution) => return caution,
+    };
+    match command.text.as_str() {
+        "rm" | "rmi" => Some(Caution::Removes),
+        "exec" => inside_container(rest, piped),
+        "compose" => compose(rest, piped),
+        group if ENGINE_GROUPS.contains(&group) => {
+            let at = rest.iter().position(|word| !word.text.starts_with('-'))?;
+            match rest[at].text.as_str() {
+                _ if rest[at].expands => Some(Caution::Unreadable),
+                "exec" => inside_container(&rest[at + 1..], piped),
+                word => ENGINE_REMOVALS.contains(&word).then_some(Caution::Removes),
+            }
+        }
+        _ => None,
+    }
+}
+
+fn compose(arguments: &[Word], piped: bool) -> Option<Caution> {
+    let (command, rest) = match subcommand(&COMPOSE_OPTIONS, arguments) {
+        Ok(found) => found?,
+        Err(caution) => return caution,
+    };
+    match command.text.as_str() {
+        "rm" => Some(Caution::Removes),
+        "down" => rest
+            .iter()
+            .any(|word| {
+                let text = word.text.as_str();
+                let long = text.strip_prefix("--").map(|name| name.split('=').next().unwrap_or(name));
+                matches!(long, Some("volumes" | "rmi")) || long.is_none() && text.starts_with('-') && text.contains('v')
+            })
+            .then_some(Caution::Removes),
+        "exec" => inside_container(rest, piped),
+        _ => None,
     }
 }
 

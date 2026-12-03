@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use porthmos_keys::KeyKind;
+use porthmos_monitor::{ContainerRef, ContainerVerb};
 use porthmos_tunnel::{TunnelKey, TunnelSpec};
 
 use porthmos_vfs::{Answer, Entry, ShellSize, VfsPath};
@@ -159,6 +160,7 @@ pub enum Command {
     PrepareShell { session: SessionId, directory: Option<VfsPath> },
     PrepareLocalShell { directory: VfsPath },
     OpenTerminal { id: TerminalId, session: SessionId, size: ShellSize },
+    OpenContainerShell { id: TerminalId, session: SessionId, container: ContainerRef, size: ShellSize },
     RememberPanel { kind: PanelKind, settings: PanelSettings },
     RememberOpenGroups { groups: Vec<String> },
     List { location: Location, path: Option<VfsPath> },
@@ -255,6 +257,11 @@ pub enum Command {
     StartServices { session: SessionId },
     RefreshServices { session: SessionId },
     StopServices { session: SessionId },
+    StartContainers { session: SessionId },
+    RefreshContainers { session: SessionId },
+    StopContainers { session: SessionId },
+    ContainerAction { session: SessionId, container: ContainerRef, verb: ContainerVerb },
+    ContainerDetails { session: SessionId, container: ContainerRef },
     StartLog { id: LogId, session: SessionId, source: porthmos_monitor::LogSource, initial_lines: u32 },
     StopLog { id: LogId },
     ServiceAction { session: SessionId, unit: String, verb: porthmos_monitor::ServiceVerb },

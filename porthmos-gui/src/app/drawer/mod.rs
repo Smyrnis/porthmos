@@ -135,12 +135,8 @@ impl App {
                 None => return self.push_notice(Severity::Warning, tr("Connect to a server first")),
             },
         };
-        self.dismiss_inline_editors();
-        let id = self.drawer.allocate_id();
-        self.drawer.view = DrawerView::Terminals;
-        self.drawer.open = true;
-        self.drawer.focused = true;
-        let wanted = Wanted { id, source, directory, placement };
+        let id = self.show_new_terminal();
+        let wanted = Wanted { id, source, directory: Some(directory), placement };
         match source {
             TerminalSource::Remote(session) => {
                 self.drawer.wanted.push(wanted);
@@ -150,8 +146,24 @@ impl App {
         }
     }
 
+    fn show_new_terminal(&mut self) -> TerminalId {
+        self.dismiss_inline_editors();
+        let id = self.drawer.allocate_id();
+        self.drawer.view = DrawerView::Terminals;
+        self.drawer.open = true;
+        self.drawer.focused = true;
+        id
+    }
+
+    pub(in crate::app) fn open_container_shell(&mut self, session: SessionId, container: porthmos_core::ContainerRef) {
+        let id = self.show_new_terminal();
+        let source = TerminalSource::Remote(session);
+        self.drawer.wanted.push(Wanted { id, source, directory: None, placement: Placement::NewTab });
+        self.core.send(Command::OpenContainerShell { id, session, container, size: shell_size(opening_size()) });
+    }
+
     pub(in crate::app) fn start_local_terminal(&mut self, wanted: Wanted) {
-        let shell = LocalShell { directory: Some(to_os_path(&wanted.directory)), ..LocalShell::default() };
+        let shell = LocalShell { directory: wanted.directory.as_ref().map(to_os_path), ..LocalShell::default() };
         match spawn_local(&shell, opening_size()) {
             Ok(transport) => self.start_pane(wanted, transport),
             Err(error) => self.push_notice(
@@ -178,13 +190,17 @@ impl App {
         };
         let size = opening_size();
         let (session, events) = TerminalSession::spawn(transport, size, TerminalConfig::default());
-        if matches!(wanted.source, TerminalSource::Remote(_)) {
-            match change_directory_command(&wanted.directory, true) {
-                Some(command) => session.write(command),
-                None => self.push_notice(Severity::Warning, porthmos_core::i18n::text("gui.terminal.folder_unsafe")),
+        if let Some(directory) = &wanted.directory {
+            if matches!(wanted.source, TerminalSource::Remote(_)) {
+                match change_directory_command(directory, true) {
+                    Some(command) => session.write(command),
+                    None => {
+                        self.push_notice(Severity::Warning, porthmos_core::i18n::text("gui.terminal.folder_unsafe"))
+                    }
+                }
             }
+            self.deliver_pending_snippet_text(wanted.source, &session);
         }
-        self.deliver_pending_snippet_text(wanted.source, &session);
         self.drawer.panes.push(TerminalPane {
             id: wanted.id,
             source: wanted.source,

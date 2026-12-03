@@ -18,7 +18,7 @@ const UNIT_CHARS: usize = 256;
 const PATTERN_CHARS: usize = 200;
 const DEFAULT_LINES: u64 = 200;
 const MAX_LINES: u64 = 2000;
-const LOG_BYTES: usize = 262144;
+pub(super) const LOG_BYTES: usize = 262144;
 const WINDOW_EXCEEDED: u32 = 3;
 
 pub(super) fn register(registry: &mut Registry) {
@@ -93,7 +93,7 @@ fn file_script(quoted_path: &str, request: &Request) -> String {
     }
 }
 
-fn finish(mut bytes: Vec<u8>) -> Result<ToolOutput, ToolError> {
+pub(super) fn finish(mut bytes: Vec<u8>) -> Result<ToolOutput, ToolError> {
     let truncated = bytes.len() > LOG_BYTES;
     if truncated {
         let first_line = bytes.iter().position(|byte| *byte == b'\n').map_or(bytes.len(), |at| at + 1);

@@ -445,7 +445,7 @@ async fn a_file_dropped_on_the_tunnels_view_is_not_typed_into_the_hidden_shell()
     let wanted = crate::drawer::Wanted {
         id: 1,
         source: TerminalSource::Local,
-        directory: porthmos_core::from_os_path(&scratch.path().canonicalize().unwrap()),
+        directory: Some(porthmos_core::from_os_path(&scratch.path().canonicalize().unwrap())),
         placement: crate::drawer::Placement::NewTab,
     };
     harness.app.start_local_terminal(wanted);

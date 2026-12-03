@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use porthmos_monitor::{POLL_TIMEOUT, SHELL_COMMAND, change_script, hides_or_reorders_text};
 use porthmos_vfs::{CommandOutput, CommandRunner};
@@ -103,7 +103,13 @@ pub(crate) fn first_line(bytes: &[u8]) -> Option<String> {
 }
 
 pub(crate) async fn run_change(runner: Arc<dyn CommandRunner>, command: String) -> Result<CommandOutput, String> {
-    match timeout(POLL_TIMEOUT, runner.run_with_input(SHELL_COMMAND, change_script(&command).as_bytes())).await {
+    run_change_within(runner, command, POLL_TIMEOUT).await
+}
+
+pub(crate) async fn run_change_within(
+    runner: Arc<dyn CommandRunner>, command: String, limit: Duration,
+) -> Result<CommandOutput, String> {
+    match timeout(limit, runner.run_with_input(SHELL_COMMAND, change_script(&command).as_bytes())).await {
         Err(_) => Err(i18n::text("monitor.reason_timeout")),
         Ok(Err(error)) => Err(error.to_string()),
         Ok(Ok(output)) => Ok(output),
