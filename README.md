@@ -13,6 +13,9 @@ in one panel, a remote connection in the other, with saved connection
 profiles, background transfers, search, folder sync and in-place editing. It
 talks SFTP, SCP, FTP and FTPS, WebDAV and S3-compatible storage.
 
+> [!WARNING]
+> Porthmos is under development.
+
 ## Highlights
 
 - Dual-panel browser with several connections open at once
