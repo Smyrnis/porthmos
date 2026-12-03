@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn released_text_debug_shows_size_only() {
     let outcome = ToolOutcome::Released { text: ReleasedText::new("password=hunter2"), truncated: false };
-    let shown = format!("{:?}", AgentEvent::ToolFinished { id: "a".into(), outcome });
+    let shown = format!("{:?}", AgentEvent::ToolFinished { id: "a".into(), outcome, status: None, approval: None });
 
     assert!(!shown.contains("hunter2"));
     assert!(shown.contains("16 bytes"));

@@ -52,10 +52,10 @@ pub use config::{
 };
 pub use connection_state::ConnectionState;
 pub use engine::{
-    AgentId, ApprovalAsk, ApprovalCard, AuditStatus, CardId, CardText, Command, Event, Location, LogId, LogState,
-    MonitorState, Passphrase, PortsState, ProviderKey, ProviderStatus, RequestId, RunId, ServicesState, SessionId,
-    SignInUrl, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments, ToolListing, ToolReply, TunnelInfo,
-    TunnelStatus,
+    AgentId, ApprovalAsk, ApprovalCard, AuditStatus, CardAnswer, CardId, CardText, Command, Event, Location, LogId,
+    LogState, MonitorState, Passphrase, PortsState, ProviderKey, ProviderStatus, RequestId, RunId, ServicesState,
+    SessionId, SignInUrl, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments, ToolListing, ToolReply,
+    TunnelInfo, TunnelStatus,
 };
 pub use error::{
     Severity, connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message,
@@ -65,7 +65,8 @@ pub use message::Message;
 pub use panel_memory::PanelKind;
 pub use path_completion::{Completion, CompletionStep, MAX_SHOWN, complete, split_directory};
 pub use paths::{ConfigMigration, Paths};
-pub use porthmos_agent::{AgentEvent, FailureKind, FinishReason, ReleasedText, ToolOutcome};
+pub use porthmos_agent::{AgentEvent, Approval, FailureKind, FinishReason, ReleasedText, ToolOutcome};
+pub use porthmos_broker::{Caution, Mode as AgentMode};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
 pub use porthmos_keys::name_problem as key_name_problem;
 pub use porthmos_keys::{

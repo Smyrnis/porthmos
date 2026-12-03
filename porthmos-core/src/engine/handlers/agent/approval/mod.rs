@@ -1,22 +1,23 @@
 use std::{collections::VecDeque, future::pending, time::Duration};
 
-use porthmos_broker::{Consent, ConsentRequest};
+use porthmos_broker::{Caution, Consent, ConsentAnswer, ConsentRequest};
 use porthmos_provider::ProviderId;
 use porthmos_vfs::async_trait;
 use tokio::sync::{mpsc::UnboundedSender, oneshot};
 
-use crate::engine::{AgentId, ApprovalAsk, ApprovalCard, CardId, CardText, Internal};
+use crate::engine::{AgentId, ApprovalAsk, ApprovalCard, CardAnswer, CardId, CardText, Internal};
 
 pub(crate) const CARD_EXPIRY: Duration = Duration::from_secs(20 * 60);
 
 pub(crate) enum Body {
-    Run { command: CardText },
+    Run { command: CardText, caution: Option<Caution>, rememberable: bool },
     Send { text: CardText, truncated: bool },
 }
 
 pub(crate) struct Question {
     pub(crate) connection: String,
     pub(crate) tool: String,
+    pub(crate) production: bool,
     pub(crate) body: Body,
 }
 
@@ -26,22 +27,24 @@ pub(crate) struct Approver {
     agent: AgentId,
     generation: u64,
     connection: String,
+    production: bool,
 }
 
 impl Approver {
     pub(crate) fn new(
-        internal: UnboundedSender<Internal>, agent: AgentId, generation: u64, connection: String,
+        internal: UnboundedSender<Internal>, agent: AgentId, generation: u64, connection: String, production: bool,
     ) -> Self {
-        Self { internal, agent, generation, connection }
+        Self { internal, agent, generation, connection, production }
     }
 
-    pub(crate) async fn ask(&self, tool: &str, body: Body) -> bool {
+    pub(crate) async fn ask(&self, tool: &str, body: Body) -> ConsentAnswer {
         let (reply, answer) = oneshot::channel();
-        let question = Question { connection: self.connection.clone(), tool: tool.to_string(), body };
+        let (connection, tool) = (self.connection.clone(), tool.to_string());
+        let question = Question { connection, tool, production: self.production, body };
         let asked = Internal::AgentAsked { agent: self.agent, generation: self.generation, question, reply };
         let _ = self.internal.send(asked);
         match answer.await {
-            Ok(allow) => allow,
+            Ok(answer) => answer,
             Err(_) => pending().await,
         }
     }
@@ -49,8 +52,9 @@ impl Approver {
 
 #[async_trait]
 impl Consent for Approver {
-    async fn ask(&self, request: &ConsentRequest) -> bool {
-        let body = Body::Run { command: CardText::new(&request.command) };
+    async fn ask(&self, request: &ConsentRequest) -> ConsentAnswer {
+        let command = CardText::new(&request.command);
+        let body = Body::Run { command, caution: request.caution, rememberable: request.rememberable };
         Approver::ask(self, &request.tool, body).await
     }
 }
@@ -58,7 +62,7 @@ impl Consent for Approver {
 struct Waiting {
     id: CardId,
     question: Question,
-    reply: oneshot::Sender<bool>,
+    reply: oneshot::Sender<ConsentAnswer>,
 }
 
 #[derive(Default)]
@@ -69,7 +73,7 @@ pub(crate) struct Cards {
 }
 
 impl Cards {
-    pub(crate) fn push(&mut self, id: CardId, question: Question, reply: oneshot::Sender<bool>) -> bool {
+    pub(crate) fn push(&mut self, id: CardId, question: Question, reply: oneshot::Sender<ConsentAnswer>) -> bool {
         if !self.closed {
             self.waiting.push_back(Waiting { id, question, reply });
         }
@@ -90,15 +94,22 @@ impl Cards {
         self.waiting.is_empty()
     }
 
-    pub(crate) fn answer(&mut self, id: CardId, allow: bool) -> bool {
-        if self.waiting.front().is_none_or(|head| head.id != id) {
-            return false;
-        }
+    pub(crate) fn answer(&mut self, id: CardId, answer: CardAnswer) -> Option<Option<CardText>> {
+        let head = self.waiting.front().filter(|head| head.id == id)?;
+        let remember = match (answer, &head.question.body) {
+            (CardAnswer::Remember, Body::Run { command, rememberable: true, .. }) => Some(command.clone()),
+            (CardAnswer::Remember, _) => return None,
+            _ => None,
+        };
+        let said = match answer {
+            CardAnswer::Decline => ConsentAnswer::Declined,
+            CardAnswer::Allow | CardAnswer::Remember => ConsentAnswer::Approved,
+        };
         self.timer = None;
         if let Some(head) = self.waiting.pop_front() {
-            let _ = head.reply.send(allow);
+            let _ = head.reply.send(said);
         }
-        true
+        Some(remember)
     }
 
     pub(crate) fn discard(&mut self) {
@@ -110,11 +121,14 @@ impl Cards {
     pub(crate) fn head(&self, provider: ProviderId) -> Option<ApprovalCard> {
         let head = self.waiting.front()?;
         let ask = match &head.question.body {
-            Body::Run { command } => ApprovalAsk::Run { command: command.clone() },
+            Body::Run { command, caution, rememberable } => {
+                ApprovalAsk::Run { command: command.clone(), caution: *caution, rememberable: *rememberable }
+            }
             Body::Send { text, truncated } => ApprovalAsk::Send { text: text.clone(), truncated: *truncated, provider },
         };
         let (connection, tool) = (head.question.connection.clone(), head.question.tool.clone());
-        Some(ApprovalCard { id: head.id, connection, tool, ask })
+        let production = head.question.production;
+        Some(ApprovalCard { id: head.id, connection, tool, production, ask })
     }
 }
 

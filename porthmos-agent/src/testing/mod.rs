@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -26,6 +26,8 @@ struct HostState {
     calls: Vec<RecordedCall>,
     in_flight: usize,
     peak: usize,
+    exclusive: HashSet<String>,
+    timeline: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -49,6 +51,15 @@ impl FakeToolHost {
         self
     }
 
+    pub fn with_exclusive(self, name: &str) -> Self {
+        lock(&self.state).exclusive.insert(name.into());
+        self
+    }
+
+    pub fn timeline(&self) -> Vec<String> {
+        lock(&self.state).timeline.clone()
+    }
+
     pub fn calls(&self) -> Vec<RecordedCall> {
         lock(&self.state).calls.clone()
     }
@@ -64,6 +75,10 @@ impl ToolHost for FakeToolHost {
         self.tools.clone()
     }
 
+    fn exclusive(&self, name: &str) -> bool {
+        lock(&self.state).exclusive.contains(name)
+    }
+
     async fn call(
         &self, name: &str, arguments: serde_json::Value, mut cancel: CancelToken,
     ) -> Result<ToolText, ToolFailure> {
@@ -71,6 +86,7 @@ impl ToolHost for FakeToolHost {
             let mut state = lock(&self.state);
             state.calls.push(RecordedCall { name: name.into(), arguments, cancelled: cancel.is_cancelled() });
             state.in_flight += 1;
+            state.timeline.push(format!("start {name}"));
             state.peak = state.peak.max(state.in_flight);
             (state.calls.len() - 1, state.delays.get(name).copied())
         };
@@ -81,19 +97,18 @@ impl ToolHost for FakeToolHost {
                     let mut state = lock(&self.state);
                     state.in_flight -= 1;
                     state.calls[index].cancelled = true;
-                    return Err(ToolFailure { kind: FailureKind::Cancelled, message: "cancelled".into() });
+                    return Err(ToolFailure { kind: FailureKind::Cancelled, message: "cancelled".into(), approval: None });
                 }
                 _ = tokio::time::sleep(delay) => {}
             }
         }
         let mut state = lock(&self.state);
         state.in_flight -= 1;
+        state.timeline.push(format!("end {name}"));
         state.calls[index].cancelled |= cancel.is_cancelled();
-        state
-            .results
-            .get_mut(name)
-            .and_then(VecDeque::pop_front)
-            .unwrap_or_else(|| Err(ToolFailure { kind: FailureKind::Failed, message: "no scripted result".into() }))
+        state.results.get_mut(name).and_then(VecDeque::pop_front).unwrap_or_else(|| {
+            Err(ToolFailure { kind: FailureKind::Failed, message: "no scripted result".into(), approval: None })
+        })
     }
 }
 

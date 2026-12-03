@@ -16,7 +16,7 @@ pub use cap::cap_result;
 pub use config::AgentConfig;
 pub use event::{AgentEvent, FinishReason, ReleasedText, ToolOutcome};
 pub use gate::{AutoRelease, GateDecision, ResultGate, ReviewRequest};
-pub use host::{FailureKind, ToolFailure, ToolHost, ToolText};
+pub use host::{Approval, FailureKind, ToolFailure, ToolHost, ToolText};
 pub use prompt::SYSTEM_PROMPT;
 #[cfg(any(test, feature = "testing"))]
 pub use testing::{FakeToolHost, RecordedCall, RecordedReview, Script, ScriptedGate, ScriptedProvider};

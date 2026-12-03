@@ -13,7 +13,7 @@ fn names(items: &[&str]) -> BTreeSet<String> {
 }
 
 fn decide(policy: &Policy, actor: &Actor, tool: &str, risk: Risk, connection: &str, tier: Option<Tier>) -> Decision {
-    policy.decide(&PolicyRequest { actor, tool, risk, connection, tier })
+    policy.decide(&PolicyRequest { actor, tool, risk, connection, tier, mode: None })
 }
 
 fn agent_read(policy: &Policy, tool: &str, connection: &str, tier: Option<Tier>) -> Decision {
@@ -80,25 +80,8 @@ fn agent_execute_risk_is_never_permitted() {
 }
 
 #[test]
-fn approval_required_and_autonomous_levels_are_not_available() {
-    for permission in [Permission::ApprovalRequired, Permission::Autonomous] {
-        let policy = Policy { permission, ..Policy::default() };
-        assert_eq!(
-            agent_read(&policy, "list_dir", "web", None),
-            Decision::Deny(DenyReason::LevelNotAvailable),
-            "{permission:?}"
-        );
-    }
-}
-
-#[test]
 fn user_and_system_actors_are_always_allowed_even_on_prod_and_for_execute_risk() {
-    let mut policy = Policy {
-        permission: Permission::Autonomous,
-        allow: names(&["list_dir"]),
-        deny: names(&["run_command"]),
-        ..Policy::default()
-    };
+    let mut policy = Policy { allow: names(&["list_dir"]), deny: names(&["run_command"]), ..Policy::default() };
     policy
         .connections
         .insert("db".into(), ConnectionRule { allow: Some(BTreeSet::new()), deny: names(&["run_command"]) });
@@ -126,20 +109,10 @@ fn a_shorter_requested_timeout_is_kept() {
 }
 
 #[test]
-fn default_policy_is_read_only_with_empty_lists_and_one_mebibyte_output_cap() {
+fn default_policy_has_empty_lists_and_one_mebibyte_output_cap() {
     let policy = Policy::default();
-    assert_eq!(policy.permission, Permission::ReadOnly);
     assert!(policy.allow.is_empty() && policy.deny.is_empty() && policy.connections.is_empty());
     assert_eq!(policy.output_cap, 1024 * 1024);
-}
-
-#[test]
-fn an_unavailable_level_is_reported_before_the_risk_of_the_tool() {
-    let policy = Policy { permission: Permission::ApprovalRequired, ..Policy::default() };
-    assert_eq!(
-        decide(&policy, &agent(), "run_command", Risk::Execute, "web", None),
-        Decision::Deny(DenyReason::LevelNotAvailable)
-    );
 }
 
 #[test]
@@ -180,9 +153,53 @@ fn deny_reasons_have_stable_lowercase_names() {
         (DenyReason::ToolNotAllowed, "tool_not_allowed"),
         (DenyReason::ConnectionDenied, "connection_denied"),
         (DenyReason::RiskNotPermitted, "risk_not_permitted"),
-        (DenyReason::LevelNotAvailable, "level_not_available"),
     ];
     for (reason, name) in names {
         assert_eq!(reason.as_str(), name);
     }
+}
+
+fn decide_in(mode: Option<Mode>, risk: Risk, tier: Option<Tier>) -> Decision {
+    let actor = agent();
+    Policy::default().decide(&PolicyRequest { actor: &actor, tool: "tool", risk, connection: "web", tier, mode })
+}
+
+#[test]
+fn the_decision_table() {
+    use Decision::{Allow, Deny, NeedsConsent};
+    let rows = [
+        (Some(Mode::Ask), NeedsConsent, NeedsConsent),
+        (Some(Mode::Auto), Allow, NeedsConsent),
+        (Some(Mode::Allow), Allow, Allow),
+        (None, Allow, Deny(DenyReason::RiskNotPermitted)),
+    ];
+    for (mode, read, execute) in rows {
+        for tier in [None, Some(Tier::Dev), Some(Tier::Staging)] {
+            assert_eq!(decide_in(mode, Risk::Read, tier), read, "{mode:?} read {tier:?}");
+            assert_eq!(decide_in(mode, Risk::Execute, tier), execute, "{mode:?} execute {tier:?}");
+        }
+        let on_prod = if mode.is_some() { NeedsConsent } else { Deny(DenyReason::RiskNotPermitted) };
+        assert_eq!(decide_in(mode, Risk::Read, Some(Tier::Prod)), NeedsConsent, "{mode:?} read prod");
+        assert_eq!(decide_in(mode, Risk::Execute, Some(Tier::Prod)), on_prod, "{mode:?} execute prod");
+    }
+}
+
+#[test]
+fn a_new_conversation_mode_is_auto() {
+    assert_eq!(Mode::default(), Mode::Auto);
+}
+
+#[test]
+fn the_lists_come_before_the_mode() {
+    let actor = agent();
+    let policy = Policy { deny: names(&["run_command"]), ..Policy::default() };
+    let request = PolicyRequest {
+        actor: &actor,
+        tool: "run_command",
+        risk: Risk::Execute,
+        connection: "web",
+        tier: None,
+        mode: Some(Mode::Allow),
+    };
+    assert_eq!(policy.decide(&request), Decision::Deny(DenyReason::ToolDenied));
 }

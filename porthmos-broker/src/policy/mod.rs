@@ -16,11 +16,12 @@ pub enum Risk {
     Execute,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Permission {
-    ReadOnly,
-    ApprovalRequired,
-    Autonomous,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    Ask,
+    #[default]
+    Auto,
+    Allow,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -31,7 +32,6 @@ pub struct ConnectionRule {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
-    pub permission: Permission,
     pub allow: BTreeSet<String>,
     pub deny: BTreeSet<String>,
     pub connections: BTreeMap<String, ConnectionRule>,
@@ -43,7 +43,6 @@ pub struct Policy {
 impl Default for Policy {
     fn default() -> Self {
         Self {
-            permission: Permission::ReadOnly,
             allow: BTreeSet::new(),
             deny: BTreeSet::new(),
             connections: BTreeMap::new(),
@@ -61,6 +60,7 @@ pub struct PolicyRequest<'a> {
     pub risk: Risk,
     pub connection: &'a str,
     pub tier: Option<Tier>,
+    pub mode: Option<Mode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,7 +69,6 @@ pub enum DenyReason {
     ToolNotAllowed,
     ConnectionDenied,
     RiskNotPermitted,
-    LevelNotAvailable,
 }
 
 impl DenyReason {
@@ -79,7 +78,6 @@ impl DenyReason {
             DenyReason::ToolNotAllowed => "tool_not_allowed",
             DenyReason::ConnectionDenied => "connection_denied",
             DenyReason::RiskNotPermitted => "risk_not_permitted",
-            DenyReason::LevelNotAvailable => "level_not_available",
         }
     }
 }
@@ -96,10 +94,7 @@ impl Policy {
         if let Actor::User | Actor::System = request.actor {
             return Decision::Allow;
         }
-        if self.permission != Permission::ReadOnly {
-            return Decision::Deny(DenyReason::LevelNotAvailable);
-        }
-        if request.risk != Risk::Read {
+        if request.mode.is_none() && request.risk != Risk::Read {
             return Decision::Deny(DenyReason::RiskNotPermitted);
         }
         if self.deny.contains(request.tool) {
@@ -114,10 +109,12 @@ impl Policy {
                 return Decision::Deny(DenyReason::ConnectionDenied);
             }
         }
-        if request.tier == Some(Tier::Prod) {
-            return Decision::NeedsConsent;
+        match request.mode {
+            _ if request.tier == Some(Tier::Prod) => Decision::NeedsConsent,
+            Some(Mode::Ask) => Decision::NeedsConsent,
+            Some(Mode::Auto) if request.risk == Risk::Execute => Decision::NeedsConsent,
+            _ => Decision::Allow,
         }
-        Decision::Allow
     }
 
     pub fn timeout_for(&self, requested: Option<Duration>) -> Duration {

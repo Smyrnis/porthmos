@@ -14,7 +14,8 @@ use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{Instant, timeout};
 
 use crate::arguments::ArgumentError;
-use crate::policy::{Decision, DenyReason, Policy, PolicyRequest, Tier};
+use crate::caution::{Caution, caution};
+use crate::policy::{Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
 use crate::registry::{Registry, ToolInfo};
 use crate::sink::{AuditSink, SinkError};
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
@@ -24,19 +25,61 @@ mod summary;
 use summary::{environment, label, safe_error, summary};
 
 pub const CALLS_PER_CONNECTION: usize = 4;
+const ERROR_OUTPUT_BYTES: usize = 8 * 1024;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ConsentRequest {
     pub tool: String,
     pub connection: String,
     pub tier: Tier,
     pub arguments: String,
     pub command: String,
+    pub caution: Option<Caution>,
+    pub rememberable: bool,
+}
+
+impl fmt::Debug for ConsentRequest {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ConsentRequest")
+            .field("tool", &self.tool)
+            .field("connection", &self.connection)
+            .field("tier", &self.tier)
+            .field("caution", &self.caution)
+            .field("rememberable", &self.rememberable)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConsentAnswer {
+    Declined,
+    Approved,
+    Remembered,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApprovedBy {
+    Owner,
+    Remembered,
+    AllowMode,
+}
+
+impl ApprovedBy {
+    fn note(self) -> &'static str {
+        match self {
+            Self::Owner => "; by owner",
+            Self::Remembered => "; by remembered",
+            Self::AllowMode => "; by allow mode",
+        }
+    }
 }
 
 #[async_trait]
 pub trait Consent: Send + Sync {
-    async fn ask(&self, request: &ConsentRequest) -> bool;
+    async fn ask(&self, request: &ConsentRequest) -> ConsentAnswer;
+
+    fn dispatching(&self, _approved: ApprovedBy) {}
 }
 
 pub struct Call<'a> {
@@ -49,16 +92,29 @@ pub struct Call<'a> {
     pub rules: &'a PathRules,
     pub timeout: Option<Duration>,
     pub output_cap: Option<usize>,
+    pub mode: Option<Mode>,
     pub cancel: oneshot::Receiver<()>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ToolResult {
     pub text: String,
     pub truncated: bool,
     pub redactions: usize,
     pub status: Option<u32>,
     pub stderr: String,
+}
+
+impl fmt::Debug for ToolResult {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ToolResult")
+            .field("text_bytes", &self.text.len())
+            .field("truncated", &self.truncated)
+            .field("redactions", &self.redactions)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +129,7 @@ pub enum BrokerError {
     TimedOut,
     Cancelled,
     Withheld,
+    OutcomeUnknown,
     Failed(String),
 }
 
@@ -91,6 +148,7 @@ impl fmt::Display for BrokerError {
             Self::TimedOut => write!(formatter, "the call timed out"),
             Self::Cancelled => write!(formatter, "the call was cancelled"),
             Self::Withheld => write!(formatter, "the result was withheld"),
+            Self::OutcomeUnknown => write!(formatter, "the outcome of the command is unknown"),
             Self::Failed(reason) => write!(formatter, "the tool failed: {reason}"),
         }
     }
@@ -116,18 +174,24 @@ struct Trail<'a> {
     summary: String,
     started: Instant,
     requested: AtomicBool,
+    sent: AtomicBool,
     finished: AtomicBool,
 }
 
 impl Trail<'_> {
     fn write(&self, outcome: Outcome, output_bytes: usize, redactions: usize) -> Result<(), SinkError> {
+        let lost = matches!(outcome, Outcome::Cancelled | Outcome::Failed | Outcome::Denied);
+        let mut summary = self.summary.clone();
+        if lost && self.sent.load(Ordering::SeqCst) {
+            summary.push_str("; outcome unknown");
+        }
         self.audit.append(Entry {
             actor: self.actor.clone(),
             action: self.action.clone(),
             connection: self.connection.to_string(),
             environment: self.environment.to_string(),
             outcome,
-            summary: self.summary.clone(),
+            summary,
             duration_ms: u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX),
             output_bytes: output_bytes as u64,
             redactions: u32::try_from(redactions).unwrap_or(u32::MAX),
@@ -228,6 +292,21 @@ fn tool_error(error: ToolError) -> BrokerError {
     }
 }
 
+fn command_report(status: Option<u32>, error_output: &str, output: &str) -> String {
+    let status = status.map_or_else(|| "unknown".to_string(), |status| status.to_string());
+    let mut report = format!("exit status: {status}\n");
+    if !error_output.is_empty() {
+        report.push_str("error output:\n");
+        report.push_str(error_output);
+        if !error_output.ends_with('\n') {
+            report.push('\n');
+        }
+    }
+    report.push_str("output:\n");
+    report.push_str(output);
+    report
+}
+
 impl Broker {
     pub fn new(
         registry: Registry, policy: Policy, audit: Arc<dyn AuditSink>, consent: Arc<dyn Consent>,
@@ -236,8 +315,8 @@ impl Broker {
         Broker { registry, policy, audit, consent, consent_timeout, slots: Mutex::default() }
     }
 
-    pub fn describe(&self, actor: &Actor) -> Vec<ToolInfo> {
-        self.registry.describe(actor, &self.policy)
+    pub fn describe(&self, actor: &Actor, mode: Option<Mode>) -> Vec<ToolInfo> {
+        self.registry.describe(actor, &self.policy, mode)
     }
 
     pub async fn run(&self, call: Call<'_>) -> Result<ToolResult, BrokerError> {
@@ -263,6 +342,7 @@ impl Broker {
             risk: tool.risk(),
             connection: call.connection,
             tier: call.tier,
+            mode: call.mode,
         })
     }
 
@@ -294,6 +374,7 @@ impl Broker {
             summary: summary(call.tool, &call.arguments, None),
             started: Instant::now(),
             requested: AtomicBool::new(false),
+            sent: AtomicBool::new(false),
             finished: AtomicBool::new(false),
         };
         let Some(tool) = self.registry.get(call.tool) else {
@@ -307,16 +388,24 @@ impl Broker {
                 return Err(trail.denied(BrokerError::BadArguments(error)));
             }
         };
-        let decision = self.decide(&call, tool.as_ref());
+        let mut decision = self.decide(&call, tool.as_ref());
         if let Decision::Deny(reason) = decision {
             return Err(trail.denied(BrokerError::Denied(reason)));
         }
+        let executes = tool.risk() == Risk::Execute;
+        let caution = if executes { caution(&command) } else { None };
+        if caution.is_some() {
+            decision = Decision::NeedsConsent;
+        }
+        let rememberable =
+            executes && call.mode == Some(Mode::Auto) && call.tier != Some(Tier::Prod) && caution.is_none();
         let Some(runner) = call.runner else {
             return Err(trail.denied(BrokerError::Unsupported));
         };
         trail.request().map_err(|SinkError| BrokerError::AuditUnavailable)?;
         let cancel = cancelled(call.cancel);
         tokio::pin!(cancel);
+        let mut approved = ApprovedBy::AllowMode;
         if decision == Decision::NeedsConsent {
             let request = ConsentRequest {
                 tool: tool.name().to_string(),
@@ -324,46 +413,74 @@ impl Broker {
                 tier: call.tier.unwrap_or(Tier::Prod),
                 arguments: redact_text(&call.arguments.to_string()).text,
                 command,
+                caution,
+                rememberable,
             };
-            let approved = tokio::select! {
+            let answer = tokio::select! {
                 biased;
                 () = &mut cancel => return Err(trail.finish(Outcome::Cancelled, BrokerError::Cancelled)),
-                answer = timeout(self.consent_timeout, consent.ask(&request)) => answer.unwrap_or(false),
+                answer = timeout(self.consent_timeout, consent.ask(&request)) => answer,
             };
-            if !approved {
-                return Err(trail.finish(Outcome::Declined, BrokerError::Declined));
-            }
-            if trail.write(Outcome::Approved, 0, 0).is_err() {
-                return Err(trail.finish(Outcome::Failed, BrokerError::AuditUnavailable));
-            }
+            approved = match answer.unwrap_or(ConsentAnswer::Declined) {
+                ConsentAnswer::Approved => ApprovedBy::Owner,
+                ConsentAnswer::Remembered if rememberable => ApprovedBy::Remembered,
+                _ => return Err(trail.finish(Outcome::Declined, BrokerError::Declined)),
+            };
+        }
+        if executes {
+            trail.summary.push_str(approved.note());
+        }
+        if (executes || decision == Decision::NeedsConsent) && trail.write(Outcome::Approved, 0, 0).is_err() {
+            return Err(trail.finish(Outcome::Failed, BrokerError::AuditUnavailable));
         }
         let context = ToolContext { runner, rules: call.rules };
         let slot = self.slot(call.connection);
+        let requested = call.timeout.or(executes.then_some(self.policy.max_timeout));
         let work = async {
             let _permit = slot.acquire_owned().await;
-            limited(Some(self.policy.timeout_for(call.timeout)), tool.call(&context, &call.arguments)).await
+            if executes {
+                trail.sent.store(true, Ordering::SeqCst);
+                consent.dispatching(approved);
+            }
+            limited(Some(self.policy.timeout_for(requested)), tool.call(&context, &call.arguments)).await
         };
+        let unknown = |error| if trail.sent.load(Ordering::SeqCst) { BrokerError::OutcomeUnknown } else { error };
         let result = tokio::select! {
             biased;
-            () = &mut cancel => return Err(trail.finish(Outcome::Cancelled, BrokerError::Cancelled)),
+            () = &mut cancel => return Err(trail.finish(Outcome::Cancelled, unknown(BrokerError::Cancelled))),
             result = work => result,
         };
         let output = match result.and_then(|output| output.map_err(tool_error)) {
             Ok(output) => output,
             Err(BrokerError::Withheld) => return Err(trail.finish(Outcome::Denied, BrokerError::Withheld)),
-            Err(error) => return Err(trail.finish(Outcome::Failed, error)),
+            Err(error) => return Err(trail.finish(Outcome::Failed, unknown(error))),
         };
-        self.redact_and_record(&trail, output)
+        self.redact_and_record(&trail, output, executes)
     }
 
-    fn redact_and_record(&self, trail: &Trail<'_>, output: ToolOutput) -> Result<ToolResult, BrokerError> {
-        let redacted = match redact_bytes(output.text.as_bytes()) {
-            Redaction::Clean(redacted) => redacted,
-            Redaction::Withheld(_) => return Err(trail.finish(Outcome::Denied, BrokerError::Withheld)),
+    fn redact_and_record(
+        &self, trail: &Trail<'_>, mut output: ToolOutput, executes: bool,
+    ) -> Result<ToolResult, BrokerError> {
+        let withheld = || trail.finish(Outcome::Denied, BrokerError::Withheld);
+        let Redaction::Clean(redacted) = redact_bytes(output.text.as_bytes()) else {
+            return Err(withheld());
         };
-        let (text, truncated) = shape(redacted.text, &output, Some(self.policy.output_cap));
-        trail.close(Outcome::Ok, text.len(), redacted.total).map_err(|SinkError| BrokerError::AuditWriteFailed)?;
-        Ok(ToolResult { text, truncated, redactions: redacted.total, status: None, stderr: String::new() })
+        let mut redactions = redacted.total;
+        let mut text = redacted.text;
+        let mut status = None;
+        if executes {
+            let Redaction::Clean(error_output) = redact_bytes(output.stderr.as_bytes()) else {
+                return Err(withheld());
+            };
+            redactions += error_output.total;
+            status = output.status;
+            let (error_output, error_cut) = cap(error_output.text, Some(ERROR_OUTPUT_BYTES));
+            output.truncated |= error_cut;
+            text = command_report(status, &error_output, &text);
+        }
+        let (text, truncated) = shape(text, &output, Some(self.policy.output_cap));
+        trail.close(Outcome::Ok, text.len(), redactions).map_err(|SinkError| BrokerError::AuditWriteFailed)?;
+        Ok(ToolResult { text, truncated, redactions, status, stderr: String::new() })
     }
 }
 

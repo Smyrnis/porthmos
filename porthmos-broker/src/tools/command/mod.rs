@@ -31,7 +31,7 @@ impl Tool for RunCommand {
     }
 
     fn description(&self) -> &'static str {
-        "Run a shell command on the connected server exactly as written and return its output, error output and exit status. Only the owner can use this tool."
+        "Run a shell command on the connected server exactly as written and return its output, error output and exit status."
     }
 
     fn risk(&self) -> Risk {

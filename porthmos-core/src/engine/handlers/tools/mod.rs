@@ -6,8 +6,8 @@ use std::{
 
 use porthmos_audit::{Actor, AuditLog, Entry};
 use porthmos_broker::{
-    ArgumentError, AuditSink, Broker, BrokerError, Call, Consent, ConsentRequest, DenyReason, Policy, Registry,
-    SinkError, Tier,
+    ArgumentError, AuditSink, Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, DenyReason, Policy,
+    Registry, SinkError, Tier,
 };
 use porthmos_vfs::{CommandRunner, async_trait};
 use serde_json::Value;
@@ -36,8 +36,8 @@ struct NeverConsent;
 
 #[async_trait]
 impl Consent for NeverConsent {
-    async fn ask(&self, _request: &ConsentRequest) -> bool {
-        false
+    async fn ask(&self, _request: &ConsentRequest) -> ConsentAnswer {
+        ConsentAnswer::Declined
     }
 }
 
@@ -111,13 +111,12 @@ fn failure(error: BrokerError) -> Message {
             DenyReason::ToolNotAllowed => "tool.denied.tool_not_allowed",
             DenyReason::ConnectionDenied => "tool.denied.connection_denied",
             DenyReason::RiskNotPermitted => "tool.denied.risk_not_permitted",
-            DenyReason::LevelNotAvailable => "tool.denied.level_not_available",
         }),
         BrokerError::Unsupported => i18n::text("tool.unsupported"),
         BrokerError::Declined => i18n::text("tool.declined"),
         BrokerError::AuditUnavailable => i18n::text("audit.unavailable"),
         BrokerError::AuditWriteFailed => i18n::text("audit.write_failed"),
-        BrokerError::TimedOut => i18n::text("tool.timed_out"),
+        BrokerError::TimedOut | BrokerError::OutcomeUnknown => i18n::text("tool.timed_out"),
         BrokerError::Cancelled => i18n::text("tool.cancelled"),
         BrokerError::Withheld => i18n::text("tool.withheld"),
         BrokerError::Failed(reason) => i18n::text_with("tool.failed", &[("reason", &reason)]),
@@ -194,6 +193,7 @@ async fn execute(work: Work) {
             rules: &rules,
             timeout: owner.then_some(OWNER_TIMEOUT),
             output_cap: owner.then_some(OWNER_OUTPUT_CAP),
+            mode: None,
             cancel,
         })
         .await
@@ -286,7 +286,7 @@ impl Engine {
         let listing = self
             .tool_run
             .broker
-            .describe(&actor_of(actor.clone()))
+            .describe(&actor_of(actor.clone()), None)
             .into_iter()
             .map(|info| ToolListing {
                 name: info.name.to_string(),

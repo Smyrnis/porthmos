@@ -2,17 +2,19 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use porthmos_core::{
-    AgentEvent, AgentId, ApprovalAsk, ApprovalCard, CardId, FailureKind, FinishReason, ReleasedText, SessionId,
-    ToolOutcome, i18n,
+    AgentEvent, AgentId, AgentMode, Approval, ApprovalAsk, ApprovalCard, CardAnswer, CardId, FailureKind, FinishReason,
+    ReleasedText, SessionId, ToolOutcome, i18n,
 };
 
 use crate::view::agent::card::preview;
 
 pub const ARM_DELAY: Duration = Duration::from_millis(500);
+const COMMAND_TOOL: &str = "run_command";
 
 #[derive(Debug, Default)]
 pub struct Conversations {
     by_name: HashMap<String, Conversation>,
+    modes: HashMap<String, (SessionId, AgentMode)>,
     last_agent: AgentId,
 }
 
@@ -26,6 +28,7 @@ pub struct Conversation {
     agent: AgentId,
     session: SessionId,
     stale: bool,
+    unsent_command: bool,
 }
 
 #[derive(Debug)]
@@ -40,6 +43,10 @@ pub struct Card {
 impl Card {
     fn armed(&self, now: Instant) -> bool {
         now.saturating_duration_since(self.shown_at) >= ARM_DELAY
+    }
+
+    pub fn can_remember(&self) -> bool {
+        matches!(self.approval.ask, ApprovalAsk::Run { rememberable: true, .. })
     }
 
     pub fn can_allow(&self) -> bool {
@@ -59,14 +66,29 @@ pub enum Entry {
     Divider,
 }
 
-#[derive(Debug)]
 pub struct ToolRow {
     pub id: String,
     pub name: String,
     pub arguments: String,
+    pub command: Option<String>,
     pub status: ToolStatus,
+    pub exit: Option<u32>,
+    pub approval: Option<Approval>,
     pub output: Option<ReleasedText>,
     pub expanded: bool,
+}
+
+impl std::fmt::Debug for ToolRow {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ToolRow")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("status", &self.status)
+            .field("exit", &self.exit)
+            .field("approval", &self.approval)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +106,10 @@ pub struct Notice {
     pub text: String,
     pub is_error: bool,
     pub open_settings: bool,
+}
+
+fn asks_to_run(approval: &ApprovalCard) -> bool {
+    approval.tool == COMMAND_TOOL && matches!(approval.ask, ApprovalAsk::Run { .. })
 }
 
 fn finish_key(reason: FinishReason) -> Option<&'static str> {
@@ -121,6 +147,7 @@ impl Conversation {
             Some(card) if card.approval.id == approval.id => card.waiting = waiting,
             _ if self.answered == Some(approval.id) => {}
             _ => {
+                self.unsent_command |= asks_to_run(&approval);
                 let alternate = self.card.as_ref().is_some_and(|card| !card.alternate);
                 self.card = Some(Card { approval, waiting, opened: false, shown_at: Instant::now(), alternate });
             }
@@ -130,11 +157,16 @@ impl Conversation {
     fn stop(&mut self) {
         self.running = false;
         self.card = None;
+        let unsent = self.unsent_command;
         for entry in &mut self.entries {
             if let Entry::Tool(row) = entry
                 && matches!(row.status, ToolStatus::Running | ToolStatus::Waiting)
             {
-                row.status = ToolStatus::Stopped;
+                row.status = if row.command.is_some() && !unsent {
+                    ToolStatus::Failed(FailureKind::OutcomeUnknown)
+                } else {
+                    ToolStatus::Stopped
+                };
             }
         }
     }
@@ -145,21 +177,33 @@ impl Conversation {
                 Some(Entry::Answer(answer)) => answer.push_str(&delta),
                 _ => self.entries.push(Entry::Answer(delta)),
             },
-            AgentEvent::ToolStarted { id, name, arguments } => self.entries.push(Entry::Tool(ToolRow {
-                id,
-                name,
-                arguments: arguments.to_string(),
-                status: ToolStatus::Running,
-                output: None,
-                expanded: false,
-            })),
+            AgentEvent::ToolStarted { id, name, arguments } => {
+                let command =
+                    (name == COMMAND_TOOL).then(|| arguments.get("command")?.as_str().map(str::to_string)).flatten();
+                self.entries.push(Entry::Tool(ToolRow {
+                    id,
+                    name,
+                    arguments: arguments.to_string(),
+                    command,
+                    status: ToolStatus::Running,
+                    exit: None,
+                    approval: None,
+                    output: None,
+                    expanded: false,
+                }));
+            }
             AgentEvent::ToolResultHeld { id } => {
                 if let Some(row) = self.row(&id) {
                     row.status = ToolStatus::Waiting;
                 }
             }
-            AgentEvent::ToolFinished { id, outcome } => {
+            AgentEvent::ToolFinished { id, outcome, status, approval } => {
+                let next_waits = self.card.as_ref().is_some_and(|card| asks_to_run(&card.approval));
+                if !next_waits && self.row(&id).is_some_and(|row| row.command.is_some()) {
+                    self.unsent_command = false;
+                }
                 if let Some(row) = self.row(&id) {
+                    (row.exit, row.approval) = (status, approval);
                     match outcome {
                         ToolOutcome::Released { text, truncated } => {
                             row.status = ToolStatus::Done { truncated };
@@ -198,6 +242,7 @@ impl Conversations {
             agent: fresh,
             session,
             stale: false,
+            unsent_command: false,
         });
         let reconnected = conversation.session != session;
         if (reconnected || conversation.stale) && !conversation.entries.is_empty() {
@@ -211,6 +256,7 @@ impl Conversations {
         conversation.stale = false;
         conversation.running = true;
         conversation.usage = None;
+        conversation.unsent_command = false;
         conversation.entries.push(Entry::User(text.to_string()));
         Some(conversation.agent)
     }
@@ -274,11 +320,28 @@ impl Conversations {
         self.by_name.get_mut(name)?.card.as_mut()
     }
 
-    pub fn answer(&mut self, name: &str, allow: bool, now: Instant) -> Option<(AgentId, CardId)> {
+    pub fn mode(&self, name: &str, session: SessionId) -> AgentMode {
+        let chosen = self.modes.get(name).filter(|(chosen_in, _)| *chosen_in == session);
+        chosen.map_or_else(AgentMode::default, |(_, mode)| *mode)
+    }
+
+    pub fn set_mode(&mut self, name: &str, session: SessionId, mode: AgentMode) {
+        self.modes.insert(name.to_string(), (session, mode));
+    }
+
+    pub fn answer(&mut self, name: &str, answer: CardAnswer, now: Instant) -> Option<(AgentId, CardId)> {
         let conversation = self.by_name.get_mut(name)?;
         let card = conversation.card.as_ref()?;
-        if !card.armed(now) || (allow && !card.can_allow()) {
+        let allowed = match answer {
+            CardAnswer::Decline => true,
+            CardAnswer::Allow => card.can_allow(),
+            CardAnswer::Remember => card.can_remember(),
+        };
+        if !card.armed(now) || !allowed {
             return None;
+        }
+        if answer != CardAnswer::Decline {
+            conversation.unsent_command = false;
         }
         conversation.answered = Some(card.approval.id);
         conversation.card.take().map(|card| (conversation.agent, card.approval.id))
@@ -303,12 +366,14 @@ impl Conversations {
     }
 
     pub fn disconnected(&mut self, session: SessionId) {
+        self.modes.retain(|_, (chosen_in, _)| *chosen_in != session);
         for conversation in self.by_name.values_mut().filter(|conversation| conversation.session == session) {
             conversation.stop();
         }
     }
 
     pub fn provider_changed(&mut self) {
+        self.modes.clear();
         for conversation in self.by_name.values_mut() {
             conversation.stale = true;
         }
@@ -318,6 +383,7 @@ impl Conversations {
         if self.by_name.get(name)?.running {
             return None;
         }
+        self.modes.remove(name);
         self.by_name.remove(name).map(|conversation| conversation.agent)
     }
 

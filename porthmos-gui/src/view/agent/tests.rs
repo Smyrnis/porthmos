@@ -3,9 +3,11 @@ use iced::keyboard::{Key, Modifiers};
 use iced::widget::text_editor::{Binding, KeyPress, Status};
 use porthmos_core::{FailureKind, ProviderKind};
 
-use super::{composer_binding, provider_label, status_text};
+use super::{command_detail, command_text, composer_binding, provider_label, status_text};
+use crate::agent::ToolRow;
 use crate::agent::ToolStatus;
 use crate::app::Message;
+use porthmos_core::{AgentMode, Approval};
 
 fn focused(key: Key, modifiers: Modifiers, text: Option<&str>) -> KeyPress {
     KeyPress {
@@ -93,6 +95,8 @@ fn every_tool_status_has_its_own_translated_word() {
         ToolStatus::Failed(FailureKind::Declined),
         ToolStatus::Failed(FailureKind::Failed),
         ToolStatus::Failed(FailureKind::TimedOut),
+        ToolStatus::Failed(FailureKind::OutcomeUnknown),
+        ToolStatus::Failed(FailureKind::NotRun),
         ToolStatus::Stopped,
     ]
     .map(status_text);
@@ -128,13 +132,43 @@ fn tab_is_captured_with_the_text_a_real_keyboard_sends() {
 }
 
 #[test]
-fn only_a_production_header_says_it_asks_every_time() {
-    use super::{Readiness, mode_text};
+fn every_mode_has_its_own_name_and_production_says_it_asks() {
+    use super::{Readiness, mode_label};
 
-    assert_eq!(mode_text(Readiness::Production), "Read-only · asks every time");
-    assert_eq!(mode_text(Readiness::Ready), "Read-only");
+    let names = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].map(mode_label);
+    assert_eq!(names, ["Always ask", "Auto", "Allow"]);
     assert_eq!(
         Readiness::Production.reason().as_deref(),
         Some("You approve every command and every result on this host")
     );
+}
+
+fn command_row(status: ToolStatus, exit: Option<u32>, approval: Option<Approval>, command: &str) -> ToolRow {
+    ToolRow {
+        id: "c1".to_string(),
+        name: "run_command".to_string(),
+        arguments: String::new(),
+        command: Some(command.to_string()),
+        status,
+        exit,
+        approval,
+        output: None,
+        expanded: false,
+    }
+}
+
+#[test]
+fn a_command_row_shows_the_whole_command_how_it_was_approved_and_its_status() {
+    let long = format!("echo {}\u{202e}end", "a".repeat(500));
+    let done = ToolStatus::Done { truncated: false };
+    let row = command_row(done, Some(3), Some(Approval::Owner), &long);
+
+    assert_eq!(command_text(&row), Some(long.replace('\u{202e}', "\u{b7}")));
+    assert_eq!(command_detail(&row).as_deref(), Some("approved by you · exit status 3"));
+    let remembered = command_row(done, Some(0), Some(Approval::Remembered), "ls");
+    assert_eq!(command_detail(&remembered).as_deref(), Some("remembered · exit status 0"));
+    let unknown = command_row(ToolStatus::Failed(FailureKind::OutcomeUnknown), None, Some(Approval::AllowMode), "ls");
+    assert_eq!(command_detail(&unknown).as_deref(), Some("Allow mode"));
+    assert_eq!(status_text(unknown.status), "outcome unknown");
+    assert_eq!(command_detail(&command_row(ToolStatus::Running, None, None, "ls")), None);
 }

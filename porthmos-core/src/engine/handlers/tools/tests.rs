@@ -399,7 +399,6 @@ fn every_broker_error_maps_to_its_own_text_and_the_failure_reason_only() {
         BrokerError::Denied(DenyReason::ToolNotAllowed),
         BrokerError::Denied(DenyReason::ConnectionDenied),
         BrokerError::Denied(DenyReason::RiskNotPermitted),
-        BrokerError::Denied(DenyReason::LevelNotAvailable),
         BrokerError::Unsupported,
         BrokerError::Declined,
         BrokerError::AuditUnavailable,
@@ -417,7 +416,7 @@ fn every_broker_error_maps_to_its_own_text_and_the_failure_reason_only() {
         assert!(!text.contains("%{"), "{text}");
         assert!(!texts[..index].contains(text), "{text} repeats");
     }
-    assert!(texts[14].contains("the command timed out"));
+    assert!(texts[13].contains("the command timed out"));
 }
 
 async fn declined_on(t: &mut TestEngine, call: RunId) {

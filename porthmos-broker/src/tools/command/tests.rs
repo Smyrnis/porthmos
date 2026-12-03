@@ -44,8 +44,8 @@ async fn run_command_decodes_both_streams_lossily_and_reports_a_missing_status()
 async fn run_command_is_not_listed_for_agents() {
     let registry = Registry::standard();
 
-    let agent = registry.describe(&Actor::Agent("claude".into()), &Policy::default());
-    let user = registry.describe(&Actor::User, &Policy::default());
+    let agent = registry.describe(&Actor::Agent("claude".into()), &Policy::default(), None);
+    let user = registry.describe(&Actor::User, &Policy::default(), None);
 
     assert!(agent.iter().all(|info| info.name != "run_command"));
     assert!(user.iter().any(|info| info.name == "run_command"));

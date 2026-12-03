@@ -27,6 +27,13 @@ pub type RunId = u64;
 pub type AgentId = u64;
 pub type CardId = u64;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardAnswer {
+    Decline,
+    Allow,
+    Remember,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct CardText(std::sync::Arc<str>);
 
@@ -222,10 +229,10 @@ pub enum Command {
     RunTool { call: RunId, actor: ToolActor, connection: String, tool: String, arguments: ToolArguments },
     CancelTool { call: RunId },
     ListTools { actor: ToolActor },
-    AgentSend { agent: AgentId, session: SessionId, text: String },
+    AgentSend { agent: AgentId, session: SessionId, text: String, mode: porthmos_broker::Mode },
     AgentCancel { agent: AgentId },
     AgentReset { agent: AgentId },
-    AgentDecide { agent: AgentId, card: CardId, allow: bool },
+    AgentDecide { agent: AgentId, card: CardId, answer: CardAnswer },
     SetProviderKey { provider: porthmos_provider::ProviderId, key: ProviderKey },
     ListProviders,
     ListModels { provider: porthmos_provider::ProviderId, request: RequestId },

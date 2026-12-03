@@ -1,20 +1,24 @@
 use std::time::Instant;
 
 use iced::advanced::widget::Tree;
-use porthmos_core::{ApprovalAsk, ApprovalCard, CardText, ProviderKind};
+use porthmos_core::{ApprovalAsk, ApprovalCard, CardText, Caution, ProviderKind};
 
-use super::{body, preview, summary, verbs, view};
+use super::{body, preview, remember_verb, summary, verbs, view};
 use crate::agent::Card;
 use crate::theme::{Palette, ThemeSettings};
 
 fn run(command: &str) -> ApprovalCard {
-    let ask = ApprovalAsk::Run { command: CardText::new(command) };
-    ApprovalCard { id: 1, connection: "web".to_string(), tool: "read_file".to_string(), ask }
+    let ask = ApprovalAsk::Run { command: CardText::new(command), caution: None, rememberable: false };
+    card("read_file", ask)
 }
 
 fn send(text: &str, truncated: bool) -> ApprovalCard {
     let ask = ApprovalAsk::Send { text: CardText::new(text), truncated, provider: ProviderKind::Anthropic.into() };
-    ApprovalCard { id: 1, connection: "web".to_string(), tool: "read_file".to_string(), ask }
+    card("read_file", ask)
+}
+
+fn card(tool: &str, ask: ApprovalAsk) -> ApprovalCard {
+    ApprovalCard { id: 1, connection: "web".to_string(), tool: tool.to_string(), production: true, ask }
 }
 
 #[test]
@@ -77,8 +81,8 @@ fn a_result_is_shown_as_its_first_lines_until_it_is_opened() {
 
 #[test]
 fn a_short_window_scrolls_the_card_body_so_its_buttons_stay_on_screen() {
-    assert_eq!(super::body_height(700.0), 430.0);
-    assert_eq!(super::body_height(600.0), 330.0);
+    assert_eq!(super::body_height(700.0), 400.0);
+    assert_eq!(super::body_height(600.0), 300.0);
     assert_eq!(super::body_height(320.0), 80.0);
 }
 
@@ -135,4 +139,42 @@ fn a_replacing_card_shares_no_widget_state_with_the_one_before() {
     for (before, after) in first.children.iter().zip(&second.children) {
         assert!(before.tag != after.tag);
     }
+}
+
+fn command_card(caution: Option<Caution>, rememberable: bool) -> ApprovalCard {
+    let ask = ApprovalAsk::Run { command: CardText::new("reboot"), caution, rememberable };
+    card("run_command", ask)
+}
+
+#[test]
+fn the_card_offers_always_allow_only_when_it_may() {
+    assert_eq!(remember_verb(&command_card(None, true).ask).as_deref(), Some("Always allow this command"));
+    assert_eq!(remember_verb(&command_card(None, false).ask), None);
+    assert_eq!(remember_verb(&send("one", false).ask), None);
+}
+
+#[test]
+fn a_destructive_card_says_why_it_asks() {
+    let all = [Caution::Removes, Caution::Disk, Caution::Power, Caution::Lockout, Caution::Wide, Caution::Unreadable];
+    let mut reasons: Vec<String> =
+        all.map(|caution| summary(&command_card(Some(caution), false), 1)[3].clone()).to_vec();
+    assert!(reasons.iter().all(|reason| reason.ends_with("so it always asks") || reason.contains("always asks")));
+    assert!(reasons.iter().all(|reason| !reason.starts_with("gui.")), "{reasons:?}");
+    reasons.sort();
+    reasons.dedup();
+    assert_eq!(reasons.len(), all.len());
+    assert_eq!(summary(&command_card(None, false), 1).len(), 3);
+}
+
+#[test]
+fn only_a_production_card_names_production() {
+    let elsewhere = ApprovalCard { production: false, ..command_card(None, true) };
+
+    assert_eq!(summary(&elsewhere, 1)[0], "web");
+    assert_eq!(summary(&command_card(None, false), 1)[0], "web · Production");
+}
+
+#[test]
+fn a_command_card_asks_about_the_command_not_the_tool_name() {
+    assert_eq!(summary(&command_card(None, true), 1)[2], "Run this command on the server?");
 }

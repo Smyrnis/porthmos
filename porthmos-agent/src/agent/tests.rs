@@ -13,7 +13,7 @@ use tokio::sync::oneshot;
 
 use super::*;
 use crate::{
-    AgentConfig, AgentEvent, AutoRelease, CancelToken, FailureKind, FakeToolHost, FinishReason, GateDecision,
+    AgentConfig, AgentEvent, Approval, AutoRelease, CancelToken, FailureKind, FakeToolHost, FinishReason, GateDecision,
     ReleasedText, ResultGate, ReviewRequest, SYSTEM_PROMPT, Script, ScriptedGate, ScriptedProvider, ToolFailure,
     ToolHost, ToolOutcome, ToolText,
 };
@@ -30,11 +30,11 @@ fn config() -> AgentConfig {
 }
 
 fn ok(text: &str) -> Result<ToolText, ToolFailure> {
-    Ok(ToolText { text: text.into(), truncated: false })
+    Ok(ToolText { text: text.into(), truncated: false, status: None, approval: None })
 }
 
 fn failure(kind: FailureKind) -> Result<ToolText, ToolFailure> {
-    Err(ToolFailure { kind, message: "raw host detail".into() })
+    Err(ToolFailure { kind, message: "raw host detail".into(), approval: None })
 }
 
 fn call(id: &str, name: &str) -> Result<TurnEvent, ProviderError> {
@@ -93,7 +93,7 @@ fn finished_outcomes(events: &[AgentEvent]) -> Vec<(String, ToolOutcome)> {
     events
         .iter()
         .filter_map(|event| match event {
-            AgentEvent::ToolFinished { id, outcome } => Some((id.clone(), outcome.clone())),
+            AgentEvent::ToolFinished { id, outcome, .. } => Some((id.clone(), outcome.clone())),
             _ => None,
         })
         .collect()
@@ -234,7 +234,7 @@ async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kin
     let table = [
         (FailureKind::Denied, "error: The policy denied this call."),
         (FailureKind::Declined, "error: The owner declined this call."),
-        (FailureKind::Withheld, "error: The owner withheld this result."),
+        (FailureKind::Withheld, "error: The result was withheld because it held secrets."),
         (FailureKind::Failed, "error: The tool failed."),
         (FailureKind::Busy, "error: The connection is busy; try again later."),
         (FailureKind::TimedOut, "error: The tool timed out."),
@@ -344,12 +344,12 @@ async fn a_withheld_result_never_appears_in_any_later_request_or_event() {
     assert_eq!(gate.reviews().len(), 1);
     assert_eq!(finished_outcomes(&events), vec![("c1".to_owned(), ToolOutcome::Withheld)]);
     for request in provider.requests() {
-        assert!(!format!("{request:?}").contains(&hidden));
+        assert!(!content_of(&request.messages).contains(&hidden));
     }
     for event in &events {
         assert!(!format!("{event:?}").contains(&hidden));
     }
-    assert!(!format!("{:?}", agent.messages()).contains(&hidden));
+    assert!(!content_of(&agent.messages()).contains(&hidden));
     assert_eq!(result_blocks(&provider.requests()[1].messages[2]), vec![("c1".to_owned(), WITHHELD.to_owned(), true)]);
 }
 
@@ -415,6 +415,8 @@ async fn the_held_event_precedes_the_finished_event() {
         &AgentEvent::ToolFinished {
             id: "c1".into(),
             outcome: ToolOutcome::Released { text: ReleasedText::new("x"), truncated: false },
+            status: None,
+            approval: None,
         },
     );
     assert!(started < held && held < finished);
@@ -585,7 +587,7 @@ async fn a_panicking_host_call_becomes_a_failed_result_and_the_other_calls_survi
         assert!(!format!("{event:?}").contains(PANIC_PAYLOAD));
     }
     for request in provider.requests() {
-        assert!(!format!("{request:?}").contains(PANIC_PAYLOAD));
+        assert!(!content_of(&request.messages).contains(PANIC_PAYLOAD));
     }
 }
 
@@ -827,7 +829,7 @@ async fn the_run_timeout_covers_a_slow_tool() {
 
     assert_times_out(&agent, &provider).await;
     assert_eq!(provider.turn_count(), 1);
-    assert_eq!(agent.messages(), vec![Message::user_text("go")]);
+    assert_eq!(stopped_results(&agent), vec![("c1".to_owned(), "error: The call was cancelled.".to_owned(), true)]);
 }
 
 #[tokio::test]
@@ -839,7 +841,7 @@ async fn the_run_timeout_covers_a_waiting_gate() {
 
     assert_times_out(&agent, &provider).await;
     assert_eq!(gate.reviews().len(), 1);
-    assert_eq!(agent.messages(), vec![Message::user_text("go")]);
+    assert_eq!(stopped_results(&agent), vec![("c1".to_owned(), "error: The call was cancelled.".to_owned(), true)]);
 }
 
 #[tokio::test]
@@ -947,7 +949,103 @@ async fn cancel_during_a_tool_cancels_the_host_call_token() {
     assert!(handle.events.recv().await.is_none());
     assert!(token.is_cancelled());
     assert_eq!(provider.turn_count(), 1);
-    assert_eq!(agent.messages(), vec![Message::user_text("go")]);
+    assert_eq!(stopped_results(&agent), vec![("c1".to_owned(), "error: The call was cancelled.".to_owned(), true)]);
+}
+
+const UNKNOWN_OUTCOME: &str = "error: The command may or may not have run, or may still be running. \
+    Check the server before doing anything else.";
+
+fn stopped_results(agent: &Agent) -> Vec<(String, String, bool)> {
+    let messages = agent.messages();
+    assert_eq!(messages.len(), 3, "{messages:?}");
+    assert!(messages[1].content.iter().any(|block| matches!(block, Block::ToolUse { .. })));
+    result_blocks(&messages[2])
+}
+
+fn command_host() -> FakeToolHost {
+    FakeToolHost::new(vec![tool("ls"), tool("run_command")])
+        .with_exclusive("run_command")
+        .with_result("ls", ok("listing"))
+        .with_delay("run_command", Duration::from_secs(60))
+}
+
+async fn calls_reach(host: &FakeToolHost, count: usize) {
+    while host.calls().len() < count {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
+#[tokio::test]
+async fn stop_during_a_command_tells_the_model_the_outcome_is_unknown() {
+    let calls = [("c1", "ls"), ("c2", "run_command"), ("c3", "run_command")];
+    let provider = provider(vec![tool_turn(&calls), answer("next")]);
+    let host = command_host();
+    let agent = agent(&provider, &host);
+
+    let mut handle = agent.send("go".into()).expect("send");
+    calls_reach(&host, 2).await;
+    handle.cancel();
+    drain(&mut handle).await;
+
+    let expected = vec![
+        ("c1".to_owned(), "listing".to_owned(), false),
+        ("c2".to_owned(), UNKNOWN_OUTCOME.to_owned(), true),
+        ("c3".to_owned(), "error: The call was cancelled.".to_owned(), true),
+    ];
+    assert_eq!(stopped_results(&agent), expected);
+    run(&agent, "what happened").await;
+    let sent = provider.requests().pop().expect("a second request").messages;
+    assert_eq!(result_blocks(&sent[2]), expected);
+}
+
+#[tokio::test]
+async fn a_run_that_times_out_during_a_command_tells_the_model_the_outcome_is_unknown() {
+    let provider = provider(vec![tool_turn(&[("c1", "run_command")])]);
+    let host = command_host();
+    let config = AgentConfig { run_timeout: Duration::from_millis(50), ..config() };
+    let agent = agent_with(&provider, &host, Arc::new(AutoRelease), config);
+
+    let events = run(&agent, "go").await;
+
+    assert_eq!(events.last(), Some(&AgentEvent::Finished(FinishReason::TimedOut)));
+    assert_eq!(stopped_results(&agent), vec![("c1".to_owned(), UNKNOWN_OUTCOME.to_owned(), true)]);
+}
+
+#[tokio::test]
+async fn stop_while_a_command_result_is_held_keeps_the_output_from_the_model() {
+    let provider = provider(vec![tool_turn(&[("c1", "run_command")])]);
+    let host = FakeToolHost::new(vec![tool("run_command")])
+        .with_exclusive("run_command")
+        .with_result("run_command", ok("held-output"));
+    let gate = Arc::new(WaitingGate::default());
+    let agent = agent_with(&provider, &host, gate.clone(), config());
+
+    let mut handle = agent.send("go".into()).expect("send");
+    gate.started.notified().await;
+    handle.cancel();
+    drain(&mut handle).await;
+
+    assert_eq!(stopped_results(&agent), vec![("c1".to_owned(), UNKNOWN_OUTCOME.to_owned(), true)]);
+}
+
+#[tokio::test]
+async fn a_command_whose_output_is_withheld_is_reported_as_run() {
+    let calls = [("c1", "run_command"), ("c2", "ls")];
+    let provider = provider(vec![tool_turn(&calls), answer("ok")]);
+    let host = FakeToolHost::new(vec![tool("ls"), tool("run_command")])
+        .with_exclusive("run_command")
+        .with_result("run_command", failure(FailureKind::Withheld))
+        .with_result("ls", failure(FailureKind::Withheld));
+    let agent = agent(&provider, &host);
+
+    run(&agent, "go").await;
+
+    let results = result_blocks(&agent.messages()[2]);
+    assert_eq!(
+        results[0].1,
+        "error: The command was run, but its output held secrets and was withheld. Check the server before repeating it."
+    );
+    assert_eq!(results[1].1, "error: The result was withheld because it held secrets.");
 }
 
 #[derive(Default)]
@@ -983,7 +1081,7 @@ async fn cancel_while_the_gate_waits() {
     assert!(handle.events.recv().await.is_none());
     assert!(token.is_cancelled());
     assert_eq!(provider.turn_count(), 1);
-    assert_eq!(agent.messages(), vec![Message::user_text("go")]);
+    assert_eq!(stopped_results(&agent), vec![("c1".to_owned(), "error: The call was cancelled.".to_owned(), true)]);
 }
 
 struct OverloadedProvider {
@@ -1572,4 +1670,118 @@ async fn cancel_ends_a_held_run() {
     handle.cancel();
 
     assert_eq!(drain(&mut handle).await.last(), Some(&AgentEvent::Finished(FinishReason::Cancelled)));
+}
+
+fn mixed_host() -> FakeToolHost {
+    FakeToolHost::new(vec![tool("ls"), tool("run")]).with_exclusive("run").with_delay("run", Duration::from_secs(1))
+}
+
+#[tokio::test(start_paused = true)]
+async fn exclusive_tools_run_one_at_a_time_in_the_order_asked() {
+    let turn = tool_turn(&[("a", "ls"), ("b", "run"), ("c", "run"), ("d", "ls")]);
+    let provider = provider(vec![turn, answer("done")]);
+    let host = mixed_host()
+        .with_result("ls", ok("one"))
+        .with_result("run", ok("two"))
+        .with_result("run", ok("three"))
+        .with_result("ls", ok("four"));
+    let agent = agent(&provider, &host);
+
+    run(&agent, "go").await;
+
+    assert_eq!(
+        host.timeline(),
+        ["start ls", "end ls", "start run", "end run", "start run", "end run", "start ls", "end ls"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_an_unknown_outcome_later_commands_of_the_turn_do_not_run() {
+    let turn = tool_turn(&[("a", "run"), ("b", "run"), ("c", "ls")]);
+    let provider = provider(vec![turn, answer("done")]);
+    let host = mixed_host().with_result("run", failure(FailureKind::OutcomeUnknown)).with_result("ls", ok("fine"));
+    let agent = agent(&provider, &host);
+
+    let events = run(&agent, "go").await;
+
+    let called: Vec<String> = host.calls().into_iter().map(|call| call.name).collect();
+    assert_eq!(called, ["run", "ls"]);
+    let outcomes = finished_outcomes(&events);
+    assert_eq!(outcomes[0].1, ToolOutcome::Failed(FailureKind::OutcomeUnknown));
+    assert_eq!(outcomes[1].1, ToolOutcome::Failed(FailureKind::NotRun));
+    assert!(matches!(outcomes[2].1, ToolOutcome::Released { .. }));
+    let sent = result_blocks(&provider.requests()[1].messages[2]);
+    assert_eq!(
+        sent[0].1,
+        "error: The command may or may not have run, or may still be running. Check the server before doing anything else."
+    );
+    assert_eq!(sent[1].1, "error: Not run, because the outcome of an earlier command is unknown.");
+}
+
+struct Panicking;
+
+#[async_trait]
+impl ToolHost for Panicking {
+    fn tools(&self) -> Vec<ToolDef> {
+        vec![tool("run")]
+    }
+
+    fn exclusive(&self, _name: &str) -> bool {
+        true
+    }
+
+    async fn call(
+        &self, _name: &str, _arguments: serde_json::Value, _cancel: CancelToken,
+    ) -> Result<ToolText, ToolFailure> {
+        panic!("boom")
+    }
+}
+
+#[tokio::test]
+async fn a_command_tool_that_panics_has_an_unknown_outcome() {
+    let provider = provider(vec![tool_turn(&[("a", "run")]), answer("done")]);
+    let agent = Agent::new(Arc::new(provider.clone()), Arc::new(Panicking), Arc::new(AutoRelease), config());
+
+    let events = run(&agent, "go").await;
+
+    assert_eq!(finished_outcomes(&events)[0].1, ToolOutcome::Failed(FailureKind::OutcomeUnknown));
+}
+
+#[tokio::test]
+async fn status_and_approval_reach_the_event() {
+    let turn = tool_turn(&[("a", "run"), ("b", "run")]);
+    let provider = provider(vec![turn, answer("done")]);
+    let done = ToolText { text: "x".into(), truncated: false, status: Some(3), approval: Some(Approval::Owner) };
+    let lost = ToolFailure { kind: FailureKind::Failed, message: "m".into(), approval: Some(Approval::AllowMode) };
+    let host = FakeToolHost::new(vec![tool("run")]).with_result("run", Ok(done)).with_result("run", Err(lost));
+    let agent = agent_with(&provider, &host, Arc::new(ScriptedGate::new(GateDecision::Withhold)), config());
+
+    let events = run(&agent, "go").await;
+
+    let ended: Vec<(Option<u32>, Option<Approval>)> = events
+        .iter()
+        .filter_map(|event| match event {
+            AgentEvent::ToolFinished { status, approval, .. } => Some((*status, *approval)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ended, [(Some(3), Some(Approval::Owner)), (None, Some(Approval::AllowMode))]);
+}
+
+#[test]
+fn debug_of_tool_events_and_results_hides_arguments_and_output() {
+    let started = AgentEvent::ToolStarted { id: "a".into(), name: "run".into(), arguments: json!({"c": "hunter2"}) };
+    let text = ToolText { text: "hunter2".into(), truncated: false, status: Some(0), approval: None };
+    let shown = format!("{started:?} {text:?}");
+    assert!(shown.contains("run") && !shown.contains("hunter2"), "{shown}");
+}
+
+fn content_of(messages: &[Message]) -> String {
+    let blocks = messages.iter().flat_map(|message| &message.content);
+    let shown = blocks.map(|block| match block {
+        Block::Text(text) | Block::ToolResult { text, .. } => text.clone(),
+        Block::ToolUse { arguments, .. } => arguments.to_string(),
+        Block::Opaque { json, .. } => json.to_string(),
+    });
+    shown.collect::<Vec<_>>().join("\n")
 }

@@ -1,7 +1,11 @@
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use porthmos_agent::{Agent, AgentConfig, AgentEvent, FinishReason, RunHandle};
-use porthmos_broker::Tier;
+use porthmos_broker::{ConsentAnswer, Mode, Tier};
 use porthmos_provider::{
     ChatGptAccount, ChatGptEndpoints, Endpoint, ErrorKind, Locality, ProviderError, ProviderId, ProviderKind,
     Registration, RegistrationStore, SignInError,
@@ -13,7 +17,7 @@ use tokio::sync::{
     oneshot,
 };
 
-use super::approval::{Approver, CARD_EXPIRY, Cards, Question};
+use super::approval::{Approver, Body, CARD_EXPIRY, Cards, Question};
 use super::providers::{
     KeyedProvider, LocalityOf, Prepared, ProviderMaker, account, fit_to_context, key_for, missing_key, no_address,
     prepare, read_key, real_locality, real_provider,
@@ -26,7 +30,7 @@ use super::{
 use crate::{
     Message, Severity,
     config::MIN_CONTEXT_WINDOW,
-    engine::{AgentId, CardId, Engine, Event, Internal, SessionId, SignInUrl, report::Reporter},
+    engine::{AgentId, CardAnswer, CardId, Engine, Event, Internal, SessionId, SignInUrl, report::Reporter},
     i18n,
     secrets::Secrets,
     tasks::Scope,
@@ -126,6 +130,7 @@ struct Bound {
     history: Vec<porthmos_provider::Message>,
     phase: Phase,
     cards: Cards,
+    remembered: HashSet<String>,
 }
 
 impl Bound {
@@ -155,6 +160,7 @@ struct Plan {
     redactions: usize,
     connection: String,
     tier: Option<Tier>,
+    mode: Mode,
     runner: Arc<dyn CommandRunner>,
     rules: PathRules,
     config: AgentConfig,
@@ -274,7 +280,7 @@ impl Engine {
         self.agent_run.generation
     }
 
-    fn plan_agent_send(&self, agent: AgentId, session: SessionId, text: &str) -> Result<Plan, Refused> {
+    fn plan_agent_send(&self, agent: AgentId, session: SessionId, text: &str, mode: Mode) -> Result<Plan, Refused> {
         if let Some(bound) = self.agent_run.agents.get(&agent) {
             if bound.session != session {
                 return Err(refused("agent.session_mismatch"));
@@ -302,13 +308,15 @@ impl Engine {
             return Err(Refused { message: refusal("agent.no_model"), needs_settings: true });
         }
         let redacted = redact_text(text);
+        let tier = self.tool_tier(&connection);
         Ok(Plan {
             endpoint: self.provider_endpoint(&provider),
             provider,
             provider_epoch: self.agent_run.provider_epoch,
             text: redacted.text,
             redactions: redacted.total,
-            tier: self.tool_tier(&connection),
+            mode: if tier == Some(Tier::Prod) { Mode::Ask } else { mode },
+            tier,
             rules: self.path_rules_for(&connection),
             local_only,
             runner,
@@ -317,8 +325,8 @@ impl Engine {
         })
     }
 
-    pub(crate) fn agent_send(&mut self, agent: AgentId, session: SessionId, text: String) {
-        let plan = match self.plan_agent_send(agent, session, &text) {
+    pub(crate) fn agent_send(&mut self, agent: AgentId, session: SessionId, text: String, mode: Mode) {
+        let plan = match self.plan_agent_send(agent, session, &text, mode) {
             Ok(plan) => plan,
             Err(refused) => return self.refuse_agent(agent, refused),
         };
@@ -335,6 +343,7 @@ impl Engine {
             history: Vec::new(),
             phase: Phase::Idle,
             cards: Cards::default(),
+            remembered: HashSet::new(),
         });
         let (endpoint, model) = (plan.endpoint.clone(), plan.config.model.clone());
         bound.generation = generation;
@@ -430,7 +439,8 @@ impl Engine {
         let (provider_id, provider) = (plan.provider, prepared.provider);
         let environment = environment_of(plan.tier).to_string();
         let generation = self.next_agent_generation();
-        let approver = Approver::new(self.internal.clone(), agent, generation, plan.connection.clone());
+        let production = plan.tier == Some(Tier::Prod);
+        let approver = Approver::new(self.internal.clone(), agent, generation, plan.connection.clone(), production);
         let sink = self.tool_run.audit_sink();
         let audited = Arc::new(AuditedProvider::new(
             provider,
@@ -443,14 +453,18 @@ impl Engine {
             self.tool_run.broker(),
             plan.connection.clone(),
             plan.tier,
+            plan.mode,
             plan.runner,
             plan.rules,
             Arc::new(approver.clone()),
         ));
-        let gate = Arc::new(CoreResultGate::new(plan.tier, sink, plan.connection, environment, approver));
+        let gate = Arc::new(CoreResultGate::new(plan.tier, plan.mode, sink, plan.connection, environment, approver));
         let provider_epoch = plan.provider_epoch;
         let unmoved = bound.provider_epoch == provider_epoch && bound.destination.as_ref() == Some(&destination);
         let history = if unmoved { bound.history.clone() } else { Vec::new() };
+        if !unmoved {
+            bound.remembered.clear();
+        }
         let started = Agent::new(audited, tools, gate, config)
             .with_messages(history)
             .and_then(|fresh| Ok((fresh.send(plan.text)?, fresh)));
@@ -532,6 +546,7 @@ impl Engine {
         if matches!(bound.phase, Phase::Idle) {
             bound.agent = None;
             bound.history.clear();
+            bound.remembered.clear();
         } else {
             self.agent_refused(agent, refusal("agent.busy"));
         }
@@ -562,12 +577,18 @@ impl Engine {
     }
 
     pub(crate) fn agent_asked(
-        &mut self, agent: AgentId, generation: u64, question: Question, reply: oneshot::Sender<bool>,
+        &mut self, agent: AgentId, generation: u64, question: Question, reply: oneshot::Sender<ConsentAnswer>,
     ) {
         let id = self.agent_run.last_card + 1;
         let Some(bound) = self.agent_run.agents.get_mut(&agent).filter(|bound| bound.generation == generation) else {
             return;
         };
+        if let Body::Run { command, rememberable: true, .. } = &question.body
+            && bound.remembered.contains(command.as_str())
+        {
+            let _ = reply.send(ConsentAnswer::Remembered);
+            return;
+        }
         let first = bound.cards.is_empty();
         if !bound.cards.push(id, question, reply) {
             return;
@@ -576,14 +597,24 @@ impl Engine {
         self.show_cards(agent, first);
     }
 
-    pub(crate) fn agent_decide(&mut self, agent: AgentId, card: CardId, allow: bool) {
-        if self.agent_run.agents.get_mut(&agent).is_some_and(|bound| bound.cards.answer(card, allow)) {
-            self.show_cards(agent, true);
-        }
+    pub(crate) fn agent_decide(&mut self, agent: AgentId, card: CardId, answer: CardAnswer) {
+        let Some(bound) = self.agent_run.agents.get_mut(&agent) else {
+            return;
+        };
+        let Some(remember) = bound.cards.answer(card, answer) else {
+            return;
+        };
+        bound.remembered.extend(remember.map(|command| command.as_str().to_string()));
+        self.show_cards(agent, true);
     }
 
     pub(crate) fn agent_card_expired(&mut self, agent: AgentId, card: CardId) {
-        if self.agent_run.agents.get_mut(&agent).is_some_and(|bound| bound.cards.answer(card, false)) {
+        if self
+            .agent_run
+            .agents
+            .get_mut(&agent)
+            .is_some_and(|bound| bound.cards.answer(card, CardAnswer::Decline).is_some())
+        {
             self.emit(Event::AgentApprovalExpired { agent });
             self.show_cards(agent, true);
         }

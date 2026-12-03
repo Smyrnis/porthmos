@@ -15,8 +15,8 @@ use std::{
 };
 
 pub use command::{
-    AgentId, CardId, CardText, Command, Location, LogId, Passphrase, ProviderKey, RequestId, RunId, SessionId,
-    SignInUrl, TerminalId, ToolActor, ToolArguments,
+    AgentId, CardAnswer, CardId, CardText, Command, Location, LogId, Passphrase, ProviderKey, RequestId, RunId,
+    SessionId, SignInUrl, TerminalId, ToolActor, ToolArguments,
 };
 pub use event::{
     ApprovalAsk, ApprovalCard, AuditStatus, Event, LogState, MonitorState, PortsState, ProviderStatus, ServicesState,
@@ -145,7 +145,7 @@ pub(crate) enum Internal {
         agent: AgentId,
         generation: u64,
         question: handlers::Question,
-        reply: tokio::sync::oneshot::Sender<bool>,
+        reply: tokio::sync::oneshot::Sender<porthmos_broker::ConsentAnswer>,
     },
     AgentCardExpired {
         agent: AgentId,
@@ -522,10 +522,10 @@ impl Engine {
             }
             Command::CancelTool { call } => self.cancel_tool(call),
             Command::ListTools { actor } => self.list_tools(&actor),
-            Command::AgentSend { agent, session, text } => self.agent_send(agent, session, text),
+            Command::AgentSend { agent, session, text, mode } => self.agent_send(agent, session, text, mode),
             Command::AgentCancel { agent } => self.agent_cancel(agent),
             Command::AgentReset { agent } => self.agent_reset(agent),
-            Command::AgentDecide { agent, card, allow } => self.agent_decide(agent, card, allow),
+            Command::AgentDecide { agent, card, answer } => self.agent_decide(agent, card, answer),
             Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
             Command::SetAgentSettings { provider, model } => self.set_agent_settings(provider, &model),
             Command::SetEndpoint { provider, address, runs_here, context_window } => {

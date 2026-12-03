@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use porthmos_agent::{CancelHandle, GateDecision, ResultGate, ReviewRequest};
 use porthmos_audit::{Actor, Outcome};
-use porthmos_broker::Tier;
+use porthmos_broker::{ConsentAnswer, Mode, Tier};
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 
 use super::CoreResultGate;
@@ -16,8 +16,18 @@ use crate::engine::{
 
 fn gate(tier: Option<Tier>, sink: &Arc<RecordingSink>) -> (Arc<CoreResultGate>, UnboundedReceiver<Internal>) {
     let (internal, asked) = mpsc::unbounded_channel();
-    let approver = Approver::new(internal, 1, 1, "web-1".to_string());
-    (Arc::new(CoreResultGate::new(tier, sink.clone(), "web-1".to_string(), "prod".to_string(), approver)), asked)
+    let approver = Approver::new(internal, 1, 1, "web-1".to_string(), true);
+    (
+        Arc::new(CoreResultGate::new(
+            tier,
+            Mode::Auto,
+            sink.clone(),
+            "web-1".to_string(),
+            "prod".to_string(),
+            approver,
+        )),
+        asked,
+    )
 }
 
 async fn review(gate: &CoreResultGate, tool: &str, text: &str) -> GateDecision {
@@ -36,7 +46,8 @@ async fn answered(sink: &Arc<RecordingSink>, tool: &str, text: &str, allow: bool
             panic!("a send question");
         };
         assert_eq!(shown.as_str(), text);
-        reply.send(allow).unwrap();
+        let said = if allow { ConsentAnswer::Approved } else { ConsentAnswer::Declined };
+        reply.send(said).unwrap();
     };
     tokio::join!(review(&gate, tool, text), owner).0
 }

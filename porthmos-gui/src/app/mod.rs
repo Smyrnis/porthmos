@@ -162,7 +162,7 @@ pub enum Message {
     AgentNewChatPressed,
     AgentRowToggled(String),
     AgentCopyPressed(usize),
-    AgentCardAnswered(bool),
+    AgentCardAnswered(porthmos_core::CardAnswer),
     AgentCardOpened,
     AgentOpenSettings,
     ChatGptSignInPressed,
@@ -242,6 +242,7 @@ pub enum Message {
     SettingsAgentModelsRefreshed,
     AgentSelectorOpened,
     AgentModelPicked(porthmos_core::ProviderId, String),
+    AgentModePicked(porthmos_core::AgentMode),
     SettingsAgentModelTyped(String),
     SettingsAgentModelApplied,
     SettingsAgentKeyTyped(porthmos_core::ProviderId, Typed),
@@ -1786,6 +1787,7 @@ impl App {
             Message::AgentToggled => self.toggle_agent(),
             Message::AgentSelectorOpened => self.agent_selector_opened(),
             Message::AgentModelPicked(provider, model) => self.agent_model_picked(provider, model),
+            Message::AgentModePicked(mode) => self.agent_mode_picked(mode),
             message @ (Message::AgentComposer(_)
             | Message::AgentComposerKey(_)
             | Message::AgentComposerEscaped

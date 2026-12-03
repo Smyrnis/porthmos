@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use porthmos_audit::Actor;
 
-use crate::policy::{Decision, Policy, PolicyRequest};
+use crate::policy::{Decision, Mode, Policy, PolicyRequest};
 use crate::tool::Tool;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,11 +37,12 @@ impl Registry {
         self.tools.get(name)
     }
 
-    pub fn describe(&self, actor: &Actor, policy: &Policy) -> Vec<ToolInfo> {
+    pub fn describe(&self, actor: &Actor, policy: &Policy, mode: Option<Mode>) -> Vec<ToolInfo> {
         self.tools
             .values()
             .filter(|tool| {
-                let request = PolicyRequest { actor, tool: tool.name(), risk: tool.risk(), connection: "", tier: None };
+                let (tool, risk) = (tool.name(), tool.risk());
+                let request = PolicyRequest { actor, tool, risk, connection: "", tier: None, mode };
                 !matches!(policy.decide(&request), Decision::Deny(_))
             })
             .map(|tool| ToolInfo { name: tool.name(), description: tool.description(), schema: tool.schema() })

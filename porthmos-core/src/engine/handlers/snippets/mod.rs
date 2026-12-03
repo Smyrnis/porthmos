@@ -100,6 +100,7 @@ fn judge(ran: Result<ToolResult, BrokerError>, observed: &Observed, elapsed: Dur
             | BrokerError::AuditUnavailable
             | BrokerError::AuditWriteFailed
             | BrokerError::Withheld
+            | BrokerError::OutcomeUnknown
             | BrokerError::Failed(_)),
         ) => {
             let reason = observed.failure().unwrap_or_else(|| error.to_string());
@@ -157,6 +158,7 @@ async fn execute(target: Target, mut cancelled: oneshot::Receiver<()>) {
         rules: &rules,
         timeout: Some(SNIPPET_TIMEOUT),
         output_cap: None,
+        mode: None,
         cancel: never,
     };
     let ran = tokio::select! {

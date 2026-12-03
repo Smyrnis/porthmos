@@ -36,7 +36,7 @@ fn listing_tools() -> impl Iterator<Item = &'static str> {
 fn every_standard_tool_is_read_risk_and_has_a_json_schema() {
     let registry = Registry::standard();
 
-    let described = registry.describe(&Actor::Agent("claude".into()), &Policy::default());
+    let described = registry.describe(&Actor::Agent("claude".into()), &Policy::default(), None);
 
     let mut names: Vec<&str> = described.iter().map(|info| info.name).collect();
     names.sort_unstable();
@@ -61,7 +61,7 @@ fn standard_registers_the_read_tools_and_only_run_command_executes() {
         assert_eq!(registry.get(name).unwrap().risk(), Risk::Read, "{name}");
     }
     assert_eq!(registry.get("run_command").unwrap().risk(), Risk::Execute);
-    let owner = registry.describe(&Actor::User, &Policy::default());
+    let owner = registry.describe(&Actor::User, &Policy::default(), None);
     assert_eq!(owner.len(), NAMES.len() + PATH_TOOLS.len() + 1);
 }
 

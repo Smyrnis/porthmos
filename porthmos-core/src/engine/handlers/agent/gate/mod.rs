@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use porthmos_agent::{CancelToken, GateDecision, ResultGate, ReviewRequest};
 use porthmos_audit::{Entry, Outcome};
-use porthmos_broker::{AuditSink, Tier};
+use porthmos_broker::{AuditSink, ConsentAnswer, Mode, Tier};
 use porthmos_vfs::async_trait;
 
 use crate::engine::CardText;
@@ -16,6 +16,7 @@ const ACTION: &str = "result_review";
 
 pub(crate) struct CoreResultGate {
     tier: Option<Tier>,
+    mode: Mode,
     sink: Arc<dyn AuditSink>,
     connection: String,
     environment: String,
@@ -24,9 +25,10 @@ pub(crate) struct CoreResultGate {
 
 impl CoreResultGate {
     pub(crate) fn new(
-        tier: Option<Tier>, sink: Arc<dyn AuditSink>, connection: String, environment: String, approver: Approver,
+        tier: Option<Tier>, mode: Mode, sink: Arc<dyn AuditSink>, connection: String, environment: String,
+        approver: Approver,
     ) -> Self {
-        Self { tier, sink, connection, environment, approver }
+        Self { tier, mode, sink, connection, environment, approver }
     }
 
     fn entry(&self, request: &ReviewRequest<'_>, outcome: Outcome) -> Entry {
@@ -60,13 +62,13 @@ impl Drop for Unanswered<'_> {
 #[async_trait]
 impl ResultGate for CoreResultGate {
     async fn review(&self, request: ReviewRequest<'_>, _cancel: CancelToken) -> GateDecision {
-        if self.tier != Some(Tier::Prod) {
+        if self.tier != Some(Tier::Prod) && self.mode != Mode::Ask {
             return GateDecision::Release;
         }
         let declined = Some(self.entry(&request, Outcome::Declined));
         let mut unanswered = Unanswered { sink: self.sink.as_ref(), declined };
         let body = Body::Send { text: CardText::new(request.text), truncated: request.truncated };
-        if !self.approver.ask(request.tool, body).await {
+        if self.approver.ask(request.tool, body).await != ConsentAnswer::Approved {
             return GateDecision::Withhold;
         }
         unanswered.declined = None;

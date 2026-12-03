@@ -58,21 +58,21 @@ fn names(infos: &[ToolInfo]) -> Vec<&'static str> {
 fn describe_hides_tools_the_policy_denies() {
     let registry = registry(&[("read_file", Risk::Read), ("run_command", Risk::Execute)]);
     let policy = Policy::default();
-    assert_eq!(names(&registry.describe(&agent(), &policy)), ["read_file"]);
-    assert_eq!(names(&registry.describe(&Actor::User, &policy)), ["read_file", "run_command"]);
+    assert_eq!(names(&registry.describe(&agent(), &policy, None)), ["read_file"]);
+    assert_eq!(names(&registry.describe(&Actor::User, &policy, None)), ["read_file", "run_command"]);
 }
 
 #[test]
 fn describe_hides_tools_on_the_agent_deny_list() {
     let registry = registry(&[("read_file", Risk::Read), ("list_dir", Risk::Read)]);
     let policy = Policy { deny: ["list_dir".to_string()].into(), ..Policy::default() };
-    assert_eq!(names(&registry.describe(&agent(), &policy)), ["read_file"]);
+    assert_eq!(names(&registry.describe(&agent(), &policy, None)), ["read_file"]);
 }
 
 #[test]
 fn describe_is_sorted_by_name() {
     let registry = registry(&[("zeta", Risk::Read), ("alpha", Risk::Read), ("mid", Risk::Read)]);
-    assert_eq!(names(&registry.describe(&Actor::User, &Policy::default())), ["alpha", "mid", "zeta"]);
+    assert_eq!(names(&registry.describe(&Actor::User, &Policy::default(), None)), ["alpha", "mid", "zeta"]);
 }
 
 #[test]
@@ -85,7 +85,7 @@ fn get_finds_registered_tools_only() {
 #[test]
 fn every_schema_parses_as_json() {
     let registry = registry(&[("read_file", Risk::Read), ("run_command", Risk::Execute)]);
-    let infos = registry.describe(&Actor::User, &Policy::default());
+    let infos = registry.describe(&Actor::User, &Policy::default(), None);
     assert_eq!(infos.len(), 2);
     for info in infos {
         assert!(serde_json::from_str::<Value>(info.schema).is_ok(), "{}", info.name);
@@ -102,5 +102,5 @@ fn registering_a_tool_name_twice_is_a_bug() {
 #[test]
 fn the_standard_registry_registers_every_name_once() {
     let registry = Registry::standard();
-    assert_eq!(registry.describe(&Actor::User, &Policy::default()).len(), 11);
+    assert_eq!(registry.describe(&Actor::User, &Policy::default(), None).len(), 11);
 }

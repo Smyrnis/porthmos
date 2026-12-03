@@ -7,11 +7,11 @@ use super::*;
 use crate::{CancelHandle, FailureKind, GateDecision, ResultGate, ReviewRequest, ToolFailure, ToolHost, ToolText};
 
 fn text(value: &str) -> ToolText {
-    ToolText { text: value.into(), truncated: false }
+    ToolText { text: value.into(), truncated: false, status: None, approval: None }
 }
 
 fn failure(kind: FailureKind) -> ToolFailure {
-    ToolFailure { kind, message: "no".into() }
+    ToolFailure { kind, message: "no".into(), approval: None }
 }
 
 #[tokio::test]

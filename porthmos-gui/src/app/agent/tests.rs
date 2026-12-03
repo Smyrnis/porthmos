@@ -6,8 +6,8 @@ use iced::widget::text_editor::{Action as Edit, Edit as Change};
 use iced::{Point, Size};
 use porthmos_core::profiles::{ConnectionEntry, ConnectionSource};
 use porthmos_core::{
-    AgentEvent, AgentId, ApprovalAsk, ApprovalCard, CardId, CardText, Command, Event, Location, ReleasedText,
-    ToolOutcome, VfsPath,
+    AgentEvent, AgentId, AgentMode, ApprovalAsk, ApprovalCard, CardAnswer, CardId, CardText, Command, Event,
+    FinishReason, Location, ProviderKind, ReleasedText, ToolOutcome, VfsPath,
 };
 
 use crate::agent::{ARM_DELAY, Entry};
@@ -135,7 +135,7 @@ fn send(harness: &mut Harness, text: &str) -> (AgentId, u64, String) {
     typed(harness, text);
     harness.press(Message::AgentSendPressed);
     match harness.sent().as_slice() {
-        [Command::AgentSend { agent, session, text }] => (*agent, *session, text.clone()),
+        [Command::AgentSend { agent, session, text, .. }] => (*agent, *session, text.clone()),
         other => panic!("{other:?}"),
     }
 }
@@ -397,7 +397,7 @@ fn copy_takes_the_answer_or_the_tool_output() {
     );
     assert_eq!(harness.app.agent_copy_text(2), None);
     let outcome = ToolOutcome::Released { text: ReleasedText::new("raw\u{1b}[0m output"), truncated: false };
-    event(&mut harness, agent, AgentEvent::ToolFinished { id, outcome });
+    event(&mut harness, agent, AgentEvent::ToolFinished { id, outcome, status: None, approval: None });
 
     assert_eq!(harness.app.agent_copy_text(1).as_deref(), Some("the answer"));
     assert_eq!(harness.app.agent_copy_text(2).as_deref(), Some("raw\u{1b}[0m output"));
@@ -504,7 +504,7 @@ fn a_connection_without_a_saved_entry_says_so_and_sends_nothing() {
 }
 
 fn run_ask() -> ApprovalAsk {
-    ApprovalAsk::Run { command: CardText::new("cat -- /etc/hostname") }
+    ApprovalAsk::Run { command: CardText::new("cat -- /etc/hostname"), caution: None, rememberable: false }
 }
 
 fn send_ask(text: &str) -> ApprovalAsk {
@@ -516,7 +516,8 @@ fn send_ask(text: &str) -> ApprovalAsk {
 }
 
 fn asks(harness: &mut Harness, agent: AgentId, id: CardId, ask: ApprovalAsk, waiting: usize) {
-    let card = ApprovalCard { id, connection: "web".to_string(), tool: "read_file".to_string(), ask };
+    let card =
+        ApprovalCard { id, connection: "web".to_string(), tool: "read_file".to_string(), production: false, ask };
     harness.feed(Event::AgentApproval { agent, card: Some(card), waiting });
 }
 
@@ -536,15 +537,19 @@ fn asked(ask: ApprovalAsk) -> (Harness, AgentId) {
     (harness, agent)
 }
 
+fn said(allow: bool) -> CardAnswer {
+    if allow { CardAnswer::Allow } else { CardAnswer::Decline }
+}
+
 fn answer(harness: &mut Harness, allow: bool) -> Vec<Command> {
-    harness.press(Message::AgentCardAnswered(allow));
+    harness.press(Message::AgentCardAnswered(said(allow)));
     harness.sent()
 }
 
 fn decided(sent: &[Command]) -> Option<(AgentId, CardId, bool)> {
     match sent {
         [] => None,
-        [Command::AgentDecide { agent, card, allow }] => Some((*agent, *card, *allow)),
+        [Command::AgentDecide { agent, card, answer }] => Some((*agent, *card, *answer == CardAnswer::Allow)),
         other => panic!("{other:?}"),
     }
 }
@@ -620,7 +625,13 @@ fn a_new_card_is_shown_from_its_first_line() {
     let mut harness = ready(&["web"]);
     let (agent, ..) = send(&mut harness, "go");
     let card = |id, waiting| {
-        let card = ApprovalCard { id, connection: "web".to_string(), tool: "read_file".to_string(), ask: run_ask() };
+        let card = ApprovalCard {
+            id,
+            connection: "web".to_string(),
+            tool: "read_file".to_string(),
+            production: false,
+            ask: run_ask(),
+        };
         Message::Core(Event::AgentApproval { agent, card: Some(card), waiting })
     };
 
@@ -958,4 +969,133 @@ fn the_selector_puts_warnings_before_the_name_so_they_are_not_cut_off() {
 
     let labels: Vec<String> = harness.app.agent_choices().iter().map(ToString::to_string).collect();
     assert_eq!(labels, ["Ollama \u{b7} runs elsewhere \u{b7} no tools \u{b7} far \u{b7} 32K context"]);
+}
+
+fn sent_mode(harness: &mut Harness, text: &str) -> (AgentId, AgentMode) {
+    typed(harness, text);
+    harness.press(Message::AgentSendPressed);
+    let sent = harness.sent();
+    let found = sent.iter().find_map(|command| match command {
+        Command::AgentSend { agent, mode, .. } => Some((*agent, *mode)),
+        _ => None,
+    });
+    found.unwrap_or_else(|| panic!("{sent:?}"))
+}
+
+fn done(harness: &mut Harness, agent: AgentId) {
+    event(harness, agent, AgentEvent::Finished(FinishReason::Answered));
+}
+
+fn pick_mode(harness: &mut Harness, mode: AgentMode) {
+    harness.press(Message::AgentModePicked(mode));
+}
+
+#[test]
+fn a_new_conversation_is_in_auto_and_sends_its_mode() {
+    let mut harness = ready(&["web"]);
+    assert_eq!(harness.app.agent_mode(), AgentMode::Auto);
+    let (agent, mode) = sent_mode(&mut harness, "go");
+    assert_eq!(mode, AgentMode::Auto);
+    done(&mut harness, agent);
+
+    pick_mode(&mut harness, AgentMode::Allow);
+    let (_, mode) = sent_mode(&mut harness, "again");
+
+    assert_eq!(mode, AgentMode::Allow);
+}
+
+#[test]
+fn the_mode_returns_to_auto_after_new_chat_disconnect_and_provider_change() {
+    for ending in ["new chat", "disconnect", "provider"] {
+        let mut harness = ready(&["web"]);
+        pick_mode(&mut harness, AgentMode::Allow);
+        let (agent, _) = sent_mode(&mut harness, "go");
+        done(&mut harness, agent);
+        assert_eq!(harness.app.agent_mode(), AgentMode::Allow);
+
+        match ending {
+            "new chat" => harness.press(Message::AgentNewChatPressed),
+            "disconnect" => harness.app.agent.conversations.disconnected(1),
+            _ => harness.press(Message::AgentModelPicked(ProviderKind::OpenAi.into(), "gpt-5".to_string())),
+        }
+
+        assert_eq!(harness.app.agent_mode(), AgentMode::Auto, "{ending}");
+    }
+}
+
+#[test]
+fn the_mode_does_not_carry_to_another_connection_or_session() {
+    let mut conversations = crate::agent::Conversations::default();
+    conversations.set_mode("web", 1, AgentMode::Allow);
+
+    assert_eq!(conversations.mode("web", 1), AgentMode::Allow);
+    assert_eq!(conversations.mode("db", 1), AgentMode::Auto);
+    assert_eq!(conversations.mode("web", 2), AgentMode::Auto);
+}
+
+#[test]
+fn production_shows_always_ask_and_cannot_change_it() {
+    let mut harness = ready(&["web"]);
+    harness.feed(Event::Profiles(vec![profile("web", Some("production"), false)]));
+    harness.sent();
+    assert_eq!(harness.app.agent_readiness(), Readiness::Production);
+
+    pick_mode(&mut harness, AgentMode::Allow);
+
+    assert_eq!(harness.app.agent_mode(), AgentMode::Ask);
+    assert!(!harness.app.agent_mode_selectable());
+    assert_eq!(sent_mode(&mut harness, "go").1, AgentMode::Ask);
+}
+
+#[test]
+fn the_mode_cannot_change_while_a_run_is_going() {
+    let mut harness = ready(&["web"]);
+    assert!(harness.app.agent_mode_selectable());
+    sent_mode(&mut harness, "go");
+
+    pick_mode(&mut harness, AgentMode::Allow);
+
+    assert!(!harness.app.agent_mode_selectable());
+    assert_eq!(harness.app.agent_mode(), AgentMode::Auto);
+}
+
+#[test]
+fn only_allow_shows_the_warning_line() {
+    let mut harness = ready(&["web"]);
+    assert_eq!(harness.app.agent_mode_warning(), None);
+
+    pick_mode(&mut harness, AgentMode::Allow);
+
+    assert_eq!(
+        harness.app.agent_mode_warning().as_deref(),
+        Some("Commands run without asking, except destructive ones. There is no undo.")
+    );
+}
+
+#[test]
+fn the_new_card_button_obeys_the_arm_delay_and_no_key_presses_it() {
+    let ask = ApprovalAsk::Run { command: CardText::new("systemctl restart x"), caution: None, rememberable: true };
+    let (mut harness, agent) = asked(ask);
+
+    harness.press(Message::AgentCardAnswered(CardAnswer::Remember));
+    assert!(harness.sent().is_empty());
+    arm(&mut harness, "web");
+    for named in [iced::keyboard::key::Named::Enter, iced::keyboard::key::Named::Space] {
+        let main = harness.main_id();
+        let press = KeyPress {
+            key: Key::Named(named),
+            modified_key: Key::Named(named),
+            modifiers: Modifiers::empty(),
+            text: None,
+        };
+        harness.press(Message::WindowKey(main, press));
+    }
+    assert!(!harness.sent().iter().any(|command| matches!(command, Command::AgentDecide { .. })));
+    harness.press(Message::AgentCardAnswered(CardAnswer::Remember));
+
+    let sent = harness.sent();
+    assert!(
+        matches!(sent.as_slice(), [Command::AgentDecide { agent: to, card: 7, answer: CardAnswer::Remember }] if *to == agent),
+        "{sent:?}"
+    );
 }

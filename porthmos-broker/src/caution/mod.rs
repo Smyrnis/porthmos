@@ -1,0 +1,326 @@
+mod lex;
+
+use lex::{Segment, Word};
+
+const MAX_COMMAND_BYTES: usize = 64 * 1024;
+const MAX_SEGMENT_WORDS: usize = 1024;
+
+const KEYWORDS: [&str; 12] = ["if", "then", "elif", "else", "while", "until", "do", "!", "}", "fi", "done", "esac"];
+const SAFE_DEVICES: [&str; 6] = ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/zero", "/dev/fd/"];
+const SHELLS: [&str; 7] = ["sh", "bash", "dash", "zsh", "ksh", "fish", "ash"];
+const GUARDED_UNITS: [&str; 12] = [
+    "ssh",
+    "sshd",
+    "firewalld",
+    "ufw",
+    "nftables",
+    "iptables",
+    "ip6tables",
+    "netfilter-persistent",
+    "network",
+    "networking",
+    "NetworkManager",
+    "systemd-networkd",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Caution {
+    Removes,
+    Disk,
+    Power,
+    Lockout,
+    Wide,
+    Unreadable,
+}
+
+struct Prefix {
+    name: &'static str,
+    switches: &'static str,
+    valued: &'static str,
+    operands: usize,
+}
+
+const fn prefix(name: &'static str, switches: &'static str, valued: &'static str, operands: usize) -> Prefix {
+    Prefix { name, switches, valued, operands }
+}
+
+const PREFIXES: [Prefix; 21] = [
+    prefix("sudo", "EHnSkKbPAB", "ughpCDRTUrt", 0),
+    prefix("doas", "nLs", "uaC", 0),
+    prefix("env", "i0v", "uC", 0),
+    prefix("nohup", "", "", 0),
+    prefix("nice", "0123456789", "n", 0),
+    prefix("ionice", "t", "cnpPu", 0),
+    prefix("timeout", "v", "sk", 1),
+    prefix("command", "p", "", 0),
+    prefix("builtin", "", "", 0),
+    prefix("exec", "cl", "a", 0),
+    prefix("setsid", "wcf", "", 0),
+    prefix("stdbuf", "", "ioe", 0),
+    prefix("xargs", "0rtpxo", "nIPLdEas", 0),
+    prefix("time", "pv", "of", 0),
+    prefix("busybox", "", "", 0),
+    prefix("toybox", "", "", 0),
+    prefix("systemd-run", "", "", 0),
+    prefix("pkexec", "", "u", 0),
+    prefix("chrt", "abdfiorv", "", 1),
+    prefix("taskset", "ac", "", 1),
+    prefix("setpriv", "", "", 0),
+];
+
+pub fn caution(command: &str) -> Option<Caution> {
+    if command.len() > MAX_COMMAND_BYTES {
+        return Some(Caution::Unreadable);
+    }
+    let Some(segments) = lex::segments(command) else {
+        return Some(Caution::Unreadable);
+    };
+    segments.iter().find_map(segment)
+}
+
+fn segment(segment: &Segment) -> Option<Caution> {
+    if segment.writes.iter().any(|target| is_disk(target)) {
+        return Some(Caution::Disk);
+    }
+    if segment.writes.iter().any(|target| target.starts_with('$') && !target.contains('/')) {
+        return Some(Caution::Unreadable);
+    }
+    if segment.words.len() > MAX_SEGMENT_WORDS {
+        return Some(Caution::Unreadable);
+    }
+    let start =
+        segment.words.iter().position(|word| !is_assignment(word) && !KEYWORDS.contains(&word.text.as_str()))?;
+    invocation(&segment.words[start..], segment.piped)
+}
+
+fn is_disk(target: &str) -> bool {
+    target.starts_with("/dev/") && !SAFE_DEVICES.iter().any(|safe| target.starts_with(safe))
+}
+
+fn is_assignment(word: &Word) -> bool {
+    let Some((name, _)) = word.text.split_once('=') else {
+        return false;
+    };
+    let name = name.strip_suffix('+').unwrap_or(name);
+    name.chars().next().is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && name.chars().all(|character| character.is_ascii_alphanumeric() || character == '_')
+}
+
+fn base_name(word: &Word) -> &str {
+    word.text.rsplit('/').next().unwrap_or(&word.text)
+}
+
+fn invocation(words: &[Word], piped: bool) -> Option<Caution> {
+    let mut words = words;
+    loop {
+        let first = words.first()?;
+        if first.expands && !matches!(first.text.as_str(), "[" | "[[") {
+            return Some(Caution::Unreadable);
+        }
+        let name = base_name(first);
+        let arguments = &words[1..];
+        if first.text.contains("init.d/") {
+            return stops_access(name, arguments, &["stop"]);
+        }
+        if name == "env" && arguments.iter().any(|word| splits_a_string(&word.text)) {
+            return Some(Caution::Unreadable);
+        }
+        let Some(wrapper) = PREFIXES.iter().find(|wrapper| wrapper.name == name) else {
+            return named(name, arguments, piped);
+        };
+        if matches!(name, "sudo" | "doas") && arguments.iter().any(|word| starts_a_shell(&word.text)) {
+            return Some(Caution::Unreadable);
+        }
+        match command_position(wrapper, arguments) {
+            Some(at) => words = &arguments[at..],
+            None => return anywhere(arguments, piped),
+        }
+    }
+}
+
+fn starts_a_shell(flag: &str) -> bool {
+    matches!(flag, "-i" | "-s" | "--login" | "--shell")
+}
+
+fn splits_a_string(flag: &str) -> bool {
+    flag.starts_with("-S") || flag.starts_with("--split-string")
+}
+
+fn stops_access(unit: &str, arguments: &[Word], verbs: &[&str]) -> Option<Caution> {
+    (GUARDED_UNITS.contains(&unit) && has_word(arguments, verbs)).then_some(Caution::Lockout)
+}
+
+fn stops_access_to_any(arguments: &[Word], verbs: &[&str]) -> Option<Caution> {
+    arguments.iter().find_map(|word| stops_access(&word.text, arguments, verbs))
+}
+
+fn firewall(name: &str, arguments: &[Word]) -> Option<Caution> {
+    if name.ends_with("-save") {
+        return None;
+    }
+    let restores = name.ends_with("-restore");
+    let flushes = has_flag(arguments, &['F', 'X'], &["flush", "delete-chain"]);
+    let drops = has_word(arguments, &["-P", "--policy"]) && has_word(arguments, &["DROP"]);
+    (restores || flushes || drops).then_some(Caution::Lockout)
+}
+
+fn command_position(wrapper: &Prefix, arguments: &[Word]) -> Option<usize> {
+    let mut operands = wrapper.operands;
+    let mut at = 0;
+    while let Some(word) = arguments.get(at) {
+        let text = word.text.as_str();
+        if text == "--" {
+            return Some((at + 1 + operands).min(arguments.len()));
+        }
+        if let Some(long) = text.strip_prefix("--") {
+            if !long.contains('=') {
+                return None;
+            }
+        } else if let Some(flags) = text.strip_prefix('-').filter(|flags| !flags.is_empty()) {
+            for (index, flag) in flags.char_indices() {
+                if wrapper.valued.contains(flag) {
+                    at += usize::from(index + flag.len_utf8() == flags.len());
+                    break;
+                }
+                if !wrapper.switches.contains(flag) {
+                    return None;
+                }
+            }
+        } else if !is_assignment(word) {
+            if operands == 0 {
+                return Some(at);
+            }
+            operands -= 1;
+        }
+        at += 1;
+    }
+    Some(arguments.len())
+}
+
+fn anywhere(words: &[Word], piped: bool) -> Option<Caution> {
+    words.iter().enumerate().find_map(|(at, word)| {
+        if word.text.starts_with('$') {
+            return Some(Caution::Unreadable);
+        }
+        named(base_name(word), &words[at + 1..], piped)
+    })
+}
+
+fn has_flag(arguments: &[Word], short: &[char], long: &[&str]) -> bool {
+    arguments.iter().any(|word| {
+        let text = word.text.as_str();
+        match text.strip_prefix("--") {
+            Some(name) => !name.is_empty() && long.iter().any(|full| full.starts_with(name)),
+            None => text.strip_prefix('-').is_some_and(|flags| flags.contains(short)),
+        }
+    })
+}
+
+fn has_word(arguments: &[Word], wanted: &[&str]) -> bool {
+    arguments.iter().any(|word| wanted.contains(&word.text.as_str()))
+}
+
+fn is_interpreter(name: &str) -> bool {
+    let bare = name.trim_end_matches(|character: char| character.is_ascii_digit() || character == '.');
+    matches!(bare, "python" | "perl" | "ruby" | "node" | "php")
+}
+
+fn named(name: &str, arguments: &[Word], piped: bool) -> Option<Caution> {
+    match name {
+        "rm" => has_flag(arguments, &['r', 'R', 'f'], &["recursive", "force"]).then_some(Caution::Removes),
+        "shred" => Some(Caution::Removes),
+        "find" => found_by_find(arguments, piped),
+        "mkfs" | "mke2fs" | "mkswap" | "wipefs" | "blkdiscard" | "fdisk" | "sfdisk" | "cfdisk" | "parted" | "gdisk"
+        | "sgdisk" | "lvremove" | "vgremove" | "pvremove" => Some(Caution::Disk),
+        "cryptsetup" => has_word(arguments, &["luksFormat", "luksErase", "erase"]).then_some(Caution::Disk),
+        "zfs" | "zpool" => has_word(arguments, &["destroy"]).then_some(Caution::Disk),
+        "cp" | "mv" | "install" => arguments.last().filter(|target| is_disk(&target.text)).map(|_| Caution::Disk),
+        "dd" => arguments.iter().any(|word| word.text.starts_with("of=")).then_some(Caution::Disk),
+        "tee" => arguments.iter().any(|word| is_disk(&word.text)).then_some(Caution::Disk),
+        "shutdown" | "reboot" | "poweroff" | "halt" | "telinit" => Some(Caution::Power),
+        "init" => has_word(arguments, &["0", "6"]).then_some(Caution::Power),
+        "systemctl" => systemctl(arguments),
+        "service" | "rc-service" | "invoke-rc.d" => stops_access_to_any(arguments, &["stop"]),
+        "rc-update" => stops_access_to_any(arguments, &["del", "delete"]),
+        "update-rc.d" => stops_access_to_any(arguments, &["disable", "remove"]),
+        "chkconfig" => stops_access_to_any(arguments, &["off"]),
+        table if table.starts_with("iptables") || table.starts_with("ip6tables") => firewall(table, arguments),
+        "nft" => arguments
+            .iter()
+            .flat_map(|word| word.text.split_whitespace())
+            .any(|word| matches!(word, "flush" | "delete" | "destroy"))
+            .then_some(Caution::Lockout),
+        "ufw" => has_word(arguments, &["disable", "reset"]).then_some(Caution::Lockout),
+        "firewall-cmd" => arguments
+            .iter()
+            .any(|word| ["--panic-on", "--remove-service", "--remove-port"].iter().any(|f| word.text.starts_with(f)))
+            .then_some(Caution::Lockout),
+        "userdel" | "deluser" | "ifdown" => Some(Caution::Lockout),
+        "ifconfig" => has_word(arguments, &["down"]).then_some(Caution::Lockout),
+        "nmcli" => has_word(arguments, &["off", "down", "disconnect", "delete"]).then_some(Caution::Lockout),
+        "ip" => has_word(arguments, &["down", "flush", "del", "delete"]).then_some(Caution::Lockout),
+        "chmod" | "chown" | "chgrp" => has_flag(arguments, &['R'], &["recursive"]).then_some(Caution::Wide),
+        "kill" => arguments.iter().skip(1).any(|word| word.text == "-1").then_some(Caution::Wide),
+        "killall" | "killall5" | "pkill" => Some(Caution::Wide),
+        "eval" | "source" | "." | "ssh" | "su" | "runuser" | "watch" | "parallel" | "trap" | "flock" | "chroot"
+        | "nsenter" | "unshare" | "sg" | "script" | "at" | "batch" | "function" | "coproc" | "select" => {
+            Some(Caution::Unreadable)
+        }
+        shell if SHELLS.contains(&shell) => {
+            let takes_text = has_flag(arguments, &['c'], &[]);
+            let reads_input = piped || arguments.iter().all(|word| word.text.starts_with('-'));
+            (takes_text || reads_input).then_some(Caution::Unreadable)
+        }
+        interpreter if is_interpreter(interpreter) => {
+            let takes_text = has_flag(arguments, &['c', 'e', 'E', 'p', 'r'], &["eval", "print"]);
+            (takes_text || piped).then_some(Caution::Unreadable)
+        }
+        other => other.starts_with("mkfs.").then_some(Caution::Disk),
+    }
+}
+
+fn found_by_find(arguments: &[Word], piped: bool) -> Option<Caution> {
+    if has_word(arguments, &["-delete"]) {
+        return Some(Caution::Removes);
+    }
+    arguments.iter().enumerate().find_map(|(at, word)| {
+        if !matches!(word.text.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir") {
+            return None;
+        }
+        let rest = &arguments[at + 1..];
+        let end = rest.iter().position(|word| matches!(word.text.as_str(), ";" | "+")).unwrap_or(rest.len());
+        let run = &rest[..end];
+        if run.first().is_some_and(|first| base_name(first) == "rm") {
+            return Some(Caution::Removes);
+        }
+        invocation(run, piped)
+    })
+}
+
+fn systemctl(arguments: &[Word]) -> Option<Caution> {
+    let mut plain = arguments.iter().map(|word| word.text.as_str()).filter(|text| !text.starts_with('-'));
+    match plain.next()? {
+        "poweroff"
+        | "reboot"
+        | "soft-reboot"
+        | "halt"
+        | "kexec"
+        | "suspend"
+        | "hibernate"
+        | "hybrid-sleep"
+        | "suspend-then-hibernate"
+        | "rescue"
+        | "emergency"
+        | "isolate" => Some(Caution::Power),
+        "stop" | "disable" | "mask" | "kill" => plain
+            .any(|unit| {
+                let unit = unit.trim_end_matches(".service").trim_end_matches(".socket");
+                GUARDED_UNITS.contains(&unit)
+            })
+            .then_some(Caution::Lockout),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests;

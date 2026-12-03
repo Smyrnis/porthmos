@@ -1,4 +1,7 @@
-use porthmos_core::{AgentEvent, FailureKind, FinishReason, ReleasedText, ToolOutcome, Usage, i18n};
+use porthmos_core::{
+    AgentEvent, Approval, ApprovalAsk, ApprovalCard, CardAnswer, CardText, FailureKind, FinishReason, ReleasedText,
+    ToolOutcome, Usage, i18n,
+};
 
 use super::*;
 
@@ -18,7 +21,7 @@ fn started(id: &str) -> AgentEvent {
 
 fn released(id: &str, output: &str) -> AgentEvent {
     let outcome = ToolOutcome::Released { text: ReleasedText::new(output), truncated: true };
-    AgentEvent::ToolFinished { id: id.to_string(), outcome }
+    AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None }
 }
 
 fn finished(reason: FinishReason) -> AgentEvent {
@@ -94,7 +97,7 @@ fn withheld_and_failed_rows_keep_no_output() {
     let agent = sent(&mut state, "web");
     for (id, outcome) in [("c1", ToolOutcome::Withheld), ("c2", ToolOutcome::Failed(FailureKind::Declined))] {
         state.apply(agent, started(id));
-        state.apply(agent, AgentEvent::ToolFinished { id: id.to_string(), outcome });
+        state.apply(agent, AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None });
     }
 
     let rows: Vec<(ToolStatus, bool)> = entries(&state, "web")
@@ -322,4 +325,118 @@ fn debug_of_the_state_never_shows_tool_output() {
     state.apply(agent, released("c1", SECRET));
 
     assert!(!format!("{state:?}").contains(SECRET));
+}
+
+fn command_started(id: &str) -> AgentEvent {
+    AgentEvent::ToolStarted {
+        id: id.to_string(),
+        name: "run_command".to_string(),
+        arguments: serde_json::json!({ "command": SECRET }),
+    }
+}
+
+fn run_card(rememberable: bool) -> ApprovalCard {
+    let ask = ApprovalAsk::Run { command: CardText::new(SECRET), caution: None, rememberable };
+    ApprovalCard { id: 4, connection: "web".to_string(), tool: "run_command".to_string(), production: false, ask }
+}
+
+#[test]
+fn a_command_row_keeps_the_command_exit_status_and_approval() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.apply(agent, command_started("c1"));
+    let outcome = ToolOutcome::Released { text: ReleasedText::new("ok"), truncated: false };
+
+    let approval = Some(Approval::AllowMode);
+    state.apply(agent, AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(2), approval });
+
+    let row = row(&state, "web");
+    assert_eq!((row.command.as_deref(), row.exit, row.approval), (Some(SECRET), Some(2), approval));
+}
+
+#[test]
+fn a_stopped_running_command_reads_outcome_unknown_and_one_still_waiting_reads_stopped() {
+    let unknown = ToolStatus::Failed(FailureKind::OutcomeUnknown);
+    let cases = [
+        (None, unknown),
+        (Some(CardAnswer::Allow), unknown),
+        (Some(CardAnswer::Remember), unknown),
+        (Some(CardAnswer::Decline), ToolStatus::Stopped),
+    ];
+    for (answer, expected) in cases {
+        let mut state = Conversations::default();
+        let agent = sent(&mut state, "web");
+        state.apply(agent, command_started("c1"));
+        if let Some(answer) = answer {
+            state.approval(agent, Some(run_card(true)), 1);
+            state.card_mut("web").unwrap().shown_at -= ARM_DELAY;
+            state.answer("web", answer, std::time::Instant::now()).expect("answered");
+        }
+
+        state.apply(agent, finished(FinishReason::Cancelled));
+
+        assert_eq!(row(&state, "web").status, expected, "{answer:?}");
+    }
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.approval(agent, Some(run_card(true)), 1);
+    state.apply(agent, command_started("c1"));
+    state.approval(agent, None, 0);
+    state.apply(agent, finished(FinishReason::Cancelled));
+    assert_eq!(row(&state, "web").status, ToolStatus::Stopped);
+}
+
+#[test]
+fn remember_is_refused_on_a_card_that_does_not_offer_it() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.approval(agent, Some(run_card(false)), 1);
+    state.card_mut("web").unwrap().shown_at -= ARM_DELAY;
+
+    assert_eq!(state.answer("web", CardAnswer::Remember, std::time::Instant::now()), None);
+    assert!(state.get("web").unwrap().card.is_some());
+}
+
+#[test]
+fn debug_of_the_state_never_shows_a_command() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.apply(agent, command_started("c1"));
+    state.approval(agent, Some(run_card(true)), 1);
+
+    assert!(!format!("{state:?}").contains(SECRET));
+}
+
+#[test]
+fn a_card_that_arrives_before_the_previous_command_finishes_still_reads_stopped() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.apply(agent, command_started("c1"));
+    state.approval(agent, Some(run_card(true)), 1);
+    let outcome = ToolOutcome::Released { text: ReleasedText::new("ok"), truncated: false };
+    state.apply(agent, AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(0), approval: None });
+    state.apply(agent, command_started("c2"));
+
+    state.apply(agent, finished(FinishReason::Cancelled));
+
+    let last = entries(&state, "web").iter().rev().find_map(|entry| match entry {
+        Entry::Tool(row) => Some((row.id.as_str(), row.status)),
+        _ => None,
+    });
+    assert_eq!(last, Some(("c2", ToolStatus::Stopped)));
+}
+
+#[test]
+fn an_answered_card_sent_again_does_not_make_a_running_command_read_stopped() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.apply(agent, command_started("c1"));
+    state.approval(agent, Some(run_card(true)), 1);
+    state.card_mut("web").unwrap().shown_at -= ARM_DELAY;
+    state.answer("web", CardAnswer::Allow, std::time::Instant::now()).expect("answered");
+    state.approval(agent, Some(run_card(true)), 1);
+
+    state.apply(agent, finished(FinishReason::Cancelled));
+
+    assert_eq!(row(&state, "web").status, ToolStatus::Failed(FailureKind::OutcomeUnknown));
 }

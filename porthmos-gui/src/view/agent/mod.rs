@@ -6,7 +6,7 @@ use iced::widget::{button, column, container, pick_list, row, scrollable, space,
 use iced::{Element, Font, Length, alignment};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionEntry;
-use porthmos_core::{EnvironmentTier, FailureKind, ProviderId, ProviderKind, i18n};
+use porthmos_core::{AgentMode, Approval, EnvironmentTier, FailureKind, ProviderId, ProviderKind, i18n};
 
 use super::button::{Look, compact_button, flat, hinted, text_button};
 use super::file_list::TEXT_SIZE;
@@ -123,6 +123,8 @@ pub fn status_text(status: ToolStatus) -> String {
         ToolStatus::Withheld | ToolStatus::Failed(FailureKind::Withheld) => "gui.agent.status.withheld",
         ToolStatus::Failed(FailureKind::Declined | FailureKind::Denied) => "gui.agent.status.declined",
         ToolStatus::Failed(FailureKind::TimedOut) => "gui.agent.status.timed_out",
+        ToolStatus::Failed(FailureKind::OutcomeUnknown) => "gui.agent.status.unknown",
+        ToolStatus::Failed(FailureKind::NotRun) => "gui.agent.status.not_run",
         ToolStatus::Failed(FailureKind::Cancelled) | ToolStatus::Stopped => "gui.agent.status.stopped",
         ToolStatus::Failed(_) => "gui.agent.status.failed",
     };
@@ -151,6 +153,9 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     let conversation = app.agent_name().and_then(|name| app.agent_conversations().get(name));
     let card = conversation.and_then(|conversation| conversation.card.as_ref());
     let mut about = column![];
+    if let Some(warning) = app.agent_mode_warning() {
+        about = about.push(container(wrapped_label(warning, palette.err)).padding([XS, SM]));
+    }
     if card.is_none() {
         about = about.push(container(selector(app)).padding([XS, SM]));
         let sent_to =
@@ -175,8 +180,7 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     if let Some(shown) = card {
         asking = asking.push(hairline_across(palette)).push(card::view(shown, app.window_size().height, palette));
     }
-    let mut content =
-        column![header(app, conversation, readiness), about, stream(palette, conversation), tokens, asking];
+    let mut content = column![header(app, conversation), about, stream(palette, conversation), tokens, asking];
     if readiness.can_send() {
         let running = conversation.is_some_and(|conversation| conversation.running);
         content = content.push(hairline_across(palette)).push(composer(app, running));
@@ -201,27 +205,45 @@ fn selector(app: &App) -> Element<'_, Message> {
     .into()
 }
 
-pub fn mode_text(readiness: Readiness) -> String {
-    match readiness {
-        Readiness::Production => tr("Read-only · asks every time"),
-        _ => tr("Read-only"),
+pub fn mode_label(mode: AgentMode) -> String {
+    i18n::text(match mode {
+        AgentMode::Ask => "gui.agent.mode.ask",
+        AgentMode::Auto => "gui.agent.mode.auto",
+        AgentMode::Allow => "gui.agent.mode.allow",
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ModeChoice(AgentMode);
+
+impl std::fmt::Display for ModeChoice {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&mode_label(self.0))
     }
 }
 
-fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>, readiness: Readiness) -> Element<'a, Message> {
+fn mode_selector(app: &App) -> Element<'_, Message> {
+    let palette = app.palette();
+    let chosen = app.agent_mode();
+    if !app.agent_mode_selectable() {
+        return label(mode_label(chosen), palette.fg_muted).into();
+    }
+    let choices = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].map(ModeChoice);
+    pick_list(choices, Some(ModeChoice(chosen)), |picked: ModeChoice| Message::AgentModePicked(picked.0))
+        .text_size(13.0)
+        .style(crate::view::dropdown::style(palette))
+        .menu_style(crate::view::dropdown::menu_style(palette))
+        .into()
+}
+
+fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'a, Message> {
     let palette = app.palette();
     let can_reset = conversation.is_some_and(|conversation| !conversation.running);
     let new_chat = compact_button(&tr("New chat"), can_reset.then_some(Message::AgentNewChatPressed), palette);
     let close = compact_button("×", Some(Message::AgentToggled), palette);
-    let title = bold_label(tr("Diagnostics"), palette.fg_bright);
-    let mode = wrapped_label(mode_text(readiness), palette.fg_muted);
+    let title = bold_label(tr("Agent"), palette.fg_bright);
     let close = hinted(close, tr("Close"), tooltip::Position::Bottom, palette);
-    if readiness == Readiness::Production {
-        let line =
-            row![title, space().width(Length::Fill), new_chat, close].spacing(SM).align_y(alignment::Vertical::Center);
-        return container(column![line, mode].spacing(XS)).padding([XS, SM]).width(Length::Fill).into();
-    }
-    let line = row![title, container(mode).width(Length::Fill), new_chat, close]
+    let line = row![title, container(mode_selector(app)).width(Length::Fill), new_chat, close]
         .spacing(SM)
         .align_y(alignment::Vertical::Center);
     container(line)
@@ -269,9 +291,30 @@ fn copy_button<'a>(index: usize, palette: &Palette) -> Element<'a, Message> {
     compact_button(&tr("Copy"), Some(Message::AgentCopyPressed(index)), palette)
 }
 
+pub fn command_text(entry: &ToolRow) -> Option<String> {
+    entry.command.as_deref().map(card::shown_command)
+}
+
+pub fn command_detail(entry: &ToolRow) -> Option<String> {
+    let approval = entry.approval.map(|approval| {
+        i18n::text(match approval {
+            Approval::Owner => "gui.agent.row.by_owner",
+            Approval::Remembered => "gui.agent.row.by_remembered",
+            Approval::AllowMode => "gui.agent.row.by_allow",
+        })
+    });
+    let exit = entry.exit.map(|exit| i18n::text_with("gui.agent.row.exit", &[("status", &exit.to_string())]));
+    let parts: Vec<String> = approval.into_iter().chain(exit).collect();
+    (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
+}
+
 fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow) -> Element<'a, Message> {
     let marker = if entry.expanded { "▾" } else { "▸" };
-    let summary = fit(&format!("{} {}", entry.name, entry.arguments), TOOL_SUMMARY_CELLS);
+    let command = command_text(entry);
+    let summary = match command {
+        Some(_) => i18n::text("gui.agent.row.command"),
+        None => fit(&format!("{} {}", entry.name, entry.arguments), TOOL_SUMMARY_CELLS),
+    };
     let line = row![
         label(marker, palette.fg_muted),
         label(summary, palette.fg),
@@ -285,9 +328,17 @@ fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow) -> Element<'a, Mes
         .style(flat(palette, palette.fg, true))
         .on_press(Message::AgentRowToggled(entry.id.clone()));
     let mut shown = column![head].spacing(XS);
+    if let Some(command) = &command {
+        shown = shown.push(block(command, palette.fg, Font::MONOSPACE));
+        if let Some(detail) = command_detail(entry) {
+            shown = shown.push(label(detail, palette.fg_muted));
+        }
+    }
     if entry.expanded {
-        let arguments = format!("{} {}", entry.name, entry.arguments);
-        shown = shown.push(block(&arguments, palette.fg_muted, Font::MONOSPACE));
+        if command.is_none() {
+            let arguments = format!("{} {}", entry.name, entry.arguments);
+            shown = shown.push(block(&arguments, palette.fg_muted, Font::MONOSPACE));
+        }
         if let Some(output) = &entry.output {
             let output = container(block(output.as_str(), palette.fg, Font::MONOSPACE))
                 .padding(SM)

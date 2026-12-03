@@ -18,7 +18,7 @@ use porthmos_vfs::{CommandRunner, async_trait};
 use serde_json::Value;
 use tokio::sync::oneshot;
 
-use crate::broker::{Broker, BrokerError, Call, Consent, ConsentRequest, ToolResult};
+use crate::broker::{Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, ToolResult};
 use crate::policy::Policy;
 use crate::registry::Registry;
 use crate::sink::{AuditSink, SinkError};
@@ -121,8 +121,8 @@ struct RefusedConsent;
 
 #[async_trait::async_trait]
 impl Consent for RefusedConsent {
-    async fn ask(&self, _request: &ConsentRequest) -> bool {
-        false
+    async fn ask(&self, _request: &ConsentRequest) -> ConsentAnswer {
+        ConsentAnswer::Declined
     }
 }
 
@@ -149,6 +149,7 @@ pub(crate) async fn through_broker(
             rules: &rules,
             timeout: None,
             output_cap: None,
+            mode: None,
             cancel,
         })
         .await

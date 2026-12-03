@@ -14,7 +14,8 @@ use tokio::time::Instant;
 
 use super::*;
 use crate::arguments::{ArgumentError, Arguments};
-use crate::policy::{DenyReason, Policy, Risk, Tier};
+use crate::caution::Caution;
+use crate::policy::{DenyReason, Mode, Policy, Risk, Tier};
 use crate::registry::Registry;
 use crate::sink::{AuditSink, SinkError};
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
@@ -81,12 +82,14 @@ impl AuditSink for RecordingSink {
 enum Script {
     Answer(bool),
     After(Duration, bool),
+    Remembered,
     Never,
 }
 
 struct ScriptedConsent {
     script: Script,
     requests: Mutex<Vec<ConsentRequest>>,
+    dispatched: Mutex<Vec<ApprovedBy>>,
     runner: Arc<FakeRunner>,
     runner_calls_when_asked: Mutex<Vec<usize>>,
     events: Events,
@@ -94,19 +97,29 @@ struct ScriptedConsent {
 
 #[async_trait]
 impl Consent for ScriptedConsent {
-    async fn ask(&self, request: &ConsentRequest) -> bool {
+    async fn ask(&self, request: &ConsentRequest) -> ConsentAnswer {
         self.events.lock().unwrap().push("consent".to_string());
         self.requests.lock().unwrap().push(request.clone());
         self.runner_calls_when_asked.lock().unwrap().push(self.runner.calls());
         match self.script {
-            Script::Answer(answer) => answer,
+            Script::Answer(answer) => said(answer),
             Script::After(delay, answer) => {
                 tokio::time::sleep(delay).await;
-                answer
+                said(answer)
             }
+            Script::Remembered => ConsentAnswer::Remembered,
             Script::Never => std::future::pending().await,
         }
     }
+
+    fn dispatching(&self, approved: ApprovedBy) {
+        self.events.lock().unwrap().push("dispatch".to_string());
+        self.dispatched.lock().unwrap().push(approved);
+    }
+}
+
+fn said(yes: bool) -> ConsentAnswer {
+    if yes { ConsentAnswer::Approved } else { ConsentAnswer::Declined }
 }
 
 struct PanicRunner;
@@ -235,6 +248,7 @@ fn harness(setup: Setup) -> Harness {
     let consent = Arc::new(ScriptedConsent {
         script: setup.script,
         requests: Mutex::default(),
+        dispatched: Mutex::default(),
         runner: runner.clone(),
         runner_calls_when_asked: Mutex::default(),
         events: events.clone(),
@@ -265,6 +279,7 @@ struct Request<'a> {
     runner: Option<&'a dyn CommandRunner>,
     timeout: Option<Duration>,
     output_cap: Option<usize>,
+    mode: Option<Mode>,
 }
 
 impl<'a> Request<'a> {
@@ -278,6 +293,7 @@ impl<'a> Request<'a> {
             runner: Some(runner),
             timeout: None,
             output_cap: None,
+            mode: None,
         }
     }
 
@@ -293,6 +309,7 @@ impl<'a> Request<'a> {
             rules,
             timeout: self.timeout,
             output_cap: self.output_cap,
+            mode: self.mode,
             cancel,
         };
         (call, sender)
@@ -934,15 +951,16 @@ fn describe_for_agent_excludes_run_command() {
     let consent = Arc::new(ScriptedConsent {
         script: Script::Answer(false),
         requests: Mutex::default(),
+        dispatched: Mutex::default(),
         runner: FakeRunner::new(),
         runner_calls_when_asked: Mutex::default(),
         events: Arc::default(),
     });
     let broker = Broker::new(Registry::standard(), Policy::default(), sink, consent, CONSENT_TIMEOUT);
-    let for_agent: Vec<&str> = broker.describe(&agent()).iter().map(|info| info.name).collect();
+    let for_agent: Vec<&str> = broker.describe(&agent(), None).iter().map(|info| info.name).collect();
     assert!(!for_agent.contains(&"run_command"));
     assert_eq!(for_agent.len(), 10);
-    let for_user: Vec<&str> = broker.describe(&Actor::User).iter().map(|info| info.name).collect();
+    let for_user: Vec<&str> = broker.describe(&Actor::User, None).iter().map(|info| info.name).collect();
     assert!(for_user.contains(&"run_command"));
 }
 
@@ -984,6 +1002,7 @@ async fn audit_file_never_contains_secrets_from_arguments_or_output() {
     let consent = Arc::new(ScriptedConsent {
         script: Script::Answer(true),
         requests: Mutex::default(),
+        dispatched: Mutex::default(),
         runner: FakeRunner::new(),
         runner_calls_when_asked: Mutex::default(),
         events: Arc::default(),
@@ -1015,9 +1034,9 @@ struct AlwaysYes(AtomicUsize);
 
 #[async_trait]
 impl Consent for AlwaysYes {
-    async fn ask(&self, _request: &ConsentRequest) -> bool {
+    async fn ask(&self, _request: &ConsentRequest) -> ConsentAnswer {
         self.0.fetch_add(1, Ordering::SeqCst);
-        true
+        ConsentAnswer::Approved
     }
 }
 
@@ -1047,4 +1066,351 @@ async fn an_approval_that_cannot_be_recorded_runs_nothing() {
 
     assert_eq!(harness.sink.outcomes(), [Outcome::Requested, Outcome::Failed]);
     assert_eq!(seen(&harness.events), ["audit:requested", "consent", "audit:approved", "audit:failed"]);
+}
+
+struct Commands {
+    broker: Broker,
+    sink: Arc<RecordingSink>,
+    consent: Arc<ScriptedConsent>,
+    runner: Arc<FakeRunner>,
+    events: Events,
+    rules: PathRules,
+}
+
+fn commands(script: Script, fail_on: Option<usize>) -> Commands {
+    let base = harness(Setup { script, fail_on, ..Setup::default() });
+    let broker =
+        Broker::new(Registry::standard(), Policy::default(), base.sink.clone(), base.consent.clone(), CONSENT_TIMEOUT);
+    Commands {
+        broker,
+        sink: base.sink,
+        consent: base.consent,
+        runner: base.runner,
+        events: base.events,
+        rules: base.rules,
+    }
+}
+
+impl Commands {
+    async fn run(&self, command: &str, mode: Option<Mode>, tier: Option<Tier>) -> Result<ToolResult, BrokerError> {
+        let request =
+            Request { mode, tier, ..Request::agent("run_command", json!({ "command": command }), &*self.runner) };
+        let (call, _sender) = request.into_call(&self.rules);
+        self.broker.run(call).await
+    }
+
+    fn asked(&self) -> Vec<ConsentRequest> {
+        self.consent.requests.lock().unwrap().clone()
+    }
+
+    fn dispatched(&self) -> Vec<ApprovedBy> {
+        self.consent.dispatched.lock().unwrap().clone()
+    }
+
+    fn approvals(&self) -> Vec<String> {
+        let entries = self.sink.entries().into_iter().filter(|entry| entry.outcome == Outcome::Approved);
+        entries.map(|entry| entry.summary).collect()
+    }
+}
+
+#[tokio::test]
+async fn a_destructive_command_asks_under_allow() {
+    let commands = commands(Script::Answer(true), None);
+    commands.runner.push(Ok(stdout(b"")));
+
+    commands.run("rm -rf /tmp/x", Some(Mode::Allow), None).await.unwrap();
+
+    let asked = commands.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].caution, Some(Caution::Removes));
+    assert!(!asked[0].rememberable);
+    assert_eq!(asked[0].command, "rm -rf /tmp/x");
+    assert_eq!(commands.dispatched(), [ApprovedBy::Owner]);
+}
+
+#[tokio::test]
+async fn a_remembered_answer_cannot_pass_a_call_that_may_not_be_remembered() {
+    let cases = [
+        ("rm -rf /tmp/x", Some(Mode::Allow), None),
+        ("rm -rf /tmp/x", Some(Mode::Auto), None),
+        ("ls", Some(Mode::Ask), None),
+        ("ls", Some(Mode::Auto), Some(Tier::Prod)),
+    ];
+    for (command, mode, tier) in cases {
+        let commands = commands(Script::Remembered, None);
+
+        let outcome = commands.run(command, mode, tier).await;
+
+        assert_eq!(outcome, Err(BrokerError::Declined), "{command} {mode:?} {tier:?}");
+        assert_eq!(commands.runner.calls(), 0);
+        assert!(commands.dispatched().is_empty());
+        assert_eq!(commands.sink.outcomes(), [Outcome::Requested, Outcome::Declined]);
+    }
+}
+
+#[tokio::test]
+async fn only_an_ordinary_command_in_auto_is_rememberable() {
+    let cases = [
+        ("ls", Some(Mode::Auto), None, true),
+        ("ls", Some(Mode::Auto), Some(Tier::Staging), true),
+        ("ls", Some(Mode::Auto), Some(Tier::Prod), false),
+        ("ls", Some(Mode::Ask), None, false),
+        ("reboot", Some(Mode::Auto), None, false),
+    ];
+    for (command, mode, tier, rememberable) in cases {
+        let commands = commands(Script::Answer(false), None);
+
+        let _ = commands.run(command, mode, tier).await;
+
+        assert_eq!(commands.asked()[0].rememberable, rememberable, "{command} {mode:?} {tier:?}");
+    }
+    let reading = harness(Setup { script: Script::Answer(false), ..Setup::default() });
+    let request = Request {
+        mode: Some(Mode::Auto),
+        tier: Some(Tier::Prod),
+        ..Request::agent("fake_read", read_path(), &*reading.runner)
+    };
+    let _ = run(&reading, request).await;
+    assert!(!reading.consent.requests.lock().unwrap()[0].rememberable);
+    assert_eq!(reading.consent.requests.lock().unwrap()[0].caution, None);
+}
+
+#[tokio::test]
+async fn a_command_without_a_card_is_recorded_before_it_runs() {
+    let commands = commands(Script::Answer(false), None);
+    commands.runner.push(Ok(stdout(b"done")));
+
+    commands.run("systemctl restart nginx", Some(Mode::Allow), None).await.unwrap();
+
+    assert!(commands.asked().is_empty());
+    assert_eq!(commands.sink.outcomes(), [Outcome::Requested, Outcome::Approved, Outcome::Ok]);
+    assert_eq!(commands.approvals(), ["run_command command; by allow mode"]);
+    assert_eq!(commands.dispatched(), [ApprovedBy::AllowMode]);
+    assert_eq!(seen(&commands.events), ["audit:requested", "audit:approved", "dispatch", "audit:ok"]);
+}
+
+#[tokio::test]
+async fn the_audit_says_who_approved() {
+    for (script, by, approved) in [
+        (Script::Answer(true), "; by owner", ApprovedBy::Owner),
+        (Script::Remembered, "; by remembered", ApprovedBy::Remembered),
+    ] {
+        let commands = commands(script, None);
+        commands.runner.push(Ok(stdout(b"done")));
+
+        commands.run("systemctl restart nginx", Some(Mode::Auto), None).await.unwrap();
+
+        assert!(commands.approvals()[0].ends_with(by), "{:?}", commands.approvals());
+        assert_eq!(commands.dispatched(), [approved]);
+        assert!(!format!("{:?}", commands.sink.entries()).contains("nginx"));
+    }
+}
+
+#[tokio::test]
+async fn nothing_runs_when_the_approval_cannot_be_recorded() {
+    for (script, mode) in [(Script::Answer(true), Mode::Allow), (Script::Remembered, Mode::Auto)] {
+        let commands = commands(script, Some(2));
+
+        let outcome = commands.run("ls", Some(mode), None).await;
+
+        assert_eq!(outcome, Err(BrokerError::AuditUnavailable), "{mode:?}");
+        assert_eq!(commands.runner.calls(), 0);
+        assert!(commands.dispatched().is_empty());
+    }
+}
+
+#[test]
+fn the_command_tool_is_listed_only_with_a_mode() {
+    let commands = commands(Script::Answer(false), None);
+    for mode in [Mode::Ask, Mode::Auto, Mode::Allow] {
+        let listed = commands.broker.describe(&agent(), Some(mode));
+        let command = listed.iter().find(|info| info.name == "run_command").unwrap();
+        assert!(!command.description.contains("owner"), "{}", command.description);
+    }
+    assert!(commands.broker.describe(&agent(), None).iter().all(|info| info.name != "run_command"));
+}
+
+#[test]
+fn debug_of_a_consent_request_hides_the_command() {
+    let request = ConsentRequest {
+        tool: "run_command".to_string(),
+        connection: "web-1".to_string(),
+        tier: Tier::Dev,
+        arguments: "{\"command\":\"hunter-two\"}".to_string(),
+        command: "hunter-two".to_string(),
+        caution: None,
+        rememberable: true,
+    };
+    let shown = format!("{request:?}");
+    assert!(shown.contains("web-1") && !shown.contains("hunter-two"), "{shown}");
+}
+
+struct SlowRunner(Duration);
+
+#[async_trait]
+impl CommandRunner for SlowRunner {
+    async fn run_with_input(&self, _command: &str, _input: &[u8]) -> Result<CommandOutput, ProtocolError> {
+        tokio::time::sleep(self.0).await;
+        Ok(stdout(b"slow"))
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_command_gets_the_longest_timeout() {
+    let commands = commands(Script::Answer(false), None);
+    for (seconds, expected_ok) in [(100, true), (130, false)] {
+        let runner = SlowRunner(Duration::from_secs(seconds));
+        let request = Request {
+            mode: Some(Mode::Allow),
+            ..Request::agent("run_command", json!({ "command": "sleep" }), &runner)
+        };
+        let (call, _sender) = request.into_call(&commands.rules);
+
+        let outcome = commands.broker.run(call).await;
+
+        assert_eq!(outcome.is_ok(), expected_ok, "{seconds} s: {outcome:?}");
+    }
+}
+
+fn finished_with(status: u32, error_output: &str, output: &str) -> CommandOutput {
+    CommandOutput { stdout: output.into(), stderr: error_output.into(), status: Some(status) }
+}
+
+#[tokio::test]
+async fn a_command_result_carries_status_error_output_and_output() {
+    let cases = [
+        (finished_with(2, "boom", "hello"), "exit status: 2\nerror output:\nboom\noutput:\nhello"),
+        (finished_with(1, "boom\n", ""), "exit status: 1\nerror output:\nboom\noutput:\n"),
+        (finished_with(0, "", "fine\n"), "exit status: 0\noutput:\nfine\n"),
+        (
+            CommandOutput { stdout: b"cut".to_vec(), stderr: Vec::new(), status: None },
+            "exit status: unknown\noutput:\ncut",
+        ),
+    ];
+    for (output, text) in cases {
+        let status = output.status;
+        let commands = commands(Script::Answer(false), None);
+        commands.runner.push(Ok(output));
+
+        let result = commands.run("make", Some(Mode::Allow), None).await.unwrap();
+
+        assert_eq!(result.text, text);
+        assert_eq!(result.status, status);
+        assert_eq!(commands.sink.entries().pop().unwrap().output_bytes, text.len() as u64);
+    }
+}
+
+#[tokio::test]
+async fn error_output_is_redacted_like_output() {
+    let commands = commands(Script::Answer(false), None);
+    commands.runner.push(Ok(finished_with(1, &github_token(), &aws_key())));
+
+    let result = commands.run("make", Some(Mode::Allow), None).await.unwrap();
+
+    assert!(!result.text.contains(&github_token()) && !result.text.contains(&aws_key()), "{}", result.text);
+    assert_eq!(result.redactions, 2);
+    assert_eq!(result.stderr, "");
+}
+
+#[tokio::test]
+async fn a_stream_that_cannot_be_redacted_withholds_the_whole_result() {
+    for (error_output, output) in [("nul\0", "fine"), ("fine", "nul\0")] {
+        let commands = commands(Script::Answer(false), None);
+        commands.runner.push(Ok(finished_with(0, error_output, output)));
+
+        let outcome = commands.run("make", Some(Mode::Allow), None).await;
+
+        assert_eq!(outcome, Err(BrokerError::Withheld));
+    }
+}
+
+#[tokio::test]
+async fn huge_output_keeps_the_status_and_error_output() {
+    let commands = commands(Script::Answer(false), None);
+    let noise = "e".repeat(20_000);
+    commands.runner.push(Ok(finished_with(3, &noise, &"o".repeat(2 * 1024 * 1024))));
+
+    let result = commands.run("make", Some(Mode::Allow), None).await.unwrap();
+
+    let head = format!("exit status: 3\nerror output:\n{}\noutput:\no", "e".repeat(8192));
+    assert!(result.text.starts_with(&head));
+    assert_eq!(result.text.len(), 1024 * 1024);
+    assert!(result.truncated);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_command_that_fails_or_times_out_has_an_unknown_outcome() {
+    let failing = commands(Script::Answer(false), None);
+    failing.runner.push(Err(ProtocolError::new(porthmos_vfs::ErrorKind::Other, std::io::Error::other("gone"))));
+    let outcome = failing.run("make", Some(Mode::Allow), None).await;
+    assert_eq!(outcome, Err(BrokerError::OutcomeUnknown));
+    assert_eq!(failing.sink.outcomes().last(), Some(&Outcome::Failed));
+    assert_eq!(last_summary(&failing.sink), "run_command command; by allow mode; outcome unknown");
+
+    let slow = commands(Script::Answer(false), None);
+    slow.runner.hang();
+    let outcome = slow.run("make", Some(Mode::Allow), None).await;
+    assert_eq!(outcome, Err(BrokerError::OutcomeUnknown));
+    assert_eq!(slow.sink.outcomes().last(), Some(&Outcome::Failed));
+}
+
+#[tokio::test]
+async fn cancelling_a_command_is_unknown_only_once_it_was_sent() {
+    for sent in [true, false] {
+        let commands = commands(Script::Never, None);
+        commands.runner.hang();
+        let mode = if sent { Mode::Allow } else { Mode::Auto };
+        let request = Request {
+            mode: Some(mode),
+            ..Request::agent("run_command", json!({ "command": "make" }), &*commands.runner)
+        };
+        let (call, sender) = request.into_call(&commands.rules);
+        let driver = async {
+            while sent && commands.runner.calls() == 0 || !sent && commands.asked().is_empty() {
+                tokio::task::yield_now().await;
+            }
+            sender.send(()).unwrap();
+        };
+
+        let (outcome, ()) = tokio::join!(commands.broker.run(call), driver);
+
+        let expected = if sent { BrokerError::OutcomeUnknown } else { BrokerError::Cancelled };
+        assert_eq!(outcome, Err(expected));
+        assert_eq!(commands.sink.outcomes().last(), Some(&Outcome::Cancelled));
+        assert_eq!(last_summary(&commands.sink).ends_with("; outcome unknown"), sent);
+    }
+}
+
+fn last_summary(sink: &RecordingSink) -> String {
+    sink.entries().pop().expect("an audit entry").summary
+}
+
+#[tokio::test]
+async fn a_dropped_command_is_recorded_with_an_unknown_outcome() {
+    let commands = commands(Script::Never, None);
+    commands.runner.hang();
+    let request = Request {
+        mode: Some(Mode::Allow),
+        ..Request::agent("run_command", json!({ "command": "make" }), &*commands.runner)
+    };
+    let (call, _sender) = request.into_call(&commands.rules);
+    let mut running = Box::pin(commands.broker.run(call));
+    while commands.runner.calls() == 0 {
+        tokio::select! {
+            biased;
+            outcome = &mut running => panic!("{outcome:?}"),
+            () = tokio::task::yield_now() => {}
+        }
+    }
+
+    drop(running);
+
+    assert_eq!(commands.sink.outcomes().last(), Some(&Outcome::Cancelled));
+    assert_eq!(last_summary(&commands.sink), "run_command command; by allow mode; outcome unknown");
+}
+
+#[test]
+fn debug_of_a_tool_result_hides_the_output() {
+    let result = ToolResult { text: "hunter-two".into(), stderr: "hunter-two".into(), ..ToolResult::default() };
+    assert!(!format!("{result:?}").contains("hunter-two"));
 }

@@ -3,8 +3,8 @@ use std::{sync::Arc, time::Duration};
 use porthmos_agent::CancelHandle;
 use porthmos_audit::{Actor, Outcome};
 use porthmos_broker::{
-    ArgumentError, Consent, ConsentRequest, DenyReason, Policy, Registry, Risk, Tool, ToolContext, ToolError,
-    ToolOutput,
+    ArgumentError, Consent, ConsentAnswer, ConsentRequest, DenyReason, Policy, Registry, Risk, Tool, ToolContext,
+    ToolError, ToolOutput,
 };
 use porthmos_vfs::{CommandOutput, testing::FakeRunner};
 use serde_json::{Value, json};
@@ -18,8 +18,8 @@ struct NeverConsent;
 
 #[async_trait]
 impl Consent for NeverConsent {
-    async fn ask(&self, _request: &ConsentRequest) -> bool {
-        false
+    async fn ask(&self, _request: &ConsentRequest) -> ConsentAnswer {
+        ConsentAnswer::Declined
     }
 }
 
@@ -69,7 +69,8 @@ fn reading_runner() -> Arc<FakeRunner> {
 }
 
 fn host(broker: Arc<Broker>, tier: Option<Tier>, runner: Arc<FakeRunner>) -> CoreToolHost {
-    CoreToolHost::new(broker, "box".to_string(), tier, runner, PathRules::new(&[]), Arc::new(NeverConsent))
+    let rules = PathRules::new(&[]);
+    CoreToolHost::new(broker, "box".to_string(), tier, Mode::Auto, runner, rules, Arc::new(NeverConsent))
 }
 
 #[test]
@@ -82,7 +83,6 @@ fn the_tool_host_maps_each_broker_error_to_the_right_failure_kind() {
         (BrokerError::Denied(DenyReason::ToolNotAllowed), FailureKind::Denied),
         (BrokerError::Denied(DenyReason::ConnectionDenied), FailureKind::Denied),
         (BrokerError::Denied(DenyReason::RiskNotPermitted), FailureKind::Denied),
-        (BrokerError::Denied(DenyReason::LevelNotAvailable), FailureKind::Denied),
         (BrokerError::Unsupported, FailureKind::Failed),
         (BrokerError::Declined, FailureKind::Declined),
         (BrokerError::AuditUnavailable, FailureKind::AuditUnavailable),
@@ -90,6 +90,7 @@ fn the_tool_host_maps_each_broker_error_to_the_right_failure_kind() {
         (BrokerError::TimedOut, FailureKind::TimedOut),
         (BrokerError::Cancelled, FailureKind::Cancelled),
         (BrokerError::Withheld, FailureKind::Withheld),
+        (BrokerError::OutcomeUnknown, FailureKind::OutcomeUnknown),
         (BrokerError::Failed(reason.clone()), FailureKind::Failed),
     ];
 
@@ -110,7 +111,8 @@ fn tools_are_the_agents_tools_with_parsed_schemas() {
 
     let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
     assert!(names.contains(&"read_file"), "{names:?}");
-    assert!(!names.contains(&"run_command"), "{names:?}");
+    assert!(names.contains(&"run_command"), "{names:?}");
+    assert!(host.exclusive("run_command") && !host.exclusive("read_file"));
     assert!(tools.iter().all(|tool| tool.schema.is_object() && !tool.description.is_empty()));
 }
 
@@ -137,7 +139,7 @@ async fn a_call_runs_through_the_broker_as_the_assistant() {
 
     let text = host.call("read_file", json!({"path": FILE_PATH}), token).await.expect("the file");
 
-    assert_eq!(text, ToolText { text: "notes\n".to_string(), truncated: false });
+    assert_eq!(text, ToolText { text: "notes\n".to_string(), truncated: false, status: None, approval: None });
     let entries = sink.entries();
     assert_eq!(entries.iter().map(|entry| entry.outcome).collect::<Vec<_>>(), [Outcome::Requested, Outcome::Ok]);
     assert!(entries.iter().all(|entry| entry.actor == Actor::Agent("assistant".to_string())));

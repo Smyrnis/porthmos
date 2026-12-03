@@ -1,7 +1,10 @@
-use std::{future::pending, sync::Arc};
+use std::{
+    future::pending,
+    sync::{Arc, OnceLock},
+};
 
-use porthmos_agent::{CancelToken, FailureKind, ToolFailure, ToolHost, ToolText};
-use porthmos_broker::{Broker, BrokerError, Call, Consent, Tier};
+use porthmos_agent::{Approval, CancelToken, FailureKind, ToolFailure, ToolHost, ToolText};
+use porthmos_broker::{ApprovedBy, Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, Mode, Tier};
 use porthmos_provider::ToolDef;
 use porthmos_redact::PathRules;
 use porthmos_vfs::{CommandRunner, async_trait};
@@ -10,11 +13,13 @@ use tokio::sync::oneshot;
 use super::record::agent;
 
 const TOOL_FAILED: &str = "the tool failed";
+const COMMAND_TOOL: &str = "run_command";
 
 pub(crate) struct CoreToolHost {
     broker: Arc<Broker>,
     connection: String,
     tier: Option<Tier>,
+    mode: Mode,
     runner: Arc<dyn CommandRunner>,
     rules: PathRules,
     consent: Arc<dyn Consent>,
@@ -22,10 +27,34 @@ pub(crate) struct CoreToolHost {
 
 impl CoreToolHost {
     pub(crate) fn new(
-        broker: Arc<Broker>, connection: String, tier: Option<Tier>, runner: Arc<dyn CommandRunner>, rules: PathRules,
-        consent: Arc<dyn Consent>,
+        broker: Arc<Broker>, connection: String, tier: Option<Tier>, mode: Mode, runner: Arc<dyn CommandRunner>,
+        rules: PathRules, consent: Arc<dyn Consent>,
     ) -> Self {
-        Self { broker, connection, tier, runner, rules, consent }
+        Self { broker, connection, tier, mode, runner, rules, consent }
+    }
+}
+
+struct Watched<'a> {
+    inner: &'a dyn Consent,
+    approved: OnceLock<ApprovedBy>,
+}
+
+#[async_trait]
+impl Consent for Watched<'_> {
+    async fn ask(&self, request: &ConsentRequest) -> ConsentAnswer {
+        self.inner.ask(request).await
+    }
+
+    fn dispatching(&self, approved: ApprovedBy) {
+        let _ = self.approved.set(approved);
+    }
+}
+
+fn approval_of(approved: ApprovedBy) -> Approval {
+    match approved {
+        ApprovedBy::Owner => Approval::Owner,
+        ApprovedBy::Remembered => Approval::Remembered,
+        ApprovedBy::AllowMode => Approval::AllowMode,
     }
 }
 
@@ -37,6 +66,7 @@ fn failure_of(error: BrokerError) -> ToolFailure {
         BrokerError::TimedOut => FailureKind::TimedOut,
         BrokerError::Cancelled => FailureKind::Cancelled,
         BrokerError::AuditUnavailable | BrokerError::AuditWriteFailed => FailureKind::AuditUnavailable,
+        BrokerError::OutcomeUnknown => FailureKind::OutcomeUnknown,
         BrokerError::UnknownTool | BrokerError::BadArguments(_) | BrokerError::Unsupported | BrokerError::Failed(_) => {
             FailureKind::Failed
         }
@@ -45,14 +75,18 @@ fn failure_of(error: BrokerError) -> ToolFailure {
         BrokerError::Failed(_) => TOOL_FAILED.to_string(),
         other => other.to_string(),
     };
-    ToolFailure { kind, message }
+    ToolFailure { kind, message, approval: None }
 }
 
 #[async_trait]
 impl ToolHost for CoreToolHost {
+    fn exclusive(&self, name: &str) -> bool {
+        name == COMMAND_TOOL
+    }
+
     fn tools(&self) -> Vec<ToolDef> {
         self.broker
-            .describe(&agent())
+            .describe(&agent(), Some(self.mode))
             .into_iter()
             .filter_map(|info| match serde_json::from_str(info.schema) {
                 Ok(schema) => {
@@ -80,9 +114,11 @@ impl ToolHost for CoreToolHost {
             rules: &self.rules,
             timeout: None,
             output_cap: None,
+            mode: Some(self.mode),
             cancel: stopped,
         };
-        let run = self.broker.run_with(call, self.consent.as_ref());
+        let watched = Watched { inner: self.consent.as_ref(), approved: OnceLock::new() };
+        let run = self.broker.run_with(call, &watched);
         let forward = async move {
             cancel.cancelled().await;
             let _ = stop.send(());
@@ -92,7 +128,10 @@ impl ToolHost for CoreToolHost {
             outcome = run => outcome,
             outcome = forward => outcome,
         };
-        outcome.map(|result| ToolText { text: result.text, truncated: result.truncated }).map_err(failure_of)
+        let approval = watched.approved.get().copied().map(approval_of);
+        outcome
+            .map(|result| ToolText { text: result.text, truncated: result.truncated, status: result.status, approval })
+            .map_err(|error| ToolFailure { approval, ..failure_of(error) })
     }
 }
 

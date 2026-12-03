@@ -132,12 +132,13 @@ pub struct ApprovalCard {
     pub id: CardId,
     pub connection: String,
     pub tool: String,
+    pub production: bool,
     pub ask: ApprovalAsk,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApprovalAsk {
-    Run { command: CardText },
+    Run { command: CardText, caution: Option<porthmos_broker::Caution>, rememberable: bool },
     Send { text: CardText, truncated: bool, provider: ProviderId },
 }
 

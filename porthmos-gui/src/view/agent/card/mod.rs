@@ -2,7 +2,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{column, container, row, scrollable, space};
 use iced::{Element, Font, Length, Padding};
 use porthmos_core::i18n::label as tr;
-use porthmos_core::{ApprovalAsk, ApprovalCard, i18n, size_text};
+use porthmos_core::{ApprovalAsk, ApprovalCard, CardAnswer, Caution, i18n, size_text};
 use unicode_width::UnicodeWidthChar;
 
 use super::provider_label;
@@ -21,7 +21,7 @@ const PREVIEW_ROW_CELLS: usize = 32;
 const TAB_CELLS: usize = 4;
 const NAME_CELLS: usize = 80;
 const MARK: char = '·';
-const CARD_RESERVED: f32 = 270.0;
+const CARD_RESERVED: f32 = 300.0;
 const BODY_MIN_HEIGHT: f32 = 80.0;
 
 pub fn body_height(window_height: f32) -> f32 {
@@ -61,7 +61,7 @@ fn draws_as_nothing(character: char) -> bool {
         )
 }
 
-fn marked(text: &str) -> String {
+pub(super) fn marked(text: &str) -> String {
     let text: String =
         text.chars().map(|character| if draws_as_nothing(character) { MARK } else { character }).collect();
     multiline(&text)
@@ -100,15 +100,35 @@ pub fn preview(text: &str) -> (String, bool) {
     (text[..end].to_string(), end == text.len())
 }
 
+fn why(caution: Caution) -> String {
+    i18n::text(match caution {
+        Caution::Removes => "gui.agent.card.why.removes",
+        Caution::Disk => "gui.agent.card.why.disk",
+        Caution::Power => "gui.agent.card.why.power",
+        Caution::Lockout => "gui.agent.card.why.lockout",
+        Caution::Wide => "gui.agent.card.why.wide",
+        Caution::Unreadable => "gui.agent.card.why.unreadable",
+    })
+}
+
 pub fn summary(approval: &ApprovalCard, waiting: usize) -> Vec<String> {
     let connection = fit(&approval.connection, NAME_CELLS);
     let tool = fit(&approval.tool, NAME_CELLS);
-    let mut shown = vec![
-        i18n::text_with("gui.agent.card.heading", &[("connection", &connection)]),
-        i18n::text_with("gui.agent.card.position", &[("count", &waiting.to_string())]),
-    ];
+    let heading = if approval.production {
+        i18n::text_with("gui.agent.card.heading", &[("connection", &connection)])
+    } else {
+        connection
+    };
+    let mut shown = vec![heading, i18n::text_with("gui.agent.card.position", &[("count", &waiting.to_string())])];
     match &approval.ask {
-        ApprovalAsk::Run { .. } => shown.push(i18n::text_with("gui.agent.card.run", &[("tool", &tool)])),
+        ApprovalAsk::Run { caution, .. } => {
+            shown.push(if approval.tool == "run_command" {
+                i18n::text("gui.agent.card.command")
+            } else {
+                i18n::text_with("gui.agent.card.run", &[("tool", &tool)])
+            });
+            shown.extend(caution.map(why));
+        }
         ApprovalAsk::Send { text, truncated, provider } => {
             let to = [("tool", tool.as_str()), ("provider", &provider_label(provider))];
             shown.push(i18n::text_with("gui.agent.card.send", &to));
@@ -123,9 +143,13 @@ pub fn summary(approval: &ApprovalCard, waiting: usize) -> Vec<String> {
     shown
 }
 
+pub(super) fn shown_command(command: &str) -> String {
+    marked(&command.replace('\r', &MARK.to_string()))
+}
+
 pub fn body(approval: &ApprovalCard, opened: bool) -> String {
     match &approval.ask {
-        ApprovalAsk::Run { command } => marked(&command.as_str().replace('\r', &MARK.to_string())),
+        ApprovalAsk::Run { command, .. } => shown_command(command.as_str()),
         ApprovalAsk::Send { text, .. } if opened => marked(text.as_str()),
         ApprovalAsk::Send { text, .. } => marked(&preview(text.as_str()).0),
     }
@@ -136,6 +160,10 @@ pub fn verbs(ask: &ApprovalAsk) -> (String, String) {
         ApprovalAsk::Run { .. } => (tr("Decline"), tr("Run")),
         ApprovalAsk::Send { .. } => (tr("Withhold"), tr("Send")),
     }
+}
+
+pub fn remember_verb(ask: &ApprovalAsk) -> Option<String> {
+    matches!(ask, ApprovalAsk::Run { rememberable: true, .. }).then(|| tr("Always allow this command"))
 }
 
 pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<'a, Message> {
@@ -160,13 +188,20 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
         content = content.push(compact_button(&tr("Show all"), Some(Message::AgentCardOpened), palette));
     }
     let (refuse, allow) = verbs(&shown.approval.ask);
-    let allowed = shown.can_allow().then_some(Message::AgentCardAnswered(true));
-    let buttons = row![
+    let allowed = shown.can_allow().then_some(Message::AgentCardAnswered(CardAnswer::Allow));
+    let decline = Some(Message::AgentCardAnswered(CardAnswer::Decline));
+    let answers = row![
         space().width(Length::Fill),
-        text_button(&refuse, Some(Message::AgentCardAnswered(false)), Look::Primary, palette),
+        text_button(&refuse, decline, Look::Primary, palette),
         text_button(&allow, allowed, Look::Normal, palette),
     ]
     .spacing(SM);
+    let mut buttons = column![answers].spacing(XS);
+    if let Some(verb) = remember_verb(&shown.approval.ask) {
+        let remember = Some(Message::AgentCardAnswered(CardAnswer::Remember));
+        let always = text_button(&verb, remember, Look::Normal, palette);
+        buttons = buttons.push(row![space().width(Length::Fill), always]);
+    }
     let scrolled = scrollable(content).id(App::agent_card_body_id()).style(crate::view::scroll::style(palette));
     let mut stacked = column![];
     if shown.alternate {

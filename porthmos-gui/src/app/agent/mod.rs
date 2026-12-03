@@ -6,7 +6,8 @@ use iced::widget::operation::{self, RelativeOffset};
 use iced::widget::text_editor::{Action as Edit, Content, Motion};
 use iced::{Size, Task};
 use porthmos_core::{
-    AgentId, CardId, Command, ModelInfo, ProviderId, ProviderKind, RequestId, Severity, default_agent_model, i18n,
+    AgentId, AgentMode, CardAnswer, CardId, Command, ModelInfo, ProviderId, ProviderKind, RequestId, Severity,
+    default_agent_model, i18n,
 };
 
 use super::{App, Message};
@@ -116,6 +117,31 @@ impl App {
     pub fn agent_selector_enabled(&self) -> bool {
         let shown = self.agent_name().and_then(|name| self.agent.conversations.get(name));
         shown.is_none_or(|conversation| !conversation.running && conversation.card.is_none())
+    }
+
+    pub fn agent_mode(&self) -> AgentMode {
+        if self.agent_readiness() == Readiness::Production {
+            return AgentMode::Ask;
+        }
+        let shown = self.sessions.active();
+        shown.map_or_else(AgentMode::default, |session| self.agent.conversations.mode(&session.name, session.id))
+    }
+
+    pub fn agent_mode_selectable(&self) -> bool {
+        self.agent_readiness() == Readiness::Ready && self.agent_selector_enabled()
+    }
+
+    pub fn agent_mode_warning(&self) -> Option<String> {
+        (self.agent_mode() == AgentMode::Allow).then(|| i18n::text("gui.agent.mode.warning"))
+    }
+
+    pub(in crate::app) fn agent_mode_picked(&mut self, mode: AgentMode) {
+        if !self.agent_mode_selectable() {
+            return;
+        }
+        if let Some((name, session)) = self.sessions.active().map(|session| (session.name.clone(), session.id)) {
+            self.agent.conversations.set_mode(&name, session, mode);
+        }
     }
 
     pub(in crate::app) fn agent_selector_opened(&mut self) {
@@ -270,7 +296,7 @@ impl App {
                     self.core.send(Command::AgentReset { agent });
                 }
             }
-            Message::AgentCardAnswered(allow) => self.answer_agent_card(allow),
+            Message::AgentCardAnswered(answer) => self.answer_agent_card(answer),
             Message::AgentCardOpened => {
                 if let Some(name) = self.agent_name().map(str::to_string) {
                     self.agent.conversations.open(&name, Instant::now());
@@ -315,12 +341,12 @@ impl App {
         self.agent.drafts.entry(name).or_default().perform(edit);
     }
 
-    fn answer_agent_card(&mut self, allow: bool) {
+    fn answer_agent_card(&mut self, answer: CardAnswer) {
         let Some(name) = self.agent_name().map(str::to_string) else {
             return;
         };
-        if let Some((agent, card)) = self.agent.conversations.answer(&name, allow, Instant::now()) {
-            self.core.send(Command::AgentDecide { agent, card, allow });
+        if let Some((agent, card)) = self.agent.conversations.answer(&name, answer, Instant::now()) {
+            self.core.send(Command::AgentDecide { agent, card, answer });
         }
     }
 
@@ -334,12 +360,13 @@ impl App {
         let Some(text) = self.agent.drafts.get(&name).map(|draft| draft.text().trim().to_string()) else {
             return;
         };
+        let mode = self.agent_mode();
         let Some(agent) = self.agent.conversations.send(&name, session, &text) else {
             return;
         };
         self.agent.drafts.remove(&name);
         self.agent.shown = None;
-        self.core.send(Command::AgentSend { agent, session, text });
+        self.core.send(Command::AgentSend { agent, session, text, mode });
     }
 }
 
