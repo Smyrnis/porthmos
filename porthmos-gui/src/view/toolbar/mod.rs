@@ -1,3 +1,4 @@
+use crate::view::radius;
 use iced::widget::{button, column, container, mouse_area, row, space, stack};
 use iced::{Background, Border, Element, Length, alignment};
 use porthmos_core::i18n;
@@ -172,7 +173,7 @@ pub fn more_menu(app: &App) -> Element<'_, Message> {
             .style(flat(&palette, color, enabled));
         items = items.push(row_button);
     }
-    let border = Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };
+    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
     let surface = palette.surface;
     let panel = container(items).padding(4).style(move |_| container::Style {
         background: Some(Background::Color(surface)),

@@ -1407,6 +1407,10 @@ gui:
   sync:
     rows: "%{count} rows"
     title_with: "Synchronize with %{name}"
+  environment:
+    prod: "Production"
+    staging: "Staging"
+    dev: "Dev"
   form:
     discard_again: "Press Esc again to discard what you typed."
     required: "%{label} *"

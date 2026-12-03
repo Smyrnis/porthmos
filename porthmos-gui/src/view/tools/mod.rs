@@ -1,3 +1,4 @@
+use crate::view::radius;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, svg, text_input};
 use iced::{Alignment, Border, Element, Font, Length, Size, alignment, mouse};
 use porthmos_core::i18n;
@@ -241,7 +242,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Tool::Sync => super::sync::body(app, app.sync_view()),
     };
     let surface = palette.surface;
-    let border = Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };
+    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
     let boxed = container(content)
         .padding(DIALOG_PADDING)
         .width(Length::Fixed(size.width))

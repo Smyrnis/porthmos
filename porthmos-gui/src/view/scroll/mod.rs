@@ -1,10 +1,9 @@
+use crate::view::radius;
 use iced::widget::container;
 use iced::widget::scrollable::{self, AutoScroll, Rail, Scroller, Status};
 use iced::{Background, Border, Color, Theme};
 
 use crate::theme::Palette;
-
-const THUMB_RADIUS: f32 = 4.0;
 
 fn thumb(palette: &Palette, status: Status) -> Color {
     match status {
@@ -26,7 +25,7 @@ pub fn face(palette: &Palette, status: Status) -> scrollable::Style {
         border: Border::default(),
         scroller: Scroller {
             background: Background::Color(thumb(palette, status)),
-            border: Border { radius: THUMB_RADIUS.into(), ..Border::default() },
+            border: Border { radius: radius::CHIP.into(), ..Border::default() },
         },
     };
     scrollable::Style {
@@ -36,7 +35,7 @@ pub fn face(palette: &Palette, status: Status) -> scrollable::Style {
         gap: None,
         auto_scroll: AutoScroll {
             background: Background::Color(palette.surface),
-            border: Border { color: palette.line_strong, width: 1.0, radius: THUMB_RADIUS.into() },
+            border: Border { color: palette.line_strong, width: 1.0, radius: radius::CHIP.into() },
             shadow: iced::Shadow::default(),
             icon: palette.fg,
         },

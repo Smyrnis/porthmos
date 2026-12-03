@@ -18,6 +18,7 @@ pub fn mix(from: Color, to: Color, amount: f32) -> Color {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette {
+    pub window: Color,
     pub bg: Color,
     pub fg_bright: Color,
     pub fg_focus: Color,
@@ -50,6 +51,7 @@ impl Palette {
     pub fn new(settings: &ThemeSettings) -> Palette {
         let scheme = settings.scheme.with_accent(settings.accent);
         Palette {
+            window: color_of(scheme.window),
             bg: color_of(scheme.bg),
             fg_bright: color_of(scheme.fg_bright),
             fg_focus: color_of(scheme.fg_focus),

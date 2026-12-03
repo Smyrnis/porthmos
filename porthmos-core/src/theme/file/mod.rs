@@ -70,6 +70,10 @@ fn chosen_base(table: &toml::Table, warnings: &mut Vec<String>) -> ThemeBase {
 }
 
 fn apply_colors(scheme: &mut ColorScheme, colors: &toml::Table, warnings: &mut Vec<String>) {
+    let own_bg = colors.get("bg").and_then(toml::Value::as_str).and_then(Rgb::parse);
+    if let Some(bg) = own_bg.filter(|_| !colors.contains_key("window")) {
+        scheme.window = bg;
+    }
     for (name, value) in colors {
         let Some(slot) = scheme.role_mut(name) else {
             warnings.push(format!("unknown colour \"{name}\" in {FILE_NAME}"));

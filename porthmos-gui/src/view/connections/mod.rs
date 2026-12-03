@@ -1,3 +1,4 @@
+use crate::view::radius;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, svg, text_input, tooltip};
 use iced::{Alignment, Border, Element, Font, Length};
 use porthmos_core::ConnectionState;
@@ -6,7 +7,7 @@ use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionSource;
 
 use super::button::{Look, flat, hinted, text_button};
-use super::{bold_label, filled, hairline_across, hairline_down, label, wrapped_label};
+use super::{bold_label, filled, hairline_across, hairline_down, label, page_title, wrapped_label};
 use crate::app::{App, Message};
 use crate::connections::{details_lines, subtitle};
 use crate::geometry::ROW_HEIGHT;
@@ -17,7 +18,7 @@ const MARGIN: f32 = 16.0;
 const INDENT: f32 = 16.0;
 const ICON_SIZE: f32 = 16.0;
 const BADGE_WIDTH: f32 = 70.0;
-const TIER_WIDTH: f32 = 76.0;
+const TIER_WIDTH: f32 = 100.0;
 const DETAILS_WIDTH: f32 = 240.0;
 pub const DETAILS_MIN_PANEL: f32 = 560.0;
 const LABEL_WIDTH: f32 = 104.0;
@@ -205,7 +206,7 @@ pub fn window(app: &App) -> Option<Element<'_, Message>> {
             .push(container(details(app)).width(Length::Fixed(DETAILS_WIDTH)).height(Length::Fill));
     }
     let content = column![
-        bold_label(tr("Connections"), palette.fg_bright),
+        page_title(tr("Connections"), palette),
         hairline_across(palette),
         filter,
         container(body).height(Length::Fill).style(bordered(palette)),
@@ -224,7 +225,7 @@ pub fn window(app: &App) -> Option<Element<'_, Message>> {
 }
 
 fn bordered<'a>(palette: &Palette) -> impl Fn(&iced::Theme) -> container::Style + 'a {
-    let border = Border { color: palette.line, width: 1.0, radius: 4.0.into() };
+    let border = Border { color: palette.line, width: 1.0, radius: radius::CHIP.into() };
     move |_| container::Style { border, ..container::Style::default() }
 }
 

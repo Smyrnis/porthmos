@@ -1,15 +1,15 @@
-use iced::widget::{button, container, mouse_area, row, space, stack, svg};
-use iced::{Alignment, Element, Length};
+use iced::widget::{button, container, mouse_area, row, space, svg};
+use iced::{Alignment, Background, Border, Element, Length};
 use porthmos_core::i18n::label as tr;
 
 use super::button::flat;
-use super::{bold_label, filled, label};
+use super::{bold_label, filled, label, radius};
 use crate::app::{App, Message};
 use crate::geometry::TAB_HEIGHT;
 use crate::icons::{self, Icon};
 use crate::theme::Palette;
 
-const ACCENT_EDGE: f32 = 2.0;
+const TAB_INSET: f32 = 3.0;
 const CLOSE_SIZE: f32 = 14.0;
 
 fn close_button<'a>(index: usize, palette: &Palette) -> Element<'a, Message> {
@@ -18,6 +18,14 @@ fn close_button<'a>(index: usize, palette: &Palette) -> Element<'a, Message> {
         .on_press(Message::TabClosed(index))
         .style(flat(palette, palette.fg_bright, true))
         .into()
+}
+
+pub fn tab_face(palette: &Palette, active: bool) -> container::Style {
+    container::Style {
+        background: active.then_some(Background::Color(palette.row_focus_inactive)),
+        border: Border { radius: radius::CONTROL.into(), ..Border::default() },
+        ..container::Style::default()
+    }
 }
 
 pub fn strip(app: &App) -> Element<'_, Message> {
@@ -33,18 +41,18 @@ pub fn strip(app: &App) -> Element<'_, Message> {
             (true, false) => (tab.name, palette.fg_muted),
         };
         let text = if tab.active { bold_label(title, color) } else { label(title, color) };
-        let edge = if tab.active { palette.accent } else { palette.bg };
-        let mut body = row![container(text).padding(iced::Padding { top: 6.0, right: 4.0, bottom: 6.0, left: 12.0 })]
+        let mut body = row![container(text).padding(iced::Padding { right: 4.0, left: 12.0, ..iced::Padding::ZERO })]
             .spacing(2)
+            .height(Length::Fill)
             .align_y(Alignment::Center);
         if let Some(tier) = tier {
             body = body.push(super::environment::badge(tier, palette));
         }
-        let body = body.push(close_button(index, palette));
-        let tab = stack![
-            container(body).padding(iced::Padding { top: ACCENT_EDGE, right: 6.0, ..iced::Padding::ZERO }),
-            container(space()).width(Length::Fill).height(Length::Fixed(ACCENT_EDGE)).style(filled(edge)),
-        ];
+        let face = tab_face(palette, tab.active);
+        let tab = container(body.push(close_button(index, palette)))
+            .padding(iced::Padding { right: 6.0, ..iced::Padding::ZERO })
+            .height(Length::Fixed(TAB_HEIGHT - 2.0 * TAB_INSET))
+            .style(move |_| face);
         tabs = tabs.push(mouse_area(tab).on_press(Message::TabClicked(index)));
     }
     tabs = tabs.push(space().width(Length::Fill)).push(super::connections::button(palette));
@@ -55,3 +63,6 @@ pub fn strip(app: &App) -> Element<'_, Message> {
         .style(filled(palette.surface))
         .into()
 }
+
+#[cfg(test)]
+mod tests;

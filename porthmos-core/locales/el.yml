@@ -1407,6 +1407,10 @@ gui:
   sync:
     rows: "%{count} γραμμές"
     title_with: "Συγχρονισμός με %{name}"
+  environment:
+    prod: "Παραγωγή"
+    staging: "Δοκιμαστικό"
+    dev: "Ανάπτυξη"
   form:
     discard_again: "Πατήστε ξανά Esc για να απορρίψετε όσα πληκτρολογήσατε."
     required: "%{label} *"

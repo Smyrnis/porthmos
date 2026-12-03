@@ -1,10 +1,10 @@
+use crate::view::radius;
 use iced::widget::checkbox::{self, Status};
 use iced::{Background, Border, Color, Theme};
 
 use crate::theme::Palette;
 
 const EDGE_WIDTH: f32 = 1.5;
-const EDGE_RADIUS: f32 = 3.0;
 const DISABLED_OPACITY: f32 = 0.4;
 
 pub fn face(palette: &Palette, status: Status) -> checkbox::Style {
@@ -19,7 +19,7 @@ pub fn face(palette: &Palette, status: Status) -> checkbox::Style {
     checkbox::Style {
         background: Background::Color(dim(fill)),
         icon_color: dim(palette.bg),
-        border: Border { color: dim(edge), width: EDGE_WIDTH, radius: EDGE_RADIUS.into() },
+        border: Border { color: dim(edge), width: EDGE_WIDTH, radius: radius::CHECK.into() },
         text_color: Some(dim(palette.fg)),
     }
 }

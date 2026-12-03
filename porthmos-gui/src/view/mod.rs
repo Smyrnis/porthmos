@@ -23,6 +23,7 @@ pub mod palette;
 mod path_bar;
 pub mod ports;
 pub mod preview;
+pub mod radius;
 mod scroll;
 pub mod search;
 pub mod services;
@@ -69,12 +70,19 @@ pub fn bold_label<'a>(content: impl Into<String>, color: Color) -> iced::widget:
     label(content, color).font(BOLD)
 }
 
+const PAGE_TITLE_SIZE: f32 = 20.0;
+
+pub fn page_title<'a>(title: String, palette: &Palette) -> Element<'a, Message> {
+    let font = Font { weight: font::Weight::Semibold, ..Font::DEFAULT };
+    text(title).size(PAGE_TITLE_SIZE).font(font).color(palette.fg_bright).into()
+}
+
 pub fn filled<'a>(color: Color) -> impl Fn(&iced::Theme) -> container::Style + 'a {
     move |_| container::Style { background: Some(Background::Color(color)), ..container::Style::default() }
 }
 
 pub fn floating<'a>(palette: &Palette) -> impl Fn(&iced::Theme) -> container::Style + 'a {
-    let border = iced::Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };
+    let border = iced::Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
     let surface = palette.surface;
     move |_| container::Style { background: Some(Background::Color(surface)), border, ..container::Style::default() }
 }

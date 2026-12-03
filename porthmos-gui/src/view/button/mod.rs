@@ -1,3 +1,4 @@
+use crate::view::radius;
 use std::time::Duration;
 
 use iced::widget::button::{self, Status};
@@ -54,7 +55,7 @@ pub fn face(palette: &Palette, look: Look, status: Status) -> button::Style {
     button::Style {
         background: Some(Background::Color(fill)),
         text_color,
-        border: Border { color: border_color, width: 1.0, radius: 6.0.into() },
+        border: Border { color: border_color, width: 1.0, radius: radius::CONTROL.into() },
         ..button::Style::default()
     }
 }
@@ -91,26 +92,21 @@ pub fn nav_face(palette: &Palette, selected: bool, status: Status) -> button::St
     button::Style {
         background: Some(Background::Color(fill)),
         text_color: if selected { palette.fg_focus } else { palette.fg },
-        border: Border { radius: 4.0.into(), ..Border::default() },
+        border: Border { radius: radius::CONTROL.into(), ..Border::default() },
         ..button::Style::default()
     }
 }
 
 pub fn nav_item<'a>(title: &str, selected: bool, press: Message, palette: &Palette) -> Element<'a, Message> {
     let palette = *palette;
-    let edge = if selected { palette.accent } else { Color::TRANSPARENT };
-    let marker = container(iced::widget::space())
-        .width(Length::Fixed(2.0))
-        .height(Length::Fill)
-        .style(move |_| container::Style { background: Some(Background::Color(edge)), ..container::Style::default() });
     let caption = container(text(title.to_string()).size(13.0).font(Font::DEFAULT)).center_y(Length::Fill);
-    let item = button_widget(caption)
+    button_widget(caption)
         .padding([0.0, 12.0])
         .width(Length::Fill)
-        .height(Length::Fill)
+        .height(Length::Fixed(NAV_ITEM_HEIGHT))
         .on_press(press)
-        .style(move |_, status| nav_face(&palette, selected, status));
-    row![marker, item].height(Length::Fixed(NAV_ITEM_HEIGHT)).into()
+        .style(move |_, status| nav_face(&palette, selected, status))
+        .into()
 }
 
 pub fn flat(
@@ -123,7 +119,7 @@ pub fn flat(
         button::Style {
             background: Some(Background::Color(fill)),
             text_color,
-            border: Border { radius: 4.0.into(), ..Border::default() },
+            border: Border { radius: radius::CHIP.into(), ..Border::default() },
             ..button::Style::default()
         }
     }
@@ -153,7 +149,7 @@ pub fn hinted<'a>(
     body: Element<'a, Message>, hint: String, position: tooltip::Position, palette: &Palette,
 ) -> Element<'a, Message> {
     let surface = palette.surface;
-    let border = Border { color: palette.line_strong, width: 1.0, radius: 4.0.into() };
+    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CHIP.into() };
     let tip = container(text(hint).size(12.0).color(palette.fg_bright)).padding([4.0, 8.0]).style(move |_| {
         container::Style { background: Some(Background::Color(surface)), border, ..container::Style::default() }
     });

@@ -12,6 +12,7 @@ mod snippet_run;
 mod sync_options;
 mod tunnel_form;
 
+use crate::view::radius;
 use iced::widget::{checkbox, column, container, row, stack, text, text_input};
 use iced::{Border, Element, Font, Length, alignment};
 use porthmos_core::i18n::label as tr;
@@ -438,7 +439,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         }
         _ => DIALOG_WIDTH,
     };
-    let border = Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };
+    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
     let surface = palette.surface;
     let body = column![bold_label(title, palette.fg_bright), content, buttons].spacing(12);
     let boxed = container(body).padding(16).width(Length::Fill).max_width(width).style(move |_| container::Style {

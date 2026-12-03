@@ -21,7 +21,12 @@ fn hex_colours_replace_the_named_roles_and_nothing_else() {
     assert_eq!(scheme.bg, Rgb(0x10, 0x18, 0x20));
     assert_eq!(scheme.accent, Rgb(0xff, 0xaa, 0x00));
     assert_eq!(
-        ColorScheme { bg: ColorScheme::dark().bg, accent: ColorScheme::dark().accent, ..scheme },
+        ColorScheme {
+            bg: ColorScheme::dark().bg,
+            window: ColorScheme::dark().window,
+            accent: ColorScheme::dark().accent,
+            ..scheme
+        },
         ColorScheme::dark()
     );
 }
@@ -50,7 +55,7 @@ fn the_roles_are_the_fields_of_the_scheme() {
         assert!(scheme.role_mut(name).is_some(), "{name}");
     }
     assert!(scheme.role_mut("nonsense").is_none());
-    assert_eq!(ColorScheme::ROLES.len(), 25);
+    assert_eq!(ColorScheme::ROLES.len(), 26);
 }
 
 #[test]
@@ -311,4 +316,27 @@ fn loading_from_a_path_gives_the_same_result_as_loading_from_the_paths() {
     std::fs::write(paths.theme_file(), "base = \"light\"\n[colors]\nfg = \"#abcdef\"\n").unwrap();
 
     assert_eq!(load_from(&paths.theme_file(), Some(Rgb(1, 2, 3))), load(&paths, Some(Rgb(1, 2, 3))));
+}
+
+#[test]
+fn a_theme_that_sets_only_bg_moves_the_window_colour_with_it() {
+    let (scheme, warnings) = parsed("[colors]\nbg = \"#ffffff\"\n");
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(scheme.window, Rgb(0xff, 0xff, 0xff));
+}
+
+#[test]
+fn a_theme_that_sets_window_keeps_it() {
+    let (scheme, warnings) = parsed("[colors]\nbg = \"#ffffff\"\nwindow = \"#eeeeee\"\n");
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(scheme.window, Rgb(0xee, 0xee, 0xee));
+}
+
+#[test]
+fn an_unreadable_bg_leaves_the_window_colour_alone() {
+    let (scheme, _) = parsed("[colors]\nbg = \"red\"\n");
+
+    assert_eq!(scheme.window, ColorScheme::dark().window);
 }

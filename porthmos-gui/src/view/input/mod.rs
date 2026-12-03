@@ -1,3 +1,4 @@
+use crate::view::radius;
 use iced::widget::text_editor;
 use iced::widget::text_input::{self, Status};
 use iced::{Background, Border, Color, Theme};
@@ -6,7 +7,6 @@ use crate::theme::Palette;
 
 const EDGE_WIDTH: f32 = 1.0;
 const FOCUS_EDGE_WIDTH: f32 = 1.5;
-const EDGE_RADIUS: f32 = 6.0;
 const SELECTION_ALPHA: f32 = 0.35;
 
 pub fn face(palette: &Palette, status: Status) -> text_input::Style {
@@ -18,7 +18,7 @@ pub fn face(palette: &Palette, status: Status) -> text_input::Style {
     };
     text_input::Style {
         background: Background::Color(palette.surface),
-        border: Border { color: edge, width, radius: EDGE_RADIUS.into() },
+        border: Border { color: edge, width, radius: radius::CONTROL.into() },
         icon: palette.fg_muted,
         placeholder: palette.fg_dim,
         value: if status == Status::Disabled { palette.fg_dim } else { palette.fg_bright },

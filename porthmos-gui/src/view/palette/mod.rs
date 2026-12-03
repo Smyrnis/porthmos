@@ -1,3 +1,4 @@
+use crate::view::radius;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, text_input};
 use iced::{Alignment, Border, Element, Font, Length, alignment};
 use porthmos_core::i18n;
@@ -70,7 +71,7 @@ pub fn body<'a>(app: &'a App, state: &'a PaletteState) -> Element<'a, Message> {
         .id(App::tool_list_id())
         .width(Length::Fill)
         .height(Length::Fixed(palette_list_height(app.window_size())));
-    let border = Border { color: palette.line, width: 1.0, radius: 4.0.into() };
+    let border = Border { color: palette.line, width: 1.0, radius: radius::CHIP.into() };
     let boxed = container(list).style(move |_| container::Style { border, ..container::Style::default() });
     column![input, boxed].spacing(10).into()
 }

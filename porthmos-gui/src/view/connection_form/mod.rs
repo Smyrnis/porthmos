@@ -1,3 +1,4 @@
+use crate::view::radius;
 use iced::widget::{checkbox, column, container, mouse_area, pick_list, row, scrollable, space, stack, text_input};
 use iced::{Alignment, Border, Element, Font, Length, Size, alignment};
 use porthmos_core::i18n;
@@ -165,7 +166,7 @@ fn prompt_dialog<'a>(app: &App, prompt: &TestPrompt) -> Element<'a, Message> {
         column![bold_label(prompt.secret, palette.fg_bright), label(prompt.heading(), palette.fg), field, buttons]
             .spacing(12);
     let surface = palette.surface;
-    let border = Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };
+    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
     let boxed = container(content).padding(16).width(Length::Fixed(SMALL_WIDTH)).style(move |_| container::Style {
         background: Some(iced::Background::Color(surface)),
         border,
@@ -317,7 +318,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
     };
     let size = dialog_size(app.connections_window_size(), width, height);
     let surface = palette.surface;
-    let border = Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };
+    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
     let content = column![
         bold_label(title, palette.fg_bright),
         crate::view::hairline_across(palette),

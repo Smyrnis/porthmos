@@ -1,3 +1,4 @@
+use crate::view::radius;
 use iced::widget::{button, container, mouse_area, row, space, text_input};
 use iced::{Background, Border, Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
@@ -61,9 +62,9 @@ fn crumb_strip<'a>(app: &'a App, side: PanelSide, panel: &Panel, width: f32) -> 
 
 fn frame_border(editing: bool, palette: &crate::theme::Palette) -> Border {
     if editing {
-        Border { color: palette.accent, width: 1.5, radius: 6.0.into() }
+        Border { color: palette.accent, width: 1.5, radius: radius::CONTROL.into() }
     } else {
-        Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() }
+        Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() }
     }
 }
 
@@ -159,7 +160,7 @@ pub fn candidates(app: &App) -> Option<Element<'_, Message>> {
     if let Some(text) = more_text(more) {
         rows = rows.push(container(label(text, palette.fg_dim)).padding([0.0, 8.0]).height(Length::Fixed(ROW_HEIGHT)));
     }
-    let border = Border { color: palette.line_strong, width: 1.0, radius: 4.0.into() };
+    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CHIP.into() };
     let surface = palette.surface;
     let boxed = container(rows).width(Length::Fixed(width)).padding(2).style(move |_| container::Style {
         background: Some(Background::Color(surface)),

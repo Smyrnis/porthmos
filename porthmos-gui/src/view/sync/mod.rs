@@ -1,3 +1,4 @@
+use crate::view::radius;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, text_input};
 use iced::{Alignment, Border, Color, Element, Font, Length};
 use porthmos_core::edit::printable;
@@ -80,8 +81,11 @@ fn cell<'a>(content: String, width: Length, color: Color) -> Element<'a, Message
 
 fn tick_box<'a>(ticked: bool, palette: &Palette) -> Element<'a, Message> {
     let fill = if ticked { palette.accent } else { Color::TRANSPARENT };
-    let border =
-        Border { color: if ticked { palette.accent } else { palette.line_strong }, width: 1.0, radius: 3.0.into() };
+    let border = Border {
+        color: if ticked { palette.accent } else { palette.line_strong },
+        width: 1.0,
+        radius: radius::CHECK.into(),
+    };
     container(space())
         .width(Length::Fixed(TICK_SIZE))
         .height(Length::Fixed(TICK_SIZE))

@@ -6,7 +6,7 @@ use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, nav_item, text_button};
 use super::spacing::{LG, MD, XL};
-use super::{bold_label, hairline_across, hairline_down, label, wrapped_label};
+use super::{bold_label, hairline_across, hairline_down, label, page_title, wrapped_label};
 use crate::app::{App, Message};
 use crate::geometry::ROW_HEIGHT;
 use crate::refresh;
@@ -499,7 +499,7 @@ fn body<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
         .width(Length::Fill)
         .height(Length::Fixed(window_list_height(app.settings_window_size())));
     column![
-        bold_label(tr("Settings"), palette.fg_bright),
+        page_title(tr("Settings"), palette),
         hairline_across(palette),
         row![sidebar(app, state), hairline_down(palette), list].spacing(8),
         hairline_across(palette),

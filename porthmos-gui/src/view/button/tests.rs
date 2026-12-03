@@ -216,6 +216,13 @@ mod nav {
     }
 
     #[test]
+    fn a_selected_item_has_control_corners() {
+        let palette = palette();
+
+        assert_eq!(nav_face(&palette, true, Status::Active).border.radius, crate::view::radius::CONTROL.into());
+    }
+
+    #[test]
     fn an_item_has_no_border() {
         let palette = palette();
 

@@ -66,26 +66,26 @@ fn nearest_indexed_never_returns_a_system_colour_or_panics() {
 fn the_dark_scheme_has_these_values() {
     let scheme = ColorScheme::dark();
 
-    assert_eq!(scheme.bg, Rgb(0x00, 0x00, 0x00));
-    assert_eq!(scheme.fg_bright, Rgb(0xf2, 0xf2, 0xf2));
+    assert_eq!(scheme.bg, Rgb(0x10, 0x10, 0x12));
+    assert_eq!(scheme.fg_bright, Rgb(0xec, 0xec, 0xef));
     assert_eq!(scheme.fg_focus, Rgb(0xff, 0xff, 0xff));
-    assert_eq!(scheme.fg, Rgb(0xd0, 0xd0, 0xd0));
-    assert_eq!(scheme.fg_muted, Rgb(0xb0, 0xb0, 0xb0));
-    assert_eq!(scheme.fg_dim, Rgb(0x9a, 0x9a, 0x9a));
-    assert_eq!(scheme.line, Rgb(0x2e, 0x2e, 0x2e));
-    assert_eq!(scheme.line_strong, Rgb(0x55, 0x55, 0x55));
-    assert_eq!(scheme.row_focus, Rgb(0x22, 0x2b, 0x36));
-    assert_eq!(scheme.row_focus_inactive, Rgb(0x16, 0x1a, 0x20));
-    assert_eq!(scheme.surface, Rgb(0x10, 0x12, 0x15));
-    assert_eq!(scheme.accent, Rgb(0x9f, 0xb3, 0xc8));
-    assert_eq!(scheme.ok, Rgb(0x8f, 0xb3, 0x8a));
-    assert_eq!(scheme.ok_dim, Rgb(0x84, 0xa3, 0x80));
-    assert_eq!(scheme.err, Rgb(0xd9, 0x9a, 0x93));
-    assert_eq!(scheme.idle, Rgb(0x4a, 0x4a, 0x4a));
-    assert_eq!(scheme.paused, Rgb(0x96, 0x96, 0x96));
-    assert_eq!(scheme.inactive_file, Rgb(0xa4, 0xa4, 0xa4));
-    assert_eq!(scheme.inactive_dir, Rgb(0xbc, 0xbc, 0xbc));
-    assert_eq!(scheme.warn, Rgb(0xe0, 0xc0, 0x70));
+    assert_eq!(scheme.fg, Rgb(0xd2, 0xd2, 0xd8));
+    assert_eq!(scheme.fg_muted, Rgb(0xae, 0xae, 0xb7));
+    assert_eq!(scheme.fg_dim, Rgb(0x94, 0x94, 0x9e));
+    assert_eq!(scheme.line, Rgb(0x36, 0x36, 0x3b));
+    assert_eq!(scheme.line_strong, Rgb(0x55, 0x55, 0x5d));
+    assert_eq!(scheme.row_focus, Rgb(0x28, 0x2c, 0x4a));
+    assert_eq!(scheme.row_focus_inactive, Rgb(0x23, 0x23, 0x27));
+    assert_eq!(scheme.surface, Rgb(0x16, 0x16, 0x19));
+    assert_eq!(scheme.accent, Rgb(0xa0, 0xaa, 0xff));
+    assert_eq!(scheme.ok, Rgb(0x7f, 0xbd, 0x9c));
+    assert_eq!(scheme.ok_dim, Rgb(0x74, 0xad, 0x8f));
+    assert_eq!(scheme.err, Rgb(0xdc, 0x94, 0x8e));
+    assert_eq!(scheme.idle, Rgb(0x4c, 0x4c, 0x54));
+    assert_eq!(scheme.paused, Rgb(0x9a, 0x9a, 0xa3));
+    assert_eq!(scheme.inactive_file, Rgb(0xa4, 0xa4, 0xac));
+    assert_eq!(scheme.inactive_dir, Rgb(0xbc, 0xbc, 0xc4));
+    assert_eq!(scheme.warn, Rgb(0xd0, 0xab, 0x6d));
     assert_eq!(scheme.syntax_keyword, Rgb(0xc4, 0xa3, 0xdd));
     assert_eq!(scheme.syntax_string, Rgb(0xa5, 0xc5, 0x8a));
     assert_eq!(scheme.syntax_number, Rgb(0xd9, 0xa0, 0x7c));
@@ -118,7 +118,7 @@ fn every_role_name_is_settable_and_listed_once() {
     let mut scheme = ColorScheme::dark();
     let mut seen = std::collections::HashSet::new();
 
-    assert_eq!(ColorScheme::ROLES.len(), 25);
+    assert_eq!(ColorScheme::ROLES.len(), 26);
     for role in ColorScheme::ROLES {
         assert!(seen.insert(role), "{role} is listed twice");
         assert!(scheme.role_mut(role).is_some(), "{role} cannot be set");
@@ -185,6 +185,7 @@ fn text_roles(scheme: &ColorScheme) -> [(&'static str, Rgb); 18] {
 
 fn assert_readable(scheme: &ColorScheme) {
     let grounds = [
+        ("window", scheme.window),
         ("bg", scheme.bg),
         ("surface", scheme.surface),
         ("row_focus", scheme.row_focus),
@@ -242,7 +243,7 @@ fn the_selected_row_is_more_visible_in_the_active_panel_than_in_the_other() {
 const STRONG_TEXT: f64 = 7.0;
 
 fn assert_text_at_least(scheme: &ColorScheme, needed: f64) {
-    let grounds = [scheme.bg, scheme.surface, scheme.row_focus, scheme.row_focus_inactive];
+    let grounds = [scheme.window, scheme.bg, scheme.surface, scheme.row_focus, scheme.row_focus_inactive];
     for (role, colour) in text_roles(scheme) {
         for ground in grounds {
             let ratio = colour.contrast(ground);
@@ -384,4 +385,11 @@ fn a_scheme_is_light_when_its_background_is_nearer_to_white_than_to_black() {
     assert!(on(Rgb(0xc0, 0xc0, 0xc0)));
     assert!(!on(Rgb(0x00, 0x00, 0x00)));
     assert!(!on(Rgb(0x30, 0x30, 0x40)));
+}
+
+#[test]
+fn the_window_sits_behind_the_panels() {
+    assert_eq!(ColorScheme::dark().window, Rgb(0x0b, 0x0b, 0x0d));
+    assert_eq!(ColorScheme::light().window, Rgb(0xef, 0xef, 0xf1));
+    assert_eq!(ColorScheme::high_contrast().window, Rgb(0x00, 0x00, 0x00));
 }
