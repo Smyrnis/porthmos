@@ -17,7 +17,7 @@ fn specific(settings: &window::Settings) -> Option<Point> {
 fn nothing_remembered_leaves_the_settings_alone() {
     let memory = WindowMemory::default();
 
-    let settings = memory.applied_to(WindowKind::Main, defaults());
+    let settings = memory.applied_to(defaults());
 
     assert_eq!(settings.size, Size::new(1100.0, 700.0));
     assert!(matches!(settings.position, window::Position::Default));
@@ -26,10 +26,10 @@ fn nothing_remembered_leaves_the_settings_alone() {
 #[test]
 fn a_remembered_size_and_position_replace_the_defaults() {
     let mut memory = WindowMemory::default();
-    memory.resized(WindowKind::Main, Size::new(900.0, 640.0));
-    memory.moved(WindowKind::Main, Point::new(120.0, 80.0));
+    memory.resized(Size::new(900.0, 640.0));
+    memory.moved(Point::new(120.0, 80.0));
 
-    let settings = memory.applied_to(WindowKind::Main, defaults());
+    let settings = memory.applied_to(defaults());
 
     assert_eq!(settings.size, Size::new(900.0, 640.0));
     assert_eq!(specific(&settings), Some(Point::new(120.0, 80.0)));
@@ -38,9 +38,9 @@ fn a_remembered_size_and_position_replace_the_defaults() {
 #[test]
 fn a_size_without_a_position_keeps_the_default_position() {
     let mut memory = WindowMemory::default();
-    memory.resized(WindowKind::Search, Size::new(800.0, 500.0));
+    memory.resized(Size::new(800.0, 500.0));
 
-    let settings = memory.applied_to(WindowKind::Search, defaults());
+    let settings = memory.applied_to(defaults());
 
     assert_eq!(settings.size, Size::new(800.0, 500.0));
     assert!(matches!(settings.position, window::Position::Default));
@@ -49,36 +49,24 @@ fn a_size_without_a_position_keeps_the_default_position() {
 #[test]
 fn a_position_without_a_size_keeps_the_default_size() {
     let mut memory = WindowMemory::default();
-    memory.moved(WindowKind::Search, Point::new(40.0, 60.0));
+    memory.moved(Point::new(40.0, 60.0));
 
-    let settings = memory.applied_to(WindowKind::Search, defaults());
+    let settings = memory.applied_to(defaults());
 
     assert_eq!(settings.size, Size::new(1100.0, 700.0));
     assert_eq!(specific(&settings), Some(Point::new(40.0, 60.0)));
 }
 
 #[test]
-fn each_window_kind_is_remembered_on_its_own() {
-    let mut memory = WindowMemory::default();
-    memory.resized(WindowKind::Main, Size::new(900.0, 600.0));
-    memory.resized(WindowKind::Search, Size::new(640.0, 480.0));
-
-    for (kind, expected) in [(WindowKind::Main, Size::new(900.0, 600.0)), (WindowKind::Search, Size::new(640.0, 480.0))]
-    {
-        assert_eq!(memory.applied_to(kind, defaults()).size, expected);
-    }
-}
-
-#[test]
 fn a_minimized_window_does_not_overwrite_what_was_remembered() {
     let mut memory = WindowMemory::default();
-    memory.resized(WindowKind::Main, Size::new(900.0, 600.0));
-    memory.moved(WindowKind::Main, Point::new(10.0, 20.0));
+    memory.resized(Size::new(900.0, 600.0));
+    memory.moved(Point::new(10.0, 20.0));
 
-    memory.resized(WindowKind::Main, Size::new(0.0, 0.0));
-    memory.moved(WindowKind::Main, Point::new(-32000.0, -32000.0));
+    memory.resized(Size::new(0.0, 0.0));
+    memory.moved(Point::new(-32000.0, -32000.0));
 
-    let settings = memory.applied_to(WindowKind::Main, defaults());
+    let settings = memory.applied_to(defaults());
     assert_eq!(settings.size, Size::new(900.0, 600.0));
     assert_eq!(specific(&settings), Some(Point::new(10.0, 20.0)));
 }
@@ -94,7 +82,7 @@ fn sizes_and_positions_that_are_not_plausible_are_never_recorded() {
         Size::new(20000.0, 600.0),
         Size::new(900.0, 20000.0),
     ] {
-        memory.resized(WindowKind::Main, size);
+        memory.resized(size);
     }
     for point in [
         Point::new(f32::NAN, 0.0),
@@ -102,7 +90,7 @@ fn sizes_and_positions_that_are_not_plausible_are_never_recorded() {
         Point::new(-20000.0, 0.0),
         Point::new(0.0, 20000.0),
     ] {
-        memory.moved(WindowKind::Main, point);
+        memory.moved(point);
     }
 
     assert_eq!(memory, WindowMemory::default());
@@ -111,10 +99,10 @@ fn sizes_and_positions_that_are_not_plausible_are_never_recorded() {
 #[test]
 fn the_edge_values_of_the_plausible_range_are_accepted() {
     let mut memory = WindowMemory::default();
-    memory.resized(WindowKind::Main, Size::new(100.0, 16384.0));
-    memory.moved(WindowKind::Main, Point::new(-16384.0, 16384.0));
+    memory.resized(Size::new(100.0, 16384.0));
+    memory.moved(Point::new(-16384.0, 16384.0));
 
-    let settings = memory.applied_to(WindowKind::Main, defaults());
+    let settings = memory.applied_to(defaults());
 
     assert_eq!(settings.size, Size::new(100.0, 16384.0));
     assert_eq!(specific(&settings), Some(Point::new(-16384.0, 16384.0)));
@@ -123,18 +111,18 @@ fn the_edge_values_of_the_plausible_range_are_accepted() {
 #[test]
 fn a_remembered_position_may_be_negative_for_a_monitor_left_of_the_first() {
     let mut memory = WindowMemory::default();
-    memory.moved(WindowKind::Main, Point::new(-1800.0, 40.0));
+    memory.moved(Point::new(-1800.0, 40.0));
 
-    assert_eq!(specific(&memory.applied_to(WindowKind::Main, defaults())), Some(Point::new(-1800.0, 40.0)));
+    assert_eq!(specific(&memory.applied_to(defaults())), Some(Point::new(-1800.0, 40.0)));
 }
 
 #[test]
 fn a_remembered_size_never_goes_below_the_windows_own_minimum() {
     let mut memory = WindowMemory::default();
-    memory.resized(WindowKind::Main, Size::new(200.0, 150.0));
+    memory.resized(Size::new(200.0, 150.0));
     let base = window::Settings { min_size: Some(Size::new(480.0, 320.0)), ..defaults() };
 
-    let settings = memory.applied_to(WindowKind::Main, base);
+    let settings = memory.applied_to(base);
 
     assert_eq!(settings.size, Size::new(480.0, 320.0));
 }
@@ -143,9 +131,8 @@ fn a_remembered_size_never_goes_below_the_windows_own_minimum() {
 fn saving_then_loading_gives_back_the_same_memory() {
     let dir = tempfile::tempdir().unwrap();
     let mut memory = WindowMemory::default();
-    memory.resized(WindowKind::Main, Size::new(900.5, 640.0));
-    memory.moved(WindowKind::Main, Point::new(-120.0, 80.0));
-    memory.resized(WindowKind::Search, Size::new(640.0, 480.0));
+    memory.resized(Size::new(900.5, 640.0));
+    memory.moved(Point::new(-120.0, 80.0));
 
     memory.save(&file_in(dir.path())).unwrap();
     let loaded = WindowMemory::load(&file_in(dir.path()));
@@ -182,17 +169,12 @@ fn a_broken_file_is_set_aside_with_a_warning_and_gives_an_empty_memory() {
 fn values_that_are_not_plausible_in_the_file_are_dropped_on_load() {
     let dir = tempfile::tempdir().unwrap();
     let file = file_in(dir.path());
-    std::fs::write(
-        &file,
-        "[main]\nwidth = 0.0\nheight = 0.0\nx = -32000.0\ny = -32000.0\n\n[search]\nwidth = 640.0\nheight = 480.0\n",
-    )
-    .unwrap();
+    std::fs::write(&file, "[main]\nwidth = 0.0\nheight = 0.0\nx = -32000.0\ny = -32000.0\n").unwrap();
 
     let loaded = WindowMemory::load(&file);
 
-    assert_eq!(loaded.memory.applied_to(WindowKind::Main, defaults()).size, Size::new(1100.0, 700.0));
-    assert!(matches!(loaded.memory.applied_to(WindowKind::Main, defaults()).position, window::Position::Default));
-    assert_eq!(loaded.memory.applied_to(WindowKind::Search, defaults()).size, Size::new(640.0, 480.0));
+    assert_eq!(loaded.memory.applied_to(defaults()).size, Size::new(1100.0, 700.0));
+    assert!(matches!(loaded.memory.applied_to(defaults()).position, window::Position::Default));
 }
 
 #[test]
@@ -204,7 +186,7 @@ fn unknown_fields_in_the_file_do_not_break_loading() {
     let loaded = WindowMemory::load(&file);
 
     assert_eq!(loaded.warning, None);
-    assert_eq!(loaded.memory.applied_to(WindowKind::Main, defaults()).size, Size::new(900.0, 600.0));
+    assert_eq!(loaded.memory.applied_to(defaults()).size, Size::new(900.0, 600.0));
 }
 
 #[test]
@@ -227,10 +209,10 @@ fn the_saved_file_is_private_to_the_user() {
 #[test]
 fn a_maximized_window_is_remembered_beside_its_normal_size() {
     let mut memory = WindowMemory::default();
-    memory.resized(WindowKind::Main, Size::new(900.0, 640.0));
-    memory.maximized(WindowKind::Main, true);
+    memory.resized(Size::new(900.0, 640.0));
+    memory.maximized(true);
 
-    let settings = memory.applied_to(WindowKind::Main, defaults());
+    let settings = memory.applied_to(defaults());
 
     assert!(settings.maximized);
     assert_eq!(settings.size, Size::new(900.0, 640.0));
@@ -238,31 +220,22 @@ fn a_maximized_window_is_remembered_beside_its_normal_size() {
 
 #[test]
 fn nothing_remembered_does_not_maximize() {
-    let settings = WindowMemory::default().applied_to(WindowKind::Main, defaults());
+    let settings = WindowMemory::default().applied_to(defaults());
 
     assert!(!settings.maximized);
-}
-
-#[test]
-fn the_maximized_state_belongs_to_its_own_window_kind() {
-    let mut memory = WindowMemory::default();
-    memory.maximized(WindowKind::Search, true);
-
-    assert!(!memory.applied_to(WindowKind::Main, defaults()).maximized);
-    assert!(memory.applied_to(WindowKind::Search, defaults()).maximized);
 }
 
 #[test]
 fn the_maximized_state_survives_saving_and_loading() {
     let dir = tempfile::tempdir().unwrap();
     let mut memory = WindowMemory::default();
-    memory.maximized(WindowKind::Main, true);
+    memory.maximized(true);
 
     memory.save(&file_in(dir.path())).unwrap();
     let loaded = WindowMemory::load(&file_in(dir.path()));
 
     assert_eq!(loaded.memory, memory);
-    assert!(loaded.memory.applied_to(WindowKind::Main, defaults()).maximized);
+    assert!(loaded.memory.applied_to(defaults()).maximized);
 }
 
 #[test]
@@ -272,18 +245,23 @@ fn a_file_without_the_maximized_key_loads_as_not_maximized() {
 
     let loaded = WindowMemory::load(&file_in(dir.path()));
 
-    assert!(!loaded.memory.applied_to(WindowKind::Main, defaults()).maximized);
+    assert!(!loaded.memory.applied_to(defaults()).maximized);
 }
 
 #[test]
-fn a_file_that_still_has_removed_windows_loads_the_rest() {
+fn an_old_window_memory_with_other_windows_still_loads() {
     let folder = tempfile::tempdir().unwrap();
     let file = file_in(folder.path());
-    std::fs::write(&file, "[settings]\nwidth = 500.0\nheight = 400.0\n\n[connections]\nwidth = 700.0\nheight = 450.0\n\n[search]\nwidth = 640.0\nheight = 480.0\n")
-        .unwrap();
+    let old = ["main", "settings", "connections", "search"]
+        .map(|window| format!("[{window}]\nwidth = 900.0\nheight = 600.0\nx = 10.0\ny = 20.0\n"))
+        .join("\n");
+    std::fs::write(&file, old).unwrap();
 
     let loaded = WindowMemory::load(&file);
 
     assert!(loaded.warning.is_none());
-    assert_eq!(loaded.memory.applied_to(WindowKind::Search, defaults()).size, Size::new(640.0, 480.0));
+    let settings = loaded.memory.applied_to(defaults());
+    assert_eq!(settings.size, Size::new(900.0, 600.0));
+    assert_eq!(specific(&settings), Some(Point::new(10.0, 20.0)));
+    assert!(file.exists());
 }

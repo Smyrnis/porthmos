@@ -18,7 +18,7 @@ impl App {
             return Task::none();
         }
         self.modals.push(Modal::ConfirmQuit { transfers, edits });
-        window::gain_focus(self.windows.main())
+        window::gain_focus(self.main_window)
     }
 
     pub(in crate::app) fn begin_close(&mut self) -> Task<Message> {
@@ -32,9 +32,7 @@ impl App {
             job.staging.remove();
         }
         let core = self.core.clone();
-        let shutdown = Task::perform(runtime::shut_down(core, runtime::SHUTDOWN_BOUND), |()| Message::ShutdownFinished);
-        let closing = self.windows.secondary().into_iter().map(window::close);
-        Task::batch(closing.chain(std::iter::once(shutdown)))
+        Task::perform(runtime::shut_down(core, runtime::SHUTDOWN_BOUND), |()| Message::ShutdownFinished)
     }
 }
 

@@ -5,7 +5,7 @@ use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, text_button};
 use super::spacing::{DIALOG_GAP, DIALOG_PADDING, SM};
-use super::{bold_label, filled, hairline_across, label};
+use super::{filled, hairline_across, label, page_title};
 use crate::app::{App, Message};
 use crate::geometry::ROW_HEIGHT;
 use crate::icons;
@@ -87,16 +87,16 @@ fn body<'a>(app: &'a App, state: &'a SearchState) -> Element<'a, Message> {
         .style(crate::view::scroll::style(palette))
         .id(App::search_list_id())
         .width(Length::Fill)
-        .height(Length::Fixed(search_list_height(app.search_window_size(), state.preview_enabled())));
+        .height(Length::Fill);
     let open = state.selected().is_some().then_some(Message::SearchOpenPressed);
     let title = row![
-        bold_label(tr("Search"), palette.fg_bright),
+        page_title(tr("Search"), palette),
         container(label(state.scope_text(&app.search_place()), palette.fg_dim)).width(Length::Fill).clip(true)
     ]
     .spacing(DIALOG_GAP)
     .align_y(Alignment::Center);
     let mut body = column![title, hairline_across(palette), input, results].spacing(DIALOG_GAP);
-    if let Some(height) = search_preview_pane_height(app.search_window_size(), state.preview_enabled()) {
+    if let Some(height) = search_preview_pane_height(app.search_page_size(), state.preview_enabled()) {
         let pane = match state.preview() {
             Some(preview) => super::preview::pane(app, preview, height),
             None => container(space()).width(Length::Fill).height(Length::Fixed(height)).into(),
@@ -116,15 +116,9 @@ fn body<'a>(app: &'a App, state: &'a SearchState) -> Element<'a, Message> {
         .into()
 }
 
-pub fn window(app: &App) -> Option<Element<'_, Message>> {
+pub fn page(app: &App) -> Option<Element<'_, Message>> {
     let state = app.search_state()?;
-    let ground = app.palette().bg;
-    let content = container(body(app, state))
-        .padding(DIALOG_PADDING)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(filled(ground));
-    Some(content.into())
+    Some(container(body(app, state)).padding(DIALOG_PADDING).width(Length::Fill).height(Length::Fill).into())
 }
 
 #[cfg(test)]

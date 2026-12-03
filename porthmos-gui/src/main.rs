@@ -61,7 +61,6 @@ mod tunnels_view;
 mod update_view;
 mod view;
 mod window_memory;
-mod windows;
 mod workspace;
 
 fn main() -> Result<()> {
@@ -123,7 +122,7 @@ fn run_window() -> Result<()> {
         app.warn(warning);
     }
     app.set_state_dir(state_dir);
-    let main_settings = remembered.memory.applied_to(windows::WindowKind::Main, main_window::settings());
+    let main_settings = remembered.memory.applied_to(main_window::settings());
     app.set_window_size(main_settings.size);
     let (main_id, open_main) = iced::window::open(main_settings);
     let mut app = app.with_main_window(main_id);

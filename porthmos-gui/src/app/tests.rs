@@ -3855,7 +3855,7 @@ fn a_disabled_menu_item_does_nothing_when_delivered() {
 }
 
 fn tab_task_units(harness: &mut Harness, modifiers: Modifiers) -> usize {
-    let window = harness.key_target();
+    let window = harness.main_id();
     let key = Key::Named(Named::Tab);
     let press = KeyPress { key: key.clone(), modified_key: key, modifiers, text: None };
     harness.app.update(Message::WindowKey(window, press)).units()

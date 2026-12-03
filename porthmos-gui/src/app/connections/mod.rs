@@ -1,6 +1,6 @@
+use iced::Task;
 use iced::keyboard;
 use iced::widget::{Id, operation};
-use iced::{Task, window};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionSource;
 use porthmos_core::{Command, ConnectionState, SessionId, Severity};
@@ -12,7 +12,6 @@ use crate::drawer::TerminalSource;
 use crate::modal::Modal;
 use crate::shortcuts::KeyPress;
 use crate::view::tunnel_list::stoppable;
-use crate::windows::WindowKind;
 use crate::workspace::Workspace;
 
 impl App {
@@ -44,13 +43,6 @@ impl App {
             self.push_notice(Severity::Info, tr("Save or cancel the open page first"));
         }
         unfinished
-    }
-
-    pub(in crate::app) fn focus_new_window(&mut self, id: window::Id) -> Task<Message> {
-        match self.windows.kind_of(id) {
-            Some(WindowKind::Search) => operation::focus(App::search_input_id()),
-            _ => Task::none(),
-        }
     }
 
     pub(in crate::app) fn request_disconnect(&mut self, session: SessionId) {
@@ -163,6 +155,7 @@ impl App {
         if !self.connect_profile(&name) {
             return;
         }
+        self.close_search();
         if switching {
             self.back_to_files();
         } else {

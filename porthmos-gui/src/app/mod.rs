@@ -55,7 +55,7 @@ use crate::tools::Tool;
 use crate::transfers::{QueuePane, RowButton, TransferState, transfer_command};
 use crate::update_view::UpdateView;
 use crate::view::rail::Rail;
-use crate::windows::Windows;
+use crate::window_memory::WindowMemory;
 use crate::workspace::Workspace;
 
 const PERMISSION_BITS: u32 = 0o7777;
@@ -114,7 +114,6 @@ pub enum Message {
     Core(Event),
     CloseRequested,
     WindowCloseRequested(window::Id),
-    WindowClosed(window::Id),
     WindowKey(window::Id, KeyPress),
     WindowSized(window::Id, Size),
     WindowMoved(window::Id, Point),
@@ -122,7 +121,6 @@ pub enum Message {
     WindowMoveSettled(window::Id, Point, bool),
     FromWindow(window::Id, Box<Message>),
     MainWindowOpened,
-    WindowOpened(window::Id),
     ShutdownFinished,
     ModifiersChanged(keyboard::Modifiers),
     PanelClicked(PanelSide, usize),
@@ -475,7 +473,8 @@ pub struct App {
     agent: agent::AgentPanel,
     workspace: Workspace,
     side_wanted: bool,
-    windows: Windows,
+    main_window: window::Id,
+    window_memory: WindowMemory,
     window_memory_file: Option<PathBuf>,
     reopen_offer: Vec<String>,
     settings_state: Option<SettingsState>,
@@ -575,7 +574,8 @@ impl App {
             agent: agent::AgentPanel::default(),
             workspace: Workspace::default(),
             side_wanted: true,
-            windows: Windows::new(window::Id::unique(), Size::new(1100.0, 700.0)),
+            main_window: window::Id::unique(),
+            window_memory: WindowMemory::default(),
             window_memory_file: None,
             reopen_offer: Vec::new(),
             settings_state: None,
@@ -852,7 +852,7 @@ impl App {
 
     pub fn native_task(&self) -> Task<Message> {
         let sender = self.desktop_sender.clone();
-        window::run(self.windows.main(), move |window| native::attach(window, sender).map(Arc::new))
+        window::run(self.main_window, move |window| native::attach(window, sender).map(Arc::new))
             .map(Message::NativeAttached)
     }
 
@@ -1344,8 +1344,9 @@ impl App {
             }
         };
         self.show_next_conflict();
-        let left_a_page = matches!(workspace_before, Workspace::Connections | Workspace::Settings)
+        let left_a_page = matches!(workspace_before, Workspace::Connections | Workspace::Settings | Workspace::Search)
             && self.workspace != workspace_before
+            && self.workspace != Workspace::Search
             && self.tool.is_none()
             && self.modals.is_empty()
             && !self.history_has_keys();
@@ -1360,7 +1361,7 @@ impl App {
             return task;
         }
         let task = match self.modals.front() {
-            Some(Modal::Question(_)) => Task::batch([task, window::gain_focus(self.windows.main())]),
+            Some(Modal::Question(_)) => Task::batch([task, window::gain_focus(self.main_window)]),
             _ => task,
         };
         let focus = match self.modals.front() {
@@ -1379,10 +1380,9 @@ impl App {
         let before = self.shown();
         match message {
             Message::Core(event) => {
-                let search_closed = match &event {
-                    Event::Disconnected { session, .. } => self.close_search_on(Location::Session(*session)),
-                    _ => Task::none(),
-                };
+                if let Event::Disconnected { session, .. } = &event {
+                    self.close_search_on(Location::Session(*session));
+                }
                 let typed_before = self.path_edit.as_ref().map(|edit| edit.text.clone());
                 self.apply(event);
                 let cursor = match &self.path_edit {
@@ -1391,11 +1391,10 @@ impl App {
                     }
                     _ => Task::none(),
                 };
-                return Task::batch([search_closed, self.reveal_focused(), self.resync_scroll(&before), cursor]);
+                return Task::batch([self.reveal_focused(), self.resync_scroll(&before), cursor]);
             }
             Message::CloseRequested => return self.request_close(),
             Message::WindowCloseRequested(id) => return self.window_close_requested(id),
-            Message::WindowClosed(id) => return self.window_closed(id),
             Message::WindowKey(id, press) => return self.window_key(id, press),
             Message::WindowSized(id, size) => return self.window_sized(id, size),
             Message::WindowMoved(id, position) => return self.window_moved(id, position),
@@ -1410,7 +1409,6 @@ impl App {
                 self.core.send(Command::ListProfiles);
                 return self.native_task();
             }
-            Message::WindowOpened(id) => return self.focus_new_window(id),
             Message::ShutdownFinished => return iced::exit(),
             Message::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers;
@@ -2528,6 +2526,9 @@ impl App {
         if self.workspace == Workspace::Settings {
             return self.settings_page_key(&press);
         }
+        if self.workspace == Workspace::Search {
+            return self.search_page_key(&press);
+        }
         if self.history_has_keys() {
             return self.history_key(&press);
         }
@@ -2860,7 +2861,6 @@ impl App {
             window::resize_events().map(|(id, size)| Message::WindowSized(id, size)),
             event::listen_with(|event, _, window| match event {
                 iced::Event::Window(window::Event::Moved(position)) => Some(Message::WindowMoved(window, position)),
-                iced::Event::Window(window::Event::Closed) => Some(Message::WindowClosed(window)),
                 _ => None,
             }),
             self.pointer_subscription(),
@@ -2911,7 +2911,7 @@ mod properties;
 mod quick_connect;
 mod quit;
 mod reopen;
-mod search_window;
+mod search;
 mod services;
 mod settings;
 mod snippets;

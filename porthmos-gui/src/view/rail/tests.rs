@@ -25,3 +25,8 @@ fn every_rail_item_has_a_title() {
         assert!(!rail.title().is_empty() && !rail.title().starts_with("gui."), "{rail:?}");
     }
 }
+
+#[test]
+fn no_rail_item_is_marked_while_search_is_shown() {
+    assert!(Rail::ALL.iter().all(|rail| rail.view() != Some(Workspace::Search)));
+}

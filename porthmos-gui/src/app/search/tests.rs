@@ -7,6 +7,8 @@ use crate::menus::MoreItem;
 use crate::search::SearchStatus;
 use crate::shortcuts::KeyPress;
 use crate::testing::Harness;
+use crate::view::rail::Rail;
+use crate::workspace::Workspace;
 
 use super::super::*;
 
@@ -19,17 +21,12 @@ fn press_in(harness: &mut Harness, window: iced::window::Id, key: Key, modifiers
 }
 
 fn press(harness: &mut Harness, key: Key, modifiers: Modifiers) {
-    let window = harness.search_id().unwrap_or(harness.main_id());
+    let window = harness.main_id();
     press_in(harness, window, key, modifiers);
 }
 
 fn named(harness: &mut Harness, key: Named) {
     press(harness, Key::Named(key), Modifiers::empty());
-}
-
-fn named_in_main(harness: &mut Harness, key: Named) {
-    let window = harness.main_id();
-    press_in(harness, window, Key::Named(key), Modifiers::empty());
 }
 
 fn ctrl(harness: &mut Harness, character: &str) {
@@ -72,7 +69,7 @@ fn search_failed(harness: &mut Harness, message: &str) {
 }
 
 fn search_state(harness: &Harness) -> &crate::search::SearchState {
-    harness.app.search_state().expect("the search window has state")
+    harness.app.search_state().expect("search has state")
 }
 
 fn remote_harness() -> Harness {
@@ -174,25 +171,36 @@ fn arrow_keys_move_the_result_selection_not_the_panel_cursor() {
 }
 
 #[test]
-fn results_arrive_and_enter_reveals_the_result_and_keeps_the_window_open() {
-    let mut harness = Harness::new();
-    open_search(&mut harness);
-    search(&mut harness, "a");
-    harness.sent();
-    found(&mut harness, "/home/tester/deep/a.txt");
+fn opening_a_result_shows_it_in_files() {
+    for open in [
+        |harness: &mut Harness| named(harness, Named::Enter),
+        |harness: &mut Harness| press(harness, Key::Named(Named::Enter), Modifiers::SHIFT),
+        |harness: &mut Harness| harness.press(Message::SearchRowActivated(0)),
+        |harness: &mut Harness| harness.press(Message::SearchOpenPressed),
+    ] {
+        let mut harness = Harness::new();
+        open_search(&mut harness);
+        search(&mut harness, "a");
+        found(&mut harness, "/home/tester/deep/a.txt");
+        harness.sent();
 
-    named(&mut harness, Named::Enter);
+        open(&mut harness);
 
-    assert!(harness.app.search_state().is_some());
-    let sent = harness.sent();
-    assert!(!sent.contains(&Command::CancelSearch), "{sent:?}");
-    assert!(
-        sent.contains(&Command::Reveal { location: Location::Local, path: VfsPath::new("/home/tester/deep/a.txt") })
-    );
+        assert_eq!(harness.app.workspace(), Workspace::Files);
+        assert!(harness.app.search_state().is_none());
+        let sent = harness.sent();
+        assert!(sent.contains(&Command::CancelSearch), "{sent:?}");
+        assert!(
+            sent.contains(&Command::Reveal {
+                location: Location::Local,
+                path: VfsPath::new("/home/tester/deep/a.txt")
+            })
+        );
+    }
 }
 
 #[test]
-fn enter_with_no_result_keeps_the_window_open_and_sends_nothing() {
+fn enter_with_no_result_stays_on_search_and_sends_nothing() {
     let mut harness = Harness::new();
     open_search(&mut harness);
 
@@ -213,7 +221,6 @@ fn double_clicking_a_row_opens_that_result() {
 
     harness.press(Message::SearchRowActivated(1));
 
-    assert!(harness.app.search_state().is_some());
     assert!(
         harness
             .sent()
@@ -234,65 +241,6 @@ fn pressing_a_row_selects_it_and_the_open_button_opens_it() {
     assert_eq!(search_state(&harness).selected().unwrap().name, "a2");
     harness.press(Message::SearchOpenPressed);
 
-    assert!(harness.app.search_state().is_some());
-}
-
-fn enter_in_search(harness: &mut Harness, modifiers: Modifiers) -> usize {
-    let id = harness.search_id().unwrap();
-    let key = Key::Named(Named::Enter);
-    let press = KeyPress { key: key.clone(), modified_key: key, modifiers, text: None };
-    harness.app.update(Message::WindowKey(id, press)).units()
-}
-
-fn searched_with_a_selected_result() -> Harness {
-    let mut harness = Harness::new();
-    open_search(&mut harness);
-    search(&mut harness, "a");
-    found(&mut harness, "/home/tester/x/a1");
-    harness.sent();
-    harness
-}
-
-#[test]
-fn enter_shows_the_result_and_raises_the_main_window() {
-    let mut harness = searched_with_a_selected_result();
-
-    let units = enter_in_search(&mut harness, Modifiers::empty());
-
-    assert_eq!(units, 1);
-    assert!(
-        harness
-            .sent()
-            .contains(&Command::Reveal { location: Location::Local, path: VfsPath::new("/home/tester/x/a1") })
-    );
-}
-
-#[test]
-fn shift_enter_shows_the_result_without_raising_the_main_window() {
-    let mut harness = searched_with_a_selected_result();
-
-    let units = enter_in_search(&mut harness, Modifiers::SHIFT);
-
-    assert_eq!(units, 0);
-    assert!(
-        harness
-            .sent()
-            .contains(&Command::Reveal { location: Location::Local, path: VfsPath::new("/home/tester/x/a1") })
-    );
-    assert!(harness.app.search_state().is_some());
-}
-
-#[test]
-fn shift_enter_lets_the_next_result_be_shown_straight_after() {
-    let mut harness = searched_with_a_selected_result();
-    found(&mut harness, "/home/tester/y/a2");
-    harness.sent();
-
-    enter_in_search(&mut harness, Modifiers::SHIFT);
-    harness.sent();
-    named(&mut harness, Named::ArrowDown);
-    enter_in_search(&mut harness, Modifiers::SHIFT);
-
     assert!(
         harness
             .sent()
@@ -310,7 +258,7 @@ fn esc_closes_and_cancels_the_search() {
     named(&mut harness, Named::Escape);
 
     assert!(harness.app.search_state().is_none());
-    assert!(harness.search_id().is_none());
+    assert_eq!(harness.app.workspace(), Workspace::Files);
     assert_eq!(harness.sent(), vec![Command::CancelSearch]);
 }
 
@@ -322,7 +270,7 @@ fn the_close_button_closes_and_cancels_the_search() {
     harness.press(Message::SearchClosed);
 
     assert!(harness.app.search_state().is_none());
-    assert!(harness.search_id().is_none());
+    assert_eq!(harness.app.workspace(), Workspace::Files);
     assert_eq!(harness.sent(), vec![Command::CancelSearch]);
 }
 
@@ -406,27 +354,14 @@ fn searching_a_remote_panel_lists_in_that_session() {
 }
 
 #[test]
-fn disconnecting_the_searched_session_closes_the_window() {
+fn disconnecting_the_searched_session_closes_the_search() {
     let mut harness = remote_harness();
     ctrl(&mut harness, "f");
 
     harness.feed(Event::Disconnected { session: 1, name: "alpha".to_string() });
 
     assert!(harness.app.search_state().is_none());
-    assert!(harness.search_id().is_none());
-}
-
-#[test]
-fn menus_and_row_presses_stay_available_while_the_search_window_is_open() {
-    let mut harness = remote_harness();
-    named_in_main(&mut harness, Named::Tab);
-    harness.sent();
-    open_search(&mut harness);
-
-    assert!(harness.app.menus_allowed());
-    harness.app.press_row(PanelSide::Remote, 0);
-
-    assert_eq!(harness.app.active_side(), PanelSide::Remote);
+    assert_eq!(harness.app.workspace(), Workspace::Files);
 }
 
 #[test]
@@ -687,10 +622,10 @@ fn moving_the_selection_resets_the_pane_scroll() {
 fn the_search_view_builds_for_every_state_of_the_pane() {
     let mut harness = previewing_harness();
     open_search(&mut harness);
-    drop(harness.app.view_of(harness.search_id().unwrap()));
+    drop(harness.app.view_of(harness.main_id()));
     search(&mut harness, "a");
     found(&mut harness, "/data/a.txt");
-    drop(harness.app.view_of(harness.search_id().unwrap()));
+    drop(harness.app.view_of(harness.main_id()));
     let (request_id, _) = hints(harness.sent()).remove(0);
     let text = std::sync::Arc::new(porthmos_core::preview::Preview {
         size: Some(12),
@@ -700,100 +635,70 @@ fn the_search_view_builds_for_every_state_of_the_pane() {
         colours: None,
     });
     harness.feed(Event::PreviewReady { request_id, name: "a.txt".to_string(), result: Ok(text) });
-    drop(harness.app.view_of(harness.search_id().unwrap()));
+    drop(harness.app.view_of(harness.main_id()));
     let request_id = current_search(&harness);
     harness.feed(Event::SearchFound { request_id, entry: Entry { is_dir: true, ..hit("/data/sub") } });
     named(&mut harness, Named::ArrowDown);
-    drop(harness.app.view_of(harness.search_id().unwrap()));
+    drop(harness.app.view_of(harness.main_id()));
     harness.feed(Event::PreviewReady { request_id, name: "a.txt".to_string(), result: Err("denied".into()) });
-    drop(harness.app.view_of(harness.search_id().unwrap()));
-}
-
-fn search_windows(harness: &Harness) -> usize {
-    usize::from(harness.search_id().is_some())
-}
-
-fn resize_search(harness: &mut Harness, size: iced::Size) {
-    let id = harness.search_id().expect("the search window is open");
-    harness.press(Message::WindowSized(id, size));
+    drop(harness.app.view_of(harness.main_id()));
 }
 
 #[test]
-fn the_action_opens_one_window_with_state_for_the_active_panel() {
+fn search_opens_in_the_main_window() {
     let mut harness = Harness::new();
 
     harness.press(Message::ActionRequested(Action::Search));
 
-    assert_eq!(search_windows(&harness), 1);
+    assert_eq!(harness.app.workspace(), Workspace::Search);
     assert_eq!(search_state(&harness).location(), Location::Local);
     assert_eq!(search_state(&harness).root(), &harness.start_folder());
+    drop(harness.app.view_of(harness.main_id()));
 }
 
 #[test]
-fn opening_search_again_raises_the_window_and_keeps_the_pattern() {
+fn opening_search_again_focuses_the_input_and_keeps_the_pattern() {
     let mut harness = Harness::new();
     open_search(&mut harness);
     search(&mut harness, "abc");
-    let id = harness.search_id();
     harness.sent();
 
     let units = harness.app.update(Message::ActionRequested(Action::Search)).units();
 
-    assert_eq!(units, 2);
-    assert_eq!(harness.search_id(), id);
+    assert_eq!(units, 1);
     assert_eq!(search_state(&harness).pattern(), "abc");
     assert!(harness.sent().is_empty());
 }
 
 #[test]
-fn opening_search_again_after_the_panel_moved_keeps_the_search() {
+fn opening_search_again_keeps_the_place_it_started_in() {
     let mut harness = remote_harness();
     ctrl(&mut harness, "f");
     search(&mut harness, "a");
-    let id = harness.search_id();
-    named_in_main(&mut harness, Named::Tab);
     harness.sent();
 
     ctrl(&mut harness, "f");
 
-    assert_eq!(harness.search_id(), id);
     assert_eq!(search_state(&harness).location(), Location::Session(1));
     assert_eq!(search_state(&harness).pattern(), "a");
     assert!(harness.sent().is_empty());
 }
 
 #[test]
-fn the_window_close_request_closes_it_like_escape() {
+fn reopening_after_a_close_starts_clean() {
     let mut harness = Harness::new();
     open_search(&mut harness);
     search(&mut harness, "a");
-    harness.sent();
-    let id = harness.search_id().unwrap();
-
-    harness.press(Message::WindowCloseRequested(id));
-
-    assert!(harness.app.search_state().is_none());
-    assert!(harness.search_id().is_none());
-    assert_eq!(harness.sent(), vec![Command::CancelSearch]);
-}
-
-#[test]
-fn reopening_after_a_close_starts_clean_in_a_new_window() {
-    let mut harness = Harness::new();
-    open_search(&mut harness);
-    search(&mut harness, "a");
-    let first = harness.search_id();
     named(&mut harness, Named::Escape);
 
     open_search(&mut harness);
 
-    assert_ne!(harness.search_id(), first);
     assert_eq!(search_state(&harness).pattern(), "");
     assert_eq!(harness.app.search_scroll(), 0.0);
 }
 
 #[test]
-fn keys_in_the_search_window_do_not_reach_the_main_window() {
+fn file_keys_do_nothing_while_search_is_shown() {
     let mut harness = Harness::new();
     let folder = harness.start_folder();
     harness.feed(Event::Listed {
@@ -806,28 +711,18 @@ fn keys_in_the_search_window_do_not_reach_the_main_window() {
 
     named(&mut harness, Named::ArrowDown);
     named(&mut harness, Named::F7);
+    named(&mut harness, Named::F5);
+    named(&mut harness, Named::Delete);
+    named(&mut harness, Named::Tab);
 
     assert_eq!(harness.app.local().panel.cursor(), cursor);
+    assert_eq!(harness.app.active_side(), PanelSide::Local);
     assert!(harness.app.modal().is_none());
+    assert!(harness.sent().is_empty());
 }
 
 #[test]
-fn keys_in_the_main_window_do_not_move_the_search_selection_or_close_it() {
-    let mut harness = Harness::new();
-    open_search(&mut harness);
-    search(&mut harness, "a");
-    found(&mut harness, "/home/tester/a1");
-    found(&mut harness, "/home/tester/a2");
-
-    named_in_main(&mut harness, Named::ArrowDown);
-    named_in_main(&mut harness, Named::Escape);
-
-    assert_eq!(search_state(&harness).selected().unwrap().name, "a1");
-    assert_eq!(search_windows(&harness), 1);
-}
-
-#[test]
-fn preview_answers_after_the_window_closed_are_ignored() {
+fn preview_answers_after_search_closed_are_ignored() {
     let mut harness = previewing_harness();
     open_search(&mut harness);
     search(&mut harness, "a");
@@ -847,11 +742,11 @@ fn opening_another_tool_leaves_search_open_and_sends_no_cancel() {
     search(&mut harness, "a");
     harness.sent();
 
-    harness.app.open_bookmarks();
+    ctrl(&mut harness, "p");
 
-    assert!(matches!(harness.app.tool(), Some(crate::tools::Tool::Bookmarks(_))));
+    assert!(matches!(harness.app.tool(), Some(crate::tools::Tool::Palette(_))));
     assert!(harness.app.search_state().is_some());
-    assert!(harness.sent().is_empty());
+    assert!(!harness.sent().contains(&Command::CancelSearch));
 }
 
 #[test]
@@ -866,15 +761,14 @@ fn opening_search_leaves_another_tool_open() {
 }
 
 #[test]
-fn the_list_viewport_follows_the_search_window_size_not_the_main_one() {
+fn a_short_window_scrolls_the_selection_sooner() {
     let mut harness = Harness::new();
+    harness.resize(iced::Size::new(720.0, 420.0));
     open_search(&mut harness);
     search(&mut harness, "a");
     for index in 0..60 {
         found(&mut harness, &format!("/home/tester/a{index}"));
     }
-    harness.resize(iced::Size::new(1600.0, 1600.0));
-    resize_search(&mut harness, iced::Size::new(720.0, 360.0));
 
     for _ in 0..15 {
         named(&mut harness, Named::ArrowDown);
@@ -884,14 +778,14 @@ fn the_list_viewport_follows_the_search_window_size_not_the_main_one() {
 }
 
 #[test]
-fn a_tall_search_window_shows_more_rows_before_scrolling() {
+fn a_tall_window_shows_more_rows_before_scrolling() {
     let mut harness = Harness::new();
+    harness.resize(iced::Size::new(1100.0, 1600.0));
     open_search(&mut harness);
     search(&mut harness, "a");
     for index in 0..60 {
         found(&mut harness, &format!("/home/tester/a{index}"));
     }
-    resize_search(&mut harness, iced::Size::new(720.0, 1600.0));
 
     for _ in 0..15 {
         named(&mut harness, Named::ArrowDown);
@@ -901,35 +795,12 @@ fn a_tall_search_window_shows_more_rows_before_scrolling() {
 }
 
 #[test]
-fn a_new_search_window_focuses_its_input() {
+fn opening_search_focuses_its_input() {
     let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(Action::Search));
-    let id = harness.search_id().unwrap();
 
-    let units = harness.app.update(Message::WindowOpened(id)).units();
+    let units = harness.app.update(Message::ActionRequested(Action::Search)).units();
 
     assert_eq!(units, 1);
-}
-
-#[test]
-fn opening_a_result_raises_the_main_window_and_keeps_the_search_window_selected() {
-    let mut harness = Harness::new();
-    open_search(&mut harness);
-    search(&mut harness, "a");
-    found(&mut harness, "/home/tester/deep/a.txt");
-    let id = harness.search_id().unwrap();
-    let press = KeyPress {
-        key: Key::Named(Named::Enter),
-        modified_key: Key::Named(Named::Enter),
-        modifiers: Modifiers::empty(),
-        text: None,
-    };
-
-    let units = harness.app.update(Message::WindowKey(id, press)).units();
-
-    assert_eq!(units, 1);
-    assert_eq!(search_state(&harness).selected().unwrap().name, "a.txt");
-    assert_eq!(harness.search_id(), Some(id));
 }
 
 #[test]
@@ -988,7 +859,7 @@ fn search_work_cancels_only_the_pane_slot_never_the_preview_tool() {
     open_preview_tool(&mut harness);
 
     search(&mut harness, "b");
-    named(&mut harness, Named::Escape);
+    harness.press(Message::SearchClosed);
 
     let sent = harness.sent();
     assert!(!sent.contains(&Command::CancelPreview { slot: PreviewSlot::Tool }), "{sent:?}");
@@ -1009,7 +880,7 @@ fn opening_and_closing_the_preview_tool_leaves_the_search_pane_alone() {
 }
 
 fn typed_in_search(harness: &mut Harness, text: &str, modifiers: Modifiers) -> usize {
-    let id = harness.search_id().unwrap();
+    let id = harness.main_id();
     let key = Key::Character(text.into());
     let press = KeyPress { key: key.clone(), modified_key: key, modifiers, text: Some(text.to_string()) };
     harness.app.update(Message::WindowKey(id, press)).units()
@@ -1038,7 +909,7 @@ fn a_character_that_reaches_the_window_unfocused_is_added_to_the_pattern_and_ref
 }
 
 #[test]
-fn a_shortcut_in_the_search_window_adds_no_text() {
+fn a_shortcut_on_the_search_page_adds_no_text() {
     let mut harness = Harness::new();
     open_search(&mut harness);
     search(&mut harness, "ab");
@@ -1047,7 +918,7 @@ fn a_shortcut_in_the_search_window_adds_no_text() {
     let units = typed_in_search(&mut harness, "f", Modifiers::CTRL);
 
     assert_eq!(search_state(&harness).pattern(), "ab");
-    assert_eq!(units, 0);
+    assert_eq!(units, 1);
     assert!(harness.sent().is_empty());
 }
 
@@ -1121,4 +992,71 @@ fn results_of_a_cancelled_search_do_not_land_in_the_cleared_list() {
     harness.feed(Event::SearchFound { request_id: stale, entry: hit("/home/tester/old") });
 
     assert!(search_state(&harness).results().is_empty());
+}
+
+fn choose(harness: &mut Harness, rail: Rail) {
+    harness.press(Message::RailChosen(rail));
+}
+
+#[test]
+fn leaving_search_cancels_it() {
+    for rail in [Rail::Files, Rail::Connections, Rail::Settings, Rail::Tunnels] {
+        let mut harness = Harness::new();
+        open_search(&mut harness);
+        search(&mut harness, "a");
+        harness.sent();
+
+        choose(&mut harness, rail);
+
+        assert!(harness.app.search_state().is_none(), "{rail:?}");
+        assert_ne!(harness.app.workspace(), Workspace::Search, "{rail:?}");
+        let sent = harness.sent();
+        assert!(sent.contains(&Command::CancelSearch), "{rail:?}: {sent:?}");
+    }
+}
+
+#[test]
+fn search_can_be_opened_from_the_settings_and_keeps_the_keyboard() {
+    let mut harness = Harness::new();
+    choose(&mut harness, Rail::Settings);
+
+    let units = harness.app.update(Message::ActionRequested(Action::Search)).units();
+
+    assert_eq!(harness.app.workspace(), Workspace::Search);
+    assert!(harness.app.settings_state().is_none());
+    assert_eq!(units, 1);
+}
+
+#[test]
+fn leaving_search_takes_the_keyboard_focus_with_it() {
+    let mut harness = Harness::new();
+    open_search(&mut harness);
+
+    let units = harness.app.update(Message::RailChosen(Rail::Files)).units();
+
+    assert_eq!(units, 1);
+}
+
+#[test]
+fn the_settings_shortcut_works_on_the_search_page() {
+    let mut harness = Harness::new();
+    open_search(&mut harness);
+
+    ctrl(&mut harness, ",");
+
+    assert_eq!(harness.app.workspace(), Workspace::Settings);
+}
+
+#[test]
+fn escape_closes_a_tool_over_search_before_it_closes_search() {
+    let mut harness = Harness::new();
+    open_search(&mut harness);
+    ctrl(&mut harness, "p");
+
+    named(&mut harness, Named::Escape);
+
+    assert!(harness.app.tool().is_none());
+    assert_eq!(harness.app.workspace(), Workspace::Search);
+    named(&mut harness, Named::Escape);
+    assert_eq!(harness.app.workspace(), Workspace::Files);
 }

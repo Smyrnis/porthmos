@@ -568,7 +568,7 @@ fn a_failed_save_leaves_the_search_preview_setting_unchanged() {
 }
 
 #[test]
-fn settings_open_beside_another_tool_without_replacing_it() {
+fn opening_the_settings_from_search_leaves_search() {
     let mut harness = Harness::new();
     harness.press(Message::ActionRequested(Action::Search));
     assert!(harness.app.search_state().is_some());
@@ -576,7 +576,7 @@ fn settings_open_beside_another_tool_without_replacing_it() {
     open(&mut harness);
 
     assert!(harness.app.settings_open());
-    assert!(harness.app.search_state().is_some());
+    assert!(harness.app.search_state().is_none());
 }
 
 #[test]
@@ -1719,7 +1719,6 @@ fn settings_open_in_the_main_window() {
 
     assert_eq!(harness.app.workspace(), Workspace::Settings);
     assert!(harness.app.settings_open());
-    assert_eq!(harness.key_target(), harness.main_id());
     let main = harness.main_id();
     drop(harness.app.view_of(main));
 }

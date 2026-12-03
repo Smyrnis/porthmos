@@ -10,6 +10,7 @@ pub enum Workspace {
     Keys,
     Snippets,
     Settings,
+    Search,
 }
 
 impl Workspace {
@@ -18,7 +19,7 @@ impl Workspace {
     }
 
     pub fn shows_tabs(self) -> bool {
-        !matches!(self, Workspace::Connections | Workspace::Settings)
+        !matches!(self, Workspace::Connections | Workspace::Settings | Workspace::Search)
     }
 
     pub fn side_wish(self, wanted: bool) -> SideWish {

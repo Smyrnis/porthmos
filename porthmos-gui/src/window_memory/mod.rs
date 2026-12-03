@@ -5,8 +5,6 @@ use iced::{Point, Size, window};
 use porthmos_core::persist::{Loaded, read_or_set_aside, toml_problem, write_atomic};
 use serde::{Deserialize, Serialize};
 
-use crate::windows::WindowKind;
-
 const FILE_NAME: &str = "gui-windows.toml";
 const SMALLEST_SIDE: f32 = 100.0;
 const LARGEST_SIDE: f32 = 16384.0;
@@ -31,7 +29,6 @@ struct Placement {
 #[serde(default)]
 pub struct WindowMemory {
     main: Placement,
-    search: Placement,
 }
 
 pub struct MemoryLoad {
@@ -67,22 +64,8 @@ impl Placement {
 }
 
 impl WindowMemory {
-    fn placement(&self, kind: WindowKind) -> &Placement {
-        match kind {
-            WindowKind::Main => &self.main,
-            WindowKind::Search => &self.search,
-        }
-    }
-
-    fn placement_mut(&mut self, kind: WindowKind) -> &mut Placement {
-        match kind {
-            WindowKind::Main => &mut self.main,
-            WindowKind::Search => &mut self.search,
-        }
-    }
-
     fn checked(self) -> WindowMemory {
-        WindowMemory { main: self.main.checked(), search: self.search.checked() }
+        WindowMemory { main: self.main.checked() }
     }
 
     pub fn load(file: &Path) -> MemoryLoad {
@@ -99,28 +82,26 @@ impl WindowMemory {
         write_atomic(file, toml::to_string(self)?.as_bytes(), 0o600)
     }
 
-    pub fn resized(&mut self, kind: WindowKind, size: Size) {
+    pub fn resized(&mut self, size: Size) {
         if plausible_side(size.width) && plausible_side(size.height) {
-            let placement = self.placement_mut(kind);
-            placement.width = Some(size.width);
-            placement.height = Some(size.height);
+            self.main.width = Some(size.width);
+            self.main.height = Some(size.height);
         }
     }
 
-    pub fn maximized(&mut self, kind: WindowKind, maximized: bool) {
-        self.placement_mut(kind).maximized = maximized;
+    pub fn maximized(&mut self, maximized: bool) {
+        self.main.maximized = maximized;
     }
 
-    pub fn moved(&mut self, kind: WindowKind, position: Point) {
+    pub fn moved(&mut self, position: Point) {
         if plausible_coordinate(position.x) && plausible_coordinate(position.y) {
-            let placement = self.placement_mut(kind);
-            placement.x = Some(position.x);
-            placement.y = Some(position.y);
+            self.main.x = Some(position.x);
+            self.main.y = Some(position.y);
         }
     }
 
-    pub fn applied_to(&self, kind: WindowKind, mut settings: window::Settings) -> window::Settings {
-        let placement = self.placement(kind);
+    pub fn applied_to(&self, mut settings: window::Settings) -> window::Settings {
+        let placement = &self.main;
         if let Some((width, height)) = placement.width.zip(placement.height) {
             let floor = settings.min_size.unwrap_or(Size::ZERO);
             settings.size = Size::new(width.max(floor.width), height.max(floor.height));

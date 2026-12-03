@@ -6,7 +6,6 @@ use super::super::tests::{desktop_files, drag_point, drop_ready};
 use super::super::*;
 use crate::shortcuts::KeyPress;
 use crate::testing::Harness;
-use crate::windows::WindowKind;
 
 fn escape() -> KeyPress {
     let key = Key::Named(Named::Escape);
@@ -107,32 +106,6 @@ fn pointer_events_from_another_window_are_ignored() {
 }
 
 #[test]
-fn the_title_follows_the_window_kind() {
-    let harness = Harness::new();
-
-    assert_eq!(harness.app.title_of(harness.main_id()), "Porthmos");
-    assert_eq!(WindowKind::Search.title(), "Porthmos Search");
-    assert_eq!(harness.app.title_of(window::Id::unique()), "Porthmos");
-}
-
-#[test]
-fn a_file_dropped_on_a_secondary_window_does_nothing() {
-    let mut harness = Harness::new();
-    drop_ready(&mut harness, &[]);
-    harness.press(Message::ActionRequested(Action::Search));
-    let search = harness.search_id().unwrap();
-    let (_keep, paths) = desktop_files(&["a.txt"]);
-    let at = drag_point(&harness, PanelSide::Remote, 10);
-    let dropped = crate::native::DesktopEvent::Dropped { paths, at: Some(at) };
-
-    harness.sent();
-    harness.press(Message::FromWindow(search, Box::new(Message::Desktop(dropped))));
-    harness.press(Message::DesktopDropFlush);
-
-    assert_eq!(harness.sent(), Vec::new());
-}
-
-#[test]
 fn a_close_request_for_an_unregistered_window_asks_iced_to_close_it() {
     let mut harness = Harness::new();
 
@@ -148,23 +121,8 @@ fn a_move_of_the_main_window_is_remembered() {
 
     harness.press(Message::WindowMoveSettled(main, Point::new(150.0, 90.0), false));
 
-    let settings = harness.app.windows.memory().applied_to(WindowKind::Main, crate::main_window::settings());
+    let settings = harness.app.window_memory.applied_to(crate::main_window::settings());
     assert!(matches!(settings.position, window::Position::Specific(p) if p == Point::new(150.0, 90.0)));
-}
-
-#[test]
-fn a_move_of_a_secondary_window_is_remembered_under_its_own_kind() {
-    let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(crate::shortcuts::Action::Search));
-    let search_id = harness.search_id().expect("search window is open");
-
-    harness.press(Message::WindowMoveSettled(search_id, Point::new(7.0, 8.0), false));
-
-    let memory = harness.app.windows.memory();
-    let settings = memory.applied_to(WindowKind::Search, crate::main_window::settings());
-    let main = memory.applied_to(WindowKind::Main, crate::main_window::settings());
-    assert!(matches!(settings.position, window::Position::Specific(p) if p == Point::new(7.0, 8.0)));
-    assert!(matches!(main.position, window::Position::Default));
 }
 
 #[test]
@@ -173,54 +131,17 @@ fn a_move_of_an_unknown_window_is_ignored() {
 
     harness.press(Message::WindowMoveSettled(window::Id::unique(), Point::new(1.0, 1.0), false));
 
-    assert_eq!(harness.app.windows.memory(), &crate::window_memory::WindowMemory::default());
-}
-
-#[test]
-fn a_resize_of_a_secondary_window_is_remembered() {
-    let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(crate::shortcuts::Action::Search));
-    let search_id = harness.search_id().expect("search window is open");
-
-    harness.press(Message::WindowSizeSettled(search_id, Size::new(640.0, 480.0), false));
-
-    let settings = harness.app.windows.memory().applied_to(WindowKind::Search, crate::main_window::settings());
-    assert_eq!(settings.size, Size::new(640.0, 480.0));
+    assert_eq!(harness.app.window_memory, crate::window_memory::WindowMemory::default());
 }
 
 #[test]
 fn the_remembered_geometry_survives_the_main_window_being_registered() {
     let mut memory = crate::window_memory::WindowMemory::default();
-    memory.resized(WindowKind::Search, Size::new(777.0, 555.0));
+    memory.resized(Size::new(777.0, 555.0));
     let harness = Harness::with_window_memory(memory);
 
-    let settings = harness.app.windows.memory().applied_to(WindowKind::Search, crate::main_window::settings());
+    let settings = harness.app.window_memory.applied_to(crate::main_window::settings());
     assert_eq!(settings.size, Size::new(777.0, 555.0));
-}
-
-#[test]
-fn a_search_window_destroyed_without_a_close_request_is_forgotten() {
-    let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(Action::Search));
-    let id = harness.search_id().unwrap();
-
-    harness.press(Message::WindowClosed(id));
-
-    assert!(harness.app.search_state().is_none());
-    assert!(harness.app.window_id_of(WindowKind::Search).is_none());
-}
-
-#[test]
-fn the_destruction_of_the_main_window_or_an_unknown_one_changes_nothing() {
-    let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(Action::Search));
-    let main = harness.app.main_window();
-
-    harness.press(Message::WindowClosed(main));
-    harness.press(Message::WindowClosed(window::Id::unique()));
-
-    assert!(harness.app.search_state().is_some());
-    assert!(harness.app.window_id_of(WindowKind::Main).is_some());
 }
 
 #[test]
@@ -231,7 +152,7 @@ fn a_resize_is_checked_for_maximization_before_it_is_remembered() {
     let units = harness.app.update(Message::WindowSized(main, Size::new(1300.0, 800.0))).units();
 
     assert_eq!(units, 1);
-    let remembered = harness.app.windows.memory().applied_to(WindowKind::Main, crate::main_window::settings());
+    let remembered = harness.app.window_memory.applied_to(crate::main_window::settings());
     assert_eq!(remembered.size, crate::main_window::settings().size);
 }
 
@@ -243,7 +164,7 @@ fn a_move_is_checked_for_maximization_before_it_is_remembered() {
     let units = harness.app.update(Message::WindowMoved(main, Point::new(10.0, 10.0))).units();
 
     assert_eq!(units, 1);
-    assert_eq!(harness.app.windows.memory(), &crate::window_memory::WindowMemory::default());
+    assert_eq!(harness.app.window_memory, crate::window_memory::WindowMemory::default());
 }
 
 #[test]
@@ -266,7 +187,7 @@ fn maximizing_the_main_window_keeps_the_size_and_position_it_had_before() {
     harness.press(Message::WindowSizeSettled(main, Size::new(1920.0, 1080.0), true));
     harness.press(Message::WindowMoveSettled(main, Point::new(0.0, 0.0), true));
 
-    let settings = harness.app.windows.memory().applied_to(WindowKind::Main, crate::main_window::settings());
+    let settings = harness.app.window_memory.applied_to(crate::main_window::settings());
     assert!(settings.maximized);
     assert_eq!(settings.size, Size::new(900.0, 640.0));
     assert!(matches!(settings.position, window::Position::Specific(p) if p == Point::new(40.0, 50.0)));
@@ -280,7 +201,7 @@ fn restoring_the_main_window_forgets_the_maximized_state_and_remembers_the_new_s
 
     harness.press(Message::WindowSizeSettled(main, Size::new(1000.0, 700.0), false));
 
-    let settings = harness.app.windows.memory().applied_to(WindowKind::Main, crate::main_window::settings());
+    let settings = harness.app.window_memory.applied_to(crate::main_window::settings());
     assert!(!settings.maximized);
     assert_eq!(settings.size, Size::new(1000.0, 700.0));
 }
@@ -292,5 +213,31 @@ fn the_live_window_size_follows_every_resize_even_while_maximized() {
 
     harness.press(Message::WindowSized(main, Size::new(1920.0, 1080.0)));
 
-    assert_eq!(harness.app.windows.size_of(main), Some(Size::new(1920.0, 1080.0)));
+    assert_eq!(harness.app.window_size(), Size::new(1920.0, 1080.0));
+}
+
+#[test]
+fn only_the_main_window_title_is_translated() {
+    let harness = Harness::new();
+
+    assert_eq!(harness.app.title_of(harness.main_id()), "Porthmos");
+    assert_eq!(harness.app.title_of(window::Id::unique()), "Porthmos");
+    for gone in ["gui.window.search", "gui.window.settings", "gui.window.connections"] {
+        assert_eq!(porthmos_core::i18n::text(gone), gone);
+    }
+}
+
+#[test]
+fn a_file_dropped_on_another_window_does_nothing() {
+    let mut harness = Harness::new();
+    drop_ready(&mut harness, &[]);
+    let (_keep, paths) = desktop_files(&["a.txt"]);
+    let at = drag_point(&harness, PanelSide::Remote, 10);
+    let dropped = crate::native::DesktopEvent::Dropped { paths, at: Some(at) };
+    harness.sent();
+
+    harness.press(Message::FromWindow(window::Id::unique(), Box::new(Message::Desktop(dropped))));
+    harness.press(Message::DesktopDropFlush);
+
+    assert_eq!(harness.sent(), Vec::new());
 }

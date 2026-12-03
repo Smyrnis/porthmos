@@ -1,7 +1,7 @@
 use iced::keyboard::Key;
 use iced::keyboard::key::Named;
 use iced::widget::{Id, operation};
-use iced::{Size, Task, window};
+use iced::{Size, Task};
 use porthmos_core::delete_prompt::this_computer;
 use porthmos_core::preview::PreviewSlot;
 use porthmos_core::{Command, Entry, Location};
@@ -11,7 +11,7 @@ use crate::geometry::{ROW_HEIGHT, scroll_to_show};
 use crate::search::{PreviewSync, SearchState, result_parent};
 use crate::shortcuts::KeyPress;
 use crate::view::search::search_list_height;
-use crate::windows::{SEARCH_WINDOW_SIZE, WindowKind};
+use crate::workspace::Workspace;
 
 impl App {
     pub fn search_state(&self) -> Option<&SearchState> {
@@ -39,8 +39,8 @@ impl App {
         Id::new("search-list")
     }
 
-    pub fn search_window_size(&self) -> Size {
-        self.windows.id_of(WindowKind::Search).and_then(|id| self.windows.size_of(id)).unwrap_or(SEARCH_WINDOW_SIZE)
+    pub fn search_page_size(&self) -> Size {
+        self.frame().workspace.size()
     }
 
     pub fn search_place(&self) -> String {
@@ -60,22 +60,14 @@ impl App {
     }
 
     pub(in crate::app) fn open_search(&mut self) -> Task<Message> {
-        if let Some(id) = self.windows.id_of(WindowKind::Search) {
-            return Task::batch([window::gain_focus(id), operation::focus(App::search_input_id())]);
+        if self.workspace != Workspace::Search {
+            let Some(state) = self.new_search() else {
+                return Task::none();
+            };
+            self.set_workspace(Workspace::Search);
+            self.search = Some(state);
         }
-        let Some(state) = self.new_search() else {
-            return Task::none();
-        };
-        let mut opening = Task::none();
-        self.windows.open(WindowKind::Search, |settings| {
-            let (id, task) = window::open(settings);
-            opening = task.map(Message::WindowOpened);
-            id
-        });
-        self.search = Some(state);
-        self.search_scroll = 0.0;
-        self.search_preview_scroll = 0.0;
-        opening
+        operation::focus(App::search_input_id())
     }
 
     pub(in crate::app) fn cancel_search_work(&mut self) {
@@ -106,25 +98,23 @@ impl App {
         self.sync_search_preview();
     }
 
-    pub(in crate::app) fn close_search(&mut self) -> Task<Message> {
+    pub(in crate::app) fn drop_search(&mut self) {
         self.cancel_search_work();
         self.search = None;
         self.search_scroll = 0.0;
         self.search_preview_scroll = 0.0;
-        match self.windows.id_of(WindowKind::Search) {
-            Some(id) => {
-                self.windows.close(id);
-                window::close(id)
-            }
-            None => Task::none(),
+    }
+
+    pub(in crate::app) fn close_search(&mut self) {
+        if self.workspace == Workspace::Search {
+            self.set_workspace(Workspace::Files);
         }
     }
 
-    pub(in crate::app) fn close_search_on(&mut self, location: Location) -> Task<Message> {
+    pub(in crate::app) fn close_search_on(&mut self, location: Location) {
         if self.search.as_ref().is_some_and(|state| state.location() == location) {
-            return self.close_search();
+            self.close_search();
         }
-        Task::none()
     }
 
     fn current_search(&mut self, request_id: u64) -> Option<&mut SearchState> {
@@ -180,20 +170,19 @@ impl App {
         }
     }
 
-    fn open_search_result(&mut self, raise_main: bool) -> Task<Message> {
+    fn open_search_result(&mut self) {
         let Some(state) = &self.search else {
-            return Task::none();
+            return;
         };
         let Some(entry) = state.selected().cloned() else {
-            return Task::none();
+            return;
         };
         let location = state.location();
         let parent = result_parent(&entry);
-        if !self.show_location(location) {
-            return Task::none();
+        if self.show_location(location) {
+            self.set_workspace(Workspace::Files);
+            self.reveal(location, parent, entry.path);
         }
-        self.reveal(location, parent, entry.path);
-        if raise_main { window::gain_focus(self.windows.main()) } else { Task::none() }
     }
 
     fn move_search_selection(&mut self, down: bool) {
@@ -210,7 +199,7 @@ impl App {
         let Some(row) = state.selected_row() else {
             return Task::none();
         };
-        let viewport = search_list_height(self.search_window_size(), state.preview_enabled());
+        let viewport = search_list_height(self.search_page_size(), state.preview_enabled());
         let target = scroll_to_show(row, self.search_scroll, viewport, ROW_HEIGHT);
         if target == self.search_scroll {
             return Task::none();
@@ -219,16 +208,17 @@ impl App {
         operation::scroll_to(App::search_list_id(), operation::AbsoluteOffset { x: None, y: Some(target) })
     }
 
-    pub(in crate::app) fn search_window_key(&mut self, press: &KeyPress) -> Task<Message> {
+    pub(in crate::app) fn search_page_key(&mut self, press: &KeyPress) -> Task<Message> {
+        let held = press.modifiers.control() || press.modifiers.alt() || press.modifiers.logo();
         match &press.key {
-            Key::Named(Named::Escape) => return self.close_search(),
-            Key::Named(Named::Enter) => return self.open_search_result(!press.modifiers.shift()),
+            Key::Named(Named::Escape) => self.close_search(),
+            Key::Named(Named::Enter) => self.open_search_result(),
             Key::Named(direction @ (Named::ArrowDown | Named::ArrowUp)) => {
                 self.move_search_selection(*direction == Named::ArrowDown);
                 return self.reveal_search_selection();
             }
-            Key::Character(_) | Key::Named(Named::Space) => return self.refocused_typing(press),
-            _ => {}
+            Key::Character(_) | Key::Named(Named::Space) if !held => return self.refocused_typing(press),
+            _ => return self.global_shortcut(press),
         }
         Task::none()
     }
@@ -238,9 +228,6 @@ impl App {
         else {
             return Task::none();
         };
-        if press.modifiers.control() || press.modifiers.alt() || press.modifiers.logo() {
-            return Task::none();
-        }
         let Some(state) = &self.search else {
             return Task::none();
         };
@@ -250,7 +237,7 @@ impl App {
 
     pub(in crate::app) fn search_message(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::SearchClosed => return self.close_search(),
+            Message::SearchClosed => self.close_search(),
             Message::SearchTyped(text) => {
                 let Some(state) = self.search.as_mut() else {
                     return Task::none();
@@ -281,9 +268,9 @@ impl App {
             Message::SearchRowPressed(row) => self.select_search_row(row),
             Message::SearchRowActivated(row) => {
                 self.select_search_row(row);
-                return self.open_search_result(true);
+                self.open_search_result();
             }
-            Message::SearchOpenPressed => return self.open_search_result(true),
+            Message::SearchOpenPressed => self.open_search_result(),
             Message::SearchPreviewScrolled(offset) => self.search_preview_scroll = offset,
             _ => {}
         }

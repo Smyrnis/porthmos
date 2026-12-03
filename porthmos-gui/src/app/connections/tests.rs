@@ -43,7 +43,7 @@ fn feed_profiles(harness: &mut Harness, names: &[&str]) {
 pub(super) fn named(harness: &mut Harness, named: Named) {
     let key = Key::Named(named);
     let press = KeyPress { key: key.clone(), modified_key: key, modifiers: Modifiers::empty(), text: None };
-    let window = harness.key_target();
+    let window = harness.main_id();
     harness.press(Message::WindowKey(window, press));
 }
 
@@ -58,7 +58,7 @@ pub(super) fn typed(harness: &mut Harness, text: &str) {
     let key = Key::Character(text.into());
     let press =
         KeyPress { key: key.clone(), modified_key: key, modifiers: Modifiers::empty(), text: Some(text.to_string()) };
-    let window = harness.key_target();
+    let window = harness.main_id();
     harness.press(Message::WindowKey(window, press));
 }
 
@@ -818,4 +818,20 @@ fn a_bookmark_chosen_from_the_list_over_connections_shows_files() {
 
     assert!(harness.app.tool().is_none());
     assert_eq!(harness.app.workspace(), Workspace::Files);
+}
+
+#[test]
+fn connecting_from_the_side_list_leaves_search() {
+    for connect in [Message::ManagerRowActivated(0), Message::ManagerConnect] {
+        let mut harness = with_profiles(vec![saved("web")]);
+        select(&mut harness, 0);
+        harness.press(Message::ActionRequested(crate::shortcuts::Action::Search));
+        assert_eq!(harness.app.workspace(), Workspace::Search);
+        harness.sent();
+
+        harness.press(connect);
+
+        assert_eq!(harness.app.workspace(), Workspace::Files);
+        assert!(harness.sent().contains(&Command::Connect { profile: "web".to_string() }));
+    }
 }

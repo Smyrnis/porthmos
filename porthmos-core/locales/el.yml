@@ -1502,7 +1502,6 @@ gui:
     more: "Εμφανίζονται οι πρώτες %{shown} από %{total} αντιστοιχίες. Συνεχίστε να πληκτρολογείτε για να τις περιορίσετε."
   window:
     main: "Porthmos"
-    search: "Αναζήτηση Porthmos"
   disconnect:
     question: "Η αποσύνδεση από το %{name} σταματά:"
     tunnels:
