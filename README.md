@@ -23,9 +23,21 @@ talks SFTP, SCP, FTP and FTPS, WebDAV and S3-compatible storage.
 - Jump hosts, imports from FileZilla, WinSCP and PuTTY, and SHA-256 checksums
 - Go to a typed path, and optionally reopen the connections you had open last time
 
-<p align="center"><img src="assets/screenshots/porthmos-gui.png" alt="Porthmos window app copying two archives to an SFTP server" width="900"></p>
+<p align="center"><img src="assets/screenshots/transfers.png" alt="Porthmos with local and SFTP file panels and the transfer queue" width="900"></p>
 
-See [all features](documentation/general/features.md).
+<table>
+  <tr>
+    <td width="50%"><a href="assets/screenshots/terminal.png"><img src="assets/screenshots/terminal.png" alt="Terminal on the server below the file panels"></a><br><p align="center">Terminal</p></td>
+    <td width="50%"><a href="assets/screenshots/server-health.png"><img src="assets/screenshots/server-health.png" alt="Server health overview with a process list"></a><br><p align="center">Server health</p></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="assets/screenshots/agent-approval.png"><img src="assets/screenshots/agent-approval.png" alt="The agent asking before it runs a command"></a><br><p align="center">Agent: you approve each command</p></td>
+    <td width="50%"><a href="assets/screenshots/agent-answer.png"><img src="assets/screenshots/agent-answer.png" alt="The agent answering what is using the disk"></a><br><p align="center">Agent: the answer</p></td>
+  </tr>
+</table>
+
+See [more screenshots](documentation/general/screenshots.md) and
+[all features](documentation/general/features.md).
 
 ## Quick install
 
@@ -42,6 +54,7 @@ stable release yet. For other ways to install or building from source, see
 | Page | What it covers |
 | --- | --- |
 | [Features](documentation/general/features.md) | What Porthmos can do |
+| [Screenshots](documentation/general/screenshots.md) | A tour of the window app |
 | [Installing and uninstalling](documentation/general/installation.md) | Install scripts, building from source, removal |
 | [Keybindings](documentation/general/keybindings.md) | Default keys for every screen |
 | [Configuration](documentation/general/configuration.md) | Where settings, connections and state live |
