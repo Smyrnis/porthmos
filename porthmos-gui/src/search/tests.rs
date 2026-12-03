@@ -218,6 +218,7 @@ fn sync_preview_requests_the_selected_file() {
 fn sync_preview_keeps_when_the_selected_file_is_unchanged() {
     let mut state = previewing();
     state.found(hit("/data/b.txt"));
+    state.select(0);
     state.sync_preview(1);
     state.found(hit("/data/a.txt"));
 
@@ -329,4 +330,22 @@ fn a_search_failure_with_an_escape_sequence_is_shown_printable() {
     state.failed(porthmos_core::Message::with_cause("Could not search", &"\u{1b}[2Jgone"));
 
     assert!(!state.status_text().chars().any(char::is_control), "{:?}", state.status_text());
+}
+
+#[test]
+fn until_a_result_is_chosen_the_highlight_stays_on_the_first_row() {
+    let mut state = searching();
+    state.found(hit("/data/z.txt"));
+    state.found(hit("/data/a.txt"));
+
+    assert_eq!(state.selected_row(), Some(0));
+
+    state.move_selection(true);
+    state.found(hit("/data/0.txt"));
+    assert_eq!(state.selected().map(|entry| entry.name.clone()).as_deref(), Some("z.txt"));
+
+    state.set_pattern("b".to_string());
+    state.found(hit("/data/z.txt"));
+    state.found(hit("/data/a.txt"));
+    assert_eq!(state.selected_row(), Some(0));
 }

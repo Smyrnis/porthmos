@@ -10,7 +10,7 @@ use crate::geometry::visible_range;
 
 const SEPARATOR: &str = " · ";
 fn speed_limit_hint() -> String {
-    tr("Use a number with K, M or G (for example 500K), or off")
+    tr("Use a number with k, M or G (for example 500k), or off")
 }
 const QUEUE_OVERSCAN: usize = 4;
 const KIBI: u64 = 1024;

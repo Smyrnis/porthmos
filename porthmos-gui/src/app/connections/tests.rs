@@ -783,3 +783,22 @@ fn a_connection_started_from_the_connections_window_does_not_pull_the_main_windo
 
     assert_eq!(units, 0);
 }
+
+#[test]
+fn escape_on_a_typed_form_warns_before_discarding_it() {
+    let mut harness = Harness::with_builtin_protocols();
+    open_manager(&mut harness);
+    harness.press(Message::ManagerAddPressed);
+    type_field(&mut harness, "host", "example.com");
+
+    named(&mut harness, Named::Escape);
+    assert!(form(&harness).discard_armed);
+
+    type_field(&mut harness, "host", "example.org");
+    assert!(!form(&harness).discard_armed);
+    named(&mut harness, Named::Escape);
+    assert!(form(&harness).discard_armed);
+
+    named(&mut harness, Named::Escape);
+    assert!(matches!(harness.app.screen(), Some(Screen::List)));
+}

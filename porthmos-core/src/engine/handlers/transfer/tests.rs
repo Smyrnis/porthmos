@@ -1473,3 +1473,15 @@ async fn uploads_to_a_connection_that_keeps_times_stamp_every_file_without_a_war
     assert_eq!(remote.modified_of("/upload/b.txt"), Some(2_000));
     assert!(time_warnings(&mut t).is_empty());
 }
+
+#[test]
+fn the_row_of_a_renamed_single_file_carries_its_new_name() {
+    let mut t = test_engine();
+    let batch_id = t.engine.transfers.start_batch("c.txt (move)".to_string());
+    t.engine.review_or_apply_plan(batch_id, 1, Direction::Upload, plan(vec![conflict_file("c.txt", true)]));
+
+    t.engine.resolve_conflicts(batch_id, Some(vec![Resolution::Rename]));
+
+    let labels: Vec<String> = t.engine.transfers.rows().into_iter().map(|row| row.label).collect();
+    assert_eq!(labels, ["c (1).txt (move)"]);
+}

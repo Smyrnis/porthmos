@@ -43,6 +43,7 @@ pub struct SearchState {
     pattern: String,
     results: Vec<Entry>,
     selected: Option<usize>,
+    chosen: bool,
     status: SearchStatus,
     preview_enabled: bool,
     preview: Option<SearchPreview>,
@@ -62,6 +63,7 @@ impl SearchState {
             pattern: String::new(),
             results: Vec::new(),
             selected: None,
+            chosen: false,
             status: SearchStatus::Idle,
             preview_enabled: false,
             preview: None,
@@ -151,6 +153,7 @@ impl SearchState {
     pub fn set_pattern(&mut self, text: String) -> Option<SearchRequest> {
         self.results.clear();
         self.selected = None;
+        self.chosen = false;
         self.preview = None;
         self.previewed = None;
         let blank = text.trim().is_empty();
@@ -171,9 +174,9 @@ impl SearchState {
         let position = self.results.partition_point(|shown| shown.path <= entry.path);
         self.results.insert(position, entry);
         self.selected = match self.selected {
-            None => Some(0),
-            Some(row) if position <= row => Some(row + 1),
-            keep => keep,
+            Some(row) if self.chosen && position <= row => Some(row + 1),
+            Some(row) if self.chosen => Some(row),
+            _ => Some(0),
         };
     }
 
@@ -192,10 +195,12 @@ impl SearchState {
     pub fn select(&mut self, row: usize) {
         if row < self.results.len() {
             self.selected = Some(row);
+            self.chosen = true;
         }
     }
 
     pub fn move_selection(&mut self, down: bool) {
+        self.chosen = !self.results.is_empty();
         let last = self.results.len().checked_sub(1);
         self.selected = match (self.selected, last) {
             (_, None) => None,

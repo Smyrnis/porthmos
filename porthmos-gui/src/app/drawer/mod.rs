@@ -280,6 +280,27 @@ impl App {
             && !self.drawer.search().open
     }
 
+    fn ended_terminal_is_focused(&self) -> bool {
+        self.drawer.open
+            && self.drawer.view == DrawerView::Terminals
+            && self.drawer.focused
+            && self.drawer.active_pane().is_some_and(|pane| pane.exited.is_some())
+    }
+
+    pub(in crate::app) fn leave_ended_terminal(&mut self) {
+        if self.ended_terminal_is_focused() {
+            self.drawer.focused = false;
+        }
+    }
+
+    pub(in crate::app) fn held_by_ended_terminal(&mut self, action: crate::shortcuts::Action) -> bool {
+        let held = action.needs_files() && self.ended_terminal_is_focused();
+        if held {
+            self.push_notice(Severity::Info, porthmos_core::i18n::text("gui.terminal.ended_keys"));
+        }
+        held
+    }
+
     pub(in crate::app) fn exited_terminal_chord(&mut self, press: &KeyPress) -> Option<Task<Message>> {
         let exited = self.drawer.active_pane().is_some_and(|pane| pane.exited.is_some());
         let free = self.drawer.open

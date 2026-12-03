@@ -135,7 +135,8 @@ impl App {
             target: Target::ConnectionManager,
         });
         for profile in self.manager.entries() {
-            if matches!(profile.source, ConnectionSource::Profile | ConnectionSource::SshConfig) {
+            let open = self.sessions.by_name(&profile.name).is_some_and(|session| session.healthy);
+            if !open && matches!(profile.source, ConnectionSource::Profile | ConnectionSource::SshConfig) {
                 entries.push(Entry {
                     group: Group::Hosts,
                     label: printable(&i18n::text_with("gui.palette.connect", &[("name", &profile.name)])),
@@ -188,7 +189,7 @@ impl App {
             Target::Connect(name) => {
                 self.connect_profile(&name);
             }
-            Target::Disconnect(session) => self.core.send(Command::Disconnect { session }),
+            Target::Disconnect(session) => self.request_disconnect(session),
             Target::Reopen => self.reopen_pressed(),
             Target::File { location, name } => return self.show_file(location, &name),
         }

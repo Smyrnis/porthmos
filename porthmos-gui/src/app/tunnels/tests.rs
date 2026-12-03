@@ -512,3 +512,85 @@ async fn the_drawer_builds_a_row_for_a_remote_tunnel() {
 
     assert!(crate::view::drawer::view(&harness.app).is_some());
 }
+
+fn close_first_tab(harness: &mut Harness) -> Vec<Command> {
+    harness.sent();
+    harness.press(Message::TabClosed(0));
+    harness.sent()
+}
+
+fn disconnects(commands: &[Command]) -> usize {
+    commands.iter().filter(|command| matches!(command, Command::Disconnect { session: 3 })).count()
+}
+
+fn asked(harness: &Harness) -> Option<(usize, usize, usize)> {
+    match harness.app.modal() {
+        Some(Modal::ConfirmDisconnect { tunnels, terminals, transfers, .. }) => {
+            Some((*tunnels, *terminals, *transfers))
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn closing_a_tab_that_stops_nothing_disconnects_at_once() {
+    let mut harness = Harness::new();
+    connect(&mut harness, 3, "alpha", "/srv/data");
+    feed_tunnels(&mut harness, vec![info("other", "db", running()), info("alpha", "off", TunnelStatus::Stopped)]);
+
+    assert_eq!(disconnects(&close_first_tab(&mut harness)), 1);
+    assert!(harness.app.modal().is_none());
+}
+
+#[test]
+fn closing_a_tab_with_a_running_tunnel_asks_first() {
+    let mut harness = Harness::new();
+    connect(&mut harness, 3, "alpha", "/srv/data");
+    feed_tunnels(&mut harness, vec![info("alpha", "db", running())]);
+
+    assert_eq!(disconnects(&close_first_tab(&mut harness)), 0);
+    assert_eq!(asked(&harness), Some((1, 0, 0)));
+    assert!(harness.app.modal().unwrap().is_risky_to_accept());
+
+    harness.press(Message::ModalDeclined);
+    assert_eq!(disconnects(&harness.sent()), 0);
+
+    close_first_tab(&mut harness);
+    harness.press(Message::ModalAccepted);
+    assert_eq!(disconnects(&harness.sent()), 1);
+}
+
+#[tokio::test]
+async fn closing_a_tab_with_a_live_terminal_asks_first() {
+    let mut harness = Harness::new();
+    let _end = opened_remote(&mut harness).await;
+
+    assert_eq!(disconnects(&close_first_tab(&mut harness)), 0);
+    assert_eq!(asked(&harness), Some((0, 1, 0)));
+}
+
+#[test]
+fn closing_a_tab_with_an_unfinished_transfer_asks_first() {
+    use porthmos_core::transfer::rows::{QueueRow, RowKind, RowState};
+    use porthmos_core::transfer::{Direction, TransferSnapshot};
+    let mut harness = Harness::new();
+    connect(&mut harness, 3, "alpha", "/srv/data");
+    let row = |state, session_id| QueueRow {
+        kind: RowKind::Single(1),
+        label: "a".to_string(),
+        direction: Direction::Upload,
+        files_done: 0,
+        files_total: 1,
+        bytes_done: 25,
+        bytes_total: 100,
+        state,
+        paused: false,
+        session_id,
+        failure: None,
+    };
+    let rows = vec![row(RowState::Running, Some(3)), row(RowState::Done, Some(3)), row(RowState::Running, Some(9))];
+    harness.feed(Event::TransfersChanged(TransferSnapshot { rows, ..TransferSnapshot::default() }));
+
+    assert_eq!(disconnects(&close_first_tab(&mut harness)), 0);
+    assert_eq!(asked(&harness), Some((0, 0, 1)));
+}

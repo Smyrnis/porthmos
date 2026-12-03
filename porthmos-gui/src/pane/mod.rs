@@ -21,6 +21,7 @@ pub struct Pane {
     recording: bool,
     listed: bool,
     reveal_cursor: bool,
+    created: Option<VfsPath>,
 }
 
 impl Pane {
@@ -33,6 +34,7 @@ impl Pane {
             recording: true,
             listed: false,
             reveal_cursor: false,
+            created: None,
         }
     }
 
@@ -45,12 +47,30 @@ impl Pane {
             recording: true,
             listed: false,
             reveal_cursor: false,
+            created: None,
         }
     }
 
     pub fn reveal(&mut self, folder: &VfsPath, name: &str) {
         if self.panel.path() == folder {
             self.reveal_cursor = self.panel.focus_name(name);
+        }
+    }
+
+    pub fn expect_created(&mut self, path: VfsPath) {
+        self.created = Some(path);
+    }
+
+    fn focus_created(&mut self) {
+        let Some(created) = &self.created else {
+            return;
+        };
+        if created.parent().as_ref() != Some(self.panel.path()) {
+            return;
+        }
+        if created.file_name().is_some_and(|name| self.panel.focus_name(&name.to_string_lossy())) {
+            self.reveal_cursor = true;
+            self.created = None;
         }
     }
 
@@ -101,6 +121,7 @@ impl Pane {
         }
         if &path != self.panel.path() {
             self.scroll = 0.0;
+            self.created = None;
             if requested && navigating && self.recording {
                 self.history.visit(self.panel.path().clone());
             }
@@ -110,6 +131,7 @@ impl Pane {
         }
         self.panel.replace_listing(path.clone(), entries);
         self.listed = true;
+        self.focus_created();
         true
     }
 }

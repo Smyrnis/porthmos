@@ -13,7 +13,7 @@ use tokio::sync::oneshot;
 use super::record::agent;
 
 const TOOL_FAILED: &str = "the tool failed";
-const COMMAND_TOOL: &str = "run_command";
+pub(super) const COMMAND_TOOL: &str = "run_command";
 
 pub(crate) struct CoreToolHost {
     broker: Arc<Broker>,

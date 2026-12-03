@@ -1,7 +1,7 @@
 _version: 1
 folders:
   compare:
-    identical: "Σύγκριση φακέλων: είναι πανομοιότυποι"
+    identical: "Σύγκριση φακέλων: καμία διαφορά σε αυτό το επίπεδο (το εσωτερικό των υποφακέλων δεν συγκρίνεται)"
     differences:
       one: "Σύγκριση φακέλων: %{count} διαφορά"
       other: "Σύγκριση φακέλων: %{count} διαφορές"
@@ -1404,6 +1404,7 @@ gui:
     rows: "%{count} γραμμές"
     title_with: "Συγχρονισμός με %{name}"
   form:
+    discard_again: "Πατήστε ξανά Esc για να απορρίψετε όσα πληκτρολογήσατε."
     required: "%{label} *"
     delete_confirm: "Διαγραφή της σύνδεσης «%{name}»;"
     move_labels_to: "Μεταφορά ετικετών στο %{name}"
@@ -1487,6 +1488,17 @@ gui:
     settings: "Ρυθμίσεις Porthmos"
     connections: "Συνδέσεις Porthmos"
     search: "Αναζήτηση Porthmos"
+  disconnect:
+    question: "Η αποσύνδεση από το %{name} σταματά:"
+    tunnels:
+      one: "%{count} ενεργή σήραγγα"
+      other: "%{count} ενεργές σήραγγες"
+    terminals:
+      one: "%{count} ανοιχτό τερματικό"
+      other: "%{count} ανοιχτά τερματικά"
+    transfers:
+      one: "%{count} ημιτελή μεταφορά"
+      other: "%{count} ημιτελείς μεταφορές"
   terminal:
     folder_unsafe: "Το τερματικό άνοιξε στον αρχικό φάκελο επειδή το όνομα αυτού του φακέλου έχει χαρακτήρες ελέγχου"
     link_target: "Ανοίγει %{target}"
@@ -1497,6 +1509,7 @@ gui:
     change_unsafe: "Το τερματικό δεν μετακινήθηκε επειδή το όνομα αυτού του φακέλου έχει χαρακτήρες ελέγχου"
     open_failed: "Δεν ήταν δυνατό το άνοιγμα τερματικού: %{error}"
     empty_unbound: "Ανοίξτε την παλέτα εντολών για να ανοίξετε εδώ ένα τερματικό"
+    ended_keys: "Αυτό το τερματικό έκλεισε. Κάντε κλικ σε ένα αρχείο για τα πλήκτρα αρχείων ή κλείστε την καρτέλα."
     exited_with: "Τερματίστηκε (%{status})"
     empty: "Πατήστε %{key} για να ανοίξετε εδώ ένα τερματικό"
     none_found: "Δεν βρέθηκε πρόγραμμα τερματικού. Ορίστε το $TERMINAL στην εντολή του τερματικού σας."
@@ -1574,6 +1587,8 @@ label:
   Bookmark_this_folder: "Προσθήκη σελιδοδείκτη σε αυτόν τον φάκελο"
   Add: "Προσθήκη"
   Close: "Κλείσιμο"
+  Disconnect: "Αποσύνδεση"
+  Disconnect_: "Αποσύνδεση;"
   Clear_history: "Εκκαθάριση ιστορικού"
   Clear: "Εκκαθάριση"
   Apply: "Εφαρμογή"
@@ -1794,7 +1809,7 @@ label:
   Follow_as_log: "Παρακολούθηση ως log"
   Hide_hidden_files: "Απόκρυψη κρυφών αρχείων"
   Show_hidden_files: "Εμφάνιση κρυφών αρχείων"
-  Use_a_number_with_K_M_or_G_for_example_500K_or_off: "Χρησιμοποιήστε έναν αριθμό με K, M ή G (για παράδειγμα 500K), ή off"
+  Use_a_number_with_k_M_or_G_for_example_500k_or_off: "Χρησιμοποιήστε έναν αριθμό με k, M ή G (για παράδειγμα 500k), ή off"
   Pause: "Παύση"
   Retry: "Επανάληψη"
   Scanning: "Σάρωση"

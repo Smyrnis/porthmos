@@ -185,6 +185,41 @@ const NAMED_KEYS: [(&str, Named); 30] = [
 ];
 
 impl Action {
+    pub fn needs_files(self) -> bool {
+        use Action::*;
+        matches!(
+            self,
+            MoveUp
+                | MoveDown
+                | PageUp
+                | PageDown
+                | Home
+                | End
+                | Open
+                | Parent
+                | SwitchPanel
+                | ToggleSelect
+                | SelectAll
+                | ToggleHidden
+                | CycleSort
+                | Refresh
+                | StartFilter
+                | ClearFilter
+                | NewFolder
+                | Rename
+                | Permissions
+                | Properties
+                | Delete
+                | Copy
+                | Move
+                | Preview
+                | Edit
+                | BookmarkHere
+                | Sync
+                | CompareFolders
+        )
+    }
+
     fn from_name(name: &str) -> Option<Action> {
         NAMES.iter().find(|(_, known)| *known == name).map(|(action, _)| *action)
     }

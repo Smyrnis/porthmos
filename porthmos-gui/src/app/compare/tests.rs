@@ -115,7 +115,13 @@ fn identical_folders_are_reported_as_identical() {
 
     perform(&mut harness);
 
-    assert_eq!(last_notice(&harness), (Severity::Info, "Comparing folders: they are identical".to_string()));
+    assert_eq!(
+        last_notice(&harness),
+        (
+            Severity::Info,
+            "Comparing folders: no differences at this level (inside subfolders not compared)".to_string()
+        )
+    );
 }
 
 #[test]

@@ -420,7 +420,14 @@ impl Engine {
         let renamed = std::mem::take(&mut plan.renamed);
         let keeps_times = preserve_times || self.destination_can_set_modified(session_id, direction);
         let moving = self.work.moves.contains_key(&batch_id);
+        let only_name = match plan.files.as_slice() {
+            [only] => Some(only.display_name.clone()),
+            _ => None,
+        };
         let resolved = transfer::conflicts::resolve(plan, answers);
+        if let (Some(before), [only]) = (only_name, resolved.files.as_slice()) {
+            self.transfers.rename_batch(batch_id, &before, &only.display_name);
+        }
         let (files, kept_originals) = if moving {
             self.vet_move(session_id, resolved.files)
         } else {

@@ -631,3 +631,17 @@ fn the_palette_shows_and_hides_the_agent_panel() {
         assert!(harness.app.tool().is_none());
     }
 }
+
+#[test]
+fn a_connected_host_is_offered_disconnect_but_not_connect() {
+    let mut harness = Harness::new();
+    harness.feed(Event::Profiles(vec![profile("alpha")]));
+    connect(&mut harness, 1, "alpha", false);
+    harness.sent();
+    open(&mut harness);
+    typed(&mut harness, "@alpha");
+
+    named(&mut harness, Named::Enter);
+
+    assert_eq!(harness.sent(), [Command::Disconnect { session: 1 }]);
+}

@@ -3,11 +3,14 @@ use iced::widget::{Id, operation};
 use iced::{Size, Task, window};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionSource;
-use porthmos_core::{Command, ConnectionState, Severity};
+use porthmos_core::{Command, ConnectionState, SessionId, Severity};
 
 use super::{App, Message};
 use crate::connections::{Manager, ManagerButtons, Screen};
+use crate::drawer::TerminalSource;
+use crate::modal::Modal;
 use crate::shortcuts::KeyPress;
+use crate::view::tunnel_list::stoppable;
 use crate::windows::{CONNECTIONS_WINDOW_SIZE, WindowKind};
 
 impl App {
@@ -48,6 +51,23 @@ impl App {
             (Some(WindowKind::Search), _) => operation::focus(App::search_input_id()),
             _ => Task::none(),
         }
+    }
+
+    pub(in crate::app) fn request_disconnect(&mut self, session: SessionId) {
+        let Some(name) = self.sessions.by_id(session).map(|open| open.name.clone()) else {
+            return;
+        };
+        let tunnels = self.tunnels().rows.iter();
+        let tunnels = tunnels.filter(|row| row.spec.connection == name && stoppable(&row.status)).count();
+        let remote = TerminalSource::Remote(session);
+        let open = self.drawer().panes.iter().filter(|pane| pane.source == remote && pane.exited.is_none()).count();
+        let terminals = open + self.drawer().wanted.iter().filter(|wanted| wanted.source == remote).count();
+        let rows = self.transfers.rows().iter();
+        let transfers = rows.filter(|row| row.session_id == Some(session) && !row.is_finished()).count();
+        if tunnels + terminals + transfers == 0 {
+            return self.core.send(Command::Disconnect { session });
+        }
+        self.modals.push(Modal::ConfirmDisconnect { session, name, tunnels, terminals, transfers });
     }
 
     pub fn manager(&self) -> &Manager {
@@ -187,7 +207,15 @@ impl App {
         let on_list = matches!(self.connections_screen, Some(Screen::List));
         match &press.key {
             Key::Named(Named::Escape) if on_list => self.set_screen(None),
-            Key::Named(Named::Escape) => self.set_screen(Some(Screen::List)),
+            Key::Named(Named::Escape) => {
+                let discards = match self.connections_screen.as_mut() {
+                    Some(Screen::Form(state)) => state.escape_discards(),
+                    _ => true,
+                };
+                if discards {
+                    self.set_screen(Some(Screen::List));
+                }
+            }
             Key::Named(Named::Enter) => match self.connections_screen {
                 Some(Screen::List) => self.connect_selected(),
                 Some(Screen::ConfirmDelete { .. }) => self.set_screen(Some(Screen::List)),

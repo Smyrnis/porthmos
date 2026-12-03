@@ -1,7 +1,7 @@
 _version: 1
 folders:
   compare:
-    identical: "Comparing folders: they are identical"
+    identical: "Comparing folders: no differences at this level (inside subfolders not compared)"
     differences:
       one: "Comparing folders: %{count} difference"
       other: "Comparing folders: %{count} differences"
@@ -1404,6 +1404,7 @@ gui:
     rows: "%{count} rows"
     title_with: "Synchronize with %{name}"
   form:
+    discard_again: "Press Esc again to discard what you typed."
     required: "%{label} *"
     delete_confirm: "Delete connection \"%{name}\"?"
     move_labels_to: "Move labels to %{name}"
@@ -1487,6 +1488,17 @@ gui:
     settings: "Porthmos Settings"
     connections: "Porthmos Connections"
     search: "Porthmos Search"
+  disconnect:
+    question: "Disconnecting from %{name} stops:"
+    tunnels:
+      one: "%{count} running tunnel"
+      other: "%{count} running tunnels"
+    terminals:
+      one: "%{count} open terminal"
+      other: "%{count} open terminals"
+    transfers:
+      one: "%{count} unfinished transfer"
+      other: "%{count} unfinished transfers"
   terminal:
     folder_unsafe: "The terminal opened in your home folder because this folder's name has control characters"
     link_target: "Opens %{target}"
@@ -1497,6 +1509,7 @@ gui:
     change_unsafe: "The terminal wasn't moved because this folder's name has control characters"
     open_failed: "Couldn't open a terminal: %{error}"
     empty_unbound: "Open the command palette to open a terminal here"
+    ended_keys: "This terminal has ended. Click a file to use the file keys, or close the tab."
     exited_with: "Exited (%{status})"
     empty: "Press %{key} to open a terminal here"
     none_found: "No terminal program found. Set $TERMINAL to your terminal's command."
@@ -1574,6 +1587,8 @@ label:
   Bookmark_this_folder: "Bookmark this folder"
   Add: "Add"
   Close: "Close"
+  Disconnect: "Disconnect"
+  Disconnect_: "Disconnect?"
   Clear_history: "Clear history"
   Clear: "Clear"
   Apply: "Apply"
@@ -1794,7 +1809,7 @@ label:
   Follow_as_log: "Follow as log"
   Hide_hidden_files: "Hide hidden files"
   Show_hidden_files: "Show hidden files"
-  Use_a_number_with_K_M_or_G_for_example_500K_or_off: "Use a number with K, M or G (for example 500K), or off"
+  Use_a_number_with_k_M_or_G_for_example_500k_or_off: "Use a number with k, M or G (for example 500k), or off"
   Pause: "Pause"
   Retry: "Retry"
   Scanning: "Scanning"

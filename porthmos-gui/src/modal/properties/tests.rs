@@ -90,13 +90,19 @@ fn computing_needs_at_least_one_file() {
 }
 
 #[test]
-fn a_hash_can_be_started_again_once_every_file_has_an_answer() {
-    let mut pane = pane_for(&["a.iso"]);
+fn a_hash_is_offered_again_only_while_some_file_has_none() {
+    let mut pane = pane_for(&["a.iso", "b.iso"]);
     pane.begin_checksums();
     pane.set_checksum(&path("a.iso"), Ok(digest()));
+    pane.set_checksum(&path("b.iso"), Err("no".to_string().into()));
 
     assert!(pane.can_compute());
-    assert_eq!(pane.begin_checksums(), Some(vec![path("a.iso")]));
+    assert_eq!(pane.begin_checksums(), Some(vec![path("a.iso"), path("b.iso")]));
+    pane.set_checksum(&path("a.iso"), Ok(digest()));
+    pane.set_checksum(&path("b.iso"), Ok(digest()));
+
+    assert!(!pane.can_compute());
+    assert_eq!(pane.begin_checksums(), None);
 }
 
 #[test]

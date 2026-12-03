@@ -440,3 +440,16 @@ fn an_answered_card_sent_again_does_not_make_a_running_command_read_stopped() {
 
     assert_eq!(row(&state, "web").status, ToolStatus::Failed(FailureKind::OutcomeUnknown));
 }
+
+#[test]
+fn changing_the_provider_removes_the_settings_error_it_made_stale() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.refused(agent, "No API key is saved for Claude".to_string(), true);
+    let agent = sent(&mut state, "web");
+    state.refused(agent, "busy".to_string(), false);
+
+    state.provider_changed();
+
+    assert_eq!(notices(&state, "web"), ["busy"]);
+}

@@ -106,6 +106,10 @@ fn form_body<'a>(app: &'a App, state: &'a FormState) -> (Element<'a, Message>, E
     if let Some(hint) = app.keyring_hint() {
         body = body.push(wrapped_label(hint, palette.fg_dim));
     }
+    if state.discard_armed {
+        let warning = porthmos_core::i18n::text("gui.form.discard_again");
+        body = body.push(wrapped_label(warning, palette.err));
+    }
     if let Some(line) = test_line(app, state) {
         body = body.push(line);
     }

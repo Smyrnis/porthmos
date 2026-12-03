@@ -376,6 +376,7 @@ impl Conversations {
         self.modes.clear();
         for conversation in self.by_name.values_mut() {
             conversation.stale = true;
+            conversation.entries.retain(|entry| !matches!(entry, Entry::Notice(notice) if notice.open_settings));
         }
     }
 

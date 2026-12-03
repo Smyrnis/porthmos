@@ -352,7 +352,7 @@ async fn a_provider_without_a_key_is_refused() {
     let mut rig = rig_on(test_engine(), vec![answer("never")], None, Locality::Cloud);
     let session = rig.session;
 
-    let expected = Message::new(i18n::text_with("agent.no_key", &[("provider", "anthropic")]));
+    let expected = Message::new(i18n::text_with("agent.no_key", &[("provider", "Claude")]));
     assert_refused_before_anything(&mut rig, session, expected).await;
     assert!(rig.keys.lock().unwrap().is_empty());
 }
@@ -881,7 +881,7 @@ async fn disconnect_after_a_finished_run_emits_no_second_terminal_event() {
 #[tokio::test]
 async fn a_refused_first_send_does_not_bind_the_agent_to_its_session() {
     let mut rig = rig_on(test_engine(), vec![answer("never")], None, Locality::Cloud);
-    let no_key = Message::new(i18n::text_with("agent.no_key", &[("provider", "anthropic")]));
+    let no_key = Message::new(i18n::text_with("agent.no_key", &[("provider", "Claude")]));
     let session = rig.session;
     assert_refused_before_anything(&mut rig, session, no_key.clone()).await;
     seed(&rig.t, "other", None, false);
@@ -1826,7 +1826,7 @@ async fn listing_without_a_key_reports_it_and_makes_no_request() {
     list(&mut rig.t, ProviderKind::Anthropic);
 
     let (_, outcome, _) = listed(&mut rig.t).await;
-    let expected = i18n::text_with("agent.no_key", &[("provider", "anthropic")]);
+    let expected = i18n::text_with("agent.no_key", &[("provider", "Claude")]);
     assert_eq!(outcome, Err(Message::new(expected)));
     assert!(rig.kinds.lock().unwrap().is_empty());
 }
@@ -2501,4 +2501,26 @@ async fn no_command_text_reaches_events_debug_or_the_audit_bytes() {
         assert!(!format!("{event:?}").contains("quiet-marker"), "{event:?}");
     }
     assert!(!audit_bytes(&rig.t).contains("quiet-marker"));
+}
+
+fn relisted(events: &[Event], session: SessionId) -> usize {
+    let location = crate::Location::Session(session);
+    events
+        .iter()
+        .filter(|event| matches!(event, Event::LocationChanged { location: seen } if *seen == location))
+        .count()
+}
+
+#[tokio::test]
+async fn a_finished_command_asks_for_the_connection_to_be_listed_again() {
+    let mut rig = mode_rig(vec![reads_the_file(), runs(&[CHANGE]), answer("done")], Some("dev"));
+
+    send(&mut rig.t, rig.session, "fix it");
+    let (card, _, before) = next_card(&mut rig.t, None).await;
+    assert_eq!(relisted(&before, rig.session), 0);
+
+    decide(&mut rig.t, &card, true);
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(relisted(&events, rig.session), 1);
 }

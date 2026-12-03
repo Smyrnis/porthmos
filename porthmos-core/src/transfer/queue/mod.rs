@@ -269,6 +269,12 @@ impl TransferQueue {
         id
     }
 
+    pub fn rename_batch(&mut self, batch_id: u64, before: &str, after: &str) {
+        if let Some(label) = self.batch_labels.get_mut(&batch_id) {
+            *label = label.replacen(before, after, 1);
+        }
+    }
+
     pub fn batch_label(&self, batch_id: u64) -> Option<&str> {
         self.batch_labels.get(&batch_id).map(String::as_str)
     }

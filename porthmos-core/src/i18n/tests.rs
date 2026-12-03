@@ -4,7 +4,10 @@ use super::*;
 
 #[test]
 fn a_known_key_gives_its_english_text() {
-    assert_eq!(text_in("en", "folders.compare.identical"), "Comparing folders: they are identical");
+    assert_eq!(
+        text_in("en", "folders.compare.identical"),
+        "Comparing folders: no differences at this level (inside subfolders not compared)"
+    );
 }
 
 #[test]

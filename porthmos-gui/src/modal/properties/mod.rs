@@ -103,7 +103,7 @@ impl PropertiesPane {
     }
 
     pub fn can_compute(&self) -> bool {
-        !self.files.is_empty() && !self.hashing()
+        !self.hashing() && self.files.iter().any(|file| !matches!(file.state, HashState::Done(_)))
     }
 
     pub fn begin_checksums(&mut self) -> Option<Vec<VfsPath>> {

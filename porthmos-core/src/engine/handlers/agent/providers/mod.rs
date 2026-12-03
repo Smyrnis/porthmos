@@ -97,6 +97,8 @@ pub(super) async fn key_for(
 pub(super) fn missing_key(kind: ProviderKind) -> Message {
     Message::new(match kind {
         ProviderKind::ChatGpt => i18n::text("agent.not_signed_in"),
+        ProviderKind::Anthropic => i18n::text_with("agent.no_key", &[("provider", "Claude")]),
+        ProviderKind::OpenAi => i18n::text_with("agent.no_key", &[("provider", "OpenAI")]),
         _ => i18n::text_with("agent.no_key", &[("provider", kind.name())]),
     })
 }

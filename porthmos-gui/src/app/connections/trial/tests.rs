@@ -158,8 +158,9 @@ fn closing_the_manager_cancels_a_running_test() {
     let mut harness = new_form();
     start(&mut harness);
 
-    named(&mut harness, Named::Escape);
-    named(&mut harness, Named::Escape);
+    for _ in 0..3 {
+        named(&mut harness, Named::Escape);
+    }
 
     assert_eq!(harness.sent(), vec![Command::CancelTest]);
     assert!(!harness.app.manager_open());

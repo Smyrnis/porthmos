@@ -71,6 +71,13 @@ pub enum Modal {
         pane: properties::PropertiesPane,
     },
     ConfirmClearHistory,
+    ConfirmDisconnect {
+        session: porthmos_core::SessionId,
+        name: String,
+        tunnels: usize,
+        terminals: usize,
+        transfers: usize,
+    },
     OpenLink {
         target: String,
     },
@@ -187,6 +194,7 @@ impl Modal {
                 | Modal::ConfirmDelete { .. }
                 | Modal::ConfirmSyncDelete { .. }
                 | Modal::ConfirmClearHistory
+                | Modal::ConfirmDisconnect { .. }
                 | Modal::OpenLink { .. }
                 | Modal::ConfirmQuit { .. }
                 | Modal::ConfirmDeleteTunnel { .. }

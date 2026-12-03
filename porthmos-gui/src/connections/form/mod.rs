@@ -87,6 +87,8 @@ pub struct FormState {
     pub error: Option<String>,
     pub test: Option<TestState>,
     pub prompt: Option<TestPrompt>,
+    pub discard_armed: bool,
+    opened: (String, BTreeMap<String, String>),
 }
 
 impl fmt::Debug for FormState {
@@ -163,13 +165,23 @@ impl FormState {
             error: None,
             test: None,
             prompt: None,
+            discard_armed: false,
+            opened: Default::default(),
         };
         state.fill_defaults();
+        state.opened = (state.protocol.clone(), state.values.clone());
         Some(state)
     }
 
     fn form(&self) -> ConnectionForm {
         form_in(&self.protocols, &self.protocol)
+    }
+
+    pub fn escape_discards(&mut self) -> bool {
+        let changed = !self.secrets.is_empty() || self.opened.0 != self.protocol || self.opened.1 != self.values;
+        let discards = !changed || self.discard_armed;
+        self.discard_armed = !discards;
+        discards
     }
 
     fn fill_defaults(&mut self) {

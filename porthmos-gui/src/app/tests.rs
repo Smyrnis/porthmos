@@ -4535,3 +4535,97 @@ fn ticking_apply_inside_folders_again_turns_it_off() {
 
     assert!(matches!(open_modal(&harness), crate::modal::Modal::Permissions { recursive: false, .. }));
 }
+
+#[test]
+fn the_release_is_listened_for_before_a_press_starts_tracking() {
+    let harness = Harness::new();
+
+    assert_eq!(harness.app.pointer_subscription().units(), 1);
+}
+
+#[test]
+fn opening_the_main_window_asks_for_the_saved_connections() {
+    let mut harness = Harness::new();
+    harness.sent();
+
+    harness.press(Message::MainWindowOpened);
+
+    assert!(matches!(harness.sent().as_slice(), [Command::ListProfiles]));
+}
+
+fn scrolled_to_the_bottom_of(names: &[String]) -> Harness {
+    let mut harness = Harness::new();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    fill_local(&mut harness, &names);
+    key(&mut harness, Key::Named(Named::End), Modifiers::empty());
+    assert!(harness.app.scroll_offset(PanelSide::Local) > 0.0);
+    harness
+}
+
+#[test]
+fn filtering_a_scrolled_list_scrolls_back_to_what_is_left() {
+    let names: Vec<String> = (0..300).map(|number| format!("f{number:03}")).collect();
+    let mut harness = scrolled_to_the_bottom_of(&names);
+
+    key(&mut harness, Key::Character("/".into()), Modifiers::empty());
+    type_text(&mut harness, "f001");
+
+    assert_eq!(harness.app.scroll_offset(PanelSide::Local), 0.0);
+}
+
+#[test]
+fn hiding_hidden_files_in_a_scrolled_list_scrolls_back_to_what_is_left() {
+    let mut names: Vec<String> = (0..300).map(|number| format!(".h{number:03}")).collect();
+    names.push("seen".to_string());
+    let mut harness = Harness::new();
+    let borrowed: Vec<&str> = names.iter().map(String::as_str).collect();
+    fill_local(&mut harness, &borrowed);
+    key(&mut harness, Key::Character("h".into()), Modifiers::CTRL);
+    key(&mut harness, Key::Named(Named::End), Modifiers::empty());
+
+    key(&mut harness, Key::Character("h".into()), Modifiers::CTRL);
+
+    assert_eq!(harness.app.scroll_offset(PanelSide::Local), 0.0);
+}
+
+#[test]
+fn sorting_by_a_header_scrolls_to_the_file_under_the_cursor() {
+    let names: Vec<String> = (0..300).map(|number| format!("f{number:03}")).collect();
+    let mut harness = scrolled_to_the_bottom_of(&names);
+
+    harness.press(Message::HeaderClicked(PanelSide::Local, SortKey::Name));
+
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "f299");
+    assert_eq!(harness.app.scroll_offset(PanelSide::Local), crate::geometry::ROW_HEIGHT);
+}
+
+#[test]
+fn cycling_the_sort_scrolls_to_the_file_under_the_cursor() {
+    let names: Vec<String> = (0..300).map(|number| format!("f{number:03}")).collect();
+    let mut harness = scrolled_to_the_bottom_of(&names);
+
+    let _ = harness.app.perform(Action::CycleSort);
+
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "f299");
+    assert_eq!(harness.app.scroll_offset(PanelSide::Local), crate::geometry::ROW_HEIGHT);
+}
+
+#[test]
+fn a_new_folder_gets_the_cursor_once_it_is_listed() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a", "b"]);
+    let folder = harness.start_folder();
+    harness.press(Message::ActionRequested(Action::NewFolder));
+    type_into_prompt(&mut harness, "new");
+    harness.press(Message::ModalAccepted);
+
+    fill_local(&mut harness, &["a", "b"]);
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "..");
+    fill_local(&mut harness, &["a", "b", "new"]);
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "new");
+    assert_eq!(harness.app.local().panel.path(), &folder);
+
+    key(&mut harness, Key::Named(Named::Home), Modifiers::empty());
+    fill_local(&mut harness, &["a", "b", "new"]);
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "..");
+}

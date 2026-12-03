@@ -1381,7 +1381,10 @@ impl App {
                     return self.handle(*inner);
                 }
             }
-            Message::MainWindowOpened => return self.native_task(),
+            Message::MainWindowOpened => {
+                self.core.send(Command::ListProfiles);
+                return self.native_task();
+            }
             Message::WindowOpened(id) => return self.focus_new_window(id),
             Message::ShutdownFinished => return iced::exit(),
             Message::ModifiersChanged(modifiers) => {
@@ -1405,6 +1408,7 @@ impl App {
                     pane.panel.sort_by(key);
                 }
                 self.remember_panel(side);
+                return self.reveal_cursor(side);
             }
             Message::TransferArrowPressed(from) => {
                 if self.transfer_possible(from) {
@@ -1413,7 +1417,7 @@ impl App {
             }
             Message::TabClosed(index) => {
                 if let Some(tab) = self.sessions.names().get(index) {
-                    self.core.send(Command::Disconnect { session: tab.id });
+                    self.request_disconnect(tab.id);
                 }
             }
             Message::TabClicked(index) => {
@@ -1426,8 +1430,12 @@ impl App {
             }
             Message::MoreMenuToggled => self.more_open = !self.more_open,
             Message::PointerMoved(point) => self.pointer = Some(point),
-            Message::RowRightPressed(side, row) => self.open_row_menu(side, row),
+            Message::RowRightPressed(side, row) => {
+                self.leave_ended_terminal();
+                self.open_row_menu(side, row);
+            }
             Message::BackgroundRightPressed(side) => {
+                self.leave_ended_terminal();
                 if self.menus_allowed() && self.panel_of(side).is_some() {
                     self.active = side;
                     self.show_menu(side, MenuTarget::Background);
@@ -1693,7 +1701,10 @@ impl App {
             }
             Message::ConflictAnswered(resolution) => self.answer_conflict(resolution),
             Message::ConflictApplyToRestToggled => self.toggle_apply_to_rest(),
-            Message::RowPressed(side, row) => self.press_row(side, row),
+            Message::RowPressed(side, row) => {
+                self.leave_ended_terminal();
+                self.press_row(side, row);
+            }
             Message::CursorMoved(point) => {
                 self.pointer = Some(point);
                 self.drag.moved(point);
@@ -2220,7 +2231,11 @@ impl App {
             (true, Modal::NewFolder { side, text, .. }) => {
                 let parent = self.panel_of(side).map(|panel| panel.path().clone());
                 if let (Some(location), Some(parent)) = (self.location_of(side), parent) {
-                    self.core.send(Command::CreateDir { location, path: parent.join(text.as_str()) });
+                    let path = parent.join(text.as_str());
+                    if let Some(pane) = self.side_mut(side) {
+                        pane.expect_created(path.clone());
+                    }
+                    self.core.send(Command::CreateDir { location, path });
                 }
             }
             (true, Modal::Rename { side, original, text, .. }) => {
@@ -2240,6 +2255,7 @@ impl App {
                 self.core.send(Command::AddBookmark { label: text.trim().to_string(), location, path });
             }
             (true, Modal::ConfirmClearHistory) => self.core.send(Command::ClearHistory),
+            (true, Modal::ConfirmDisconnect { session, .. }) => self.core.send(Command::Disconnect { session }),
             (true, Modal::OpenLink { target }) => self.open_link(target),
             (true, Modal::ConfirmPaste { terminal, text }) => self.write_paste(terminal, text),
             (true, Modal::SyncOptions { session, direction, by, subfolders, mirror, .. }) => {
@@ -2470,12 +2486,12 @@ impl App {
         }
         if let Some(side) = self.filtering {
             self.type_filter(side, &press);
-            return Task::none();
+            return self.reveal_cursor(side);
         }
         let (key, modifiers) = shortcuts::effective(&press);
         match self.shortcuts.action_for(&key, modifiers) {
-            Some(action) => self.perform(action),
-            None => Task::none(),
+            Some(action) if !self.held_by_ended_terminal(action) => self.perform(action),
+            _ => Task::none(),
         }
     }
 
@@ -2521,7 +2537,8 @@ impl App {
         let Some(pane) = self.side_mut(side) else {
             return Task::none();
         };
-        let target = scroll_to_show(pane.panel.cursor(), pane.scroll, viewport, ROW_HEIGHT);
+        let furthest = (pane.panel.rows().len() as f32 * ROW_HEIGHT - viewport).max(0.0);
+        let target = scroll_to_show(pane.panel.cursor(), pane.scroll, viewport, ROW_HEIGHT).min(furthest);
         if target == pane.scroll {
             return Task::none();
         }
@@ -2597,12 +2614,14 @@ impl App {
                     pane.panel.toggle_hidden();
                 }
                 self.remember_panel(side);
+                return self.reveal_cursor(side);
             }
             Action::CycleSort => {
                 if let Some(pane) = self.side_mut(side) {
                     pane.panel.cycle_sort();
                 }
                 self.remember_panel(side);
+                return self.reveal_cursor(side);
             }
             Action::Refresh => {
                 if let Some(location) = self.location_of(side) {
@@ -2621,6 +2640,7 @@ impl App {
                 if let Some(pane) = self.side_mut(side) {
                     pane.panel.set_filter(None);
                 }
+                return self.reveal_cursor(side);
             }
             Action::NewFolder => {
                 if self.panel_of(side).is_some() {
@@ -2708,9 +2728,6 @@ impl App {
     }
 
     fn pointer_subscription(&self) -> Subscription<Message> {
-        if !self.drag.is_tracking() && self.desktop_hover.is_none() {
-            return Subscription::none();
-        }
         event::listen_with(|event, _, window| {
             let message = match event {
                 iced::Event::Mouse(mouse::Event::CursorMoved { position }) => Message::CursorMoved(position),

@@ -3064,3 +3064,47 @@ async fn a_split_arriving_closes_the_search_bar_of_the_pane_it_takes_focus_from(
     assert_eq!(focused_pane(&harness), pending);
     assert!(!harness.app.drawer().pane(first).unwrap().search.open);
 }
+
+async fn ended_terminal_beside_two_local_files() -> Harness {
+    let mut harness = Harness::new();
+    let (id, _end) = opened_and_ready(&mut harness).await;
+    let path = harness.start_folder();
+    let entries = ["a", "b"].into_iter().map(|name| Entry {
+        name: name.to_string(),
+        path: path.join(name),
+        ..Default::default()
+    });
+    let entries = entries.collect();
+    harness.feed(Event::Listed { location: Location::Local, path, entries });
+    exit_shell(&mut harness, id).await;
+    harness.sent();
+    harness
+}
+
+#[tokio::test]
+async fn file_keys_do_nothing_while_an_ended_terminal_has_the_keyboard() {
+    let mut harness = ended_terminal_beside_two_local_files().await;
+    let before = harness.app.local().panel.cursor();
+
+    for key in [Named::ArrowDown, Named::Enter, Named::Backspace, Named::Delete, Named::F7] {
+        press_key(&mut harness, Key::Named(key), Modifiers::empty());
+    }
+
+    assert_eq!(harness.app.local().panel.cursor(), before);
+    assert!(harness.app.modal().is_none());
+    assert!(harness.sent().is_empty());
+    let notice = harness.app.notices().last().expect("a notice").message.to_string();
+    assert_eq!(notice, porthmos_core::i18n::text("gui.terminal.ended_keys"));
+}
+
+#[tokio::test]
+async fn clicking_a_file_gives_the_keyboard_back_after_a_terminal_ended() {
+    let mut harness = ended_terminal_beside_two_local_files().await;
+
+    harness.press(Message::RowPressed(crate::app::PanelSide::Local, 0));
+    harness.press(Message::MouseReleased);
+    press_key(&mut harness, Key::Named(Named::ArrowDown), Modifiers::empty());
+
+    assert!(!harness.app.drawer().focused);
+    assert_eq!(harness.app.local().panel.cursor(), 1);
+}

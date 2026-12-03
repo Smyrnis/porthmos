@@ -163,7 +163,10 @@ impl App {
 
     pub(in crate::app::connections) fn form_mut(&mut self) -> Option<&mut FormState> {
         match self.connections_screen.as_mut() {
-            Some(Screen::Form(state)) => Some(state),
+            Some(Screen::Form(state)) => {
+                state.discard_armed = false;
+                Some(state)
+            }
             _ => None,
         }
     }

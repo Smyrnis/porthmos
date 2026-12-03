@@ -25,10 +25,10 @@ use super::providers::{
 use super::{
     audited::{AuditedProvider, NOT_RECORDED},
     gate::CoreResultGate,
-    host::CoreToolHost,
+    host::{COMMAND_TOOL, CoreToolHost},
 };
 use crate::{
-    Message, Severity,
+    Location, Message, Severity,
     config::MIN_CONTEXT_WINDOW,
     engine::{AgentId, CardAnswer, CardId, Engine, Event, Internal, SessionId, SignInUrl, report::Reporter},
     i18n,
@@ -131,6 +131,7 @@ struct Bound {
     phase: Phase,
     cards: Cards,
     remembered: HashSet<String>,
+    commands: HashSet<String>,
 }
 
 impl Bound {
@@ -344,6 +345,7 @@ impl Engine {
             phase: Phase::Idle,
             cards: Cards::default(),
             remembered: HashSet::new(),
+            commands: HashSet::new(),
         });
         let (endpoint, model) = (plan.endpoint.clone(), plan.config.model.clone());
         bound.generation = generation;
@@ -493,6 +495,14 @@ impl Engine {
         if matches!(event, AgentEvent::Failed(_) | AgentEvent::Finished(_)) {
             discard_cards(&self.events, agent, bound);
         }
+        let relist = match &event {
+            AgentEvent::ToolStarted { id, name, .. } if name == COMMAND_TOOL => {
+                bound.commands.insert(id.clone());
+                None
+            }
+            AgentEvent::ToolFinished { id, .. } => bound.commands.remove(id).then_some(bound.session),
+            _ => None,
+        };
         match event {
             AgentEvent::Failed(error) => {
                 bound.settle();
@@ -505,6 +515,9 @@ impl Engine {
                 }
                 self.emit(Event::Agent { agent, event });
             }
+        }
+        if let Some(session) = relist {
+            self.emit(Event::LocationChanged { location: Location::Session(session) });
         }
     }
 

@@ -140,7 +140,10 @@ fn the_summary_counts_each_kind_of_difference_once_per_pair() {
 
 #[test]
 fn the_summary_says_when_nothing_differs() {
-    assert_eq!(FolderMarks::default().summary(), "Comparing folders: they are identical");
+    assert_eq!(
+        FolderMarks::default().summary(),
+        "Comparing folders: no differences at this level (inside subfolders not compared)"
+    );
 }
 
 #[test]
