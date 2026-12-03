@@ -30,7 +30,8 @@
   proxy types are left out and the row says so. In the terminal app press `i`
   on the Connections screen, or choose "Import connections" in the command
   palette (`Ctrl+P`), and press `Ctrl+T` to complete the path; in the window app
-  press Import… in the connection manager, where Browse… opens a file chooser.
+  press the Import… button above the connection list, where Browse… opens a file
+  chooser.
 - **Jump hosts** — an SFTP or SCP connection can reach a server that is only
   reachable through one or more bastion hosts. Fill in the connection's "Jump
   host" (`[user@]host[:port]`, comma-separated for several hops, or `none` to
@@ -109,9 +110,10 @@
   start of the file under the cursor. A search reads up to `[search] max_depth`
   folder levels and keeps `[search] max_results` matches, then says the list
   was cut short. When it could not read some folders it says how many, because
-  the results may be missing files. In the window app's Search window,
-  `Shift+Enter` shows the result in the main window and keeps the focus in the
-  Search window, so you can step through the results with the keyboard.
+  the results may be missing files. In the window app, Search shows in the main
+  window: the arrows step through the results and `Enter` shows the one you
+  chose in the files. `Ctrl+F` from the same folder brings the list back;
+  `Esc` or Close in Search discards it.
 - **History** — a log of past transfers.
 - **Bookmarks** — jump back to a local or remote folder on a given host.
 - **Command palette** — `Ctrl+P` finds actions and hosts to connect or
@@ -123,11 +125,12 @@
   connections"; with `"auto"`, the connections open when the app starts, and
   the tab that was active comes back active. See
   [Configuration](configuration.md#reopening-connections).
-- **Windows of the window app** — Settings, the connection manager and Search
-  each open in their own window. Each window comes back at the size and
-  position it had when you last quit, maximized if it was (on Wayland, only the
-  size). A new connection makes its remote panel the active one. Settings
-  also lets you rebind the shortcuts.
+- **The window app** — one window. A rail on the left switches between Files,
+  Connections, Terminal, Health, Logs, Tunnels, Keys, Snippets and Settings; the
+  side panel, the bottom panel and the agent can each be hidden. The window
+  comes back at the size and position it had when you last quit, maximized if
+  it was (on Wayland, only the size). A new connection makes its remote panel
+  the active one. Settings also lets you rebind the shortcuts.
 - **Language** — every menu, dialog and message of both apps is available in
   English and Greek (Ελληνικά). The language comes from `[general] language`
   in `config.toml`, or from `PORTHMOS_LANG`, `LC_ALL` or `LANG` when that is
@@ -142,4 +145,4 @@
   installed); otherwise `ssh` asks for it. The terminal app suspends itself
   and returns when you exit; the window app opens a separate terminal, which
   you can choose with `[terminal] command` in `config.toml`, from the
-  keyboard or from its two terminal buttons on the toolbar.
+  keyboard or from the terminal button in a panel's path bar.
