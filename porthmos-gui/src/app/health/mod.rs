@@ -29,10 +29,7 @@ impl App {
     }
 
     pub(in crate::app) fn show_health(&mut self) {
-        self.dismiss_inline_editors();
-        self.drawer.view = DrawerView::Health;
-        self.drawer.open = true;
-        self.drawer.focused = false;
+        self.show_bottom(DrawerView::Health);
     }
 
     pub(in crate::app) fn sync_monitor(&mut self) {

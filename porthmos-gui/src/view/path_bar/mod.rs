@@ -1,19 +1,57 @@
 use crate::view::radius;
-use iced::widget::{button, container, mouse_area, row, space, text_input};
+use iced::widget::{button, container, mouse_area, row, space, text_input, tooltip};
 use iced::{Background, Border, Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
 
-use super::button::{Look, flat, tool_button};
+use super::button::{Look, flat, hinted, icon_button, tool_button, with_keys};
 use super::{bold_label, filled, label};
 use crate::app::{App, Message, PanelSide};
 use crate::breadcrumbs::{Crumb, crumbs};
-use crate::geometry::{HAIRLINE, PATH_BAR_HEIGHT, ROW_HEIGHT, TAB_HEIGHT, TOOLBAR_HEIGHT, TRANSFER_COLUMN_WIDTH};
+use crate::geometry::{HAIRLINE, PATH_BAR_HEIGHT, ROW_HEIGHT, TAB_HEIGHT};
 use crate::icons::Icon;
 use crate::panel::Panel;
+use crate::shortcuts::Action;
 
 const CRUMB_PADDING: usize = 3;
 const CHAR_WIDTH: f32 = 7.5;
 const CONTROLS_WIDTH: f32 = 150.0;
+const ACTIONS_WIDTH: f32 = 112.0;
+const ACTIONS_MIN_PANEL: f32 = 300.0;
+const ACTION_ICON: f32 = 14.0;
+const ACTION_BUTTON: f32 = 24.0;
+
+pub fn shows_actions(panel_width: f32) -> bool {
+    panel_width >= ACTIONS_MIN_PANEL
+}
+
+fn actions<'a>(app: &'a App, side: PanelSide) -> Element<'a, Message> {
+    let palette = app.palette();
+    let state = app.action_state_of(side);
+    let button = |icon: Icon, hint: String, press: Option<Message>| {
+        let button = icon_button(icon, ACTION_ICON, ACTION_BUTTON, false, press, palette);
+        hinted(button, hint, tooltip::Position::Bottom, palette)
+    };
+    let keyed = |icon: Icon, title: &str, action: Action, enabled: bool| {
+        let press = enabled.then_some(Message::PanelActionPressed(side, action));
+        button(icon, with_keys(app.shortcuts(), tr(title), action), press)
+    };
+    let (icon, enabled, hint) = match side {
+        PanelSide::Local => (Icon::Terminal, state.local_terminal, tr("Open a terminal in this computer's folder")),
+        PanelSide::Remote if state.remote_terminal => {
+            (Icon::RemoteTerminal, true, tr("Open a terminal on the connection"))
+        }
+        PanelSide::Remote => (Icon::RemoteTerminal, false, tr("Needs a connection that supports a terminal")),
+    };
+    row![
+        keyed(Icon::NewFolder, "New folder", Action::NewFolder, state.new_folder),
+        keyed(Icon::Refresh, "Refresh", Action::Refresh, state.refresh),
+        keyed(Icon::Search, "Filter", Action::StartFilter, true),
+        button(icon, hint, enabled.then_some(Message::TerminalRequested(side))),
+    ]
+    .spacing(2)
+    .align_y(alignment::Vertical::Center)
+    .into()
+}
 
 pub fn visible_crumbs(all: &[Crumb], max_chars: usize) -> (bool, &[Crumb]) {
     let mut used = 0;
@@ -31,7 +69,8 @@ pub fn visible_crumbs(all: &[Crumb], max_chars: usize) -> (bool, &[Crumb]) {
 fn crumb_strip<'a>(app: &'a App, side: PanelSide, panel: &Panel, width: f32) -> Element<'a, Message> {
     let palette = *app.palette();
     let all = crumbs(panel.path());
-    let room = ((width - CONTROLS_WIDTH).max(0.0) / CHAR_WIDTH) as usize;
+    let taken = CONTROLS_WIDTH + if shows_actions(width) { ACTIONS_WIDTH } else { 0.0 };
+    let room = ((width - taken).max(0.0) / CHAR_WIDTH) as usize;
     let (clipped, shown) = visible_crumbs(&all, room);
     let last = shown.len().saturating_sub(1);
     let mut strip = row![].spacing(2).align_y(alignment::Vertical::Center);
@@ -103,22 +142,24 @@ pub fn bar<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, width: f32) -> E
         }
         None => crumb_strip(app, side, panel, width),
     };
-    container(
-        row![
-            navigation(Icon::Back, &tr("Back"), app.can_go_back(side), Message::NavigateBack(side)),
-            navigation(Icon::Forward, &tr("Forward"), app.can_go_forward(side), Message::NavigateForward(side)),
-            navigation(Icon::Up, &tr("Up"), app.can_go_up(side), Message::NavigateUp(side)),
-            field,
-        ]
-        .spacing(4)
-        .align_y(alignment::Vertical::Center),
-    )
-    .padding([0.0, 8.0])
-    .width(Length::Fill)
-    .height(Length::Fixed(PATH_BAR_HEIGHT))
-    .align_y(alignment::Vertical::Center)
-    .style(filled(palette.bg))
-    .into()
+    let mut line = row![
+        navigation(Icon::Back, &tr("Back"), app.can_go_back(side), Message::NavigateBack(side)),
+        navigation(Icon::Forward, &tr("Forward"), app.can_go_forward(side), Message::NavigateForward(side)),
+        navigation(Icon::Up, &tr("Up"), app.can_go_up(side), Message::NavigateUp(side)),
+        field,
+    ]
+    .spacing(4)
+    .align_y(alignment::Vertical::Center);
+    if shows_actions(width) {
+        line = line.push(actions(app, side));
+    }
+    container(line)
+        .padding([0.0, 8.0])
+        .width(Length::Fill)
+        .height(Length::Fixed(PATH_BAR_HEIGHT))
+        .align_y(alignment::Vertical::Center)
+        .style(filled(palette.bg))
+        .into()
 }
 
 pub fn more_text(more: usize) -> Option<String> {
@@ -131,12 +172,10 @@ const CANDIDATE_CHAR_WIDTH: f32 = 8.0;
 const CANDIDATE_PADDING: f32 = 16.0;
 
 fn panel_left(app: &App, side: PanelSide) -> f32 {
+    let workspace = app.frame().workspace;
     match side {
-        PanelSide::Local => 0.0,
-        PanelSide::Remote => {
-            let panel_width = (app.content_size().width - TRANSFER_COLUMN_WIDTH - 2.0 * HAIRLINE) / 2.0;
-            panel_width + TRANSFER_COLUMN_WIDTH + 2.0 * HAIRLINE
-        }
+        PanelSide::Local => workspace.x,
+        PanelSide::Remote => workspace.x + (workspace.width - HAIRLINE) / 2.0 + HAIRLINE,
     }
 }
 
@@ -167,7 +206,7 @@ pub fn candidates(app: &App) -> Option<Element<'_, Message>> {
         border,
         ..container::Style::default()
     });
-    let top = TAB_HEIGHT + HAIRLINE + TOOLBAR_HEIGHT + HAIRLINE + PATH_BAR_HEIGHT + HAIRLINE;
+    let top = app.frame().workspace.y + TAB_HEIGHT + HAIRLINE + PATH_BAR_HEIGHT + HAIRLINE;
     let left = panel_left(app, edit.side) + CANDIDATE_INSET;
     Some(
         container(boxed)

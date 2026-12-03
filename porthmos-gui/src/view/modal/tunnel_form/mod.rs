@@ -87,7 +87,8 @@ fn kind_line<'a>(draft: &TunnelDraft, palette: &Palette) -> Element<'a, Message>
         choice(tr("Remote forward (-R)"), DraftKind::Remote),
         choice(tr("SOCKS proxy (-D)"), DraftKind::Dynamic),
     ]
-    .spacing(FIELD_GAP);
+    .spacing(FIELD_GAP)
+    .wrap();
     line(tr("Type"), choices.into(), palette)
 }
 

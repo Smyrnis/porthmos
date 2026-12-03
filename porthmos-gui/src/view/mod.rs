@@ -13,6 +13,7 @@ mod file_list;
 pub mod format;
 mod header;
 pub mod health;
+pub mod history;
 mod import_review;
 mod import_source;
 mod input;
@@ -24,30 +25,31 @@ mod path_bar;
 pub mod ports;
 pub mod preview;
 pub mod radius;
+pub mod rail;
 mod scroll;
 pub mod search;
 pub mod services;
 pub mod settings;
+mod side;
 pub mod snippets;
 mod spacing;
-mod status;
+pub mod status;
 pub mod sync;
 mod tabs;
 pub mod terminal_grid;
 pub mod text_fit;
-pub mod toolbar;
 pub mod tools;
-mod transfer_column;
 mod transfer_queue;
 pub mod tunnel_list;
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, mouse_area, responsive, row, space, stack, text};
+use iced::widget::{column, container, mouse_area, opaque, responsive, row, space, stack, text};
 use iced::{Background, Color, Element, Font, Length, font};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
 use crate::app::{App, Message, PanelSide, offer_label};
+use crate::geometry::{GAP, HAIRLINE};
 use crate::panel::Panel;
 use crate::theme::Palette;
 
@@ -109,45 +111,71 @@ pub fn blank(app: &App) -> Element<'_, Message> {
     container(space()).width(Length::Fill).height(Length::Fill).style(filled(app.palette().bg)).into()
 }
 
-pub fn root(app: &App) -> Element<'_, Message> {
+pub fn panel_frame<'a>(palette: &Palette) -> impl Fn(&iced::Theme) -> container::Style + 'a {
+    let border = iced::Border { color: palette.line, width: HAIRLINE, radius: 0.0.into() };
+    let ground = palette.bg;
+    move |_| container::Style { background: Some(Background::Color(ground)), border, ..container::Style::default() }
+}
+
+fn files(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let panels = row![
         container(panel(app, PanelSide::Local)).width(Length::FillPortion(1)).height(Length::Fill),
         hairline_down(palette),
-        transfer_column::bar(app),
-        hairline_down(palette),
         container(panel(app, PanelSide::Remote)).width(Length::FillPortion(1)).height(Length::Fill),
     ]
     .height(Length::Fill);
-    let mut files = column![toolbar::bar(app), hairline_across(palette), panels, hairline_across(palette)];
+    let mut files = column![panels];
     if let Some(drawer) = drawer::view(app) {
-        files = files.push(drawer).push(hairline_across(palette));
+        files = files.push(hairline_across(palette)).push(drawer);
     }
-    if app.queue().is_open() {
-        files = files.push(transfer_queue::pane(app)).push(hairline_across(palette));
+    files.width(Length::Fill).height(Length::Fill).into()
+}
+
+fn workspace(app: &App) -> Element<'_, Message> {
+    let palette = app.palette();
+    let mut content = column![];
+    if app.workspace().shows_tabs() {
+        content = content.push(tabs::strip(app)).push(hairline_across(palette));
     }
-    let files = files.width(Length::Fill).height(Length::Fill);
-    let middle: Element<'_, Message> = match agent::panel(app) {
-        Some(side) => row![files, hairline_down(palette), side].height(Length::Fill).into(),
-        None => files.into(),
-    };
-    let page = column![tabs::strip(app), hairline_across(palette), middle, status::bar(app)];
-    let page = container(page).width(Length::Fill).height(Length::Fill).style(filled(palette.bg));
+    content = content.push(if app.workspace().shows_files() {
+        files(app)
+    } else {
+        container(space()).width(Length::Fill).height(Length::Fill).into()
+    });
+    container(content).padding(HAIRLINE).width(Length::Fill).height(Length::Fill).style(panel_frame(palette)).into()
+}
+
+pub fn root(app: &App) -> Element<'_, Message> {
+    let palette = app.palette();
+    let frame = app.frame();
+    let top = iced::Padding { top: GAP, ..iced::Padding::ZERO };
+    let mut body = row![rail::bar(app)].height(Length::Fill);
+    if frame.side > 0.0 {
+        body = body.push(side::panel(app, frame.side));
+    }
+    body = body.push(container(workspace(app)).padding(top).width(Length::Fill));
+    body = body.push(space().width(Length::Fixed(GAP)));
+    if let Some(agent) = agent::panel(app) {
+        body = body.push(container(agent).padding(top)).push(space().width(Length::Fixed(GAP)));
+    }
+    let page = column![body, status::bar(app)];
+    let page = container(page).width(Length::Fill).height(Length::Fill).style(filled(palette.window));
     let mut layers = stack![page];
     if let Some(list) = path_bar::candidates(app) {
         layers = layers.push(list);
     }
     if let Some(tool) = tools::overlay(app) {
-        layers = layers.push(tool);
+        layers = layers.push(opaque(tool));
     }
     if app.more_open() {
-        layers = layers.push(toolbar::more_menu(app));
+        layers = layers.push(opaque(tabs::more_menu(app)));
     }
     if let Some(menu) = context_menu::overlay(app) {
-        layers = layers.push(menu);
+        layers = layers.push(opaque(menu));
     }
     if let Some(dialog) = modal::overlay(app) {
-        layers = layers.push(dialog);
+        layers = layers.push(opaque(dialog));
     }
     if let Some(hint) = drag_overlay::hint(app) {
         layers = layers.push(hint);
@@ -183,7 +211,7 @@ fn populated<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, size: iced::Si
         header::rule(app.active_side() == side, palette),
         file_list::list(app, side, panel, shown, size),
         hairline_across(palette),
-        status::panel_line(panel, palette, file_list::line_cells(size.width), app.filter_editing_side() == Some(side)),
+        status::panel_line(app, side, panel, file_list::line_cells(size.width)),
     ]
     .into()
 }
@@ -191,16 +219,21 @@ fn populated<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, size: iced::Si
 fn no_connection<'a>(app: &App, side: PanelSide) -> Element<'a, Message> {
     let palette = app.palette();
     let mut content = column![label(tr("No connection"), palette.fg_dim)].spacing(12).align_x(iced::Alignment::Center);
-    if side == PanelSide::Remote && !app.reopen_offer().is_empty() {
+    let offered = side == PanelSide::Remote && !app.reopen_offer().is_empty();
+    if offered {
         let offer = offer_label(app.reopen_offer());
         content =
             content.push(button::text_button(&offer, Some(Message::ReopenPressed), button::Look::Primary, palette));
     }
-    content = content.push(saved_connections(app));
+    content = content.push(saved_connections(app, offered));
     container(content).width(Length::Fill).height(Length::Fill).center_x(Length::Fill).center_y(Length::Fill).into()
 }
 
-fn saved_connections<'a>(app: &App) -> Element<'a, Message> {
+pub fn quick_look(index: usize, offered: bool) -> button::Look {
+    if index == 0 && !offered { button::Look::Primary } else { button::Look::Normal }
+}
+
+fn saved_connections<'a>(app: &App, offered: bool) -> Element<'a, Message> {
     let palette = app.palette();
     let names = app.quick_connections();
     if names.is_empty() {
@@ -213,9 +246,9 @@ fn saved_connections<'a>(app: &App) -> Element<'a, Message> {
         .into();
     }
     let mut list = column![label(tr("Connect to"), palette.fg_dim)].spacing(6).align_x(iced::Alignment::Center);
-    for name in names {
+    for (index, name) in names.into_iter().enumerate() {
         let press = Message::QuickConnectPressed(name.clone());
-        list = list.push(button::text_button(&name, Some(press), button::Look::Normal, palette));
+        list = list.push(button::text_button(&name, Some(press), quick_look(index, offered), palette));
     }
     let hidden = app.quick_connections_hidden();
     if hidden > 0 {

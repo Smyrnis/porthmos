@@ -106,6 +106,7 @@ fn permissions_body<'a>(mode: u32, recursive: bool, has_folder: bool, palette: &
     }
     let inside = checkbox(recursive)
         .label(tr("Apply to everything inside folders"))
+        .text_size(13.0)
         .on_toggle(Message::PermissionsRecursiveToggled)
         .style(crate::view::checkbox::style(palette));
     column![grid, inside].spacing(12).into()
@@ -138,6 +139,7 @@ fn permissions_grid<'a>(mode: u32, palette: &Palette) -> Element<'a, Message> {
         specials = specials.push(
             checkbox(mode & bit != 0)
                 .label(tr(name))
+                .text_size(13.0)
                 .on_toggle(move |on| Message::PermissionToggled(bit, on))
                 .style(crate::view::checkbox::style(palette)),
         );

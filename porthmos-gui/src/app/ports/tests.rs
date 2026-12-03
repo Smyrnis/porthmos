@@ -49,7 +49,7 @@ fn the_ports_entry_follows_services_in_the_strip() {
 
     let labels = crate::view::drawer::strip_labels(&harness.app);
 
-    assert_eq!(&labels[..4], ["Tunnels", "Health", "Services", "Ports"]);
+    assert_eq!(&labels[3..6], ["Health", "Services", "Ports"]);
 }
 
 #[test]

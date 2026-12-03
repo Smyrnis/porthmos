@@ -1,5 +1,5 @@
-use iced::widget::{column, container, mouse_area, row, space, stack, text_input};
-use iced::{Color, Element, Length, alignment};
+use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, text_input};
+use iced::{Color, Element, Length, alignment, mouse};
 use porthmos_core::TerminalId;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
@@ -20,7 +20,8 @@ use crate::view::spacing::{MD, SM};
 
 const EDGE_WIDTH: f32 = 2.0;
 pub const RING_WIDTH: f32 = 2.0;
-const TITLE_CELLS: usize = 48;
+const TITLE_CELLS: usize = 24;
+const WHEEL_LINE: f32 = 60.0;
 const TARGET_CELLS: usize = 64;
 const SEARCH_WIDTH: f32 = 320.0;
 const SEARCH_HEIGHT: f32 = 32.0;
@@ -153,18 +154,22 @@ fn tab_button<'a>(entry: TabEntry, focused: bool, palette: &Palette) -> Element<
         iced::widget::tooltip::Position::Bottom,
         palette,
     );
-    let body = row![container(text).padding([0.0, MD]), close].spacing(SM).align_y(alignment::Vertical::Center);
+    let body = container(row![text, close].spacing(SM).align_y(alignment::Vertical::Center)).padding([0.0, MD]);
     let tab = column![
         container(body).height(Length::Fill).align_y(alignment::Vertical::Center),
         container(space()).width(Length::Fill).height(EDGE_WIDTH).style(filled(underline)),
-    ];
+    ]
+    .width(Length::Shrink);
     mouse_area(tab).on_press(Message::TerminalTabSelected(entry.id)).into()
 }
 
 #[cfg(test)]
 pub fn strip_labels(app: &App) -> Vec<String> {
-    let mut labels = vec![
+    let mut labels: Vec<String> = tab_entries(app.drawer()).into_iter().map(|entry| entry.label).collect();
+    labels.extend([
+        app.transfers_tab_label(),
         app.tunnels_tab_label(),
+        tr("History"),
         app.health_tab_label(),
         app.services_tab_label(),
         app.ports_tab_label(),
@@ -172,8 +177,7 @@ pub fn strip_labels(app: &App) -> Vec<String> {
         app.containers_tab_label(),
         app.snippets_tab_label(),
         app.keys_tab_label(),
-    ];
-    labels.extend(tab_entries(app.drawer()).into_iter().map(|entry| entry.label));
+    ]);
     labels
 }
 
@@ -185,14 +189,17 @@ fn view_entry<'a>(title: String, active: bool, press: Message, palette: &Palette
     let tab = column![
         container(container(text).padding([0.0, MD])).height(Length::Fill).align_y(alignment::Vertical::Center),
         container(space()).width(Length::Fill).height(EDGE_WIDTH).style(filled(underline)),
-    ];
+    ]
+    .width(Length::Shrink);
     mouse_area(tab).on_press(press).into()
 }
 
 fn view_entries<'a>(app: &App, palette: &Palette) -> iced::widget::Row<'a, Message> {
     let view = app.drawer().view;
     row![
+        view_entry(app.transfers_tab_label(), view == DrawerView::Transfers, Message::TransfersViewSelected, palette),
         view_entry(app.tunnels_tab_label(), view == DrawerView::Tunnels, Message::TunnelsViewSelected, palette),
+        view_entry(tr("History"), view == DrawerView::History, Message::HistoryViewSelected, palette),
         view_entry(app.health_tab_label(), view == DrawerView::Health, Message::HealthViewSelected, palette),
         view_entry(app.services_tab_label(), view == DrawerView::Services, Message::ServicesViewSelected, palette),
         view_entry(app.ports_tab_label(), view == DrawerView::Ports, Message::PortsViewSelected, palette),
@@ -208,42 +215,54 @@ fn view_entries<'a>(app: &App, palette: &Palette) -> iced::widget::Row<'a, Messa
     ]
 }
 
+pub fn strip_scroll(delta: mouse::ScrollDelta) -> f32 {
+    match delta {
+        mouse::ScrollDelta::Lines { y, .. } => -y * WHEEL_LINE,
+        mouse::ScrollDelta::Pixels { y, .. } => -y,
+    }
+}
+
 pub fn tab_strip(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let focused = app.drawer().shows_focus();
-    let mut tabs = view_entries(app, palette).align_y(alignment::Vertical::Center);
+    let showing = app.drawer().view == DrawerView::Terminals;
+    let mut tabs = row![].align_y(alignment::Vertical::Center);
+    if app.drawer().tabs.is_empty() {
+        tabs = tabs.push(view_entry(tab_title(""), showing, Message::TerminalViewSelected, palette));
+    }
     for mut entry in tab_entries(app.drawer()) {
-        entry.active &= app.drawer().view == DrawerView::Terminals;
+        entry.active &= showing;
         tabs = tabs.push(tab_button(entry, focused, palette));
     }
-    let new_tab = hinted(
-        compact_button("+", Some(Message::TerminalNewTab), palette),
-        tr("New terminal tab"),
-        iced::widget::tooltip::Position::Bottom,
-        palette,
-    );
-    row![container(tabs).clip(true).width(Length::Fill), container(new_tab).padding([0.0, SM])]
-        .align_y(alignment::Vertical::Center)
-        .into()
+    tabs = tabs.push(view_entries(app, palette));
+    let hidden = scrollable::Scrollbar::new().width(0).scroller_width(0);
+    let tabs = scrollable(tabs)
+        .id(App::drawer_tabs_id())
+        .direction(scrollable::Direction::Horizontal(hidden))
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let tabs = mouse_area(tabs).on_scroll(|delta| Message::DrawerTabsWheeled(strip_scroll(delta)));
+    let new_tab = (!app.drawer().tabs.is_empty()).then(|| {
+        let button = hinted(
+            compact_button("+", Some(Message::TerminalNewTab), palette),
+            tr("New terminal tab"),
+            iced::widget::tooltip::Position::Bottom,
+            palette,
+        );
+        container(button).padding([0.0, SM])
+    });
+    row![tabs, new_tab].align_y(alignment::Vertical::Center).into()
 }
 
 fn header(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let focused = app.drawer().shows_focus();
     let edge = container(space()).width(EDGE_WIDTH).height(Length::Fill).style(filled(edge_color(focused, palette)));
-    let strip: Element<Message> = if app.drawer().tabs.is_empty() {
-        let tunnels = view_entries(app, palette);
-        let hint =
-            container(label(tab_title(""), palette.fg_dim)).padding([0.0, MD]).align_y(alignment::Vertical::Center);
-        row![tunnels, hint].align_y(alignment::Vertical::Center).into()
-    } else {
-        tab_strip(app)
-    };
     let target = hovered_link(app.drawer()).map(|link| {
         let shown = fit(&link.target, TARGET_CELLS);
         label(i18n::text_with("gui.terminal.link_target", &[("target", &shown)]), palette.fg_dim)
     });
-    let mut line = row![edge, container(strip).width(Length::Fill).height(Length::Fill)];
+    let mut line = row![edge, container(tab_strip(app)).width(Length::Fill).height(Length::Fill)];
     if let Some(target) = target {
         line = line.push(container(target).padding([0.0, MD]).align_y(alignment::Vertical::Center));
     }
@@ -312,6 +331,8 @@ pub fn view(app: &App) -> Option<Element<'_, Message>> {
     let palette = app.palette();
     let body: Element<Message> = match drawer.active_tab().filter(|_| drawer.view == DrawerView::Terminals) {
         Some(tab) => layout_view(app, tab, &tab.layout, tab.layout.leaves().len()),
+        None if drawer.view == DrawerView::Transfers => super::transfer_queue::view(app),
+        None if drawer.view == DrawerView::History => super::history::view(app),
         None if drawer.view == DrawerView::Tunnels => super::tunnel_list::view(app),
         None if drawer.view == DrawerView::Health => super::health::view(app),
         None if drawer.view == DrawerView::Services => super::services::view(app),

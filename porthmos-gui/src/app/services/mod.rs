@@ -25,10 +25,7 @@ impl App {
     }
 
     pub(in crate::app) fn show_services(&mut self) {
-        self.dismiss_inline_editors();
-        self.drawer.view = DrawerView::Services;
-        self.drawer.open = true;
-        self.drawer.focused = false;
+        self.show_bottom(DrawerView::Services);
     }
 
     pub(in crate::app) fn sync_services(&mut self) {

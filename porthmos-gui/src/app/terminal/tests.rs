@@ -292,28 +292,28 @@ fn the_remote_terminal_is_not_possible_on_a_connection_without_shell_support() {
 }
 
 #[test]
-fn the_toolbar_enables_each_terminal_button_independently_of_the_active_panel() {
+fn each_panel_enables_its_terminal_button_independently_of_the_active_panel() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha", true);
     for side in [PanelSide::Local, PanelSide::Remote] {
         harness.press(Message::PanelClicked(side, 0));
 
-        let state = harness.app.toolbar_state();
+        let state = harness.app.action_state_of(harness.app.active_side());
 
         assert!(state.local_terminal && state.remote_terminal, "{side:?}");
     }
 }
 
 #[test]
-fn the_toolbar_mutes_the_remote_terminal_button_without_a_usable_shell() {
+fn the_path_bar_mutes_the_remote_terminal_button_without_a_usable_shell() {
     let mut harness = Harness::new();
-    assert!(harness.app.toolbar_state().local_terminal);
-    assert!(!harness.app.toolbar_state().remote_terminal);
+    assert!(harness.app.action_state_of(harness.app.active_side()).local_terminal);
+    assert!(!harness.app.action_state_of(harness.app.active_side()).remote_terminal);
 
     connect(&mut harness, 3, "alpha", false);
 
-    assert!(harness.app.toolbar_state().local_terminal);
-    assert!(!harness.app.toolbar_state().remote_terminal);
+    assert!(harness.app.action_state_of(harness.app.active_side()).local_terminal);
+    assert!(!harness.app.action_state_of(harness.app.active_side()).remote_terminal);
 }
 
 #[test]

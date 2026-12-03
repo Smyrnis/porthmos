@@ -8,12 +8,18 @@ use porthmos_core::{Command, Location, Severity};
 
 use super::{App, Message, PanelSide};
 use crate::bookmarks::{BookmarksState, Goto, default_label, goto};
+use crate::drawer::DrawerView;
 use crate::geometry::{ROW_HEIGHT, scroll_to_show};
 use crate::history_view::{HistoryState, details};
 use crate::modal::Modal;
-use crate::shortcuts::KeyPress;
+use crate::shortcuts::{self, KeyPress};
 use crate::tools::Tool;
+use crate::view::history::list_height as history_list_height;
 use crate::view::tools::list_height;
+
+fn scroll_history_to(offset: f32) -> Task<Message> {
+    operation::scroll_to(App::history_list_id(), operation::AbsoluteOffset { x: None, y: Some(offset) })
+}
 
 impl App {
     pub fn tool(&self) -> Option<&Tool> {
@@ -29,6 +35,23 @@ impl App {
         &self.bookmarks
     }
 
+    pub fn history(&self) -> Option<&HistoryState> {
+        self.history.as_ref()
+    }
+
+    pub fn history_focused(&self) -> bool {
+        self.history_focused
+    }
+
+    #[cfg(test)]
+    pub fn history_scroll(&self) -> f32 {
+        self.history_scroll
+    }
+
+    pub fn history_list_id() -> Id {
+        Id::new("history-list")
+    }
+
     pub fn history_filter_id() -> Id {
         Id::new("history-filter")
     }
@@ -40,7 +63,6 @@ impl App {
     pub(in crate::app) fn tool_input_id(&self) -> Option<Id> {
         self.tool.as_ref().and_then(|tool| match tool {
             Tool::Bookmarks(_) => None,
-            Tool::History(_) => Some(App::history_filter_id()),
             Tool::Preview(_) => None,
             Tool::Palette(_) => Some(App::palette_input_id()),
             Tool::Sync => None,
@@ -59,13 +81,78 @@ impl App {
         self.open_tool(Tool::Bookmarks(BookmarksState::new(items)));
     }
 
-    pub(in crate::app) fn open_history(&mut self) {
-        self.open_tool(Tool::History(HistoryState::new(Vec::new())));
+    pub(in crate::app) fn show_history(&mut self) -> Task<Message> {
+        if self.modals.front().is_some() {
+            return Task::none();
+        }
+        self.close_tool();
+        self.show_bottom(DrawerView::History);
+        self.history.get_or_insert_with(|| HistoryState::new(Vec::new()));
+        self.history_focused = true;
+        self.history_scroll = 0.0;
         self.core.send(Command::ListHistory);
+        Task::batch([operation::focus(App::history_filter_id()), scroll_history_to(0.0)])
+    }
+
+    pub(in crate::app) fn history_has_keys(&self) -> bool {
+        self.history_focused
+            && self.workspace.shows_files()
+            && self.bottom_view() == Some(DrawerView::History)
+            && self.filtering.is_none()
+    }
+
+    pub(in crate::app) fn history_key(&mut self, press: &KeyPress) -> Task<Message> {
+        use keyboard::Key;
+        use keyboard::key::Named;
+        match &press.key {
+            Key::Named(Named::Escape) => {
+                self.history_focused = false;
+                return operation::focus(Id::new("nothing"));
+            }
+            Key::Named(Named::Enter) => self.show_history_details(),
+            Key::Named(direction @ (Named::ArrowDown | Named::ArrowUp)) => {
+                if let Some(state) = self.history.as_mut() {
+                    state.move_selection(*direction == Named::ArrowDown);
+                }
+                return self.reveal_history_selection();
+            }
+            _ => {
+                let held = press.modifiers.control() || press.modifiers.alt() || press.modifiers.logo();
+                let typed = matches!(press.key, Key::Character(_)) && !held;
+                let (key, modifiers) = shortcuts::effective(press);
+                if let Some(action) = self.shortcuts.action_for(&key, modifiers)
+                    && !typed
+                    && !action.needs_files()
+                {
+                    return self.perform(action);
+                }
+            }
+        }
+        Task::none()
+    }
+
+    fn reveal_history_selection(&mut self) -> Task<Message> {
+        let Some(row) = self.history.as_ref().and_then(HistoryState::selected_row) else {
+            return Task::none();
+        };
+        let viewport = history_list_height(self.window_size.height);
+        let target = scroll_to_show(row, self.history_scroll, viewport, ROW_HEIGHT);
+        if target == self.history_scroll {
+            return Task::none();
+        }
+        self.history_scroll = target;
+        scroll_history_to(target)
+    }
+
+    fn select_history_row(&mut self, row: usize) {
+        self.history_focused = true;
+        if let Some(state) = self.history.as_mut() {
+            state.select(row);
+        }
     }
 
     pub(in crate::app) fn history_arrived(&mut self, entries: Vec<HistoryEntry>) {
-        if let Some(Tool::History(state)) = self.tool.as_mut() {
+        if let Some(state) = self.history.as_mut() {
             state.replace(entries);
         }
     }
@@ -147,7 +234,7 @@ impl App {
     }
 
     fn show_history_details(&mut self) {
-        let Some(Tool::History(state)) = &self.tool else {
+        let Some(state) = &self.history else {
             return;
         };
         let Some(entry) = state.selected() else {
@@ -158,7 +245,7 @@ impl App {
     }
 
     fn ask_clear_history(&mut self) {
-        if matches!(&self.tool, Some(Tool::History(state)) if state.total() > 0) {
+        if self.history.as_ref().is_some_and(|state| state.total() > 0) {
             self.modals.push(Modal::ConfirmClearHistory);
         }
     }
@@ -166,7 +253,6 @@ impl App {
     fn selected_row(&self) -> Option<usize> {
         match self.tool.as_ref()? {
             Tool::Bookmarks(state) => state.selected().map(|(row, _)| row),
-            Tool::History(state) => state.selected_row(),
             Tool::Preview(_) => None,
             Tool::Palette(state) => (state.hit_count() > 0).then(|| state.selected()),
             Tool::Sync => (self.sync_view.matched() > 0).then(|| self.sync_view.cursor()),
@@ -176,7 +262,6 @@ impl App {
     fn move_tool_selection(&mut self, down: bool) {
         match self.tool.as_mut() {
             Some(Tool::Bookmarks(state)) => state.move_selection(down),
-            Some(Tool::History(state)) => state.move_selection(down),
             Some(Tool::Sync) => self.sync_view.move_cursor(if down { 1 } else { -1 }),
             Some(Tool::Preview(_) | Tool::Palette(_)) | None => {}
         }
@@ -185,7 +270,6 @@ impl App {
     fn activate_tool_selection(&mut self) {
         match self.tool {
             Some(Tool::Bookmarks(_)) => self.go_to_bookmark(),
-            Some(Tool::History(_)) => self.show_history_details(),
             Some(Tool::Preview(_) | Tool::Palette(_) | Tool::Sync) | None => {}
         }
     }
@@ -193,7 +277,6 @@ impl App {
     fn select_tool_row(&mut self, row: usize) {
         match self.tool.as_mut() {
             Some(Tool::Bookmarks(state)) => state.select(row),
-            Some(Tool::History(state)) => state.select(row),
             Some(Tool::Preview(_) | Tool::Palette(_) | Tool::Sync) | None => {}
         }
     }
@@ -242,17 +325,24 @@ impl App {
         match message {
             Message::ToolClosed => self.close_tool(),
             Message::HistoryFilterTyped(text) => {
-                if let Some(Tool::History(state)) = self.tool.as_mut() {
+                self.history_focused = true;
+                if let Some(state) = self.history.as_mut() {
                     state.set_filter(text);
                 }
-                self.tool_scroll = 0.0;
-                return operation::scroll_to(App::tool_list_id(), operation::AbsoluteOffset { x: None, y: Some(0.0) });
+                self.history_scroll = 0.0;
+                return scroll_history_to(0.0);
+            }
+            Message::HistoryScrolled(offset) => self.history_scroll = offset,
+            Message::HistoryRowPressed(row) => self.select_history_row(row),
+            Message::HistoryRowActivated(row) => {
+                self.select_history_row(row);
+                self.show_history_details();
             }
             Message::PreviewScrolled(offset) | Message::SyncScrolled(offset) => self.tool_scroll = offset,
             Message::HistoryDetailsPressed => self.show_history_details(),
             Message::HistoryClearPressed => self.ask_clear_history(),
-            Message::BookmarkRowPressed(row) | Message::HistoryRowPressed(row) => self.select_tool_row(row),
-            Message::BookmarkRowActivated(row) | Message::HistoryRowActivated(row) => {
+            Message::BookmarkRowPressed(row) => self.select_tool_row(row),
+            Message::BookmarkRowActivated(row) => {
                 self.select_tool_row(row);
                 self.activate_tool_selection();
             }

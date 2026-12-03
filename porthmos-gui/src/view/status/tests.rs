@@ -160,3 +160,43 @@ fn the_agent_button_says_how_many_cards_wait_and_where() {
 
     assert_eq!(busy, ("Agent · 2 waiting".to_string(), "Waiting for your approval: db, web· · hint".to_string()));
 }
+
+mod footer {
+    use super::sized_panel;
+    use crate::shortcuts::Action;
+    use crate::view::status::{footer_actions, hints_visible};
+
+    #[test]
+    fn the_active_panel_with_a_selection_offers_copy_move_rename_delete() {
+        let mut panel = sized_panel();
+        panel.click(1, crate::panel::Modifiers { ctrl: true, shift: false });
+
+        let actions = footer_actions(&panel, true);
+
+        assert_eq!(actions, [Action::Copy, Action::Move, Action::Rename, Action::Delete]);
+    }
+
+    #[test]
+    fn two_selected_files_cannot_be_renamed_together() {
+        let mut panel = sized_panel();
+        panel.select_all();
+
+        assert_eq!(footer_actions(&panel, true), [Action::Copy, Action::Move, Action::Delete]);
+    }
+
+    #[test]
+    fn no_selection_or_an_inactive_panel_offers_nothing() {
+        let mut panel = sized_panel();
+        assert!(footer_actions(&panel, true).is_empty());
+
+        panel.select_all();
+        assert!(footer_actions(&panel, false).is_empty());
+    }
+
+    #[test]
+    fn key_hints_need_a_wide_window() {
+        assert!(hints_visible(1200.0));
+        assert!(!hints_visible(1199.0));
+        assert!(!hints_visible(f32::NAN));
+    }
+}

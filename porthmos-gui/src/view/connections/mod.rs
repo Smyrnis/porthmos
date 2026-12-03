@@ -77,7 +77,9 @@ fn tier_slot<'a>(tier: Option<porthmos_core::EnvironmentTier>, palette: &Palette
     }
 }
 
-fn connection_row<'a>(app: &'a App, row_index: usize, entry_index: usize, depth: usize) -> Element<'a, Message> {
+fn connection_row<'a>(
+    app: &'a App, row_index: usize, entry_index: usize, depth: usize, compact: bool,
+) -> Element<'a, Message> {
     let palette = app.palette();
     let entry = &app.manager().entries()[entry_index];
     let selected = app.manager().selected_row() == Some(row_index);
@@ -94,20 +96,24 @@ fn connection_row<'a>(app: &'a App, row_index: usize, entry_index: usize, depth:
         ConnectionState::Disconnected => label(" ", palette.fg_dim),
     };
     let name = if orphan { format!("⚠ {}", entry.name) } else { entry.name.clone() };
-    let line = row![
-        container(space()).width(Length::Fixed(2.0)).height(Length::Fill).style(filled(if selected {
-            palette.accent
-        } else {
-            iced::Color::TRANSPARENT
-        })),
+    let edge = if selected && !compact { palette.accent } else { iced::Color::TRANSPARENT };
+    let mut line = row![
+        container(space()).width(Length::Fixed(2.0)).height(Length::Fill).style(filled(edge)),
         space().width(Length::Fixed(6.0 + depth as f32 * INDENT)),
         dot.width(Length::Fixed(14.0)),
         container(label(name, name_color)).width(Length::FillPortion(2)).clip(true),
-        tier_slot(entry.tier(), palette),
-        label(app.protocol_name(&entry.protocol), palette.fg_dim).width(Length::Fixed(BADGE_WIDTH)),
-        container(label(subtitle(entry), palette.fg_dim)).width(Length::FillPortion(3)).clip(true),
     ]
     .align_y(Alignment::Center);
+    if compact {
+        if let Some(tier) = entry.tier() {
+            line = line.push(container(super::environment::badge(tier, palette)).padding([0.0, 6.0]));
+        }
+    } else {
+        line = line
+            .push(tier_slot(entry.tier(), palette))
+            .push(label(app.protocol_name(&entry.protocol), palette.fg_dim).width(Length::Fixed(BADGE_WIDTH)))
+            .push(container(label(subtitle(entry), palette.fg_dim)).width(Length::FillPortion(3)).clip(true));
+    }
     let background = if selected { palette.row_focus } else { iced::Color::TRANSPARENT };
     let line =
         container(line).width(Length::Fill).height(Length::Fixed(ROW_HEIGHT)).clip(true).style(filled(background));
@@ -124,7 +130,7 @@ fn starts_ungrouped_section(rows: &[TreeRow], index: usize) -> bool {
         && rows[..index].iter().any(|row| matches!(row, TreeRow::Group { .. }))
 }
 
-fn list<'a>(app: &'a App) -> Element<'a, Message> {
+pub(super) fn list<'a>(app: &'a App, compact: bool) -> Element<'a, Message> {
     let palette = app.palette();
     let manager = app.manager();
     let rows = manager.rows();
@@ -142,7 +148,7 @@ fn list<'a>(app: &'a App) -> Element<'a, Message> {
             TreeRow::Group { path, name, depth, count, expanded } => {
                 group_row(app, index, path, name, *depth, *count, *expanded)
             }
-            TreeRow::Connection { index: entry, depth } => connection_row(app, index, *entry, *depth),
+            TreeRow::Connection { index: entry, depth } => connection_row(app, index, *entry, *depth, compact),
         });
     }
     scrollable(lines).style(crate::view::scroll::style(palette)).width(Length::Fill).height(Length::Fill).into()
@@ -199,7 +205,7 @@ pub fn window(app: &App) -> Option<Element<'_, Message>> {
         .on_input(Message::ManagerFilterTyped)
         .size(13.0)
         .font(Font::DEFAULT);
-    let mut body = row![container(list(app)).width(Length::Fill).height(Length::Fill)].height(Length::Fill);
+    let mut body = row![container(list(app, false)).width(Length::Fill).height(Length::Fill)].height(Length::Fill);
     if details_visible(size.width) {
         body = body
             .push(hairline_down(palette))

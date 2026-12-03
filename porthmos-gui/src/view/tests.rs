@@ -18,3 +18,12 @@ fn the_scrim_hides_enough_to_dim_but_not_so_much_that_the_page_vanishes() {
     assert!((0.4..=0.8).contains(&SCRIM_ALPHA));
     assert_ne!(scrim_color(&Palette::new(&ThemeSettings::default())), Color::TRANSPARENT);
 }
+
+#[test]
+fn the_first_saved_connection_is_the_main_button_unless_reopening_is_offered() {
+    use super::button::Look;
+
+    assert_eq!(super::quick_look(0, false), Look::Primary);
+    assert_eq!(super::quick_look(1, false), Look::Normal);
+    assert_eq!(super::quick_look(0, true), Look::Normal);
+}

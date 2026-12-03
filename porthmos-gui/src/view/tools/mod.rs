@@ -1,6 +1,6 @@
 use crate::view::radius;
-use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, svg, text_input};
-use iced::{Alignment, Border, Element, Font, Length, Size, alignment, mouse};
+use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, svg};
+use iced::{Alignment, Border, Element, Length, Size, alignment, mouse};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
@@ -11,7 +11,6 @@ use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
 use crate::bookmarks::{BookmarksState, row_text};
 use crate::geometry::ROW_HEIGHT;
-use crate::history_view::{HistoryState, row_text as history_row_text};
 use crate::icons::{self, Icon};
 use crate::tools::Tool;
 
@@ -27,9 +26,6 @@ pub const PALETTE_CHROME: f32 = 76.0;
 pub const BOOKMARKS_WIDTH: f32 = 560.0;
 pub const BOOKMARKS_HEIGHT: f32 = 380.0;
 const BOOKMARKS_CHROME: f32 = 127.0;
-pub const HISTORY_WIDTH: f32 = 760.0;
-pub const HISTORY_HEIGHT: f32 = 460.0;
-const HISTORY_CHROME: f32 = 165.0;
 const MARGIN: f32 = 16.0;
 const ICON_SIZE: f32 = 16.0;
 
@@ -40,7 +36,6 @@ fn fit(window: Size, width: f32, height: f32) -> Size {
 pub fn frame_size(tool: &Tool, window: Size) -> Size {
     match tool {
         Tool::Bookmarks(_) => fit(window, BOOKMARKS_WIDTH, BOOKMARKS_HEIGHT),
-        Tool::History(_) => fit(window, HISTORY_WIDTH, HISTORY_HEIGHT),
         Tool::Preview(_) => fit(window, PREVIEW_WIDTH, PREVIEW_HEIGHT),
         Tool::Palette(_) => fit(window, PALETTE_WIDTH, PALETTE_HEIGHT),
         Tool::Sync => fit(window, SYNC_WIDTH, SYNC_HEIGHT),
@@ -50,7 +45,6 @@ pub fn frame_size(tool: &Tool, window: Size) -> Size {
 pub fn list_height(tool: &Tool, window: Size) -> f32 {
     match tool {
         Tool::Bookmarks(_) => bookmarks_list_height(window),
-        Tool::History(_) => history_list_height(window),
         Tool::Preview(_) => preview_list_height(window),
         Tool::Palette(_) => palette_list_height(window),
         Tool::Sync => sync_list_height(window),
@@ -71,20 +65,8 @@ pub fn preview_list_height(window: Size) -> f32 {
     (fit(window, PREVIEW_WIDTH, PREVIEW_HEIGHT).height - PREVIEW_CHROME).max(ROW_HEIGHT)
 }
 
-fn history_list_height(window: Size) -> f32 {
-    (fit(window, HISTORY_WIDTH, HISTORY_HEIGHT).height - HISTORY_CHROME).max(ROW_HEIGHT)
-}
-
 fn bookmarks_list_height(window: Size) -> f32 {
     (fit(window, BOOKMARKS_WIDTH, BOOKMARKS_HEIGHT).height - BOOKMARKS_CHROME).max(ROW_HEIGHT)
-}
-
-pub fn history_hint(visible: usize, total: usize) -> Option<String> {
-    match (visible, total) {
-        (0, 0) => Some(i18n::text("gui.history.empty")),
-        (0, _) => Some(i18n::text("gui.history.no_match")),
-        _ => None,
-    }
 }
 
 pub fn bookmarks_hint(count: usize) -> Option<String> {
@@ -162,81 +144,12 @@ fn bookmarks_body<'a>(app: &'a App, state: &'a BookmarksState) -> Element<'a, Me
     .into()
 }
 
-fn history_row<'a>(
-    app: &App, index: usize, entry: &porthmos_core::history::HistoryEntry, selected: bool,
-) -> Element<'a, Message> {
-    let palette = app.palette();
-    let (title, summary) = history_row_text(entry);
-    let name_color = if selected { palette.fg_focus } else { palette.fg };
-    let accent = if selected { palette.accent } else { iced::Color::TRANSPARENT };
-    let line = row![
-        container(space()).width(Length::Fixed(2.0)).height(Length::Fill).style(filled(accent)),
-        space().width(Length::Fixed(8.0)),
-        container(label(title, name_color)).width(Length::FillPortion(2)).clip(true),
-        container(label(summary, palette.fg_dim)).width(Length::FillPortion(3)).clip(true),
-    ]
-    .align_y(Alignment::Center);
-    let background = if selected { palette.row_focus } else { iced::Color::TRANSPARENT };
-    let line =
-        container(line).width(Length::Fill).height(Length::Fixed(ROW_HEIGHT)).clip(true).style(filled(background));
-    mouse_area(line)
-        .on_press(Message::HistoryRowPressed(index))
-        .on_double_click(Message::HistoryRowActivated(index))
-        .into()
-}
-
-fn history_body<'a>(app: &'a App, state: &'a HistoryState) -> Element<'a, Message> {
-    let palette = app.palette();
-    let input = text_input(&tr("Filter transfers"), state.filter())
-        .style(crate::view::input::style(palette))
-        .id(App::history_filter_id())
-        .on_input(Message::HistoryFilterTyped)
-        .size(13.0)
-        .font(Font::DEFAULT);
-    let visible = state.visible();
-    let mut rows = column![];
-    for (index, entry) in visible.iter().enumerate() {
-        rows = rows.push(history_row(app, index, entry, state.selected_row() == Some(index)));
-    }
-    if let Some(hint) = history_hint(visible.len(), state.total()) {
-        rows = rows.push(container(label(hint, palette.fg_dim)).padding(12));
-    }
-    let list = scrollable(rows)
-        .style(crate::view::scroll::style(palette))
-        .id(App::tool_list_id())
-        .width(Length::Fill)
-        .height(Length::Fixed(history_list_height(app.window_size())));
-    let chosen = state.selected().is_some();
-    column![
-        bold_label(tr("Transfer history"), palette.fg_bright),
-        hairline_across(palette),
-        input,
-        list,
-        hairline_across(palette),
-        row![
-            text_button(
-                &tr("Clear"),
-                (state.total() > 0).then_some(Message::HistoryClearPressed),
-                Look::Normal,
-                palette
-            ),
-            space().width(Length::Fill),
-            text_button(&tr("Close"), Some(Message::ToolClosed), Look::Normal, palette),
-            text_button(&tr("Details"), chosen.then_some(Message::HistoryDetailsPressed), Look::Primary, palette),
-        ]
-        .spacing(SM),
-    ]
-    .spacing(DIALOG_GAP)
-    .into()
-}
-
 pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
     let tool = app.tool()?;
     let palette = app.palette();
     let size = frame_size(tool, app.window_size());
     let content = match tool {
         Tool::Bookmarks(state) => bookmarks_body(app, state),
-        Tool::History(state) => history_body(app, state),
         Tool::Preview(state) => super::preview::body(app, state),
         Tool::Palette(state) => super::palette::body(app, state),
         Tool::Sync => super::sync::body(app, app.sync_view()),

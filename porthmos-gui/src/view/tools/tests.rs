@@ -42,23 +42,6 @@ fn the_empty_hint_points_at_the_add_action() {
 }
 
 #[test]
-fn the_history_dialog_has_its_own_size_and_list_height() {
-    let window = Size::new(1100.0, 700.0);
-    let tool = Tool::History(crate::history_view::HistoryState::new(Vec::new()));
-
-    assert_eq!(frame_size(&tool, window), Size::new(HISTORY_WIDTH, HISTORY_HEIGHT));
-    assert_eq!(list_height(&tool, window), HISTORY_HEIGHT - HISTORY_CHROME);
-    assert_eq!(list_height(&tool, Size::new(10.0, 10.0)), ROW_HEIGHT);
-}
-
-#[test]
-fn the_history_hint_depends_on_the_filter() {
-    assert_eq!(history_hint(0, 0), Some("No transfers yet.".to_string()));
-    assert_eq!(history_hint(0, 5), Some("No transfers match.".to_string()));
-    assert_eq!(history_hint(3, 5), None);
-}
-
-#[test]
 fn the_bookmark_place_column_gets_fewer_cells_in_a_narrower_window() {
     let wide = bookmark_place_cells(Size::new(1100.0, 700.0));
     let narrow = bookmark_place_cells(Size::new(480.0, 320.0));

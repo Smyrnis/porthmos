@@ -43,15 +43,12 @@ JetBrains product logos and trademarks are not used.
 | actions/delete.svg | platform/icons/src/expui/general/delete_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/refresh.svg | platform/icons/src/expui/general/refresh_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/search.svg | platform/icons/src/expui/general/search_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
-| actions/settings.svg | platform/icons/src/expui/general/settings_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
-| actions/add.svg | platform/icons/src/expui/general/add_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/moreHorizontal.svg | platform/icons/src/expui/general/moreHorizontal_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/up.svg | platform/icons/src/expui/general/up_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/chevronLeft.svg | platform/icons/src/expui/general/chevronLeft_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/chevronRight.svg | platform/icons/src/expui/general/chevronRight_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/chevronDown.svg | platform/icons/src/expui/general/chevronDown_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/closeSmall.svg | platform/icons/src/expui/general/closeSmall_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
-| actions/upload.svg | platform/icons/src/expui/general/upload_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/edit.svg | platform/icons/src/expui/general/edit_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/addDirectory.svg | platform/icons/src/expui/actions/addDirectory_dark.svg | Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/moveToRight.svg | platform/icons/src/expui/actions/moveToRight_dark.svg | Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
@@ -65,3 +62,20 @@ Drawn for Porthmos (MIT license, same as the project; each file carries that in 
 | main/terminal.svg | terminal window with a prompt, the button that opens a terminal on this computer |
 | main/remoteTerminal.svg | the same window with a globe badge, the button that opens a terminal on the connection |
 | main/symlink.svg | a file box with an arrow pointing out of it, the icon of a symbolic link |
+
+From Lucide (https://lucide.dev, ISC License, see LICENSE-LUCIDE.txt), drawn with a #CED0D6 stroke; each file carries that in its header:
+
+| file | lucide icon |
+|---|---|
+| rail/files.svg | folder |
+| rail/connections.svg | server |
+| rail/terminal.svg | terminal |
+| rail/health.svg | activity |
+| rail/logs.svg | text |
+| rail/tunnels.svg | arrow-left-right |
+| rail/keys.svg | key |
+| rail/snippets.svg | code |
+| rail/settings.svg | sliders-horizontal |
+| rail/panelLeft.svg | panel-left |
+| rail/panelBottom.svg | panel-bottom |
+| rail/panelRight.svg | panel-right |

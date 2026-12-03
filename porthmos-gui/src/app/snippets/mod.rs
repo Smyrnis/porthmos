@@ -33,10 +33,7 @@ impl App {
     }
 
     pub(in crate::app) fn show_snippets(&mut self) {
-        self.dismiss_inline_editors();
-        self.drawer.view = DrawerView::Snippets;
-        self.drawer.open = true;
-        self.drawer.focused = false;
+        self.show_bottom(DrawerView::Snippets);
     }
 
     pub(in crate::app) fn snippet_form_requested(&mut self, original: Option<String>) {

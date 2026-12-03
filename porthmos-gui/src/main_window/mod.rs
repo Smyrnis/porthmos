@@ -1,7 +1,7 @@
 use iced::{Size, window};
 
 pub const INITIAL_SIZE: Size = Size::new(1100.0, 700.0);
-const MINIMUM_SIZE: Size = Size::new(480.0, 320.0);
+const MINIMUM_SIZE: Size = Size::new(640.0, 420.0);
 
 pub fn settings() -> window::Settings {
     window::Settings {

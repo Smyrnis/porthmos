@@ -89,14 +89,14 @@ async fn expect_silence(end: &mut ShellEnd) {
 }
 
 #[tokio::test]
-async fn the_tunnels_entry_is_first_in_the_strip_and_shows_the_running_count() {
+async fn the_tunnels_entry_follows_transfers_and_shows_the_running_count() {
     let mut harness = Harness::new();
     assert_eq!(harness.app.tunnels_tab_label(), "Tunnels");
 
     feed_tunnels(&mut harness, vec![info("a", "one", running()), info("a", "two", TunnelStatus::Stopped)]);
 
     assert_eq!(harness.app.tunnels_tab_label(), "Tunnels · 1");
-    assert_eq!(crate::view::drawer::strip_labels(&harness.app).first().map(String::as_str), Some("Tunnels · 1"));
+    assert_eq!(&crate::view::drawer::strip_labels(&harness.app)[..2], ["Transfers", "Tunnels · 1"]);
 }
 
 #[tokio::test]
@@ -451,7 +451,9 @@ async fn a_file_dropped_on_the_tunnels_view_is_not_typed_into_the_hidden_shell()
     harness.app.start_local_terminal(wanted);
     harness.press(Message::TunnelsViewSelected);
     let size = harness.app.window_size();
-    let at = iced::Point::new(size.width / 2.0, crate::geometry::drawer_top(size, 0.0) + 10.0);
+    let frame = harness.app.frame();
+    let top = crate::geometry::drawer_top(&frame, size.height);
+    let at = iced::Point::new(frame.workspace.x + frame.workspace.width / 2.0, top + 10.0);
     let dropped = scratch.path().join("zzz-dropped-marker");
 
     let swallowed = harness.app.drop_into_terminal(at, &[dropped]);

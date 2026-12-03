@@ -23,9 +23,10 @@ use crate::drawer::{
 use crate::geometry::drawer_contains;
 use crate::modal::Modal;
 use crate::processes::ProcessJob;
+use crate::shortcuts::Action;
 use crate::shortcuts::KeyPress;
-use crate::transfers::queue_height;
 use crate::view::terminal_grid::PointerEvent;
+use crate::workspace::Workspace;
 use porthmos_core::edit::EditorExit;
 use porthmos_core::edit::launch::url_spec;
 use porthmos_term::ViewPoint;
@@ -269,7 +270,8 @@ impl App {
     }
 
     pub(in crate::app) fn terminal_has_keys(&self) -> bool {
-        self.drawer.open
+        self.workspace.shows_files()
+            && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
             && (!self.drawer.wanted.is_empty() || self.drawer.active_pane().is_some_and(|pane| pane.exited.is_none()))
@@ -281,19 +283,21 @@ impl App {
     }
 
     fn ended_terminal_is_focused(&self) -> bool {
-        self.drawer.open
+        self.workspace.shows_files()
+            && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
             && self.drawer.active_pane().is_some_and(|pane| pane.exited.is_some())
     }
 
-    pub(in crate::app) fn leave_ended_terminal(&mut self) {
+    pub(in crate::app) fn leave_bottom_panel(&mut self) {
+        self.history_focused = false;
         if self.ended_terminal_is_focused() {
             self.drawer.focused = false;
         }
     }
 
-    pub(in crate::app) fn held_by_ended_terminal(&mut self, action: crate::shortcuts::Action) -> bool {
+    pub(in crate::app) fn held_by_ended_terminal(&mut self, action: Action) -> bool {
         let held = action.needs_files() && self.ended_terminal_is_focused();
         if held {
             self.push_notice(Severity::Info, porthmos_core::i18n::text("gui.terminal.ended_keys"));
@@ -331,6 +335,14 @@ impl App {
     }
 
     pub(in crate::app) fn terminal_key(&mut self, press: &KeyPress) -> Task<Message> {
+        if press.modifiers.control() && press.modifiers.shift() {
+            let (key, modifiers) = crate::shortcuts::effective(press);
+            if let Some(action @ (Action::ToggleAgent | Action::ToggleSide | Action::TerminalToggle)) =
+                self.shortcuts.action_for(&key, modifiers)
+            {
+                return self.perform(action);
+            }
+        }
         match chord_of(press) {
             Some(TerminalChord::Focus) => {
                 self.drawer.focused = false;
@@ -650,8 +662,8 @@ impl App {
     }
 
     pub(in crate::app) fn drop_into_terminal(&mut self, at: iced::Point, paths: &[std::path::PathBuf]) -> bool {
-        let queue_below = if self.queue.is_open() { queue_height(self.window_size.height) + 1.0 } else { 0.0 };
-        if !self.drawer.open || !drawer_contains(self.content_size(), at, queue_below) {
+        let shown = self.drawer.open && self.workspace.shows_files();
+        if !shown || !drawer_contains(&self.frame(), self.window_size.height, at) {
             return false;
         }
         if self.drawer.view != DrawerView::Terminals {
@@ -774,14 +786,59 @@ impl App {
         }
     }
 
+    pub fn bottom_view(&self) -> Option<DrawerView> {
+        self.drawer.open.then_some(self.drawer.view)
+    }
+
+    pub(in crate::app) fn show_bottom(&mut self, view: DrawerView) {
+        self.dismiss_inline_editors();
+        self.set_workspace(Workspace::Files);
+        self.drawer.view = view;
+        self.drawer.open = true;
+        self.drawer.focused = view == DrawerView::Terminals && self.drawer.active_pane().is_some();
+        self.history_focused = false;
+    }
+
+    pub(in crate::app) fn show_transfers(&mut self) {
+        self.show_bottom(DrawerView::Transfers);
+        self.queue.reopened();
+    }
+
+    pub(in crate::app) fn toggle_transfers(&mut self) {
+        if self.workspace.shows_files() && self.bottom_view() == Some(DrawerView::Transfers) {
+            self.toggle_terminal();
+        } else {
+            self.show_transfers();
+        }
+    }
+
+    pub(in crate::app) fn open_for_new_transfers(&mut self) {
+        if self.queue.wants_opening(self.transfers.has_unfinished()) && !self.drawer.open {
+            self.queue.reopened();
+            self.drawer.view = DrawerView::Transfers;
+            self.drawer.open = true;
+            self.drawer.focused = false;
+            self.history_focused = false;
+        }
+    }
+
     pub(crate) fn toggle_terminal(&mut self) {
+        if !self.workspace.shows_files() {
+            self.set_workspace(Workspace::Files);
+            self.drawer.open = false;
+        } else if self.drawer.open {
+            self.queue.dismiss(self.transfers.has_unfinished());
+            self.queue.cancel_speed();
+        }
         if self.drawer.open {
             self.drawer.open = false;
             self.drawer.focused = false;
+            self.history_focused = false;
             if let Some(pane) = self.drawer.active_pane_mut() {
                 pane.search.open = false;
             }
         } else {
+            self.queue.reopened();
             self.drawer.open = true;
             self.drawer.focused = self.drawer.view == DrawerView::Terminals && self.drawer.active_pane().is_some();
             if self.drawer.focused {
@@ -792,6 +849,7 @@ impl App {
 
     pub(in crate::app) fn focus_terminal(&mut self) {
         if self.drawer.active_pane().is_some() || !self.drawer.wanted.is_empty() {
+            self.set_workspace(Workspace::Files);
             self.dismiss_inline_editors();
             self.drawer.view = DrawerView::Terminals;
             self.drawer.open = true;

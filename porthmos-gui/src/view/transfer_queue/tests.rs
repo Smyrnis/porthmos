@@ -94,3 +94,12 @@ fn a_finished_empty_transfer_is_complete_and_a_running_one_shows_its_share() {
     assert_eq!(progress(&row(RowState::Running)), Some(25));
     assert_eq!(progress(&row(RowState::Failed)), Some(25));
 }
+
+#[test]
+fn pause_and_resume_take_the_same_width_so_the_row_does_not_move() {
+    use super::button_width;
+    use crate::transfers::RowButton;
+    assert!(button_width(RowButton::Pause).is_some());
+    assert_eq!(button_width(RowButton::Pause), button_width(RowButton::Resume));
+    assert_eq!(button_width(RowButton::Cancel), None);
+}

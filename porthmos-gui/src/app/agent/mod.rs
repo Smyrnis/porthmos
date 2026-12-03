@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
+use iced::Task;
 use iced::widget::Id;
 use iced::widget::operation::{self, RelativeOffset};
 use iced::widget::text_editor::{Action as Edit, Content, Motion};
-use iced::{Size, Task};
 use porthmos_core::{
     AgentId, AgentMode, CardAnswer, CardId, Command, ModelInfo, ProviderId, ProviderKind, RequestId, Severity,
     default_agent_model, i18n,
@@ -12,7 +12,6 @@ use porthmos_core::{
 
 use super::{App, Message};
 use crate::agent::{Conversations, Entry};
-use crate::geometry::{AGENT_MIN_WINDOW, HAIRLINE, agent_width};
 use crate::settings_view::{ChatGptSignIn, ModelList, PROVIDERS};
 use crate::shortcuts::{self, Action};
 use crate::view::agent::{Readiness, provider_label, readiness};
@@ -224,25 +223,17 @@ impl App {
         }
     }
 
-    pub fn content_size(&self) -> Size {
-        let panel = agent_width(self.window_size.width, self.agent.open);
-        if panel == 0.0 {
-            return self.window_size;
-        }
-        Size::new(self.window_size.width - panel - HAIRLINE, self.window_size.height)
-    }
-
     pub(in crate::app) fn toggle_agent(&mut self) {
-        let narrow = agent_width(self.window_size.width, true) == 0.0;
-        if narrow {
-            let width = AGENT_MIN_WINDOW.to_string();
+        let fits = self.agent_fits();
+        if let Err(needed) = fits {
+            let width = needed.to_string();
             self.push_notice(Severity::Info, i18n::text_with("gui.agent.too_narrow", &[("width", &width)]));
         }
-        self.agent.open = !self.agent.open && !narrow;
+        self.agent.open = !self.agent.open && fits.is_ok();
     }
 
     pub(in crate::app) fn agent_snap(&mut self) -> Task<Message> {
-        let drawn = agent_width(self.window_size.width, self.agent.open) > 0.0;
+        let drawn = self.frame().agent > 0.0;
         let shown = self.agent_name().filter(|_| drawn).map(str::to_string);
         let card = shown
             .as_deref()
@@ -271,7 +262,14 @@ impl App {
                 let (key, modifiers) = shortcuts::effective(&press);
                 if matches!(
                     self.shortcuts.action_for(&key, modifiers),
-                    Some(Action::ToggleAgent | Action::Palette | Action::Settings | Action::Quit)
+                    Some(
+                        Action::ToggleAgent
+                            | Action::ToggleSide
+                            | Action::TerminalToggle
+                            | Action::Palette
+                            | Action::Settings
+                            | Action::Quit
+                    )
                 ) {
                     return self.press_key(press);
                 }

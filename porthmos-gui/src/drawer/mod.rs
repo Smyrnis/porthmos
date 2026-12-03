@@ -116,7 +116,9 @@ static IDLE_SEARCH: search::SearchState = search::SearchState { open: false, que
 pub enum DrawerView {
     #[default]
     Terminals,
+    Transfers,
     Tunnels,
+    History,
     Health,
     Services,
     Ports,

@@ -54,7 +54,7 @@ fn the_health_entry_follows_tunnels_in_the_strip() {
 
     let labels = crate::view::drawer::strip_labels(&harness.app);
 
-    assert_eq!(&labels[..2], ["Tunnels", "Health"]);
+    assert_eq!(&labels[..4], ["Transfers", "Tunnels", "History", "Health"]);
 }
 
 #[test]

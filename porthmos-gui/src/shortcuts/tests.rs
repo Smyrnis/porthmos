@@ -405,10 +405,13 @@ fn rank(action: Action) -> usize {
         Action::Sync => 64,
         Action::CompareFolders => 65,
         Action::ToggleAgent => 66,
-        Action::Palette => 67,
-        Action::Settings => 68,
-        Action::CheckForUpdates => 69,
-        Action::Quit => 70,
+        Action::ShowFiles => 67,
+        Action::ShowConnections => 68,
+        Action::ToggleSide => 69,
+        Action::Palette => 70,
+        Action::Settings => 71,
+        Action::CheckForUpdates => 72,
+        Action::Quit => 73,
     }
 }
 
@@ -737,4 +740,29 @@ fn ctrl_shift_a_toggles_the_agent_and_collides_with_no_other_default() {
     assert_eq!(chord_of(&press_of(character("a"), character("A"), both)), None);
     assert!(!is_reserved(&chord(character("a"), both)));
     assert!(is_reserved(&chord(character("a"), both | Modifiers::LOGO)) || cfg!(target_os = "macos"));
+}
+
+#[test]
+fn side_and_bottom_panels_have_ctrl_shift_defaults() {
+    let defaults = Shortcuts::default();
+    let both = Modifiers::CTRL | Modifiers::SHIFT;
+
+    assert_eq!(defaults.chords_for(Action::ToggleSide), [chord(character("b"), both)]);
+    assert_eq!(defaults.chords_for(Action::TerminalToggle), [chord(character("j"), both)]);
+    assert!(!is_reserved(&chord(character("b"), both)));
+    assert!(!is_reserved(&chord(character("j"), both)));
+    assert!(is_reserved(&chord(character("b"), both | Modifiers::ALT)));
+}
+
+#[test]
+fn the_view_actions_have_names() {
+    for (action, name) in [
+        (Action::ShowFiles, "show_files"),
+        (Action::ShowConnections, "show_connections"),
+        (Action::ToggleSide, "toggle_side"),
+    ] {
+        assert_eq!(action.name(), name);
+        assert!(!action.title().is_empty());
+        assert!(!action.needs_files());
+    }
 }

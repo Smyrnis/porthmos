@@ -1,15 +1,21 @@
-use iced::widget::{button, container, mouse_area, row, space, svg};
-use iced::{Alignment, Background, Border, Element, Length};
+use iced::widget::{button, column, container, mouse_area, row, space, stack, svg, tooltip};
+use iced::{Alignment, Background, Border, Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
 
-use super::button::flat;
-use super::{bold_label, filled, label, radius};
+use super::button::{flat, hinted, icon_button};
+use super::{bold_label, filled, floating, label, radius};
 use crate::app::{App, Message};
 use crate::geometry::TAB_HEIGHT;
 use crate::icons::{self, Icon};
+use crate::menus::{MoreItem, MoreState, more_items};
+use crate::shortcuts::Shortcuts;
 use crate::theme::Palette;
 
 const TAB_INSET: f32 = 3.0;
+const MORE_MENU_WIDTH: f32 = 260.0;
+const MORE_RIGHT_INSET: f32 = 36.0;
+const MORE_ICON: f32 = 16.0;
+const MORE_BUTTON: f32 = 26.0;
 const CLOSE_SIZE: f32 = 14.0;
 
 fn close_button<'a>(index: usize, palette: &Palette) -> Element<'a, Message> {
@@ -55,13 +61,57 @@ pub fn strip(app: &App) -> Element<'_, Message> {
             .style(move |_| face);
         tabs = tabs.push(mouse_area(tab).on_press(Message::TabClicked(index)));
     }
-    tabs = tabs.push(space().width(Length::Fill)).push(super::connections::button(palette));
+    let more =
+        icon_button(Icon::More, MORE_ICON, MORE_BUTTON, app.more_open(), Some(Message::MoreMenuToggled), palette);
+    tabs = tabs
+        .push(space().width(Length::Fill))
+        .push(hinted(more, tr("More"), tooltip::Position::Bottom, palette))
+        .push(super::connections::button(palette));
     container(tabs)
         .width(Length::Fill)
         .height(Length::Fixed(TAB_HEIGHT))
         .align_y(iced::alignment::Vertical::Center)
-        .style(filled(palette.surface))
+        .style(filled(palette.bg))
         .into()
+}
+
+pub fn more_keys(shortcuts: &Shortcuts, item: MoreItem) -> Option<String> {
+    item.action().and_then(|action| shortcuts.label_for(action))
+}
+
+pub fn more_menu(app: &App) -> Element<'_, Message> {
+    let palette = *app.palette();
+    let mut items = column![];
+    for (item, title, enabled) in more_items(MoreState {
+        hidden_shown: app.hidden_shown(),
+        file: app.single_file(),
+        sync: app.sync_possible(),
+        reopen: !app.reopen_offer().is_empty(),
+    }) {
+        let color = if enabled { palette.fg_bright } else { palette.fg_dim };
+        let mut line = row![label(title, color), space().width(Length::Fill)].spacing(12);
+        if let Some(keys) = more_keys(app.shortcuts(), item) {
+            line = line.push(label(keys, palette.fg_dim));
+        }
+        let row_button = button(line)
+            .padding([6.0, 12.0])
+            .width(Length::Fixed(MORE_MENU_WIDTH))
+            .on_press_maybe(enabled.then_some(Message::MoreItemChosen(item)))
+            .style(flat(&palette, color, enabled));
+        items = items.push(row_button);
+    }
+    let panel = container(items).padding(4).style(floating(&palette));
+    let backdrop =
+        mouse_area(container(space()).width(Length::Fill).height(Length::Fill)).on_press(Message::MoreMenuToggled);
+    let workspace = app.frame().workspace;
+    let right = app.window_size().width - (workspace.x + workspace.width) + MORE_RIGHT_INSET;
+    let placed = container(panel)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(iced::Padding { top: workspace.y + TAB_HEIGHT, right: right.max(0.0), ..iced::Padding::ZERO })
+        .align_x(alignment::Horizontal::Right)
+        .align_y(alignment::Vertical::Top);
+    stack![backdrop, placed].into()
 }
 
 #[cfg(test)]

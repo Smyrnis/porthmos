@@ -8,7 +8,7 @@ use tokio::io::AsyncReadExt;
 use crate::app::Message;
 use crate::drawer::layout::{Direction, Layout, Toward};
 use crate::drawer::pointer::PointerKind;
-use crate::drawer::{Placement, TerminalSource, Wanted};
+use crate::drawer::{DrawerView, Placement, TerminalSource, Wanted};
 use crate::view::terminal_grid::PointerEvent;
 
 use super::{ClipboardRequest, PASTE_CHUNK, PRIMARY_SELECTION, paste_chunks};
@@ -1983,9 +1983,9 @@ async fn hover_moves_are_reported_to_a_program_that_asked_for_all_motion() {
 }
 
 fn drop_on_drawer(harness: &mut Harness, paths: Vec<std::path::PathBuf>) {
-    let window = harness.app.window_size();
-    let top = crate::geometry::drawer_top(window, 0.0);
-    let at = iced::Point::new(100.0, top + 10.0);
+    let frame = harness.app.frame();
+    let top = crate::geometry::drawer_top(&frame, harness.app.window_size().height);
+    let at = iced::Point::new(frame.workspace.x + 100.0, top + 10.0);
     harness.press(Message::Desktop(crate::native::DesktopEvent::Dropped { paths, at: Some(at) }));
     harness.press(Message::DesktopDropFlush);
 }
@@ -3107,4 +3107,48 @@ async fn clicking_a_file_gives_the_keyboard_back_after_a_terminal_ended() {
 
     assert!(!harness.app.drawer().focused);
     assert_eq!(harness.app.local().panel.cursor(), 1);
+}
+
+#[tokio::test]
+async fn the_panel_toggles_are_not_sent_to_the_shell() {
+    let mut harness = Harness::new();
+    let (_id, mut end) = opened_and_ready(&mut harness).await;
+    let side = harness.app.side_wanted();
+
+    let _ = ctrl_shift(&mut harness, "b");
+    let _ = ctrl_shift(&mut harness, "a");
+    let _ = ctrl_shift(&mut harness, "j");
+
+    assert_eq!(harness.app.side_wanted(), !side);
+    assert!(harness.app.agent_open());
+    assert!(!harness.app.drawer().open);
+    expect_silence(&mut end).await;
+}
+
+#[tokio::test]
+async fn a_new_transfer_never_takes_over_a_focused_terminal() {
+    use porthmos_core::transfer::rows::{QueueRow, RowKind, RowState};
+    let mut harness = Harness::new();
+    let (_id, _end) = opened_and_ready(&mut harness).await;
+    let row = QueueRow {
+        kind: RowKind::Single(1),
+        label: "file".to_string(),
+        direction: porthmos_core::transfer::Direction::Upload,
+        files_done: 0,
+        files_total: 1,
+        bytes_done: 0,
+        bytes_total: 10,
+        state: RowState::Running,
+        paused: false,
+        session_id: Some(1),
+        failure: None,
+    };
+
+    harness.feed(Event::TransfersChanged(porthmos_core::transfer::TransferSnapshot {
+        rows: vec![row],
+        ..porthmos_core::transfer::TransferSnapshot::default()
+    }));
+
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Terminals));
+    assert!(harness.app.drawer().focused);
 }

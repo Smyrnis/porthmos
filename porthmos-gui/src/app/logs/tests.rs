@@ -423,7 +423,7 @@ fn the_logs_entry_follows_ports_in_the_strip() {
 
     let labels = crate::view::drawer::strip_labels(&harness.app);
 
-    assert_eq!(&labels[..5], ["Tunnels", "Health", "Services", "Ports", "Logs"]);
+    assert_eq!(&labels[3..7], ["Health", "Services", "Ports", "Logs"]);
 }
 
 #[test]

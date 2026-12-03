@@ -15,7 +15,7 @@ use super::text_fit::{fit, multiline};
 use super::{bold_label, filled, hairline_across, label, wrapped_label};
 use crate::agent::{Conversation, Entry, Notice, ToolRow, ToolStatus};
 use crate::app::{App, Message, PanelModel};
-use crate::geometry::{DRAWER_HEADER_HEIGHT, agent_width};
+use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE};
 use crate::sessions::Session;
 use crate::shortcuts;
 use crate::theme::Palette;
@@ -144,7 +144,7 @@ pub fn provider_label(provider: &ProviderId) -> String {
 }
 
 pub fn panel(app: &App) -> Option<Element<'_, Message>> {
-    let width = agent_width(app.window_size().width, app.agent_open());
+    let width = app.frame().agent;
     if width == 0.0 {
         return None;
     }
@@ -185,7 +185,8 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
         let running = conversation.is_some_and(|conversation| conversation.running);
         content = content.push(hairline_across(palette)).push(composer(app, running));
     }
-    Some(container(content).width(Length::Fixed(width)).height(Length::Fill).style(filled(palette.bg)).into())
+    let framed = container(content).padding(HAIRLINE).width(Length::Fixed(width)).height(Length::Fill);
+    Some(framed.style(crate::view::panel_frame(palette)).into())
 }
 
 fn selector(app: &App) -> Element<'_, Message> {

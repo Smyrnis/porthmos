@@ -1,59 +1,90 @@
 use std::ops::Range;
 
-use iced::{Point, Size};
+use iced::{Point, Rectangle, Size};
 
 use crate::app::PanelSide;
 
 pub const ROW_HEIGHT: f32 = 22.0;
 pub const TAB_HEIGHT: f32 = 32.0;
-pub const TOOLBAR_HEIGHT: f32 = 44.0;
 pub const PATH_BAR_HEIGHT: f32 = 36.0;
 pub const COLUMN_HEADER_HEIGHT: f32 = 24.0;
 pub const STATUS_HEIGHT: f32 = 24.0;
-pub const TRANSFER_COLUMN_WIDTH: f32 = 44.0;
 pub const HAIRLINE: f32 = 1.0;
 pub const DRAWER_HEADER_HEIGHT: f32 = 28.0;
 pub const DRAWER_MIN_HEIGHT: f32 = 144.0;
 pub const DRAWER_WINDOW_SHARE: f32 = 0.35;
-pub const LABELS_MIN_WIDTH: f32 = 900.0;
-pub const AGENT_WIDTH: f32 = 360.0;
-pub const AGENT_MIN_WINDOW: f32 = 760.0;
-pub const AGENT_WINDOW_SHARE: f32 = 0.4;
-pub const LIST_TOP: f32 =
-    TAB_HEIGHT + HAIRLINE + TOOLBAR_HEIGHT + HAIRLINE + PATH_BAR_HEIGHT + HAIRLINE + COLUMN_HEADER_HEIGHT + HAIRLINE;
-pub const CHROME_HEIGHT: f32 = LIST_TOP + HAIRLINE + STATUS_HEIGHT + HAIRLINE + STATUS_HEIGHT;
+pub const LIST_TOP_INNER: f32 = TAB_HEIGHT + HAIRLINE + PATH_BAR_HEIGHT + HAIRLINE + COLUMN_HEADER_HEIGHT + HAIRLINE;
 
-pub fn agent_width(window_width: f32, open: bool) -> f32 {
-    if !open || !window_width.is_finite() || window_width < AGENT_MIN_WINDOW {
-        return 0.0;
+pub const RAIL_WIDTH: f32 = 48.0;
+pub const SIDE_WIDTH: f32 = 236.0;
+pub const GAP: f32 = 8.0;
+pub const WORKSPACE_MIN_WIDTH: f32 = 440.0;
+pub const PANEL_AGENT_WIDTH: f32 = 372.0;
+pub const PANEL_AGENT_MIN_WIDTH: f32 = 300.0;
+pub const STATUS_BAR_HEIGHT: f32 = 30.0;
+pub const CHROME_HEIGHT: f32 = GAP + 2.0 * HAIRLINE + LIST_TOP_INNER + HAIRLINE + STATUS_HEIGHT + STATUS_BAR_HEIGHT;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SideWish {
+    Hidden,
+    Shown,
+    Required,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frame {
+    pub side: f32,
+    pub workspace: Rectangle,
+    pub agent: f32,
+}
+
+pub fn agent_needs(side: f32) -> f32 {
+    RAIL_WIDTH + side + WORKSPACE_MIN_WIDTH + 2.0 * GAP + PANEL_AGENT_MIN_WIDTH
+}
+
+pub fn frame(window: Size, side: SideWish, agent: bool) -> Frame {
+    if !window.width.is_finite() || !window.height.is_finite() {
+        return Frame { side: 0.0, workspace: Rectangle::with_size(Size::ZERO), agent: 0.0 };
     }
-    AGENT_WIDTH.min(window_width * AGENT_WINDOW_SHARE)
+    let fits_side = window.width >= RAIL_WIDTH + SIDE_WIDTH + WORKSPACE_MIN_WIDTH + GAP;
+    let side = match side {
+        SideWish::Required => SIDE_WIDTH,
+        SideWish::Shown if fits_side => SIDE_WIDTH,
+        _ => 0.0,
+    };
+    let room = window.width - RAIL_WIDTH - side - WORKSPACE_MIN_WIDTH - 2.0 * GAP;
+    let agent = if agent && room >= PANEL_AGENT_MIN_WIDTH { PANEL_AGENT_WIDTH.min(room) } else { 0.0 };
+    let beside = if agent > 0.0 { agent + GAP } else { 0.0 };
+    let width = window.width - RAIL_WIDTH - side - GAP - beside - 2.0 * HAIRLINE;
+    let height = window.height - GAP - STATUS_BAR_HEIGHT - 2.0 * HAIRLINE;
+    let workspace = Rectangle {
+        x: RAIL_WIDTH + side + HAIRLINE,
+        y: GAP + HAIRLINE,
+        width: width.max(0.0),
+        height: height.max(0.0),
+    };
+    Frame { side, workspace, agent }
 }
 
 pub fn drawer_height(window_height: f32) -> f32 {
     if !window_height.is_finite() {
         return DRAWER_MIN_HEIGHT;
     }
-    let room = window_height - CHROME_HEIGHT - ROW_HEIGHT;
+    let room = window_height - CHROME_HEIGHT - HAIRLINE - ROW_HEIGHT;
     (window_height * DRAWER_WINDOW_SHARE).max(DRAWER_MIN_HEIGHT).min(room).max(DRAWER_HEADER_HEIGHT + HAIRLINE)
 }
 
-pub fn drawer_top(window: Size, queue_below: f32) -> f32 {
-    let drawer = drawer_height(window.height) + HAIRLINE;
-    let list_height = (window.height - CHROME_HEIGHT - queue_below - drawer).max(ROW_HEIGHT);
-    LIST_TOP + list_height + HAIRLINE + STATUS_HEIGHT + HAIRLINE
+pub fn drawer_top(frame: &Frame, window_height: f32) -> f32 {
+    frame.workspace.y + frame.workspace.height - drawer_height(window_height)
 }
 
-pub fn drawer_contains(window: Size, point: Point, queue_below: f32) -> bool {
-    if !point.x.is_finite() || !point.y.is_finite() || point.x < 0.0 || point.x >= window.width {
+pub fn drawer_contains(frame: &Frame, window_height: f32, point: Point) -> bool {
+    let left = frame.workspace.x;
+    if !point.x.is_finite() || !point.y.is_finite() || point.x < left || point.x >= left + frame.workspace.width {
         return false;
     }
-    let top = drawer_top(window, queue_below);
-    point.y >= top && point.y < top + drawer_height(window.height)
-}
-
-pub fn labels_visible(window_width: f32) -> bool {
-    window_width >= LABELS_MIN_WIDTH
+    let top = drawer_top(frame, window_height);
+    point.y >= top && point.y < top + drawer_height(window_height)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,26 +93,27 @@ pub struct Hit {
     pub row: Option<usize>,
 }
 
-pub fn hit_test(
-    window: Size, point: Point, scrolls: (f32, f32), rows: (usize, usize), queue_height: f32,
-) -> Option<Hit> {
-    if !point.x.is_finite() || !point.y.is_finite() || point.x < 0.0 || point.x >= window.width {
+pub fn hit_test(frame: &Frame, point: Point, scrolls: (f32, f32), rows: (usize, usize), bottom: f32) -> Option<Hit> {
+    if !point.x.is_finite() || !point.y.is_finite() {
         return None;
     }
-    let list_height = (window.height - CHROME_HEIGHT - queue_height).max(ROW_HEIGHT);
-    if point.y < LIST_TOP || point.y >= LIST_TOP + list_height {
+    let workspace = frame.workspace;
+    let top = workspace.y + LIST_TOP_INNER;
+    let footer = HAIRLINE + STATUS_HEIGHT;
+    let list_height = (workspace.height - LIST_TOP_INNER - footer - bottom).max(ROW_HEIGHT);
+    if point.y < top || point.y >= top + list_height {
         return None;
     }
-    let panel_width = (window.width - TRANSFER_COLUMN_WIDTH - 2.0 * HAIRLINE) / 2.0;
-    let right_start = panel_width + HAIRLINE + TRANSFER_COLUMN_WIDTH + HAIRLINE;
-    let (side, scroll, total) = if point.x < panel_width {
+    let panel_width = (workspace.width - HAIRLINE) / 2.0;
+    let across = point.x - workspace.x;
+    let (side, scroll, total) = if (0.0..panel_width).contains(&across) {
         (PanelSide::Local, scrolls.0, rows.0)
-    } else if point.x >= right_start {
+    } else if (panel_width + HAIRLINE..workspace.width).contains(&across) {
         (PanelSide::Remote, scrolls.1, rows.1)
     } else {
         return None;
     };
-    let row = ((point.y - LIST_TOP + scroll.max(0.0)) / ROW_HEIGHT).floor() as usize;
+    let row = ((point.y - top + scroll.max(0.0)) / ROW_HEIGHT).floor() as usize;
     Some(Hit { side, row: (row < total).then_some(row) })
 }
 

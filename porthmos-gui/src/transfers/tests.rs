@@ -3,8 +3,8 @@ use porthmos_core::transfer::{Direction, TransferSnapshot};
 use porthmos_core::{Command, Entry, Location, VfsPath};
 
 use super::{
-    QUEUE_HEADER_HEIGHT, QUEUE_HEIGHT, QUEUE_ROW_HEIGHT, QueuePane, RowButton, TransferState, failure_text,
-    format_speed_limit, parse_speed_limit, queue_height, queue_window, row_buttons, state_word, transfer_command,
+    QUEUE_ROW_HEIGHT, QueuePane, RowButton, TransferState, failure_text, format_speed_limit, parse_speed_limit,
+    queue_window, row_buttons, state_word, transfer_command,
 };
 
 fn row(state: RowState, bytes_done: u64, bytes_total: u64) -> QueueRow {
@@ -256,71 +256,47 @@ fn a_speed_limit_is_written_the_way_it_is_typed() {
 
 #[test]
 fn the_queue_window_holds_only_the_rows_near_the_viewport() {
-    let window = queue_window(1000, 0.0);
-
-    assert!(window.len() < 20, "{window:?}");
+    let window = queue_window(1000, 0.0, 200.0);
     assert_eq!(window.start, 0);
-    let scrolled = queue_window(1000, 500.0 * QUEUE_ROW_HEIGHT);
-    assert!(scrolled.contains(&500));
-    assert!(scrolled.len() < 20);
-    assert_eq!(queue_window(0, 0.0), 0..0);
+    assert!(window.end < 20);
+
+    let scrolled = queue_window(1000, 500.0 * QUEUE_ROW_HEIGHT, 200.0);
+    assert!(scrolled.contains(&500) && scrolled.len() < 20);
+
+    assert_eq!(queue_window(0, 0.0, 200.0), 0..0);
 }
 
 #[test]
-fn the_pane_opens_for_a_new_transfer_and_stays_closed_once_dismissed() {
+fn a_new_transfer_wants_the_queue_until_it_is_dismissed() {
+    let mut pane = QueuePane::default();
+    assert!(pane.wants_opening(true));
+
+    pane.dismiss(true);
+    assert!(!pane.wants_opening(true));
+
+    assert!(!pane.wants_opening(false));
+    assert!(pane.wants_opening(true));
+}
+
+#[test]
+fn closing_with_nothing_running_does_not_dismiss_the_next_batch() {
     let mut pane = QueuePane::default();
 
-    pane.snapshot_changed(true);
-    assert!(pane.is_open());
+    pane.dismiss(false);
 
-    pane.toggle(true);
-    assert!(!pane.is_open());
-    pane.snapshot_changed(true);
-    assert!(!pane.is_open());
-
-    pane.snapshot_changed(false);
-    pane.snapshot_changed(true);
-    assert!(pane.is_open());
+    assert!(pane.wants_opening(true));
 }
 
 #[test]
-fn closing_an_idle_pane_does_not_dismiss_the_next_batch() {
+fn reopening_by_hand_undoes_the_dismissal_and_starts_at_the_top() {
     let mut pane = QueuePane::default();
-    pane.toggle(false);
-    assert!(pane.is_open());
-    pane.toggle(false);
-    assert!(!pane.is_open());
+    pane.set_scroll(120.0);
+    pane.dismiss(true);
 
-    pane.snapshot_changed(true);
+    pane.reopened();
 
-    assert!(pane.is_open());
-}
-
-#[test]
-fn opening_the_pane_by_hand_undoes_the_dismissal() {
-    let mut pane = QueuePane::default();
-    pane.snapshot_changed(true);
-    pane.toggle(true);
-    pane.toggle(true);
-
-    pane.snapshot_changed(true);
-
-    assert!(pane.is_open());
-}
-
-#[test]
-fn a_tall_window_gets_the_full_queue_height() {
-    assert_eq!(queue_height(1000.0), QUEUE_HEIGHT);
-}
-
-#[test]
-fn a_short_window_gives_the_queue_a_share_of_its_height() {
-    assert_eq!(queue_height(400.0), 400.0 * 0.4);
-}
-
-#[test]
-fn the_queue_always_has_room_for_its_header_and_one_row() {
-    assert_eq!(queue_height(50.0), QUEUE_HEADER_HEIGHT + 1.0 + QUEUE_ROW_HEIGHT);
+    assert!(pane.wants_opening(true));
+    assert_eq!(pane.scroll(), 0.0);
 }
 
 #[test]

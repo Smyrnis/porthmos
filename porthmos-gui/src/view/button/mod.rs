@@ -7,6 +7,7 @@ use iced::{Background, Border, Color, Element, Font, Length, Padding, alignment}
 
 use crate::app::Message;
 use crate::icons::{self, Icon};
+use crate::shortcuts::{Action, Shortcuts};
 use crate::theme::{Palette, mix};
 
 const TOOLTIP_DELAY: Duration = Duration::from_millis(500);
@@ -123,6 +124,26 @@ pub fn flat(
             ..button::Style::default()
         }
     }
+}
+
+pub fn with_keys(shortcuts: &Shortcuts, title: String, action: Action) -> String {
+    match shortcuts.label_for(action) {
+        Some(keys) => format!("{title} ({keys})"),
+        None => title,
+    }
+}
+
+pub fn icon_button<'a>(
+    icon: Icon, icon_size: f32, size: f32, selected: bool, press: Option<Message>, palette: &Palette,
+) -> Element<'a, Message> {
+    let palette = *palette;
+    let opacity = if press.is_some() { 1.0 } else { DISABLED_OPACITY };
+    let mark = svg(icons::handle(icon, palette.light)).width(icon_size).height(icon_size).opacity(opacity);
+    button_widget(container(mark).center(Length::Fixed(size)))
+        .padding(0)
+        .on_press_maybe(press)
+        .style(move |_, status| nav_face(&palette, selected, status))
+        .into()
 }
 
 pub fn hinted_if<'a>(

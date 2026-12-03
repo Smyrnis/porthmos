@@ -31,8 +31,11 @@ use crate::drag::{
     Drag, DragSource, Phase, Refusal, Release, Target, decide, decide_drop_in, dragged_entries, drop_in_refusal,
     refusal,
 };
+use crate::drawer::DrawerView;
 use crate::entries::entries_from_paths;
 use crate::geometry::{Hit, ROW_HEIGHT, drawer_height, hit_test, list_viewport, scroll_to_show};
+use crate::history_view::HistoryState;
+use crate::menus::PanelActions;
 use crate::menus::{ContextMenu, MenuItem, MenuTarget, MoreItem};
 use crate::modal::{DeleteCount, Modal, ModalQueue};
 use crate::native::{self, Attached, DesktopEvent, DesktopSource};
@@ -49,10 +52,11 @@ use crate::staging::{Job, Stage, Staging};
 use crate::sync_view::SyncView;
 use crate::theme::Palette;
 use crate::tools::Tool;
-use crate::transfers::{QueuePane, RowButton, TransferState, queue_height, transfer_command};
+use crate::transfers::{QueuePane, RowButton, TransferState, transfer_command};
 use crate::update_view::UpdateView;
-use crate::view::toolbar::ToolbarState;
+use crate::view::rail::Rail;
 use crate::windows::Windows;
+use crate::workspace::Workspace;
 
 const PERMISSION_BITS: u32 = 0o7777;
 const UNKNOWN_MODE: u32 = 0o644;
@@ -125,7 +129,10 @@ pub enum Message {
     ScrollChanged(PanelSide, f32),
     HeaderClicked(PanelSide, SortKey),
     TabClicked(usize),
-    TransferArrowPressed(PanelSide),
+    RailChosen(Rail),
+    SideToggled,
+    BottomToggled,
+    PanelActionPressed(PanelSide, Action),
     TabClosed(usize),
     PanelDoubleClicked(PanelSide, usize),
     KeyPressed(KeyPress),
@@ -205,6 +212,7 @@ pub enum Message {
     HistoryRowActivated(usize),
     HistoryDetailsPressed,
     HistoryClearPressed,
+    HistoryScrolled(f32),
     PaletteTyped(String),
     PaletteRowPressed(usize),
     PaletteRowActivated(usize),
@@ -312,6 +320,10 @@ pub enum Message {
     TerminalTabSelected(porthmos_core::TerminalId),
     TerminalTabClosed(porthmos_core::TerminalId),
     TerminalNewTab,
+    TerminalViewSelected,
+    DrawerTabsWheeled(f32),
+    TransfersViewSelected,
+    HistoryViewSelected,
     TunnelsViewSelected,
     SnippetsViewSelected,
     KeysViewSelected,
@@ -462,6 +474,8 @@ pub struct App {
     filter_text: String,
     window_size: Size,
     agent: agent::AgentPanel,
+    workspace: Workspace,
+    side_wanted: bool,
     windows: Windows,
     window_memory_file: Option<PathBuf>,
     reopen_offer: Vec<String>,
@@ -503,6 +517,9 @@ pub struct App {
     modals: ModalQueue,
     transfers: TransferState,
     queue: QueuePane,
+    history: Option<HistoryState>,
+    history_focused: bool,
+    history_scroll: f32,
     conflicts: ConflictQueue,
     drag: Drag,
     pending_click: Option<(PanelSide, usize)>,
@@ -557,6 +574,8 @@ impl App {
             filter_text: String::new(),
             window_size: Size::new(1100.0, 700.0),
             agent: agent::AgentPanel::default(),
+            workspace: Workspace::default(),
+            side_wanted: true,
             windows: Windows::new(window::Id::unique(), Size::new(1100.0, 700.0)),
             window_memory_file: None,
             reopen_offer: Vec::new(),
@@ -598,6 +617,9 @@ impl App {
             modals: ModalQueue::default(),
             transfers: TransferState::default(),
             queue: QueuePane::default(),
+            history: None,
+            history_focused: false,
+            history_scroll: 0.0,
             conflicts: ConflictQueue::default(),
             drag: Drag::default(),
             pending_click: None,
@@ -732,19 +754,27 @@ impl App {
         self.transfers.rows().iter().filter(|row| !row.is_finished()).count()
     }
 
-    pub fn toolbar_state(&self) -> ToolbarState {
-        let side = self.active;
+    pub fn drawer_tabs_id() -> iced::widget::Id {
+        iced::widget::Id::new("drawer-tabs")
+    }
+
+    pub fn transfers_tab_label(&self) -> String {
+        match self.running_transfer_count() {
+            0 => tr("Transfers"),
+            count => format!("{} · {count}", tr("Transfers")),
+        }
+    }
+
+    pub fn action_state_of(&self, side: PanelSide) -> PanelActions {
         let panel = self.panel_of(side);
         let transfer = self.transfer_possible(side);
-        ToolbarState {
+        PanelActions {
             copy: transfer,
             move_: transfer,
             new_folder: panel.is_some(),
             rename: panel.is_some_and(|panel| panel.cursor_entry().is_some()),
             delete: panel.is_some_and(|panel| !panel.target_entries().is_empty()),
             refresh: self.location_of(side).is_some(),
-            filter: true,
-            transfers: true,
             local_terminal: self.terminal_possible_on(PanelSide::Local),
             remote_terminal: self.terminal_possible_on(PanelSide::Remote),
         }
@@ -774,14 +804,12 @@ impl App {
         self.transfers.speed_limit()
     }
 
-    fn queue_extra(&self) -> f32 {
-        let queue = if self.queue.is_open() { queue_height(self.window_size.height) + 1.0 } else { 0.0 };
-        let drawer = if self.drawer.open { drawer_height(self.window_size.height) + 1.0 } else { 0.0 };
-        queue + drawer
+    fn drawer_extra(&self) -> f32 {
+        if self.drawer.open { drawer_height(self.window_size.height) + 1.0 } else { 0.0 }
     }
 
     pub fn list_height(&self) -> f32 {
-        list_viewport(self.window_size.height - self.queue_extra())
+        list_viewport(self.window_size.height - self.drawer_extra())
     }
 
     pub fn window_size(&self) -> Size {
@@ -810,9 +838,12 @@ impl App {
     }
 
     fn hit_at(&self, point: Point) -> Option<Hit> {
+        if !self.workspace.shows_files() {
+            return None;
+        }
         let remote_scroll = self.sessions.active().map_or(0.0, |session| session.pane.scroll);
         let rows = (self.local.panel.rows().len(), self.right_panel().map_or(0, |panel| panel.rows().len()));
-        hit_test(self.content_size(), point, (self.local.scroll, remote_scroll), rows, self.queue_extra())
+        hit_test(&self.frame(), point, (self.local.scroll, remote_scroll), rows, self.drawer_extra())
     }
 
     pub fn drop_target(&self) -> Option<Hit> {
@@ -1088,7 +1119,7 @@ impl App {
             Event::EditsBusy(busy) => self.edits_busy = busy,
             Event::TransfersChanged(snapshot) => {
                 self.transfers.replace(snapshot);
-                self.queue.snapshot_changed(self.transfers.has_unfinished());
+                self.open_for_new_transfers();
                 self.advance_staging();
             }
             Event::ConflictsFound { batch_id, files } => self.conflicts.found(batch_id, files),
@@ -1410,11 +1441,6 @@ impl App {
                 self.remember_panel(side);
                 return self.reveal_cursor(side);
             }
-            Message::TransferArrowPressed(from) => {
-                if self.transfer_possible(from) {
-                    self.copy_from(from, false);
-                }
-            }
             Message::TabClosed(index) => {
                 if let Some(tab) = self.sessions.names().get(index) {
                     self.request_disconnect(tab.id);
@@ -1431,11 +1457,11 @@ impl App {
             Message::MoreMenuToggled => self.more_open = !self.more_open,
             Message::PointerMoved(point) => self.pointer = Some(point),
             Message::RowRightPressed(side, row) => {
-                self.leave_ended_terminal();
+                self.leave_bottom_panel();
                 self.open_row_menu(side, row);
             }
             Message::BackgroundRightPressed(side) => {
-                self.leave_ended_terminal();
+                self.leave_bottom_panel();
                 if self.menus_allowed() && self.panel_of(side).is_some() {
                     self.active = side;
                     self.show_menu(side, MenuTarget::Background);
@@ -1607,6 +1633,7 @@ impl App {
             | Message::HistoryRowActivated(_)
             | Message::HistoryDetailsPressed
             | Message::HistoryClearPressed
+            | Message::HistoryScrolled(_)
             | Message::PreviewScrolled(_)
             | Message::SyncFilterTyped(_)
             | Message::SyncRowPressed(_)
@@ -1702,7 +1729,7 @@ impl App {
             Message::ConflictAnswered(resolution) => self.answer_conflict(resolution),
             Message::ConflictApplyToRestToggled => self.toggle_apply_to_rest(),
             Message::RowPressed(side, row) => {
-                self.leave_ended_terminal();
+                self.leave_bottom_panel();
                 self.press_row(side, row);
             }
             Message::CursorMoved(point) => {
@@ -1738,6 +1765,19 @@ impl App {
                     return self.perform(action);
                 }
             }
+            Message::PanelActionPressed(side, action) => {
+                if self.modals.is_empty() && self.filtering.is_none() && !self.closing {
+                    self.active = side;
+                    return self.perform(action);
+                }
+            }
+            Message::RailChosen(rail) => return self.rail_chosen(rail),
+            Message::SideToggled => self.toggle_side(),
+            Message::BottomToggled => {
+                if self.modals.is_empty() && !self.closing {
+                    self.toggle_terminal();
+                }
+            }
             Message::TerminalRequested(side) => {
                 if self.modals.is_empty() && self.filtering.is_none() && !self.closing {
                     self.request_terminal_on(side);
@@ -1759,6 +1799,13 @@ impl App {
             Message::TerminalTabSelected(id) => self.select_terminal_tab(id),
             Message::TerminalTabClosed(id) => self.close_terminal_tab(id),
             Message::TerminalNewTab => self.new_terminal_tab(),
+            Message::TerminalViewSelected => self.show_bottom(DrawerView::Terminals),
+            Message::DrawerTabsWheeled(by) => {
+                let offset = iced::widget::operation::AbsoluteOffset { x: by, y: 0.0 };
+                return iced::widget::operation::scroll_by(App::drawer_tabs_id(), offset);
+            }
+            Message::TransfersViewSelected => self.show_transfers(),
+            Message::HistoryViewSelected => return self.show_history(),
             Message::TunnelsViewSelected => self.show_tunnels(),
             Message::SnippetsViewSelected => self.show_snippets(),
             Message::KeysViewSelected => self.show_keys(),
@@ -2089,7 +2136,7 @@ impl App {
     fn flush_desktop_drop(&mut self) {
         let paths = std::mem::take(&mut self.drop_buffer);
         let at = self.drop_at.take().or(self.pointer);
-        if paths.is_empty() {
+        if paths.is_empty() || !self.workspace.shows_files() {
             return;
         }
         if let Some(point) = at
@@ -2405,18 +2452,7 @@ impl App {
         }
         if self.drag.is_tracking() {
             if press.key == keyboard::Key::Named(keyboard::key::Named::Escape) {
-                match (self.drag.phase(), &self.attached) {
-                    (Phase::Native, Some(attached)) => attached.cancel(),
-                    (Phase::Staging, _) => {
-                        self.drag.cancel();
-                        self.abort_staging();
-                        self.pending_click = None;
-                    }
-                    _ => {
-                        self.drag.cancel();
-                        self.pending_click = None;
-                    }
-                }
+                self.cancel_drag();
             }
             return Task::none();
         }
@@ -2484,6 +2520,13 @@ impl App {
         if self.tool.is_some() {
             return self.tool_key(&press);
         }
+        if self.history_has_keys() {
+            return self.history_key(&press);
+        }
+        if press.key == keyboard::Key::Named(keyboard::key::Named::Escape) && !self.workspace.shows_files() {
+            self.set_workspace(Workspace::Files);
+            return Task::none();
+        }
         if let Some(side) = self.filtering {
             self.type_filter(side, &press);
             return self.reveal_cursor(side);
@@ -2492,6 +2535,21 @@ impl App {
         match self.shortcuts.action_for(&key, modifiers) {
             Some(action) if !self.held_by_ended_terminal(action) => self.perform(action),
             _ => Task::none(),
+        }
+    }
+
+    fn cancel_drag(&mut self) {
+        match (self.drag.phase(), &self.attached) {
+            (Phase::Native, Some(attached)) => attached.cancel(),
+            (Phase::Staging, _) => {
+                self.drag.cancel();
+                self.abort_staging();
+                self.pending_click = None;
+            }
+            _ => {
+                self.drag.cancel();
+                self.pending_click = None;
+            }
         }
     }
 
@@ -2569,6 +2627,9 @@ impl App {
     }
 
     fn perform(&mut self, action: Action) -> Task<Message> {
+        if action.needs_files() && !self.workspace.shows_files() {
+            return Task::none();
+        }
         let side = self.active;
         let page = self.page_rows();
         match action {
@@ -2675,7 +2736,7 @@ impl App {
             }
             Action::Copy => self.copy_active(false),
             Action::Move => self.copy_active(true),
-            Action::ToggleQueue => self.queue.toggle(self.transfers.has_unfinished()),
+            Action::ToggleQueue => self.toggle_transfers(),
             Action::Preview => self.open_preview(),
             Action::Edit => self.start_edit(),
             Action::Terminal => self.request_terminal(),
@@ -2712,10 +2773,13 @@ impl App {
             Action::TerminalChangeDirectory => self.change_terminal_directory(),
             Action::Search => return self.open_search(),
             Action::Bookmarks => self.open_bookmarks(),
-            Action::History => self.open_history(),
+            Action::History => return self.show_history(),
             Action::Sync => self.request_sync(),
             Action::CompareFolders => self.toggle_compare_folders(),
             Action::ToggleAgent => self.toggle_agent(),
+            Action::ShowFiles => self.set_workspace(Workspace::Files),
+            Action::ShowConnections => return self.handle(Message::ManagerToggled),
+            Action::ToggleSide => self.toggle_side(),
             Action::Palette => self.open_palette(),
             Action::Settings => return self.open_settings(),
             Action::CheckForUpdates => self.check_for_updates(),
@@ -2849,6 +2913,7 @@ mod tools;
 mod tunnels;
 mod update;
 mod window_events;
+mod workspace;
 
 #[cfg(test)]
 mod tests;

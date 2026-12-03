@@ -1,0 +1,27 @@
+use super::Rail;
+use crate::workspace::Workspace;
+
+#[test]
+fn the_rail_has_settings_last_and_marks_one_view_active() {
+    assert_eq!(Rail::ALL.len(), 9);
+    assert_eq!(Rail::ALL.last(), Some(&Rail::Settings));
+    for view in [
+        Workspace::Files,
+        Workspace::Connections,
+        Workspace::Health,
+        Workspace::Logs,
+        Workspace::Keys,
+        Workspace::Snippets,
+        Workspace::Settings,
+    ] {
+        let marked = Rail::ALL.iter().filter(|rail| rail.view() == Some(view)).count();
+        assert_eq!(marked, 1, "{view:?}");
+    }
+}
+
+#[test]
+fn every_rail_item_has_a_title() {
+    for rail in Rail::ALL {
+        assert!(!rail.title().is_empty() && !rail.title().starts_with("gui."), "{rail:?}");
+    }
+}

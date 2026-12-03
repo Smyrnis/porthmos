@@ -71,13 +71,16 @@ pub enum Action {
     Sync,
     CompareFolders,
     ToggleAgent,
+    ShowFiles,
+    ShowConnections,
+    ToggleSide,
     Palette,
     Settings,
     CheckForUpdates,
     Quit,
 }
 
-const NAMES: [(Action, &str); 71] = [
+const NAMES: [(Action, &str); 74] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -145,6 +148,9 @@ const NAMES: [(Action, &str); 71] = [
     (Action::Sync, "sync"),
     (Action::CompareFolders, "compare_folders"),
     (Action::ToggleAgent, "toggle_agent"),
+    (Action::ShowFiles, "show_files"),
+    (Action::ShowConnections, "show_connections"),
+    (Action::ToggleSide, "toggle_side"),
     (Action::Palette, "palette"),
     (Action::Settings, "settings"),
     (Action::CheckForUpdates, "check_for_updates"),
@@ -264,7 +270,7 @@ impl Action {
             Action::Edit => tr("Edit"),
             Action::Terminal => tr("Open terminal here"),
             Action::TerminalExternal => tr("Open external terminal here"),
-            Action::TerminalToggle => tr("Show or hide terminal"),
+            Action::TerminalToggle => tr("Show or hide the bottom panel"),
             Action::TerminalFocus => tr("Focus terminal"),
             Action::TerminalCopy => tr("Copy terminal selection"),
             Action::TerminalPaste => tr("Paste into terminal"),
@@ -301,6 +307,9 @@ impl Action {
             Action::Sync => tr("Synchronize\u{2026}"),
             Action::CompareFolders => tr("Compare folders"),
             Action::ToggleAgent => tr("Show or hide the agent"),
+            Action::ShowFiles => tr("Show files"),
+            Action::ShowConnections => tr("Show connections"),
+            Action::ToggleSide => tr("Show or hide the side panel"),
             Action::Palette => tr("Command palette\u{2026}"),
             Action::Settings => tr("Settings"),
             Action::CheckForUpdates => tr("Check for updates"),
@@ -411,13 +420,16 @@ fn normalized(key: &Key) -> Key {
     }
 }
 
+const PANEL_LETTERS: [&str; 3] = ["a", "b", "j"];
+
 pub fn is_reserved(chord: &Chord) -> bool {
     let modifiers = chord.modifiers;
     let alt_only = modifiers == Modifiers::ALT;
     let window_switch = alt_only && matches!(chord.key, Key::Named(Named::F4 | Named::Tab));
     let fullscreen = modifiers.is_empty() && chord.key == Key::Named(Named::F11);
-    let agent_chord = modifiers == Modifiers::CTRL | Modifiers::SHIFT && chord.key == Key::Character("a".into());
-    let terminal_chord = modifiers.contains(Modifiers::CTRL | Modifiers::SHIFT) && !agent_chord;
+    let panel_chord = modifiers == Modifiers::CTRL | Modifiers::SHIFT
+        && matches!(&chord.key, Key::Character(letter) if PANEL_LETTERS.contains(&letter.as_str()));
+    let terminal_chord = modifiers.contains(Modifiers::CTRL | Modifiers::SHIFT) && !panel_chord;
     let system_key = cfg!(not(target_os = "macos")) && modifiers.logo();
     window_switch || fullscreen || terminal_chord || system_key
 }
@@ -515,6 +527,8 @@ impl Default for Shortcuts {
             (character("u"), Modifiers::CTRL, Action::Sync),
             (character("="), none, Action::CompareFolders),
             (character("a"), Modifiers::CTRL | Modifiers::SHIFT, Action::ToggleAgent),
+            (character("b"), Modifiers::CTRL | Modifiers::SHIFT, Action::ToggleSide),
+            (character("j"), Modifiers::CTRL | Modifiers::SHIFT, Action::TerminalToggle),
             (character("p"), Modifiers::CTRL, Action::Palette),
             (character(","), Modifiers::CTRL, Action::Settings),
             (named(Named::F7), none, Action::NewFolder),

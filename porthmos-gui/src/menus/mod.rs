@@ -5,6 +5,18 @@ use crate::app::PanelSide;
 use crate::shortcuts::Action;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PanelActions {
+    pub copy: bool,
+    pub move_: bool,
+    pub new_folder: bool,
+    pub rename: bool,
+    pub delete: bool,
+    pub refresh: bool,
+    pub local_terminal: bool,
+    pub remote_terminal: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoreItem {
     Palette,
     SelectAll,
@@ -18,6 +30,25 @@ pub enum MoreItem {
     Sync,
     Reopen,
     CheckForUpdates,
+}
+
+impl MoreItem {
+    pub fn action(self) -> Option<Action> {
+        Some(match self {
+            MoreItem::Palette => Action::Palette,
+            MoreItem::SelectAll => Action::SelectAll,
+            MoreItem::ToggleHidden => Action::ToggleHidden,
+            MoreItem::Preview => Action::Preview,
+            MoreItem::Edit => Action::Edit,
+            MoreItem::Search => Action::Search,
+            MoreItem::Bookmarks => Action::Bookmarks,
+            MoreItem::BookmarkHere => Action::BookmarkHere,
+            MoreItem::History => Action::History,
+            MoreItem::Sync => Action::Sync,
+            MoreItem::Reopen => return None,
+            MoreItem::CheckForUpdates => Action::CheckForUpdates,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

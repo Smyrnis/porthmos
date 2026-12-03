@@ -2,6 +2,7 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use porthmos_core::{Command, Entry, Event, Location, VfsPath};
 
+use crate::drawer::DrawerView;
 use crate::menus::MoreItem;
 use crate::shortcuts::KeyPress;
 use crate::testing::Harness;
@@ -391,10 +392,7 @@ fn past(label: &str, connection: &str) -> porthmos_core::history::HistoryEntry {
 }
 
 fn history_state(harness: &Harness) -> &crate::history_view::HistoryState {
-    match harness.app.tool() {
-        Some(Tool::History(state)) => state,
-        other => panic!("expected the history tool, got {other:?}"),
-    }
+    harness.app.history().expect("history was not opened")
 }
 
 fn open_history(harness: &mut Harness, entries: Vec<porthmos_core::history::HistoryEntry>) {
@@ -410,7 +408,9 @@ fn ctrl_y_opens_history_and_requests_it() {
 
     ctrl(&mut harness, "y");
 
-    assert!(matches!(harness.app.tool(), Some(Tool::History(_))));
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::History));
+    assert!(harness.app.history_focused());
+    assert!(harness.app.tool().is_none());
     assert_eq!(harness.sent(), vec![Command::ListHistory]);
 }
 
@@ -420,7 +420,7 @@ fn the_more_menu_item_opens_history() {
 
     harness.press(Message::MoreItemChosen(MoreItem::History));
 
-    assert!(matches!(harness.app.tool(), Some(Tool::History(_))));
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::History));
 }
 
 #[test]
@@ -434,12 +434,13 @@ fn entries_arrive_and_the_first_is_selected() {
 }
 
 #[test]
-fn history_events_without_the_tool_are_ignored() {
+fn history_events_before_history_was_opened_are_ignored() {
     let mut harness = Harness::new();
 
     harness.feed(Event::History(vec![past("photos", "alpha")]));
 
-    assert!(harness.app.tool().is_none());
+    assert!(harness.app.history().is_none());
+    assert_eq!(harness.app.bottom_view(), None);
 }
 
 #[test]
@@ -457,16 +458,40 @@ fn typing_a_filter_narrows_the_list_without_firing_panel_shortcuts() {
 }
 
 #[test]
-fn arrows_move_the_history_selection_and_esc_closes() {
+fn arrows_and_enter_work_in_history_until_escape() {
     let mut harness = Harness::new();
+    harness.feed(Event::Listed {
+        location: Location::Local,
+        path: harness.app.local().panel.path().clone(),
+        entries: vec![hit("/a.txt"), hit("/b.txt")],
+    });
     open_history(&mut harness, vec![past("photos", "alpha"), past("music", "beta")]);
 
     named(&mut harness, Named::ArrowDown);
     assert_eq!(history_state(&harness).selected().unwrap().label, "music");
+    assert_eq!(harness.app.local().panel.cursor(), 0);
+    named(&mut harness, Named::Enter);
+    assert!(matches!(harness.app.modal(), Some(crate::modal::Modal::Info { .. })));
+    named(&mut harness, Named::Escape);
     named(&mut harness, Named::Escape);
 
-    assert!(harness.app.tool().is_none());
+    assert!(!harness.app.history_focused());
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::History));
     assert!(harness.sent().is_empty());
+    named(&mut harness, Named::ArrowDown);
+    assert_eq!(harness.app.local().panel.cursor(), 1);
+}
+
+#[test]
+fn pressing_a_file_row_takes_the_keyboard_back_from_history() {
+    let mut harness = Harness::new();
+    open_history(&mut harness, vec![past("photos", "alpha")]);
+
+    harness.press(Message::RowPressed(PanelSide::Local, 0));
+    assert!(!harness.app.history_focused());
+
+    harness.press(Message::HistoryRowPressed(0));
+    assert!(harness.app.history_focused());
 }
 
 #[test]
@@ -483,10 +508,10 @@ fn enter_opens_details_in_a_dialog_over_the_list() {
         }
         other => panic!("expected the details dialog, got {other:?}"),
     }
-    assert!(harness.app.tool().is_some());
+    assert!(harness.app.history_focused());
     named(&mut harness, Named::Enter);
     assert!(harness.app.modal().is_none());
-    assert!(harness.app.tool().is_some());
+    assert!(harness.app.history_focused());
 }
 
 #[test]
@@ -589,5 +614,27 @@ fn keyboard_selection_scrolls_the_history_into_view() {
         named(&mut harness, Named::ArrowDown);
     }
 
-    assert!(harness.app.tool_scroll() > 0.0);
+    assert!(harness.app.history_scroll() > 0.0);
+}
+
+#[test]
+fn closing_the_bottom_panel_gives_history_the_keyboard_up() {
+    let mut harness = Harness::new();
+    open_history(&mut harness, vec![past("photos", "alpha")]);
+
+    harness.press(Message::BottomToggled);
+    harness.press(Message::BottomToggled);
+
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::History));
+    assert!(!harness.app.history_focused());
+}
+
+#[test]
+fn function_keys_that_do_not_act_on_files_still_work_in_history() {
+    let mut harness = Harness::new();
+    open_history(&mut harness, vec![past("photos", "alpha")]);
+
+    named(&mut harness, Named::F4);
+
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Terminals));
 }

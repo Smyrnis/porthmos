@@ -71,3 +71,9 @@ fn the_candidate_view_exists_only_while_a_list_is_shown() {
 
     assert!(candidates(&harness.app).is_some());
 }
+
+#[test]
+fn path_bar_actions_hide_on_a_narrow_panel() {
+    assert!(super::shows_actions(300.0));
+    assert!(!super::shows_actions(299.0));
+}

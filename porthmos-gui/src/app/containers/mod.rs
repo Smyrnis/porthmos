@@ -20,10 +20,7 @@ impl App {
     }
 
     pub(in crate::app) fn show_containers(&mut self) {
-        self.dismiss_inline_editors();
-        self.drawer.view = DrawerView::Containers;
-        self.drawer.open = true;
-        self.drawer.focused = false;
+        self.show_bottom(DrawerView::Containers);
     }
 
     pub(in crate::app) fn sync_containers(&mut self) {

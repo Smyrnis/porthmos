@@ -4,6 +4,7 @@ use porthmos_core::config::settings::PanelSettings;
 use porthmos_core::listing::{SortKey, SortOrder, SortSpec};
 use porthmos_core::{Command, Event, Location, PanelKind, Severity};
 
+use crate::drawer::DrawerView;
 use crate::geometry::{ROW_HEIGHT, list_viewport};
 use crate::shortcuts::KeyPress;
 use crate::testing::Harness;
@@ -1562,65 +1563,84 @@ fn ctrl_t(harness: &mut Harness) {
     key(harness, Key::Character("t".into()), Modifiers::CTRL);
 }
 
+fn running_snapshot(harness: &mut Harness, id: u64) {
+    use porthmos_core::transfer::rows::{RowKind, RowState};
+    feed_rows(harness, vec![queue_row(RowKind::Single(id), RowState::Running)]);
+}
+
 #[test]
-fn the_queue_opens_when_a_transfer_starts_and_stays_closed_after_the_user_closes_it() {
+fn a_new_transfer_opens_transfers_when_the_bottom_panel_is_closed() {
+    let mut harness = Harness::new();
+    assert_eq!(harness.app.bottom_view(), None);
+
+    running_snapshot(&mut harness, 1);
+
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
+    assert!(!harness.app.drawer().focused);
+}
+
+#[test]
+fn closing_transfers_while_running_keeps_it_closed() {
     use porthmos_core::transfer::rows::{RowKind, RowState};
     let mut harness = Harness::new();
-    assert!(!harness.app.queue().is_open());
-
-    feed_rows(&mut harness, vec![queue_row(RowKind::Single(1), RowState::Running)]);
-    assert!(harness.app.queue().is_open());
+    ctrl_t(&mut harness);
+    ctrl_t(&mut harness);
+    running_snapshot(&mut harness, 1);
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
 
     ctrl_t(&mut harness);
-    assert!(!harness.app.queue().is_open());
-    feed_rows(&mut harness, vec![queue_row(RowKind::Single(1), RowState::Running)]);
-    assert!(!harness.app.queue().is_open());
+    running_snapshot(&mut harness, 1);
+    assert_eq!(harness.app.bottom_view(), None);
 
     feed_rows(&mut harness, vec![queue_row(RowKind::Single(1), RowState::Done)]);
-    feed_rows(&mut harness, vec![queue_row(RowKind::Single(2), RowState::Queued)]);
-    assert!(harness.app.queue().is_open());
+    running_snapshot(&mut harness, 2);
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
 }
 
 #[test]
-fn toggling_with_the_key_opens_and_closes_the_pane() {
+fn closing_the_bottom_panel_on_another_tab_while_running_keeps_it_closed() {
     let mut harness = Harness::new();
+    harness.press(Message::TunnelsViewSelected);
+    running_snapshot(&mut harness, 1);
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Tunnels));
 
-    ctrl_t(&mut harness);
-    assert!(harness.app.queue().is_open());
+    harness.press(Message::BottomToggled);
+    running_snapshot(&mut harness, 1);
 
-    ctrl_t(&mut harness);
-    assert!(!harness.app.queue().is_open());
+    assert_eq!(harness.app.bottom_view(), None);
 }
 
 #[test]
-fn the_action_bar_transfers_button_toggles_the_pane() {
+fn the_toggle_switches_to_transfers_before_it_closes() {
     let mut harness = Harness::new();
+    harness.press(Message::TunnelsViewSelected);
+
+    harness.press(Message::ActionRequested(Action::ToggleQueue));
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
+    harness.press(Message::ActionRequested(Action::ToggleQueue));
+    assert_eq!(harness.app.bottom_view(), None);
+}
+
+#[test]
+fn showing_transfers_from_another_view_comes_back_to_files() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::ShowConnections));
 
     harness.press(Message::ActionRequested(Action::ToggleQueue));
 
-    assert!(harness.app.queue().is_open());
+    assert_eq!(harness.app.workspace(), crate::workspace::Workspace::Files);
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
 }
 
 #[test]
-fn an_open_queue_pane_shortens_the_list_viewport() {
+fn transfers_take_the_same_room_as_any_other_bottom_view() {
     let mut harness = Harness::new();
-    let closed = harness.app.list_height();
+    harness.press(Message::TunnelsViewSelected);
+    let with_tunnels = harness.app.list_height();
 
-    ctrl_t(&mut harness);
+    harness.press(Message::ActionRequested(Action::ToggleQueue));
 
-    assert_eq!(harness.app.list_height(), closed - crate::transfers::QUEUE_HEIGHT - 1.0);
-}
-
-#[test]
-fn an_open_queue_in_a_short_window_leaves_the_list_most_of_the_height() {
-    let mut harness = Harness::new();
-    harness.app.set_window_size(iced::Size::new(900.0, 400.0));
-    let closed = harness.app.list_height();
-
-    ctrl_t(&mut harness);
-
-    assert_eq!(harness.app.list_height(), closed - crate::transfers::queue_height(400.0) - 1.0);
-    assert!(harness.app.list_height() > 0.0);
+    assert_eq!(harness.app.list_height(), with_tunnels);
 }
 
 #[test]
@@ -1968,12 +1988,13 @@ fn other_keys_do_nothing_while_a_conflict_is_open() {
 }
 
 pub(super) fn drag_point(harness: &Harness, side: PanelSide, row: usize) -> iced::Point {
-    let width = harness.app.window_size().width;
+    let workspace = harness.app.frame().workspace;
     let x = match side {
-        PanelSide::Local => 100.0,
-        PanelSide::Remote => width - 100.0,
+        PanelSide::Local => workspace.x + 100.0,
+        PanelSide::Remote => workspace.x + workspace.width - 100.0,
     };
-    iced::Point::new(x, crate::geometry::LIST_TOP + crate::geometry::ROW_HEIGHT * row as f32 + 5.0)
+    let top = workspace.y + crate::geometry::LIST_TOP_INNER;
+    iced::Point::new(x, top + crate::geometry::ROW_HEIGHT * row as f32 + 5.0)
 }
 
 fn press_and_drag(harness: &mut Harness, from: (PanelSide, usize), to: iced::Point) {
@@ -2274,7 +2295,9 @@ fn an_open_queue_pane_moves_the_drop_area() {
     let mut harness = Harness::new();
     drop_ready(&mut harness, &["a"]);
     let height = harness.app.window_size().height;
-    let low = iced::Point::new(100.0, height - crate::geometry::CHROME_HEIGHT + crate::geometry::LIST_TOP - 10.0);
+    let workspace = harness.app.frame().workspace;
+    let list_top = workspace.y + crate::geometry::LIST_TOP_INNER;
+    let low = iced::Point::new(workspace.x + 100.0, list_top + height - crate::geometry::CHROME_HEIGHT - 10.0);
     ctrl_t(&mut harness);
 
     press_and_drag(&mut harness, (PanelSide::Local, 1), low);
@@ -3086,48 +3109,48 @@ fn the_hint_anchor_stays_inside_the_window_while_staging() {
 }
 
 #[test]
-fn toolbar_copy_is_disabled_without_a_connection() {
+fn panel_copy_is_disabled_without_a_connection() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     harness.press(Message::PanelClicked(PanelSide::Local, 1));
 
-    let state = harness.app.toolbar_state();
+    let state = harness.app.action_state_of(harness.app.active_side());
 
     assert!(!state.copy && !state.move_);
     assert!(state.delete && state.rename);
 }
 
 #[test]
-fn toolbar_copy_enables_with_a_selection_and_a_connected_remote() {
+fn panel_copy_enables_with_a_selection_and_a_connected_remote() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     upload_target(&mut harness);
     harness.press(Message::PanelClicked(PanelSide::Local, 1));
 
-    let state = harness.app.toolbar_state();
+    let state = harness.app.action_state_of(harness.app.active_side());
 
     assert!(state.copy && state.move_ && state.delete);
 }
 
 #[test]
-fn toolbar_file_actions_are_disabled_on_the_parent_row() {
+fn panel_file_actions_are_disabled_on_the_parent_row() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     upload_target(&mut harness);
     harness.press(Message::PanelClicked(PanelSide::Local, 0));
 
-    let state = harness.app.toolbar_state();
+    let state = harness.app.action_state_of(harness.app.active_side());
 
     assert!(!state.copy && !state.move_ && !state.delete && !state.rename);
 }
 
 #[test]
-fn toolbar_new_folder_refresh_filter_and_transfers_need_only_the_local_panel() {
+fn new_folder_and_refresh_need_only_the_local_panel() {
     let harness = Harness::new();
 
-    let state = harness.app.toolbar_state();
+    let state = harness.app.action_state_of(harness.app.active_side());
 
-    assert!(state.new_folder && state.refresh && state.filter && state.transfers);
+    assert!(state.new_folder && state.refresh);
 }
 
 #[test]
@@ -3647,21 +3670,21 @@ fn copied(sent: &[Command]) -> Vec<(Location, Vec<String>, Location, VfsPath)> {
 }
 
 #[test]
-fn the_right_arrow_copies_the_local_selection_to_the_remote_folder() {
+fn a_local_copy_button_copies_the_local_selection_to_the_remote_folder() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a", "b"]);
     upload_target(&mut harness);
     harness.press(Message::PanelClicked(PanelSide::Local, 1));
     harness.sent();
 
-    harness.press(Message::TransferArrowPressed(PanelSide::Local));
+    harness.press(Message::PanelActionPressed(PanelSide::Local, Action::Copy));
 
     let expected = vec![(Location::Local, vec!["a".to_string()], Location::Session(1), VfsPath::new("/srv/in"))];
     assert_eq!(copied(&harness.sent()), expected);
 }
 
 #[test]
-fn the_left_arrow_copies_the_remote_selection_even_when_the_local_panel_is_active() {
+fn a_copy_button_acts_on_its_own_panel_even_when_the_other_is_active() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     upload_target(&mut harness);
@@ -3670,37 +3693,23 @@ fn the_left_arrow_copies_the_remote_selection_even_when_the_local_panel_is_activ
     assert_eq!(harness.app.active_side(), PanelSide::Local);
     harness.sent();
 
-    harness.press(Message::TransferArrowPressed(PanelSide::Remote));
+    harness.press(Message::PanelActionPressed(PanelSide::Remote, Action::Copy));
 
     let expected = vec![(Location::Session(1), vec!["old".to_string()], Location::Local, harness.start_folder())];
     assert_eq!(copied(&harness.sent()), expected);
 }
 
 #[test]
-fn an_arrow_without_a_selection_sends_nothing() {
+fn a_copy_button_without_a_selection_sends_nothing() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     upload_target(&mut harness);
     harness.press(Message::PanelClicked(PanelSide::Local, 0));
     harness.sent();
 
-    harness.press(Message::TransferArrowPressed(PanelSide::Local));
+    harness.press(Message::PanelActionPressed(PanelSide::Local, Action::Copy));
 
     assert!(harness.sent().is_empty());
-}
-
-#[test]
-fn an_arrow_without_a_connection_sends_nothing_and_adds_no_notice() {
-    let mut harness = Harness::new();
-    fill_local(&mut harness, &["a"]);
-    harness.press(Message::PanelClicked(PanelSide::Local, 1));
-    harness.sent();
-    let notices = harness.app.notices().len();
-
-    harness.press(Message::TransferArrowPressed(PanelSide::Local));
-
-    assert!(harness.sent().is_empty());
-    assert_eq!(harness.app.notices().len(), notices);
 }
 
 fn context_target(harness: &Harness) -> Option<crate::menus::MenuTarget> {

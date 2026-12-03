@@ -7,7 +7,7 @@ use crate::modal::Modal;
 use crate::shortcuts::{Action, KeyPress};
 use crate::testing::Harness;
 use crate::update_view::BadgeKind;
-use crate::view::toolbar::badge_label;
+use crate::view::status::badge_label;
 
 use super::super::*;
 

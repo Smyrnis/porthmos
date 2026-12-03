@@ -98,10 +98,7 @@ impl App {
     }
 
     pub(in crate::app) fn show_logs(&mut self) {
-        self.dismiss_inline_editors();
-        self.drawer.view = DrawerView::Logs;
-        self.drawer.open = true;
-        self.drawer.focused = false;
+        self.show_bottom(DrawerView::Logs);
     }
 
     pub fn logs_list_id() -> iced::widget::Id {

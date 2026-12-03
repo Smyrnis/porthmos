@@ -22,10 +22,7 @@ impl App {
     }
 
     pub(in crate::app) fn show_ports(&mut self) {
-        self.dismiss_inline_editors();
-        self.drawer.view = DrawerView::Ports;
-        self.drawer.open = true;
-        self.drawer.focused = false;
+        self.show_bottom(DrawerView::Ports);
     }
 
     pub(in crate::app) fn sync_ports(&mut self) {

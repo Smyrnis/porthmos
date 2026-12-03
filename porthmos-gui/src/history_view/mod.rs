@@ -27,12 +27,27 @@ pub fn row_text(entry: &HistoryEntry) -> (String, String) {
     (printable(&entry.label), summary)
 }
 
+pub fn row_time<Tz: TimeZone>(entry: &HistoryEntry, zone: &Tz) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    entry.finished_at.with_timezone(zone).format("%Y-%m-%d %H:%M").to_string()
+}
+
+fn unpadded(line: &str) -> String {
+    match line.split_once(": ") {
+        Some((key, value)) => format!("{key}: {}", value.trim_start()),
+        None => line.to_string(),
+    }
+}
+
 pub fn details<Tz: TimeZone>(entry: &HistoryEntry, zone: &Tz) -> (String, String)
 where
     Tz::Offset: std::fmt::Display,
 {
     let finished = entry.finished_at.with_timezone(zone).format("%Y-%m-%d %H:%M:%S").to_string();
-    history::details(entry, &finished, &size(entry.bytes, false))
+    let (title, body) = history::details(entry, &finished, &size(entry.bytes, false));
+    (title, body.lines().map(unpadded).collect::<Vec<_>>().join("\n"))
 }
 
 impl HistoryState {

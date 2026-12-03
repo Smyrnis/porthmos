@@ -8,12 +8,13 @@ use super::button::{compact_button, hinted};
 use super::file_list::{PADDING, line_cells};
 use super::spacing::{LG, SM};
 use super::text_fit::fit;
-use super::{bold_label, filled, hairline_across, label};
+use super::{filled, hairline_across, label};
 use crate::app::{App, Message};
+use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE, drawer_height};
 use crate::theme::Palette;
 use crate::transfers::{
-    QUEUE_HEADER_HEIGHT, QUEUE_ROW_HEIGHT, failure_detail, failure_text, format_speed_limit, queue_height,
-    queue_window, row_buttons, state_word,
+    QUEUE_HEADER_HEIGHT, QUEUE_ROW_HEIGHT, RowButton, failure_detail, failure_text, format_speed_limit, queue_window,
+    row_buttons, state_word,
 };
 
 const BAR_WIDTH: f32 = 110.0;
@@ -23,6 +24,7 @@ const COUNT_WIDTH: f32 = 70.0;
 const PERCENT_WIDTH: f32 = 52.0;
 const STATE_WIDTH: f32 = 180.0;
 const BUTTONS_WIDTH: f32 = 260.0;
+const TOGGLE_WIDTH: f32 = 84.0;
 const SPEED_FIELD_WIDTH: f32 = 84.0;
 const FIXED_WIDTH: f32 = GLYPH_WIDTH + COUNT_WIDTH + BAR_WIDTH + PERCENT_WIDTH + STATE_WIDTH + BUTTONS_WIDTH;
 
@@ -88,6 +90,10 @@ fn bar<'a>(row: &QueueRow, palette: &Palette) -> Element<'a, Message> {
         .into()
 }
 
+pub fn button_width(action: RowButton) -> Option<f32> {
+    matches!(action, RowButton::Pause | RowButton::Resume).then_some(TOGGLE_WIDTH)
+}
+
 fn row_view<'a>(row: &QueueRow, cells: usize, palette: &Palette) -> Element<'a, Message> {
     let text_color = match row.state {
         RowState::Failed | RowState::PartlyFailed(_) => palette.err,
@@ -96,7 +102,11 @@ fn row_view<'a>(row: &QueueRow, cells: usize, palette: &Palette) -> Element<'a, 
     };
     let mut buttons = row![].spacing(2);
     for action in row_buttons(row) {
-        buttons = buttons.push(button(&action.title(), Message::QueueRowPressed(row.kind, action), palette));
+        let press = button(&action.title(), Message::QueueRowPressed(row.kind, action), palette);
+        buttons = buttons.push(match button_width(action) {
+            Some(width) => container(press).width(Length::Fixed(width)).into(),
+            None => press,
+        });
     }
     let text_cell = label(fit(&row_text(row), cells), text_color).width(Length::Fill);
     let text_cell: Element<'a, Message> = match row_hint(row) {
@@ -141,8 +151,7 @@ fn header<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
         .font(Font::DEFAULT)
         .width(Length::Fixed(SPEED_FIELD_WIDTH));
     let mut line = row![
-        bold_label(tr("Transfers"), palette.fg_bright),
-        label(format!("  {}", app.transfer_summary().unwrap_or_default()), palette.accent),
+        label(app.transfer_summary().unwrap_or_default(), palette.accent),
         space().width(Length::Fill),
         label(tr("Speed limit "), palette.fg_dim),
         field,
@@ -154,7 +163,6 @@ fn header<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
     let actions = row![
         button(&tr("Clear finished"), Message::QueueClearFinished, palette),
         button(&tr("Cancel all"), Message::QueueCancelAll, palette),
-        button(&tr("Close"), Message::ActionRequested(crate::shortcuts::Action::ToggleQueue), palette),
     ]
     .spacing(SM);
     line = line.push(space().width(Length::Fixed(LG))).push(actions);
@@ -179,7 +187,7 @@ fn list<'a>(app: &'a App, cells: usize) -> Element<'a, Message> {
             .align_y(alignment::Vertical::Center)
             .into();
     }
-    let range = queue_window(rows.len(), app.queue().scroll());
+    let range = queue_window(rows.len(), app.queue().scroll(), list_height(app.window_size().height));
     let mut content = column![space().height(Length::Fixed(range.start as f32 * QUEUE_ROW_HEIGHT))];
     for row in &rows[range.clone()] {
         content = content.push(row_view(row, cells, palette));
@@ -193,13 +201,16 @@ fn list<'a>(app: &'a App, cells: usize) -> Element<'a, Message> {
         .into()
 }
 
-pub fn pane(app: &App) -> Element<'_, Message> {
+pub fn list_height(window_height: f32) -> f32 {
+    (drawer_height(window_height) - DRAWER_HEADER_HEIGHT - QUEUE_HEADER_HEIGHT - 2.0 * HAIRLINE).max(QUEUE_ROW_HEIGHT)
+}
+
+pub fn view(app: &App) -> Element<'_, Message> {
     responsive(move |size| {
         let palette = app.palette();
         let cells = line_cells((size.width - FIXED_WIDTH).max(0.0));
         column![header(app, palette), hairline_across(palette), list(app, cells)].into()
     })
-    .height(Length::Fixed(queue_height(app.window_size().height)))
     .into()
 }
 

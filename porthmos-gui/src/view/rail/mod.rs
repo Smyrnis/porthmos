@@ -1,0 +1,139 @@
+use std::sync::OnceLock;
+
+use iced::widget::{column, container, space, svg, tooltip};
+use iced::{Alignment, Element, Length};
+use porthmos_core::i18n;
+
+use super::button::{flat, hinted, icon_button, with_keys};
+use super::filled;
+use crate::app::{App, Message};
+use crate::geometry::RAIL_WIDTH;
+use crate::icons::Icon;
+use crate::shortcuts::Action;
+use crate::workspace::Workspace;
+
+const ICON_SIZE: f32 = 18.0;
+const BUTTON_SIZE: f32 = 34.0;
+const LOGO_SIZE: f32 = 26.0;
+const LOGO: &[u8] = include_bytes!("../../../../assets/icon/porthmos.svg");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rail {
+    Files,
+    Connections,
+    Terminal,
+    Health,
+    Logs,
+    Tunnels,
+    Keys,
+    Snippets,
+    Settings,
+}
+
+impl Rail {
+    pub const ALL: [Rail; 9] = [
+        Rail::Files,
+        Rail::Connections,
+        Rail::Terminal,
+        Rail::Health,
+        Rail::Logs,
+        Rail::Tunnels,
+        Rail::Keys,
+        Rail::Snippets,
+        Rail::Settings,
+    ];
+
+    pub fn view(self) -> Option<Workspace> {
+        Some(match self {
+            Rail::Files => Workspace::Files,
+            Rail::Connections => Workspace::Connections,
+            Rail::Health => Workspace::Health,
+            Rail::Logs => Workspace::Logs,
+            Rail::Keys => Workspace::Keys,
+            Rail::Snippets => Workspace::Snippets,
+            Rail::Settings => Workspace::Settings,
+            Rail::Terminal | Rail::Tunnels => return None,
+        })
+    }
+
+    pub fn action(self) -> Option<Action> {
+        Some(match self {
+            Rail::Files => Action::ShowFiles,
+            Rail::Connections => Action::ShowConnections,
+            Rail::Terminal => return None,
+            Rail::Health => Action::ShowHealth,
+            Rail::Logs => Action::ShowLogs,
+            Rail::Tunnels => Action::ShowTunnels,
+            Rail::Keys => Action::ShowKeys,
+            Rail::Snippets => Action::ShowSnippets,
+            Rail::Settings => Action::Settings,
+        })
+    }
+
+    pub fn title(self) -> String {
+        i18n::text(match self {
+            Rail::Files => "gui.rail.files",
+            Rail::Connections => "gui.rail.connections",
+            Rail::Terminal => "gui.rail.terminal",
+            Rail::Health => "gui.rail.health",
+            Rail::Logs => "gui.rail.logs",
+            Rail::Tunnels => "gui.rail.tunnels",
+            Rail::Keys => "gui.rail.keys",
+            Rail::Snippets => "gui.rail.snippets",
+            Rail::Settings => "gui.rail.settings",
+        })
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Rail::Files => Icon::RailFiles,
+            Rail::Connections => Icon::RailConnections,
+            Rail::Terminal => Icon::RailTerminal,
+            Rail::Health => Icon::RailHealth,
+            Rail::Logs => Icon::RailLogs,
+            Rail::Tunnels => Icon::RailTunnels,
+            Rail::Keys => Icon::RailKeys,
+            Rail::Snippets => Icon::RailSnippets,
+            Rail::Settings => Icon::RailSettings,
+        }
+    }
+}
+
+fn item<'a>(app: &'a App, rail: Rail) -> Element<'a, Message> {
+    let palette = app.palette();
+    let hint = with_keys(app.shortcuts(), rail.title(), rail.action().unwrap_or(Action::Terminal));
+    let selected = rail.view() == Some(app.workspace());
+    let button = icon_button(rail.icon(), ICON_SIZE, BUTTON_SIZE, selected, Some(Message::RailChosen(rail)), palette);
+    hinted(button, hint, tooltip::Position::Right, palette)
+}
+
+fn logo<'a>(app: &'a App) -> Element<'a, Message> {
+    static HANDLE: OnceLock<svg::Handle> = OnceLock::new();
+    let palette = app.palette();
+    let mark = svg(HANDLE.get_or_init(|| svg::Handle::from_memory(LOGO)).clone()).width(LOGO_SIZE).height(LOGO_SIZE);
+    iced::widget::button(container(mark).center(Length::Fixed(BUTTON_SIZE)))
+        .padding(0)
+        .on_press(Message::RailChosen(Rail::Files))
+        .style(flat(palette, palette.fg, true))
+        .into()
+}
+
+pub fn bar(app: &App) -> Element<'_, Message> {
+    let mut items = column![logo(app)].spacing(4).align_x(Alignment::Center);
+    for rail in Rail::ALL {
+        if rail == Rail::Settings {
+            items = items.push(space().height(Length::Fill));
+        }
+        items = items.push(item(app, rail));
+    }
+    container(items)
+        .padding([6.0, 0.0])
+        .width(Length::Fixed(RAIL_WIDTH))
+        .height(Length::Fill)
+        .align_x(Alignment::Center)
+        .style(filled(app.palette().window))
+        .into()
+}
+
+#[cfg(test)]
+mod tests;

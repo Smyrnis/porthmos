@@ -2,7 +2,7 @@ use chrono::{TimeZone, Utc};
 use porthmos_core::history::{HistoryEntry, HistoryResult};
 use porthmos_core::transfer::Direction;
 
-use super::{HistoryState, details, printable, row_text};
+use super::{HistoryState, details, printable, row_text, row_time};
 
 fn entry(label: &str, connection: &str, result: HistoryResult) -> HistoryEntry {
     HistoryEntry {
@@ -136,7 +136,7 @@ fn details_for_a_done_transfer_have_no_log_hint() {
     assert_eq!(title, "Transfer: photos");
     assert_eq!(
         body,
-        "Finished:   2026-10-01 12:00:00\nConnection: alpha (Upload)\nResult:     done, 2 of 3 files, 2.0 KB\nLocal:      /l\nRemote:     /r"
+        "Finished: 2026-10-01 12:00:00\nConnection: alpha (Upload)\nResult: done, 2 of 3 files, 2.0 KB\nLocal: /l\nRemote: /r"
     );
 }
 
@@ -150,7 +150,7 @@ fn details_for_a_failed_transfer_list_files_and_point_at_the_log() {
     let (_, body) = details(&failed, &Utc);
 
     assert!(body.contains("Connection: alpha (Download)"));
-    assert!(body.contains("Result:     partly failed (2 failed), 2 of 3 files, 2.0 KB"));
+    assert!(body.contains("Result: partly failed (2 failed), 2 of 3 files, 2.0 KB"));
     assert!(body.contains("Failed files:\n- a.txt\n- b.txt"));
     assert!(body.ends_with("The reasons are in porthmos.log."));
 }
@@ -175,7 +175,7 @@ fn details_skip_empty_paths() {
 
     let (_, body) = details(&local_only, &Utc);
 
-    assert!(body.contains("Local:      /l"));
+    assert!(body.contains("Local: /l"));
     assert!(!body.contains("Remote:"));
 }
 
@@ -188,4 +188,24 @@ fn details_make_hostile_names_printable() {
     assert_eq!(title, "Transfer: a?[2Jb");
     assert!(!body.contains('\u{1b}'));
     assert!(body.contains("Connection: al?pha (Upload)"));
+}
+
+#[test]
+fn each_row_says_when_the_transfer_finished() {
+    assert_eq!(
+        row_time(&done("photos", "alpha"), &Utc),
+        done("photos", "alpha").finished_at.format("%Y-%m-%d %H:%M").to_string()
+    );
+}
+
+#[test]
+fn details_do_not_rely_on_spaces_to_line_up_values() {
+    let mut entry = done("two  spaces", "al:  pha");
+    entry.remote_path = "/srv/a:  b".to_string();
+
+    let (_, body) = details(&entry, &Utc);
+
+    assert!(body.contains("Connection: al:  pha (Upload)"), "{body}");
+    assert!(body.contains("Remote: /srv/a:  b"), "{body}");
+    assert!(body.lines().all(|line| line.split_once(": ").is_none_or(|(_, value)| !value.starts_with(' '))), "{body}");
 }

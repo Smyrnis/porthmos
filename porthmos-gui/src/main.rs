@@ -62,6 +62,7 @@ mod update_view;
 mod view;
 mod window_memory;
 mod windows;
+mod workspace;
 
 fn main() -> Result<()> {
     if let Some(code) = porthmos_ssh::askpass::run_if_requested() {

@@ -15,15 +15,7 @@ fn speed_limit_hint() -> String {
 const QUEUE_OVERSCAN: usize = 4;
 const KIBI: u64 = 1024;
 pub const QUEUE_ROW_HEIGHT: f32 = 28.0;
-pub const QUEUE_HEIGHT: f32 = 220.0;
 pub const QUEUE_HEADER_HEIGHT: f32 = 30.0;
-pub const QUEUE_LIST_HEIGHT: f32 = QUEUE_HEIGHT - QUEUE_HEADER_HEIGHT - 1.0;
-const QUEUE_WINDOW_SHARE: f32 = 0.4;
-
-pub fn queue_height(window_height: f32) -> f32 {
-    let at_least = QUEUE_HEADER_HEIGHT + 1.0 + QUEUE_ROW_HEIGHT;
-    (window_height * QUEUE_WINDOW_SHARE).min(QUEUE_HEIGHT).max(at_least)
-}
 
 pub fn transfer_command(moving: bool, from: (Location, Vec<Entry>), to: (Location, VfsPath)) -> Command {
     let (from, entries) = from;
@@ -197,13 +189,12 @@ pub fn format_speed_limit(limit: Option<u64>) -> String {
     }
 }
 
-pub fn queue_window(total: usize, offset: f32) -> Range<usize> {
-    visible_range(offset, QUEUE_LIST_HEIGHT, QUEUE_ROW_HEIGHT, total, QUEUE_OVERSCAN)
+pub fn queue_window(total: usize, offset: f32, viewport: f32) -> Range<usize> {
+    visible_range(offset, viewport, QUEUE_ROW_HEIGHT, total, QUEUE_OVERSCAN)
 }
 
 #[derive(Debug, Default)]
 pub struct QueuePane {
-    open: bool,
     dismissed: bool,
     scroll: f32,
     speed_text: Option<String>,
@@ -211,26 +202,20 @@ pub struct QueuePane {
 }
 
 impl QueuePane {
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
-
-    pub fn toggle(&mut self, unfinished: bool) {
-        if self.open {
-            self.open = false;
-            self.dismissed = unfinished;
-        } else {
-            self.open = true;
-            self.dismissed = false;
-        }
-    }
-
-    pub fn snapshot_changed(&mut self, unfinished: bool) {
+    pub fn wants_opening(&mut self, unfinished: bool) -> bool {
         if !unfinished {
             self.dismissed = false;
-        } else if !self.dismissed {
-            self.open = true;
         }
+        unfinished && !self.dismissed
+    }
+
+    pub fn dismiss(&mut self, unfinished: bool) {
+        self.dismissed = unfinished;
+    }
+
+    pub fn reopened(&mut self) {
+        self.dismissed = false;
+        self.scroll = 0.0;
     }
 
     pub fn scroll(&self) -> f32 {

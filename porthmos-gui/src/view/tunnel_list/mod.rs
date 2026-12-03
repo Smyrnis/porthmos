@@ -110,15 +110,22 @@ fn tunnel_row<'a>(app: &'a App, info: &'a TunnelInfo, palette: &Palette) -> Elem
     let state = status_text(&info.status);
     let state_color = if matches!(info.status, TunnelStatus::Failed(_)) { palette.err } else { palette.fg_dim };
     let via = i18n::text_with("gui.tunnels.via", &[("connection", &fit(&info.spec.connection, VIA_CELLS))]);
-    let line = row![
+    let described = row![
         dot,
         container(bold_label(fit(&info.spec.name, NAME_CELLS), palette.fg_bright)).width(Length::Fixed(NAME_WIDTH)),
         label(info.spec.kind.label(), palette.fg_muted).width(Length::Fixed(BADGE_WIDTH)),
         label(fit(&row_path_text(info), PATH_CELLS), palette.fg),
         label(via, palette.fg_dim),
-        container(label(fit(&state, STATE_CELLS), state_color)).width(Length::Fill),
-        container(label(traffic_text(up, down, info), palette.fg_muted).align_x(alignment::Horizontal::Right))
-            .width(Length::Fixed(TRAFFIC_WIDTH)),
+        label(fit(&state, STATE_CELLS), state_color),
+    ]
+    .spacing(SM)
+    .align_y(Alignment::Center);
+    let line = row![
+        container(described).width(Length::Fill).clip(true),
+        container(label(traffic_text(up, down, info), palette.fg_muted))
+            .width(Length::Fixed(TRAFFIC_WIDTH))
+            .align_x(alignment::Horizontal::Right)
+            .clip(true),
         actions(info, palette),
     ]
     .spacing(SM)

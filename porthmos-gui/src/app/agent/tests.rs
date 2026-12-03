@@ -12,7 +12,7 @@ use porthmos_core::{
 
 use crate::agent::{ARM_DELAY, Entry};
 use crate::app::{Message, PanelSide};
-use crate::geometry::LIST_TOP;
+use crate::geometry::LIST_TOP_INNER;
 use crate::shortcuts::{Action, KeyPress};
 use crate::testing::Harness;
 use crate::tools::Tool;
@@ -20,7 +20,14 @@ use crate::view::agent::Readiness;
 
 const WIDE: Size = Size::new(1100.0, 700.0);
 const NARROW: Size = Size::new(700.0, 700.0);
-const NARROWED: Size = Size::new(1100.0 - 360.0 - 1.0, 700.0);
+const PANEL: f32 = 360.0;
+const CLOSED_WORKSPACE: f32 = 806.0;
+const NARROWED_WORKSPACE: f32 = 438.0;
+
+fn widths(harness: &Harness) -> (f32, f32) {
+    let frame = harness.app.frame();
+    (frame.agent, frame.workspace.width)
+}
 
 fn sized(size: Size) -> Harness {
     let mut harness = Harness::new();
@@ -33,7 +40,7 @@ fn the_panel_starts_closed_and_takes_no_room() {
     let harness = sized(WIDE);
 
     assert!(!harness.app.agent_open());
-    assert_eq!(harness.app.content_size(), WIDE);
+    assert_eq!(widths(&harness), (0.0, CLOSED_WORKSPACE));
 }
 
 #[test]
@@ -42,11 +49,11 @@ fn the_status_button_and_the_action_toggle_the_panel() {
 
     harness.press(Message::AgentToggled);
     assert!(harness.app.agent_open());
-    assert_eq!(harness.app.content_size(), NARROWED);
+    assert_eq!(widths(&harness), (PANEL, NARROWED_WORKSPACE));
 
     harness.press(Message::ActionRequested(Action::ToggleAgent));
     assert!(!harness.app.agent_open());
-    assert_eq!(harness.app.content_size(), WIDE);
+    assert_eq!(widths(&harness), (0.0, CLOSED_WORKSPACE));
 }
 
 #[test]
@@ -57,7 +64,7 @@ fn toggling_in_a_narrow_window_says_why_in_the_status_bar() {
 
     assert!(!harness.app.agent_open());
     let notice = harness.app.notices().last().expect("a notice").message.to_string();
-    assert!(notice.contains("760"), "{notice}");
+    assert!(notice.contains("804"), "{notice}");
 }
 
 #[test]
@@ -67,17 +74,17 @@ fn an_open_panel_is_not_drawn_while_the_window_is_too_narrow() {
 
     harness.resize(NARROW);
     assert!(harness.app.agent_open());
-    assert_eq!(harness.app.content_size(), NARROW);
+    assert_eq!(widths(&harness).0, 0.0);
 
     harness.resize(WIDE);
-    assert_eq!(harness.app.content_size(), NARROWED);
+    assert_eq!(widths(&harness), (PANEL, NARROWED_WORKSPACE));
 }
 
 #[test]
 fn drop_hit_test_uses_the_narrowed_width_when_the_panel_is_open() {
     let mut harness = sized(WIDE);
-    let between = Point::new(400.0, LIST_TOP + 5.0);
-    let far_right = Point::new(1000.0, LIST_TOP + 5.0);
+    let between = Point::new(600.0, 9.0 + LIST_TOP_INNER + 5.0);
+    let far_right = Point::new(1000.0, 9.0 + LIST_TOP_INNER + 5.0);
     let side = |harness: &Harness, point| harness.app.hit_at(point).map(|hit| hit.side);
     assert_eq!(side(&harness, between), Some(PanelSide::Local));
     assert_eq!(side(&harness, far_right), Some(PanelSide::Remote));

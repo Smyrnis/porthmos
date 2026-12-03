@@ -62,10 +62,7 @@ impl App {
     }
 
     pub(in crate::app) fn show_keys(&mut self) {
-        self.dismiss_inline_editors();
-        self.drawer.view = DrawerView::Keys;
-        self.drawer.open = true;
-        self.drawer.focused = false;
+        self.show_bottom(DrawerView::Keys);
         self.core.send(Command::ListKeys);
     }
 

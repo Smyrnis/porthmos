@@ -273,3 +273,12 @@ async fn the_focused_pane_keeps_the_accent_ring_after_its_shell_exited() {
     let tab = harness.app.drawer().active_tab().unwrap();
     assert!(pane_has_focus(harness.app.drawer(), tab, added));
 }
+
+#[test]
+fn a_plain_wheel_moves_the_tab_strip_sideways() {
+    use iced::mouse::ScrollDelta;
+
+    assert_eq!(strip_scroll(ScrollDelta::Lines { x: 0.0, y: -1.0 }), 60.0);
+    assert_eq!(strip_scroll(ScrollDelta::Lines { x: 0.0, y: 2.0 }), -120.0);
+    assert_eq!(strip_scroll(ScrollDelta::Pixels { x: 0.0, y: -15.0 }), 15.0);
+}
