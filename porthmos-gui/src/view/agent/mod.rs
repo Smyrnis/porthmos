@@ -20,6 +20,8 @@ use crate::sessions::Session;
 use crate::shortcuts;
 use crate::theme::Palette;
 
+pub mod card;
+
 const COMPOSER_MIN_HEIGHT: f32 = 52.0;
 const COMPOSER_MAX_HEIGHT: f32 = 128.0;
 const TOOL_SUMMARY_CELLS: usize = 34;
@@ -32,12 +34,12 @@ pub enum Readiness {
     NoTools,
     CloudBlocked,
     UnknownConnection,
-    ProductionNoTools,
+    Production,
 }
 
 impl Readiness {
     pub fn can_send(self) -> bool {
-        matches!(self, Readiness::Ready | Readiness::ProductionNoTools)
+        matches!(self, Readiness::Ready | Readiness::Production)
     }
 
     pub fn reason(self) -> Option<String> {
@@ -47,7 +49,7 @@ impl Readiness {
             Readiness::NoTools => "gui.agent.no_tools",
             Readiness::CloudBlocked => "gui.agent.cloud_blocked",
             Readiness::UnknownConnection => "gui.agent.unknown_connection",
-            Readiness::ProductionNoTools => "gui.agent.production",
+            Readiness::Production => "gui.agent.production",
         };
         Some(i18n::text(key))
     }
@@ -70,7 +72,7 @@ pub fn readiness(session: Option<&Session>, entry: Option<&ConnectionEntry>) -> 
         Some(label)
             if !matches!(EnvironmentTier::parse(label), Some(EnvironmentTier::Dev | EnvironmentTier::Staging)) =>
         {
-            Readiness::ProductionNoTools
+            Readiness::Production
         }
         _ => Readiness::Ready,
     }
@@ -143,22 +145,32 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     let palette = app.palette();
     let readiness = app.agent_readiness();
     let conversation = app.agent_name().and_then(|name| app.agent_conversations().get(name));
-    let sent_to = i18n::text_with("gui.agent.sent_to", &[("provider", provider_label(app.agent_provider()))]);
-    let mut disclosure = row![container(wrapped_label(sent_to, palette.fg_dim)).width(Length::Fill)].spacing(SM);
-    if app.agent_provider() == ProviderKind::ChatGpt {
-        disclosure = disclosure.push(compact_button(&tr("Manage usage"), Some(Message::ChatGptUsagePressed), palette));
+    let card = conversation.and_then(|conversation| conversation.card.as_ref());
+    let mut about = column![];
+    if card.is_none() {
+        let sent_to = i18n::text_with("gui.agent.sent_to", &[("provider", provider_label(app.agent_provider()))]);
+        let mut disclosure = row![container(wrapped_label(sent_to, palette.fg_dim)).width(Length::Fill)].spacing(SM);
+        if app.agent_provider() == ProviderKind::ChatGpt {
+            let manage = compact_button(&tr("Manage usage"), Some(Message::ChatGptUsagePressed), palette);
+            disclosure = disclosure.push(manage);
+        }
+        about = about.push(container(disclosure).padding([XS, SM])).push(hairline_across(palette));
+        if let Some(reason) = readiness.reason() {
+            about = about.push(container(wrapped_label(reason, palette.fg_muted)).padding(SM));
+        }
+    }
+    let mut tokens = column![];
+    if let Some((input, output)) = conversation.and_then(|conversation| conversation.usage) {
+        let counts =
+            i18n::text_with("gui.agent.tokens", &[("input", &input.to_string()), ("output", &output.to_string())]);
+        tokens = tokens.push(container(label(counts, palette.fg_dim)).padding([XS, SM]));
+    }
+    let mut asking = column![];
+    if let Some(shown) = card {
+        asking = asking.push(hairline_across(palette)).push(card::view(shown, app.window_size().height, palette));
     }
     let mut content =
-        column![header(app, conversation), container(disclosure).padding([XS, SM]), hairline_across(palette)];
-    if let Some(reason) = readiness.reason() {
-        content = content.push(container(wrapped_label(reason, palette.fg_muted)).padding(SM));
-    }
-    content = content.push(stream(palette, conversation));
-    if let Some((input, output)) = conversation.and_then(|conversation| conversation.usage) {
-        let tokens =
-            i18n::text_with("gui.agent.tokens", &[("input", &input.to_string()), ("output", &output.to_string())]);
-        content = content.push(container(label(tokens, palette.fg_dim)).padding([XS, SM]));
-    }
+        column![header(app, conversation, readiness), about, stream(palette, conversation), tokens, asking];
     if readiness.can_send() {
         let running = conversation.is_some_and(|conversation| conversation.running);
         content = content.push(hairline_across(palette)).push(composer(app, running));
@@ -166,20 +178,29 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     Some(container(content).width(Length::Fixed(width)).height(Length::Fill).style(filled(palette.bg)).into())
 }
 
-fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'a, Message> {
+pub fn mode_text(readiness: Readiness) -> String {
+    match readiness {
+        Readiness::Production => tr("Read-only · asks every time"),
+        _ => tr("Read-only"),
+    }
+}
+
+fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>, readiness: Readiness) -> Element<'a, Message> {
     let palette = app.palette();
     let can_reset = conversation.is_some_and(|conversation| !conversation.running);
     let new_chat = compact_button(&tr("New chat"), can_reset.then_some(Message::AgentNewChatPressed), palette);
     let close = compact_button("×", Some(Message::AgentToggled), palette);
-    let line = row![
-        bold_label(tr("Diagnostics"), palette.fg_bright),
-        label(tr("Read-only"), palette.fg_muted),
-        space().width(Length::Fill),
-        new_chat,
-        hinted(close, tr("Close"), tooltip::Position::Bottom, palette),
-    ]
-    .spacing(SM)
-    .align_y(alignment::Vertical::Center);
+    let title = bold_label(tr("Diagnostics"), palette.fg_bright);
+    let mode = wrapped_label(mode_text(readiness), palette.fg_muted);
+    let close = hinted(close, tr("Close"), tooltip::Position::Bottom, palette);
+    if readiness == Readiness::Production {
+        let line =
+            row![title, space().width(Length::Fill), new_chat, close].spacing(SM).align_y(alignment::Vertical::Center);
+        return container(column![line, mode].spacing(XS)).padding([XS, SM]).width(Length::Fill).into();
+    }
+    let line = row![title, container(mode).width(Length::Fill), new_chat, close]
+        .spacing(SM)
+        .align_y(alignment::Vertical::Center);
     container(line)
         .padding([0.0, SM])
         .width(Length::Fill)

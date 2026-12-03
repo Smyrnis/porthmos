@@ -1,0 +1,182 @@
+use iced::widget::text::Wrapping;
+use iced::widget::{column, container, row, scrollable, space};
+use iced::{Element, Font, Length, Padding};
+use porthmos_core::i18n::label as tr;
+use porthmos_core::{ApprovalAsk, ApprovalCard, i18n, size_text};
+use unicode_width::UnicodeWidthChar;
+
+use super::provider_label;
+use crate::agent::Card;
+use crate::app::{App, Message};
+use crate::theme::Palette;
+use crate::view::button::{Look, compact_button, text_button};
+use crate::view::spacing::{SM, XS};
+use crate::view::text_fit::{fit, multiline};
+use crate::view::{BOLD, filled, label, wrapped_label};
+
+const PREVIEW_LINES: usize = 6;
+const PREVIEW_CHARS: usize = 600;
+const PREVIEW_ROWS: usize = 8;
+const PREVIEW_ROW_CELLS: usize = 32;
+const TAB_CELLS: usize = 4;
+const NAME_CELLS: usize = 80;
+const MARK: char = '·';
+const CARD_RESERVED: f32 = 270.0;
+const BODY_MIN_HEIGHT: f32 = 80.0;
+
+pub fn body_height(window_height: f32) -> f32 {
+    (window_height - CARD_RESERVED).max(BODY_MIN_HEIGHT)
+}
+
+fn draws_as_nothing(character: char) -> bool {
+    (character.is_whitespace() && !matches!(character, ' ' | '\n' | '\t' | '\r'))
+        || matches!(
+            character,
+            '\u{ad}'
+                | '\u{34f}'
+                | '\u{600}'..='\u{605}'
+                | '\u{61c}'
+                | '\u{6dd}'
+                | '\u{70f}'
+                | '\u{890}'..='\u{891}'
+                | '\u{8e2}'
+                | '\u{115f}'..='\u{1160}'
+                | '\u{17b4}'..='\u{17b5}'
+                | '\u{180b}'..='\u{180f}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0f}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff0}'..='\u{fffb}'
+                | '\u{110bd}'
+                | '\u{110cd}'
+                | '\u{13430}'..='\u{1343f}'
+                | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0000}'..='\u{e0fff}'
+        )
+}
+
+fn marked(text: &str) -> String {
+    let text: String =
+        text.chars().map(|character| if draws_as_nothing(character) { MARK } else { character }).collect();
+    multiline(&text)
+}
+
+fn cells(character: char) -> usize {
+    match character {
+        '\t' => TAB_CELLS,
+        '\n' => 0,
+        other if draws_as_nothing(other) => 1,
+        other => other.width().unwrap_or(1),
+    }
+}
+
+pub fn preview(text: &str) -> (String, bool) {
+    let (mut end, mut rows, mut chars) = (0, 0, 0);
+    for line in text.split_inclusive('\n').take(PREVIEW_LINES) {
+        rows += 1;
+        let mut filled = 0;
+        for character in line.chars() {
+            filled += cells(character);
+            if filled > PREVIEW_ROW_CELLS {
+                rows += 1;
+                filled = cells(character);
+            }
+            if rows > PREVIEW_ROWS || chars == PREVIEW_CHARS {
+                return (text[..end].to_string(), false);
+            }
+            chars += 1;
+            end += character.len_utf8();
+        }
+        if rows > PREVIEW_ROWS {
+            break;
+        }
+    }
+    (text[..end].to_string(), end == text.len())
+}
+
+pub fn summary(approval: &ApprovalCard, waiting: usize) -> Vec<String> {
+    let connection = fit(&approval.connection, NAME_CELLS);
+    let tool = fit(&approval.tool, NAME_CELLS);
+    let mut shown = vec![
+        i18n::text_with("gui.agent.card.heading", &[("connection", &connection)]),
+        i18n::text_with("gui.agent.card.position", &[("count", &waiting.to_string())]),
+    ];
+    match &approval.ask {
+        ApprovalAsk::Run { .. } => shown.push(i18n::text_with("gui.agent.card.run", &[("tool", &tool)])),
+        ApprovalAsk::Send { text, truncated, provider } => {
+            let to = [("tool", tool.as_str()), ("provider", provider_label(*provider))];
+            shown.push(i18n::text_with("gui.agent.card.send", &to));
+            let lines = i18n::plural("gui.agent.card.lines", text.as_str().lines().count());
+            let size = size_text(text.as_str().len() as u64);
+            shown.push(i18n::text_with("gui.agent.card.measure", &[("lines", &lines), ("size", &size)]));
+            if *truncated {
+                shown.push(i18n::text("gui.agent.card.cut"));
+            }
+        }
+    }
+    shown
+}
+
+pub fn body(approval: &ApprovalCard, opened: bool) -> String {
+    match &approval.ask {
+        ApprovalAsk::Run { command } => marked(&command.as_str().replace('\r', &MARK.to_string())),
+        ApprovalAsk::Send { text, .. } if opened => marked(text.as_str()),
+        ApprovalAsk::Send { text, .. } => marked(&preview(text.as_str()).0),
+    }
+}
+
+pub fn verbs(ask: &ApprovalAsk) -> (String, String) {
+    match ask {
+        ApprovalAsk::Run { .. } => (tr("Decline"), tr("Run")),
+        ApprovalAsk::Send { .. } => (tr("Withhold"), tr("Send")),
+    }
+}
+
+pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<'a, Message> {
+    let mut lines = summary(&shown.approval, shown.waiting).into_iter();
+    let heading = lines.next().unwrap_or_default();
+    let position = lines.next().unwrap_or_default();
+    let question = lines.next().unwrap_or_default();
+    let heading = wrapped_label(heading, palette.fg_bright).font(BOLD).wrapping(Wrapping::WordOrGlyph);
+    let top = row![container(heading).width(Length::Fill), label(position, palette.fg_muted)].spacing(SM);
+    let mut content = column![top, wrapped_label(question, palette.fg_bright)].spacing(XS);
+    for line in lines {
+        content = content.push(wrapped_label(line, palette.fg_muted));
+    }
+    let text = wrapped_label(body(&shown.approval, shown.opened), palette.fg)
+        .font(Font::MONOSPACE)
+        .wrapping(Wrapping::WordOrGlyph);
+    content = content.push(container(text).padding(SM).width(Length::Fill).style(filled(palette.surface)));
+    if let ApprovalAsk::Send { text, .. } = &shown.approval.ask
+        && !shown.opened
+        && !preview(text.as_str()).1
+    {
+        content = content.push(compact_button(&tr("Show all"), Some(Message::AgentCardOpened), palette));
+    }
+    let (refuse, allow) = verbs(&shown.approval.ask);
+    let allowed = shown.can_allow().then_some(Message::AgentCardAnswered(true));
+    let buttons = row![
+        space().width(Length::Fill),
+        text_button(&refuse, Some(Message::AgentCardAnswered(false)), Look::Primary, palette),
+        text_button(&allow, allowed, Look::Normal, palette),
+    ]
+    .spacing(SM);
+    let scrolled = scrollable(content).id(App::agent_card_body_id()).style(crate::view::scroll::style(palette));
+    let mut stacked = column![];
+    if shown.alternate {
+        stacked = stacked.push(space());
+    }
+    let stacked = stacked
+        .push(container(scrolled).max_height(body_height(window_height)))
+        .push(container(buttons).padding(Padding::ZERO.top(XS)));
+    container(stacked).padding(SM).width(Length::Fill).into()
+}
+
+#[cfg(test)]
+mod tests;

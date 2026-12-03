@@ -7,8 +7,8 @@ use futures_util::{FutureExt, StreamExt, stream};
 use porthmos_provider::{
     Block, ErrorKind, Message, Provider, ProviderError, Role, StopReason, TurnEvent, TurnRequest, Usage,
 };
-use tokio::sync::mpsc;
-use tokio::time::{Instant, sleep, sleep_until};
+use tokio::sync::{mpsc, watch};
+use tokio::time::{Instant, sleep};
 
 use crate::retry::retry_delay;
 use crate::{
@@ -33,6 +33,7 @@ pub enum AgentError {
 pub struct RunHandle {
     pub events: mpsc::Receiver<AgentEvent>,
     cancel: CancelOnDrop,
+    held: watch::Sender<bool>,
 }
 
 #[derive(Debug)]
@@ -41,6 +42,10 @@ struct CancelOnDrop(Arc<CancelHandle>);
 impl RunHandle {
     pub fn cancel(&self) {
         self.cancel.0.cancel();
+    }
+
+    pub fn hold(&self, held: bool) {
+        self.held.send_replace(held);
     }
 }
 
@@ -120,14 +125,14 @@ impl Agent {
         let (cancel, token) = CancelHandle::new();
         let cancel = Arc::new(cancel);
         let channel = Channel { events: sender, cancel: Arc::clone(&cancel), token };
-        let now = Instant::now();
-        let deadline = now.checked_add(self.shared.config.run_timeout).unwrap_or(now + UNBOUNDED_RUN);
+        let budget = self.shared.config.run_timeout.min(UNBOUNDED_RUN);
+        let (held, holding) = watch::channel(false);
         tokio::spawn(async move {
-            let ending = guard.0.supervise(&channel, deadline).await;
+            let ending = guard.0.supervise(&channel, budget, holding).await;
             drop(guard);
             let _ = channel.events.send(ending).await;
         });
-        Ok(RunHandle { events, cancel: CancelOnDrop(cancel) })
+        Ok(RunHandle { events, cancel: CancelOnDrop(cancel), held })
     }
 
     pub fn reset(&self) -> Result<(), AgentError> {
@@ -141,6 +146,24 @@ impl Agent {
 
     pub fn messages(&self) -> Vec<Message> {
         self.shared.messages_snapshot()
+    }
+}
+
+async fn spend(mut left: Duration, mut holding: watch::Receiver<bool>) {
+    loop {
+        let held = *holding.borrow_and_update();
+        let since = Instant::now();
+        let changed = tokio::select! {
+            biased;
+            changed = holding.changed() => changed,
+            () = sleep(left), if !held => return,
+        };
+        if !held {
+            left = left.saturating_sub(since.elapsed());
+        }
+        if changed.is_err() {
+            return sleep(left).await;
+        }
     }
 }
 
@@ -203,13 +226,13 @@ impl Shared {
         self.conversation().clone()
     }
 
-    async fn supervise(&self, channel: &Channel, deadline: Instant) -> AgentEvent {
+    async fn supervise(&self, channel: &Channel, budget: Duration, holding: watch::Receiver<bool>) -> AgentEvent {
         let mut cancelled = channel.token.clone();
         let ending = tokio::select! {
             biased;
             () = cancelled.cancelled() => AgentEvent::Finished(FinishReason::Cancelled),
             () = async {
-                sleep_until(deadline).await;
+                spend(budget, holding).await;
                 channel.cancel.cancel();
             } => AgentEvent::Finished(FinishReason::TimedOut),
             ending = AssertUnwindSafe(self.run(channel)).catch_unwind() => ending.unwrap_or_else(|_| {

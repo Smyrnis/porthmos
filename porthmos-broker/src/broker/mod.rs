@@ -241,8 +241,12 @@ impl Broker {
     }
 
     pub async fn run(&self, call: Call<'_>) -> Result<ToolResult, BrokerError> {
+        self.run_with(call, self.consent.as_ref()).await
+    }
+
+    pub async fn run_with(&self, call: Call<'_>, consent: &dyn Consent) -> Result<ToolResult, BrokerError> {
         match call.actor {
-            Actor::Agent(_) => self.run_for_agent(call).await,
+            Actor::Agent(_) => self.run_for_agent(call, consent).await,
             Actor::User | Actor::System => self.run_for_owner(call).await,
         }
     }
@@ -280,7 +284,7 @@ impl Broker {
         Ok(ToolResult { text, truncated: text_cut || stderr_cut, redactions: 0, status: output.status, stderr })
     }
 
-    async fn run_for_agent(&self, call: Call<'_>) -> Result<ToolResult, BrokerError> {
+    async fn run_for_agent(&self, call: Call<'_>, consent: &dyn Consent) -> Result<ToolResult, BrokerError> {
         let mut trail = Trail {
             audit: self.audit.as_ref(),
             actor: call.actor.clone(),
@@ -324,10 +328,13 @@ impl Broker {
             let approved = tokio::select! {
                 biased;
                 () = &mut cancel => return Err(trail.finish(Outcome::Cancelled, BrokerError::Cancelled)),
-                answer = timeout(self.consent_timeout, self.consent.ask(&request)) => answer.unwrap_or(false),
+                answer = timeout(self.consent_timeout, consent.ask(&request)) => answer.unwrap_or(false),
             };
             if !approved {
                 return Err(trail.finish(Outcome::Declined, BrokerError::Declined));
+            }
+            if trail.write(Outcome::Approved, 0, 0).is_err() {
+                return Err(trail.finish(Outcome::Failed, BrokerError::AuditUnavailable));
             }
         }
         let context = ToolContext { runner, rules: call.rules };

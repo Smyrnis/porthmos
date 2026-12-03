@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use porthmos_agent::{FailureKind, GateDecision, ResultGate, ReviewRequest, ToolOutcome};
+use porthmos_agent::{FailureKind, ToolOutcome};
 use porthmos_audit::{Outcome, Record};
 use porthmos_provider::{Block, Script, ScriptedProvider, StopReason, TurnEvent};
 use porthmos_vfs::{
@@ -14,13 +14,14 @@ use porthmos_vfs::{
 use serde_json::json;
 
 use super::*;
+use crate::engine::{ApprovalAsk, ApprovalCard, CardId};
 use crate::{
     AgentEvent as RootAgentEvent, FailureKind as RootFailureKind, FinishReason as RootFinishReason,
     Locality as RootLocality, ProviderKind as RootProviderKind, ToolOutcome as RootToolOutcome, Usage as RootUsage,
 };
 use crate::{
     engine::{
-        Command,
+        Command, Internal,
         testing::{TestEngine, test_engine, test_engine_with_secrets},
     },
     profiles::{ConnectionProfile, store},
@@ -379,29 +380,16 @@ async fn a_second_send_while_the_run_is_going_is_busy_too() {
 }
 
 #[tokio::test]
-async fn an_unreadable_profile_store_makes_the_gate_withhold_on_prod() {
+async fn an_unreadable_profile_store_asks_like_production() {
     let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], None, Locality::Local);
     rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
     std::fs::write(rig.t.engine.host.paths.connections_file(), "this is [not toml").unwrap();
 
-    let plan = rig.t.engine.plan_agent_send(AGENT, rig.session, "check").unwrap_or_else(|_| panic!("a plan"));
-    assert_eq!(plan.tier, Some(Tier::Prod));
-    let gate =
-        CoreResultGate::new(plan.tier, rig.t.engine.tool_run.audit_sink(), plan.connection.clone(), "prod".into());
-    let (_handle, token) = porthmos_agent::CancelHandle::new();
-    let request = ReviewRequest { tool: "read_file", text: "anything", truncated: false };
-    assert_eq!(gate.review(request, token).await, GateDecision::Withhold);
-
     send(&mut rig.t, rig.session, "check the notes");
-    let events = until_done(&mut rig.t).await;
+    let (card, ..) = next_card(&mut rig.t, None).await;
 
-    assert!(agent_events(&events).iter().any(|event| matches!(
-        event,
-        AgentEvent::ToolFinished { outcome: ToolOutcome::Failed(FailureKind::Declined), .. }
-    )));
+    assert!(matches!(card.ask, ApprovalAsk::Run { .. }), "{card:?}");
     assert_eq!(rig.runner.calls(), 0);
-    let written = records(&rig.t);
-    assert!(written.iter().filter(|record| record.action == "model_turn").all(|record| record.environment == "prod"));
 }
 
 #[tokio::test]
@@ -421,30 +409,6 @@ async fn audit_unavailable_ends_the_run_and_sends_nothing() {
     });
     assert_eq!(failed, Some(refusal("agent.audit_unavailable")));
     assert_eq!(rig.provider.turn_count(), 0);
-}
-
-#[tokio::test]
-async fn a_prod_tool_call_is_declined_and_the_model_sees_declined() {
-    let mut rig =
-        rig_on(test_engine(), vec![reads_the_file(), answer("could not read it")], Some("prod"), Locality::Cloud);
-    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
-
-    send(&mut rig.t, rig.session, "check the notes");
-    let events = until_done(&mut rig.t).await;
-
-    assert!(agent_events(&events).iter().any(|event| matches!(
-        event,
-        AgentEvent::ToolFinished { outcome: ToolOutcome::Failed(FailureKind::Declined), .. }
-    )));
-    assert_eq!(rig.runner.calls(), 0);
-    let second = &rig.provider.requests()[1];
-    let declined = second
-        .messages
-        .iter()
-        .flat_map(|message| &message.content)
-        .any(|block| matches!(block, Block::ToolResult { text, is_error: true, .. } if text.contains("declined")));
-    assert!(declined, "{second:?}");
-    assert!(trail(&rig.t).contains(&step("read_file", Outcome::Declined)));
 }
 
 #[tokio::test]
@@ -804,20 +768,6 @@ async fn no_event_debug_output_contains_the_key_or_the_owners_text_secrets() {
     rig.t.assert_secret_nowhere(&token, &events);
 }
 
-struct Approve;
-
-#[porthmos_vfs::async_trait]
-impl porthmos_broker::Consent for Approve {
-    async fn ask(&self, _request: &porthmos_broker::ConsentRequest) -> bool {
-        true
-    }
-}
-
-fn approving(rig: &mut Rig) {
-    rig.t.engine.tool_run.use_consent(Arc::new(Approve));
-    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
-}
-
 fn tool_outcomes(events: &[Event]) -> Vec<ToolOutcome> {
     agent_events(events)
         .into_iter()
@@ -828,54 +778,10 @@ fn tool_outcomes(events: &[Event]) -> Vec<ToolOutcome> {
         .collect()
 }
 
-fn reviews(t: &TestEngine) -> Vec<Record> {
-    records(t).into_iter().filter(|record| record.action == "result_review").collect()
-}
-
-fn later_requests_hold_the_file_text(provider: &ScriptedProvider) -> bool {
-    provider.requests()[1..].iter().any(|request| format!("{:?}", request.messages).contains("line one"))
-}
-
-async fn assert_the_gate_withholds(rig: &mut Rig) {
-    send(&mut rig.t, rig.session, "check the notes");
-    let events = until_done(&mut rig.t).await;
-
-    assert_eq!(tool_outcomes(&events), [ToolOutcome::Withheld]);
-    assert_eq!(rig.runner.calls(), 2);
-    assert_eq!(rig.provider.turn_count(), 2);
-    assert!(!later_requests_hold_the_file_text(&rig.provider));
-    let reviewed = reviews(&rig.t);
-    assert_eq!(reviewed.len(), 1);
-    assert_eq!(reviewed[0].outcome, Outcome::Declined);
-    assert_eq!(reviewed[0].environment, "prod");
-    assert_eq!(reviewed[0].summary, format!("tool=read_file bytes={}", FILE_TEXT.len()));
-    let bytes = audit_bytes(&rig.t);
-    assert!(!bytes.contains("line one"), "{bytes}");
-    assert!(!bytes.contains(FILE_PATH), "{bytes}");
-}
-
-#[tokio::test]
-async fn an_approved_prod_call_runs_and_the_gate_withholds_its_result() {
-    let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], Some("prod"), Locality::Cloud);
-    approving(&mut rig);
-
-    assert_the_gate_withholds(&mut rig).await;
-}
-
-#[tokio::test]
-async fn on_an_unreadable_profile_store_an_approved_call_runs_and_the_gate_withholds_its_result() {
-    let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], None, Locality::Local);
-    approving(&mut rig);
-    std::fs::write(rig.t.engine.host.paths.connections_file(), "this is [not toml").unwrap();
-    assert!(rig.t.engine.all_profiles().is_err());
-
-    assert_the_gate_withholds(&mut rig).await;
-}
-
 #[tokio::test]
 async fn on_a_dev_host_the_gate_releases_the_result_without_a_review_record() {
     let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], Some("dev"), Locality::Cloud);
-    approving(&mut rig);
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
 
     send(&mut rig.t, rig.session, "check the notes");
     let events = until_done(&mut rig.t).await;
@@ -1460,4 +1366,390 @@ async fn a_sign_in_that_cannot_be_saved_warns_the_owner() {
 
     assert!(format!("{events:?}").contains(&i18n::text("chatgpt.not_saved")), "{events:?}");
     t.assert_secret_nowhere("refresh-secret-value", &events);
+}
+
+fn reviews(t: &TestEngine) -> Vec<Record> {
+    records(t).into_iter().filter(|record| record.action == "result_review").collect()
+}
+
+fn later_requests_hold_the_file_text(provider: &ScriptedProvider) -> bool {
+    provider.requests()[1..].iter().any(|request| format!("{:?}", request.messages).contains("line one"))
+}
+
+fn prod_rig(scripts: Vec<Script>) -> Rig {
+    let rig = rig_on(test_engine(), scripts, Some("prod"), Locality::Cloud);
+    rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+    rig
+}
+
+fn one_read() -> Rig {
+    prod_rig(vec![reads_the_file(), answer("done")])
+}
+
+fn pump(t: &mut TestEngine) -> Vec<Event> {
+    while let Ok(internal) = t.internal.try_recv() {
+        t.engine.handle_internal(internal);
+    }
+    t.drain()
+}
+
+async fn next_card(t: &mut TestEngine, after: Option<CardId>) -> (ApprovalCard, usize, Vec<Event>) {
+    let mut seen = t.drain();
+    loop {
+        let found = seen.iter().find_map(|event| match event {
+            Event::AgentApproval { card: Some(card), waiting, .. } if Some(card.id) != after => {
+                Some((card.clone(), *waiting))
+            }
+            _ => None,
+        });
+        if let Some((card, waiting)) = found {
+            return (card, waiting, seen);
+        }
+        let internal = tokio::time::timeout(Duration::from_secs(3600), t.internal.recv())
+            .await
+            .unwrap_or_else(|_| panic!("no card: {seen:?}"))
+            .expect("the internal channel is open");
+        t.engine.handle_internal(internal);
+        seen.extend(t.drain());
+    }
+}
+
+fn decide(t: &mut TestEngine, card: &ApprovalCard, allow: bool) {
+    t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: card.id, allow });
+}
+
+fn cleared(events: &[Event]) -> bool {
+    events.iter().any(|event| matches!(event, Event::AgentApproval { card: None, waiting: 0, .. }))
+}
+
+fn command_of(card: &ApprovalCard) -> &str {
+    match &card.ask {
+        ApprovalAsk::Run { command } => command.as_str(),
+        ApprovalAsk::Send { .. } => panic!("expected a run card: {card:?}"),
+    }
+}
+
+fn text_of(card: &ApprovalCard) -> &str {
+    match &card.ask {
+        ApprovalAsk::Send { text, .. } => text.as_str(),
+        ApprovalAsk::Run { .. } => panic!("expected a send card: {card:?}"),
+    }
+}
+
+async fn run_card(rig: &mut Rig) -> ApprovalCard {
+    send(&mut rig.t, rig.session, "check the notes");
+    next_card(&mut rig.t, None).await.0
+}
+
+async fn send_card(rig: &mut Rig) -> ApprovalCard {
+    let first = run_card(rig).await;
+    decide(&mut rig.t, &first, true);
+    next_card(&mut rig.t, Some(first.id)).await.0
+}
+
+#[tokio::test]
+async fn nothing_runs_on_prod_until_the_command_is_approved() {
+    let mut rig = one_read();
+
+    let card = run_card(&mut rig).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    pump(&mut rig.t);
+
+    assert_eq!((card.connection.as_str(), card.tool.as_str()), ("box", "read_file"));
+    assert!(command_of(&card).contains(FILE_PATH), "{}", command_of(&card));
+    assert_eq!(rig.runner.calls(), 0);
+}
+
+#[tokio::test]
+async fn nothing_reaches_the_provider_until_the_result_is_approved() {
+    let mut rig = one_read();
+
+    let card = send_card(&mut rig).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    pump(&mut rig.t);
+
+    assert!(matches!(card.ask, ApprovalAsk::Send { provider: ProviderKind::Anthropic, truncated: false, .. }));
+    assert_eq!(rig.runner.calls(), 2);
+    assert_eq!(rig.provider.turn_count(), 1);
+}
+
+#[tokio::test]
+async fn the_provider_gets_exactly_what_the_send_card_showed() {
+    let mut rig = one_read();
+    let card = send_card(&mut rig).await;
+
+    decide(&mut rig.t, &card, true);
+    let events = until_done(&mut rig.t).await;
+
+    let sent = &rig.provider.requests()[1];
+    let results: Vec<&str> = sent
+        .messages
+        .iter()
+        .flat_map(|message| &message.content)
+        .filter_map(|block| match block {
+            Block::ToolResult { text, is_error: false, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(results, [text_of(&card)]);
+    assert!(cleared(&events), "{events:?}");
+    assert_eq!(reviews(&rig.t).iter().map(|record| record.outcome).collect::<Vec<_>>(), [Outcome::Approved]);
+    assert!(trail(&rig.t).contains(&step("read_file", Outcome::Approved)));
+}
+
+#[tokio::test]
+async fn declining_the_command_runs_nothing_and_the_run_continues() {
+    let mut rig = one_read();
+    let card = run_card(&mut rig).await;
+
+    decide(&mut rig.t, &card, false);
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(tool_outcomes(&events), [ToolOutcome::Failed(FailureKind::Declined)]);
+    assert_eq!(rig.runner.calls(), 0);
+    assert_eq!(rig.provider.turn_count(), 2);
+    assert!(trail(&rig.t).contains(&step("read_file", Outcome::Declined)));
+}
+
+#[tokio::test]
+async fn withholding_the_result_sends_none_of_it() {
+    let mut rig = one_read();
+    let card = send_card(&mut rig).await;
+
+    decide(&mut rig.t, &card, false);
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(tool_outcomes(&events), [ToolOutcome::Withheld]);
+    assert!(!later_requests_hold_the_file_text(&rig.provider));
+    assert_eq!(reviews(&rig.t).iter().map(|record| record.outcome).collect::<Vec<_>>(), [Outcome::Declined]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unanswered_card_is_refused_after_20_minutes_and_the_run_goes_on() {
+    let mut rig = one_read();
+    run_card(&mut rig).await;
+
+    tokio::time::sleep(Duration::from_secs(20 * 60 - 1)).await;
+    let early = pump(&mut rig.t);
+    assert!(!early.iter().any(|event| matches!(event, Event::AgentApprovalExpired { .. })), "{early:?}");
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let mut events = pump(&mut rig.t);
+    events.extend(until_done(&mut rig.t).await);
+
+    assert!(events.iter().any(|event| matches!(event, Event::AgentApprovalExpired { agent: AGENT })), "{events:?}");
+    assert!(cleared(&events));
+    assert_eq!(tool_outcomes(&events), [ToolOutcome::Failed(FailureKind::Declined)]);
+    assert_eq!(rig.runner.calls(), 0);
+    assert_eq!(rig.provider.turn_count(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn waiting_for_the_owner_does_not_use_the_run_time() {
+    let mut rig = one_read();
+    let first = run_card(&mut rig).await;
+    tokio::time::sleep(Duration::from_secs(15 * 60)).await;
+    decide(&mut rig.t, &first, true);
+    let second = next_card(&mut rig.t, Some(first.id)).await.0;
+    tokio::time::sleep(Duration::from_secs(15 * 60)).await;
+    decide(&mut rig.t, &second, true);
+
+    let events = until_done(&mut rig.t).await;
+
+    assert!(
+        agent_events(&events).contains(&AgentEvent::Finished(porthmos_agent::FinishReason::Answered)),
+        "{events:?}"
+    );
+}
+
+#[tokio::test]
+async fn stop_and_disconnect_discard_the_cards_and_run_and_send_nothing() {
+    for disconnect in [false, true] {
+        for at_send in [false, true] {
+            let mut rig = one_read();
+            let card = if at_send { send_card(&mut rig).await } else { run_card(&mut rig).await };
+            let ran = rig.runner.calls();
+
+            if disconnect {
+                rig.t.engine.handle_command(Command::Disconnect { session: rig.session });
+            } else {
+                rig.t.engine.handle_command(Command::AgentCancel { agent: AGENT });
+            }
+            let mut events = rig.t.drain();
+            if !events.iter().any(ends) {
+                events.extend(until_done(&mut rig.t).await);
+            }
+            decide(&mut rig.t, &card, true);
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            pump(&mut rig.t);
+
+            assert!(cleared(&events), "{disconnect} {at_send} {events:?}");
+            assert_eq!(rig.runner.calls(), ran, "{disconnect} {at_send}");
+            assert_eq!(rig.provider.turn_count(), 1, "{disconnect} {at_send}");
+            if at_send {
+                let outcomes: Vec<Outcome> = reviews(&rig.t).iter().map(|record| record.outcome).collect();
+                assert_eq!(outcomes, [Outcome::Declined], "{disconnect}");
+            } else {
+                assert!(trail(&rig.t).contains(&step("read_file", Outcome::Cancelled)), "{disconnect}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_stale_or_repeated_answer_approves_nothing() {
+    let mut rig = one_read();
+    let card = run_card(&mut rig).await;
+
+    rig.t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: card.id + 99, allow: true });
+    rig.t.engine.handle_command(Command::AgentDecide { agent: AGENT + 1, card: card.id, allow: true });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    pump(&mut rig.t);
+    assert_eq!(rig.runner.calls(), 0);
+
+    decide(&mut rig.t, &card, true);
+    decide(&mut rig.t, &card, true);
+    next_card(&mut rig.t, Some(card.id)).await;
+    decide(&mut rig.t, &card, true);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    pump(&mut rig.t);
+
+    assert_eq!(rig.provider.turn_count(), 1);
+}
+
+#[tokio::test]
+async fn four_calls_show_one_card_at_a_time_in_order() {
+    let mut calls: Vec<Result<TurnEvent, porthmos_provider::ProviderError>> = (1..=4)
+        .map(|index| {
+            let path = format!("/srv/file{index}");
+            Ok(TurnEvent::ToolCall {
+                id: format!("c{index}"),
+                name: "read_file".to_string(),
+                arguments: json!({ "path": path }),
+            })
+        })
+        .collect();
+    calls.push(Ok(TurnEvent::Done(StopReason::ToolUse)));
+    let mut rig = prod_rig(vec![Script::new(calls), answer("done")]);
+
+    let mut card = run_card(&mut rig).await;
+    let mut waiting = 1;
+    while waiting < 4 {
+        let internal = rig.t.internal.recv().await.expect("an internal event");
+        rig.t.engine.handle_internal(internal);
+        for event in rig.t.drain() {
+            if let Event::AgentApproval { card: Some(shown), waiting: now, .. } = event {
+                assert_eq!(shown.id, card.id);
+                waiting = now;
+            }
+        }
+    }
+    for index in 1..=4 {
+        assert!(command_of(&card).contains(&format!("file{index}")), "{index}: {}", command_of(&card));
+        decide(&mut rig.t, &card, true);
+        card = next_card(&mut rig.t, Some(card.id)).await.0;
+    }
+    assert!(matches!(card.ask, ApprovalAsk::Send { .. }));
+    assert_eq!(rig.provider.turn_count(), 1);
+}
+
+#[tokio::test]
+async fn an_answer_for_one_connection_never_answers_another() {
+    let mut rig = prod_rig(vec![reads_the_file(), reads_the_file(), answer("done"), answer("done")]);
+    seed(&rig.t, "other", Some("prod"), false);
+    let other_runner = answering_reads();
+    let second = rig.t.add_session_with("other", Arc::new(FakeFs::new().with_runner(other_runner.clone())));
+    let first_card = run_card(&mut rig).await;
+    rig.t.engine.handle_command(Command::AgentSend { agent: AGENT + 1, session: second, text: "go".to_string() });
+    let other_card = next_card(&mut rig.t, Some(first_card.id)).await.0;
+    assert_eq!(other_card.connection, "other");
+
+    rig.t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: other_card.id, allow: true });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let events = pump(&mut rig.t);
+
+    assert!(!events.iter().any(|event| matches!(event, Event::AgentApproval { .. })), "{events:?}");
+    assert_eq!((rig.runner.calls(), other_runner.calls()), (0, 0));
+}
+
+#[tokio::test]
+async fn a_question_that_arrives_after_stop_never_becomes_a_card() {
+    let mut rig = one_read();
+    send(&mut rig.t, rig.session, "check the notes");
+    let question = loop {
+        let internal = rig.t.internal.recv().await.expect("an internal event");
+        if matches!(internal, Internal::AgentAsked { .. }) {
+            break internal;
+        }
+        rig.t.engine.handle_internal(internal);
+    };
+    rig.t.drain();
+
+    rig.t.engine.handle_command(Command::AgentCancel { agent: AGENT });
+    rig.t.engine.handle_internal(question);
+    let events = until_done(&mut rig.t).await;
+
+    assert!(!events.iter().any(|event| matches!(event, Event::AgentApproval { card: Some(_), .. })), "{events:?}");
+    assert_eq!(rig.runner.calls(), 0);
+}
+
+#[tokio::test]
+async fn a_provider_change_mid_run_does_not_redirect_a_pending_result() {
+    let mut rig = one_read();
+    let card = send_card(&mut rig).await;
+
+    change_settings(&mut rig.t, ProviderKind::OpenAi, "other-model");
+    decide(&mut rig.t, &card, true);
+    until_done(&mut rig.t).await;
+
+    assert!(matches!(card.ask, ApprovalAsk::Send { provider: ProviderKind::Anthropic, .. }));
+    assert_eq!(*rig.kinds.lock().unwrap(), [ProviderKind::Anthropic]);
+    assert_eq!(rig.provider.turn_count(), 2);
+}
+
+#[tokio::test]
+async fn card_text_is_in_no_debug_output_and_not_in_the_audit_file() {
+    let mut rig = one_read();
+    let first = run_card(&mut rig).await;
+    decide(&mut rig.t, &first, true);
+    let second = next_card(&mut rig.t, Some(first.id)).await.0;
+
+    for card in [&first, &second] {
+        let shown = format!("{card:?}");
+        assert!(!shown.contains(FILE_PATH) && !shown.contains("line one"), "{shown}");
+    }
+    decide(&mut rig.t, &second, true);
+    until_done(&mut rig.t).await;
+    let bytes = audit_bytes(&rig.t);
+    assert!(!bytes.contains("line one") && !bytes.contains("cat -- "), "{bytes}");
+}
+
+#[tokio::test]
+async fn development_and_unlabelled_hosts_never_show_a_card() {
+    for environment in [Some("dev"), Some("staging"), None] {
+        let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], environment, Locality::Cloud);
+        rig.t.engine.secrets.remember(ANTHROPIC_ACCOUNT, &provider_key());
+
+        send(&mut rig.t, rig.session, "check the notes");
+        let events = until_done(&mut rig.t).await;
+
+        assert!(!events.iter().any(|event| matches!(event, Event::AgentApproval { .. })), "{environment:?}");
+        assert_eq!(rig.provider.turn_count(), 2, "{environment:?}");
+    }
+}
+
+#[tokio::test]
+async fn only_the_front_card_keeps_a_timer_and_stop_leaves_none() {
+    let mut rig = one_read();
+    let timers = |t: &TestEngine| t.engine.tasks.live_names().into_iter().filter(|name| *name == "agent-card").count();
+    let first = run_card(&mut rig).await;
+    assert_eq!(timers(&rig.t), 1);
+
+    decide(&mut rig.t, &first, true);
+    next_card(&mut rig.t, Some(first.id)).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(timers(&rig.t), 1);
+
+    rig.t.engine.handle_command(Command::AgentCancel { agent: AGENT });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(timers(&rig.t), 0);
 }

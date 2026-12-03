@@ -25,6 +25,26 @@ pub type RequestId = u64;
 pub type LogId = u64;
 pub type RunId = u64;
 pub type AgentId = u64;
+pub type CardId = u64;
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct CardText(std::sync::Arc<str>);
+
+impl CardText {
+    pub fn new(text: &str) -> Self {
+        Self(text.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for CardText {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "CardText({} bytes)", self.0.len())
+    }
+}
 
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct Passphrase(zeroize::Zeroizing<String>);
@@ -205,6 +225,7 @@ pub enum Command {
     AgentSend { agent: AgentId, session: SessionId, text: String },
     AgentCancel { agent: AgentId },
     AgentReset { agent: AgentId },
+    AgentDecide { agent: AgentId, card: CardId, allow: bool },
     SetProviderKey { provider: porthmos_provider::ProviderKind, key: ProviderKey },
     ListProviders,
     ChatGptSignIn,

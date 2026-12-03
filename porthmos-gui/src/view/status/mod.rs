@@ -16,6 +16,7 @@ use crate::shortcuts::Action;
 use crate::theme::Palette;
 
 const SEPARATOR: &str = "  ·  ";
+const WAITING_NAME_CELLS: usize = 60;
 
 pub fn panel_summary(panel: &Panel) -> String {
     let (matched, shown) = panel.match_count();
@@ -143,13 +144,24 @@ pub fn bar(app: &App) -> Element<'_, Message> {
         .into()
 }
 
+pub fn agent_texts(waiting: usize, names: &[String], hint: String) -> (String, String) {
+    if waiting == 0 {
+        return (tr("Agent"), hint);
+    }
+    let names = fit(&names.join(", "), WAITING_NAME_CELLS);
+    let caption = i18n::text_with("gui.agent.waiting", &[("count", &waiting.to_string())]);
+    (caption, format!("{} · {hint}", i18n::text_with("gui.agent.waiting_hint", &[("names", &names)])))
+}
+
 fn agent_button(app: &App) -> Element<'_, Message> {
     let title = tr("Show or hide the agent");
     let hint = match app.shortcuts().label_for(Action::ToggleAgent) {
         Some(keys) => format!("{title} ({keys})"),
         None => title,
     };
-    let button = compact_button(&tr("Agent"), Some(Message::AgentToggled), app.palette());
+    let (waiting, names) = app.agent_conversations().waiting();
+    let (caption, hint) = agent_texts(waiting, &names, hint);
+    let button = compact_button(&caption, Some(Message::AgentToggled), app.palette());
     hinted(button, hint, tooltip::Position::Top, app.palette())
 }
 

@@ -5,9 +5,12 @@ use iced::keyboard::{Key, Modifiers};
 use iced::widget::text_editor::{Action as Edit, Edit as Change};
 use iced::{Point, Size};
 use porthmos_core::profiles::{ConnectionEntry, ConnectionSource};
-use porthmos_core::{AgentEvent, AgentId, Command, Event, Location, ReleasedText, ToolOutcome, VfsPath};
+use porthmos_core::{
+    AgentEvent, AgentId, ApprovalAsk, ApprovalCard, CardId, CardText, Command, Event, Location, ReleasedText,
+    ToolOutcome, VfsPath,
+};
 
-use crate::agent::Entry;
+use crate::agent::{ARM_DELAY, Entry};
 use crate::app::{Message, PanelSide};
 use crate::geometry::LIST_TOP;
 use crate::shortcuts::{Action, KeyPress};
@@ -345,8 +348,8 @@ fn empty_state_names_the_reason() {
         (Some("dev"), false, Readiness::Ready),
         (Some("  "), false, Readiness::Ready),
         (Some("staging"), false, Readiness::Ready),
-        (Some("prod"), false, Readiness::ProductionNoTools),
-        (Some("mystery"), false, Readiness::ProductionNoTools),
+        (Some("prod"), false, Readiness::Production),
+        (Some("mystery"), false, Readiness::Production),
         (None, true, Readiness::CloudBlocked),
     ];
     for (environment, local_only, expected) in cases {
@@ -361,9 +364,9 @@ fn every_blocking_reason_has_a_translated_line_and_only_two_states_can_send() {
     for state in blocked {
         assert!(!state.can_send(), "{state:?}");
     }
-    assert!(Readiness::Ready.can_send() && Readiness::ProductionNoTools.can_send());
+    assert!(Readiness::Ready.can_send() && Readiness::Production.can_send());
     assert_eq!(Readiness::Ready.reason(), None);
-    for state in blocked.into_iter().chain([Readiness::ProductionNoTools]) {
+    for state in blocked.into_iter().chain([Readiness::Production]) {
         let reason = state.reason().expect("a reason");
         assert!(!reason.starts_with("gui."), "{reason}");
     }
@@ -497,4 +500,235 @@ fn a_connection_without_a_saved_entry_says_so_and_sends_nothing() {
     harness.press(Message::AgentSendPressed);
 
     assert!(harness.sent().is_empty());
+}
+
+fn run_ask() -> ApprovalAsk {
+    ApprovalAsk::Run { command: CardText::new("cat -- /etc/hostname") }
+}
+
+fn send_ask(text: &str) -> ApprovalAsk {
+    ApprovalAsk::Send { text: CardText::new(text), truncated: false, provider: porthmos_core::ProviderKind::Anthropic }
+}
+
+fn asks(harness: &mut Harness, agent: AgentId, id: CardId, ask: ApprovalAsk, waiting: usize) {
+    let card = ApprovalCard { id, connection: "web".to_string(), tool: "read_file".to_string(), ask };
+    harness.feed(Event::AgentApproval { agent, card: Some(card), waiting });
+}
+
+fn arm(harness: &mut Harness, name: &str) {
+    harness.app.agent.conversations.card_mut(name).expect("a card").shown_at -= ARM_DELAY;
+}
+
+fn card_id(harness: &Harness, name: &str) -> Option<CardId> {
+    harness.app.agent_conversations().get(name)?.card.as_ref().map(|card| card.approval.id)
+}
+
+fn asked(ask: ApprovalAsk) -> (Harness, AgentId) {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "go");
+    asks(&mut harness, agent, 7, ask, 1);
+    harness.sent();
+    (harness, agent)
+}
+
+fn answer(harness: &mut Harness, allow: bool) -> Vec<Command> {
+    harness.press(Message::AgentCardAnswered(allow));
+    harness.sent()
+}
+
+fn decided(sent: &[Command]) -> Option<(AgentId, CardId, bool)> {
+    match sent {
+        [] => None,
+        [Command::AgentDecide { agent, card, allow }] => Some((*agent, *card, *allow)),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn answering_sends_the_card_id_once_and_removes_the_card() {
+    for allow in [true, false] {
+        let (mut harness, agent) = asked(run_ask());
+        arm(&mut harness, "web");
+
+        assert_eq!(decided(&answer(&mut harness, allow)), Some((agent, 7, allow)));
+
+        assert_eq!(card_id(&harness, "web"), None);
+        assert!(answer(&mut harness, true).is_empty());
+    }
+}
+
+#[test]
+fn a_card_ignores_answers_for_its_first_half_second() {
+    let (mut harness, agent) = asked(run_ask());
+    assert_eq!(ARM_DELAY, std::time::Duration::from_millis(500));
+
+    assert!(answer(&mut harness, true).is_empty());
+    assert!(answer(&mut harness, false).is_empty());
+    assert_eq!(card_id(&harness, "web"), Some(7));
+
+    arm(&mut harness, "web");
+    assert_eq!(decided(&answer(&mut harness, true)), Some((agent, 7, true)));
+}
+
+#[test]
+fn send_is_refused_until_a_cut_preview_was_opened() {
+    let long = "line\n".repeat(20);
+    let (mut harness, agent) = asked(send_ask(&long));
+    arm(&mut harness, "web");
+
+    assert!(answer(&mut harness, true).is_empty());
+    assert_eq!(card_id(&harness, "web"), Some(7));
+    harness.press(Message::AgentCardOpened);
+    assert_eq!(decided(&answer(&mut harness, true)), Some((agent, 7, true)));
+
+    let (mut harness, agent) = asked(send_ask(&long));
+    arm(&mut harness, "web");
+    assert_eq!(decided(&answer(&mut harness, false)), Some((agent, 7, false)));
+
+    let (mut harness, agent) = asked(send_ask("short"));
+    arm(&mut harness, "web");
+    assert_eq!(decided(&answer(&mut harness, true)), Some((agent, 7, true)));
+}
+
+#[test]
+fn a_new_card_starts_closed_and_unarmed() {
+    let long = "line\n".repeat(20);
+    let (mut harness, agent) = asked(send_ask(&long));
+    arm(&mut harness, "web");
+    harness.press(Message::AgentCardOpened);
+
+    asks(&mut harness, agent, 7, send_ask(&long), 3);
+    let kept = harness.app.agent.conversations.card_mut("web").expect("a card");
+    assert!(kept.opened && kept.shown_at.elapsed() >= ARM_DELAY);
+    assert_eq!(kept.waiting, 3);
+
+    asks(&mut harness, agent, 8, send_ask(&long), 2);
+
+    assert!(!harness.app.agent.conversations.card_mut("web").expect("a card").opened);
+    assert!(answer(&mut harness, false).is_empty());
+    arm(&mut harness, "web");
+    assert!(answer(&mut harness, true).is_empty());
+}
+
+#[test]
+fn a_new_card_is_shown_from_its_first_line() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "go");
+    let card = |id, waiting| {
+        let card = ApprovalCard { id, connection: "web".to_string(), tool: "read_file".to_string(), ask: run_ask() };
+        Message::Core(Event::AgentApproval { agent, card: Some(card), waiting })
+    };
+
+    assert_eq!(stream_snaps(&mut harness, card(1, 1)), 1);
+    assert_eq!(stream_snaps(&mut harness, card(1, 2)), 0);
+    assert_eq!(stream_snaps(&mut harness, card(2, 1)), 1);
+}
+
+#[test]
+fn enter_and_escape_answer_nothing() {
+    use iced::keyboard::key::Named;
+    let (mut harness, _) = asked(run_ask());
+    arm(&mut harness, "web");
+    let main = harness.main_id();
+
+    for named in [Named::Enter, Named::Escape, Named::Space] {
+        let key = Key::Named(named);
+        let press = KeyPress { key: key.clone(), modified_key: key, modifiers: Modifiers::empty(), text: None };
+        harness.press(Message::WindowKey(main, press));
+    }
+    harness.press(Message::AgentSendPressed);
+    harness.press(Message::AgentComposerEscaped);
+    harness.press(Message::ModalAccepted);
+    harness.press(Message::ModalDeclined);
+
+    assert!(!harness.sent().iter().any(|command| matches!(command, Command::AgentDecide { .. })));
+    assert_eq!(card_id(&harness, "web"), Some(7));
+}
+
+#[test]
+fn the_waiting_count_covers_every_connection() {
+    let mut harness = ready(&["web", "db"]);
+    assert_eq!(harness.app.agent_conversations().waiting(), (0, Vec::new()));
+    let (db, ..) = send(&mut harness, "go");
+    harness.press(Message::TabClicked(0));
+    harness.sent();
+    let (web, ..) = send(&mut harness, "go");
+    asks(&mut harness, web, 1, run_ask(), 2);
+    asks(&mut harness, db, 3, run_ask(), 1);
+
+    assert_eq!(harness.app.agent_conversations().waiting(), (3, vec!["db".to_string(), "web".to_string()]));
+
+    harness.feed(Event::AgentApproval { agent: db, card: None, waiting: 0 });
+    assert_eq!(harness.app.agent_conversations().waiting(), (2, vec!["web".to_string()]));
+}
+
+#[test]
+fn disconnect_and_stop_remove_the_card() {
+    let (mut harness, _) = asked(run_ask());
+    harness.feed(Event::Disconnected { session: 1, name: "web".to_string() });
+    assert_eq!(card_id(&harness, "web"), None);
+
+    let (mut harness, agent) = asked(run_ask());
+    event(&mut harness, agent, AgentEvent::Finished(porthmos_core::FinishReason::Cancelled));
+    assert_eq!(card_id(&harness, "web"), None);
+
+    let (mut harness, agent) = asked(run_ask());
+    harness.feed(Event::AgentApproval { agent, card: None, waiting: 0 });
+    assert_eq!(card_id(&harness, "web"), None);
+
+    asks(&mut harness, agent + 1, 9, run_ask(), 1);
+    assert_eq!(card_id(&harness, "web"), None);
+}
+
+#[test]
+fn an_expired_card_leaves_a_notice() {
+    let (mut harness, agent) = asked(run_ask());
+
+    harness.feed(Event::AgentApprovalExpired { agent });
+
+    let Some(Entry::Notice(notice)) = entries(&harness, "web").last() else {
+        panic!("{:?}", entries(&harness, "web"));
+    };
+    assert_eq!(notice.text, "No answer in 20 minutes, so it was refused");
+    assert!(!notice.is_error);
+}
+
+#[test]
+fn an_answered_card_never_comes_back() {
+    let (mut harness, agent) = asked(run_ask());
+    arm(&mut harness, "web");
+    answer(&mut harness, true);
+
+    asks(&mut harness, agent, 7, run_ask(), 2);
+    assert_eq!(card_id(&harness, "web"), None);
+
+    asks(&mut harness, agent, 8, run_ask(), 1);
+    assert_eq!(card_id(&harness, "web"), Some(8));
+}
+
+#[test]
+fn show_all_is_ignored_for_the_first_half_second_too() {
+    let (mut harness, _) = asked(send_ask(&"line\n".repeat(20)));
+    let opened = |harness: &mut Harness| harness.app.agent.conversations.card_mut("web").expect("a card").opened;
+
+    harness.press(Message::AgentCardOpened);
+    assert!(!opened(&mut harness));
+
+    arm(&mut harness, "web");
+    harness.press(Message::AgentCardOpened);
+    assert!(opened(&mut harness));
+}
+
+#[test]
+fn each_card_that_replaces_another_flips_its_widget_slot() {
+    let (mut harness, agent) = asked(run_ask());
+    let slot = |harness: &mut Harness| harness.app.agent.conversations.card_mut("web").expect("a card").alternate;
+    let first = slot(&mut harness);
+
+    asks(&mut harness, agent, 7, run_ask(), 2);
+    assert_eq!(slot(&mut harness), first);
+    asks(&mut harness, agent, 8, run_ask(), 1);
+    assert_eq!(slot(&mut harness), !first);
+    asks(&mut harness, agent, 11, run_ask(), 1);
+    assert_eq!(slot(&mut harness), first);
 }

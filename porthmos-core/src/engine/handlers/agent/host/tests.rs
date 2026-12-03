@@ -69,7 +69,7 @@ fn reading_runner() -> Arc<FakeRunner> {
 }
 
 fn host(broker: Arc<Broker>, tier: Option<Tier>, runner: Arc<FakeRunner>) -> CoreToolHost {
-    CoreToolHost::new(broker, "box".to_string(), tier, runner, PathRules::new(&[]))
+    CoreToolHost::new(broker, "box".to_string(), tier, runner, PathRules::new(&[]), Arc::new(NeverConsent))
 }
 
 #[test]

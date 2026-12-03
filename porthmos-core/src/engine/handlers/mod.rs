@@ -39,7 +39,7 @@ mod update;
 
 use std::fmt::Display;
 
-pub(crate) use agent::{AgentRun, KeyedProvider};
+pub(crate) use agent::{AgentRun, KeyedProvider, Question};
 pub(crate) use edit::{EditEvent, EditState};
 pub(crate) use fetch::{FAILURES_BEFORE_NOTICE, Fetches, first_line, run_change};
 pub(crate) use history::HistoryLog;

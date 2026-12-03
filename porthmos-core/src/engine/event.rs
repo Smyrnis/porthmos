@@ -9,7 +9,7 @@ use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 use porthmos_agent::AgentEvent;
 use porthmos_provider::{Locality, ProviderKind};
 
-use super::{AgentId, Location, LogId, RequestId, RunId, SessionId, SignInUrl, TerminalId};
+use super::{AgentId, CardId, CardText, Location, LogId, RequestId, RunId, SessionId, SignInUrl, TerminalId};
 use crate::{
     Completion, ConnectionState, Handover, Message, Severity,
     config::{bookmarks::Bookmark, snippets::Snippet},
@@ -126,6 +126,20 @@ pub enum AuditStatus {
     Unavailable,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovalCard {
+    pub id: CardId,
+    pub connection: String,
+    pub tool: String,
+    pub ask: ApprovalAsk,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApprovalAsk {
+    Run { command: CardText },
+    Send { text: CardText, truncated: bool, provider: ProviderKind },
+}
+
 #[derive(Debug, Clone)]
 pub enum Event {
     Notice { severity: Severity, message: Message },
@@ -198,6 +212,8 @@ pub enum Event {
     AgentRefused { agent: AgentId, message: Message, needs_settings: bool },
     AgentFailed { agent: AgentId, message: Message },
     AgentInputRedacted { agent: AgentId, count: usize },
+    AgentApproval { agent: AgentId, card: Option<ApprovalCard>, waiting: usize },
+    AgentApprovalExpired { agent: AgentId },
     Providers(Vec<ProviderStatus>),
     ProviderKeySaved { provider: ProviderKind, session_only: bool },
     ChatGptSignInStarted { url: SignInUrl },

@@ -15,12 +15,12 @@ use std::{
 };
 
 pub use command::{
-    AgentId, Command, Location, LogId, Passphrase, ProviderKey, RequestId, RunId, SessionId, SignInUrl, TerminalId,
-    ToolActor, ToolArguments,
+    AgentId, CardId, CardText, Command, Location, LogId, Passphrase, ProviderKey, RequestId, RunId, SessionId,
+    SignInUrl, TerminalId, ToolActor, ToolArguments,
 };
 pub use event::{
-    AuditStatus, Event, LogState, MonitorState, PortsState, ProviderStatus, ServicesState, SnippetOutcome,
-    SnippetResult, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
+    ApprovalAsk, ApprovalCard, AuditStatus, Event, LogState, MonitorState, PortsState, ProviderStatus, ServicesState,
+    SnippetOutcome, SnippetResult, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
 };
 use host::Host;
 use porthmos_vfs::{Environment, FileSystem, Protocol, VfsPath};
@@ -140,6 +140,16 @@ pub(crate) enum Internal {
     AgentIdle {
         agent: AgentId,
         generation: u64,
+    },
+    AgentAsked {
+        agent: AgentId,
+        generation: u64,
+        question: handlers::Question,
+        reply: tokio::sync::oneshot::Sender<bool>,
+    },
+    AgentCardExpired {
+        agent: AgentId,
+        card: CardId,
     },
     Monitor {
         session: SessionId,
@@ -512,6 +522,7 @@ impl Engine {
             Command::AgentSend { agent, session, text } => self.agent_send(agent, session, text),
             Command::AgentCancel { agent } => self.agent_cancel(agent),
             Command::AgentReset { agent } => self.agent_reset(agent),
+            Command::AgentDecide { agent, card, allow } => self.agent_decide(agent, card, allow),
             Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
             Command::SetAgentSettings { provider, model } => self.set_agent_settings(provider, &model),
             Command::ListProviders => self.list_providers(),
@@ -658,6 +669,10 @@ impl Engine {
             Internal::AgentReady { agent, generation, provider } => self.agent_ready(agent, generation, provider),
             Internal::AgentEvent { agent, generation, event } => self.agent_event(agent, generation, event),
             Internal::AgentIdle { agent, generation } => self.agent_idle(agent, generation),
+            Internal::AgentAsked { agent, generation, question, reply } => {
+                self.agent_asked(agent, generation, question, reply)
+            }
+            Internal::AgentCardExpired { agent, card } => self.agent_card_expired(agent, card),
             Internal::Monitor { session, generation, update } => self.monitor_update(session, generation, update),
             Internal::Ports { session, generation, update } => self.ports_update(session, generation, update),
             Internal::Services { session, generation, update } => self.services_update(session, generation, update),

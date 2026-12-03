@@ -14,6 +14,7 @@ use tokio::sync::{
 };
 use zeroize::Zeroizing;
 
+use super::approval::{Approver, CARD_EXPIRY, Cards, Question};
 use super::{
     audited::{AuditedProvider, NOT_RECORDED},
     gate::CoreResultGate,
@@ -22,7 +23,9 @@ use super::{
 use crate::{
     Message, Severity,
     config::default_agent_model,
-    engine::{AgentId, Engine, Event, Internal, ProviderKey, ProviderStatus, SessionId, SignInUrl, report::Reporter},
+    engine::{
+        AgentId, CardId, Engine, Event, Internal, ProviderKey, ProviderStatus, SessionId, SignInUrl, report::Reporter,
+    },
     i18n,
     secrets::{SecretKey, Secrets},
     tasks::Scope,
@@ -67,6 +70,7 @@ pub(crate) struct AgentRun {
     agents: HashMap<AgentId, Bound>,
     generation: u64,
     provider_epoch: u64,
+    last_card: CardId,
     locality: LocalityOf,
     make: ProviderMaker,
     chatgpt: Option<Arc<ChatGptAccount>>,
@@ -81,6 +85,7 @@ impl AgentRun {
             agents: HashMap::new(),
             generation: 0,
             provider_epoch: 0,
+            last_card: 0,
             locality: Arc::new(real_locality),
             make: Arc::new(move |kind, key| real_provider(kind, key, tokens.clone())),
             chatgpt,
@@ -118,6 +123,7 @@ struct Bound {
     agent: Option<Agent>,
     history: Vec<porthmos_provider::Message>,
     phase: Phase,
+    cards: Cards,
 }
 
 impl Bound {
@@ -249,6 +255,14 @@ async fn forward(mut events: mpsc::Receiver<AgentEvent>, idle: Idle) {
     }
 }
 
+fn discard_cards(events: &UnboundedSender<Event>, agent: AgentId, bound: &mut Bound) {
+    let shown = !bound.cards.is_empty();
+    bound.cards.discard();
+    if shown {
+        let _ = events.send(Event::AgentApproval { agent, card: None, waiting: 0 });
+    }
+}
+
 impl Engine {
     fn agent_refused(&self, agent: AgentId, message: Message) {
         self.emit(Event::AgentRefused { agent, message, needs_settings: false });
@@ -327,6 +341,7 @@ impl Engine {
             agent: None,
             history: Vec::new(),
             phase: Phase::Idle,
+            cards: Cards::default(),
         });
         bound.generation = generation;
         bound.phase = Phase::Starting(Box::new(plan));
@@ -381,6 +396,8 @@ impl Engine {
             return self.agent_refused(agent, refusal("agent.cloud_blocked"));
         }
         let environment = environment_of(plan.tier).to_string();
+        let generation = self.next_agent_generation();
+        let approver = Approver::new(self.internal.clone(), agent, generation, plan.connection.clone());
         let sink = self.tool_run.audit_sink();
         let audited =
             Arc::new(AuditedProvider::new(provider, sink.clone(), plan.connection.clone(), environment.clone()));
@@ -390,8 +407,9 @@ impl Engine {
             plan.tier,
             plan.runner,
             plan.rules,
+            Arc::new(approver.clone()),
         ));
-        let gate = Arc::new(CoreResultGate::new(plan.tier, sink, plan.connection, environment));
+        let gate = Arc::new(CoreResultGate::new(plan.tier, sink, plan.connection, environment, approver));
         let provider_epoch = plan.provider_epoch;
         let history = if bound.provider_epoch == provider_epoch { bound.history.clone() } else { Vec::new() };
         let started = Agent::new(audited, tools, gate, plan.config)
@@ -404,11 +422,11 @@ impl Engine {
             self.emit(Event::AgentInputRedacted { agent, count: plan.redactions });
         }
         let events = std::mem::replace(&mut handle.events, mpsc::channel(1).1);
-        let generation = self.next_agent_generation();
         bound.generation = generation;
         bound.provider_epoch = provider_epoch;
         bound.provider = provider_kind;
         bound.phase = Phase::Running(handle);
+        bound.cards = Cards::default();
         bound.agent = Some(fresh);
         let idle = Idle { agent, generation, internal: self.internal.clone() };
         self.tasks.spawn("agent-run", Scope::Session(bound.session), move |_| forward(events, idle));
@@ -418,6 +436,9 @@ impl Engine {
         let Some(bound) = self.agent_run.agents.get_mut(&agent).filter(|bound| bound.generation == generation) else {
             return;
         };
+        if matches!(event, AgentEvent::Failed(_) | AgentEvent::Finished(_)) {
+            discard_cards(&self.events, agent, bound);
+        }
         match event {
             AgentEvent::Failed(error) => {
                 bound.settle();
@@ -438,6 +459,7 @@ impl Engine {
             return;
         };
         let was_idle = matches!(bound.phase, Phase::Idle);
+        discard_cards(&self.events, agent, bound);
         bound.settle();
         if !was_idle {
             self.agent_cancelled(agent);
@@ -450,7 +472,10 @@ impl Engine {
             return;
         };
         match &bound.phase {
-            Phase::Running(handle) => handle.cancel(),
+            Phase::Running(handle) => {
+                handle.cancel();
+                discard_cards(&self.events, agent, bound);
+            }
             Phase::Starting(_) => {
                 bound.phase = Phase::Idle;
                 bound.generation = generation;
@@ -482,11 +507,70 @@ impl Engine {
             .collect();
         lost.sort_unstable();
         for agent in lost {
-            let removed = self.agent_run.agents.remove(&agent);
-            if removed.is_some_and(|bound| !matches!(bound.phase, Phase::Idle)) {
+            let Some(mut removed) = self.agent_run.agents.remove(&agent) else {
+                continue;
+            };
+            let running = !matches!(removed.phase, Phase::Idle);
+            if let Phase::Running(handle) = &removed.phase {
+                handle.cancel();
+            }
+            discard_cards(&self.events, agent, &mut removed);
+            if running {
                 self.agent_cancelled(agent);
             }
         }
+    }
+
+    pub(crate) fn agent_asked(
+        &mut self, agent: AgentId, generation: u64, question: Question, reply: oneshot::Sender<bool>,
+    ) {
+        let id = self.agent_run.last_card + 1;
+        let Some(bound) = self.agent_run.agents.get_mut(&agent).filter(|bound| bound.generation == generation) else {
+            return;
+        };
+        let first = bound.cards.is_empty();
+        if !bound.cards.push(id, question, reply) {
+            return;
+        }
+        self.agent_run.last_card = id;
+        self.show_cards(agent, first);
+    }
+
+    pub(crate) fn agent_decide(&mut self, agent: AgentId, card: CardId, allow: bool) {
+        if self.agent_run.agents.get_mut(&agent).is_some_and(|bound| bound.cards.answer(card, allow)) {
+            self.show_cards(agent, true);
+        }
+    }
+
+    pub(crate) fn agent_card_expired(&mut self, agent: AgentId, card: CardId) {
+        if self.agent_run.agents.get_mut(&agent).is_some_and(|bound| bound.cards.answer(card, false)) {
+            self.emit(Event::AgentApprovalExpired { agent });
+            self.show_cards(agent, true);
+        }
+    }
+
+    fn show_cards(&mut self, agent: AgentId, new_head: bool) {
+        let Some(bound) = self.agent_run.agents.get_mut(&agent) else {
+            return;
+        };
+        if let Phase::Running(handle) = &bound.phase {
+            handle.hold(!bound.cards.is_empty());
+        }
+        let card = bound.cards.head(bound.provider);
+        let waiting = bound.cards.len();
+        if let Some(id) = card.as_ref().filter(|_| new_head).map(|card| card.id) {
+            let internal = self.internal.clone();
+            let answered = bound.cards.time_front();
+            self.tasks.spawn("agent-card", Scope::Session(bound.session), move |_| async move {
+                tokio::select! {
+                    () = tokio::time::sleep(CARD_EXPIRY) => {
+                        let _ = internal.send(Internal::AgentCardExpired { agent, card: id });
+                    }
+                    _ = answered => {}
+                }
+            });
+        }
+        self.emit(Event::AgentApproval { agent, card, waiting });
     }
 
     pub(crate) fn set_provider_key(&mut self, provider: ProviderKind, key: ProviderKey) {

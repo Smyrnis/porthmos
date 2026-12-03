@@ -126,3 +126,15 @@ fn tab_is_captured_with_the_text_a_real_keyboard_sends() {
         );
     }
 }
+
+#[test]
+fn only_a_production_header_says_it_asks_every_time() {
+    use super::{Readiness, mode_text};
+
+    assert_eq!(mode_text(Readiness::Production), "Read-only · asks every time");
+    assert_eq!(mode_text(Readiness::Ready), "Read-only");
+    assert_eq!(
+        Readiness::Production.reason().as_deref(),
+        Some("You approve every command and every result on this host")
+    );
+}

@@ -429,7 +429,7 @@ async fn prod_call_asks_consent_before_any_command_runs() {
     request.tier = Some(Tier::Prod);
     run(&harness, request).await.unwrap();
     assert_eq!(*harness.consent.runner_calls_when_asked.lock().unwrap(), [0]);
-    assert_eq!(seen(&harness.events), ["audit:requested", "consent", "run", "audit:ok"]);
+    assert_eq!(seen(&harness.events), ["audit:requested", "consent", "audit:approved", "run", "audit:ok"]);
     assert_eq!(harness.runner.calls(), 1);
 }
 
@@ -519,7 +519,7 @@ async fn approved_prod_call_runs_and_returns_the_result() {
     request.tier = Some(Tier::Prod);
     let result = run(&harness, request).await.unwrap();
     assert_eq!(result.text, "uptime 3 days");
-    assert_eq!(harness.sink.outcomes(), [Outcome::Requested, Outcome::Ok]);
+    assert_eq!(harness.sink.outcomes(), [Outcome::Requested, Outcome::Approved, Outcome::Ok]);
     assert!(harness.sink.entries().iter().all(|entry| entry.environment == "prod"));
 }
 
@@ -1008,5 +1008,43 @@ async fn audit_file_never_contains_secrets_from_arguments_or_output() {
     for secret in [SECRET_FILLER, "hunter-two", "/srv", &["gh", "p_"].concat()] {
         assert!(!text.contains(secret), "{secret} leaked into the audit file");
     }
-    assert_eq!(verify(&path).unwrap(), Verdict::Intact { records: 3 });
+    assert_eq!(verify(&path).unwrap(), Verdict::Intact { records: 4 });
+}
+
+struct AlwaysYes(AtomicUsize);
+
+#[async_trait]
+impl Consent for AlwaysYes {
+    async fn ask(&self, _request: &ConsentRequest) -> bool {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        true
+    }
+}
+
+#[tokio::test]
+async fn run_with_asks_the_given_consent_and_not_the_brokers() {
+    let harness = harness(Setup { script: Script::Answer(false), ..Setup::default() });
+    harness.runner.push(Ok(stdout(b"fine")));
+    let mut request = Request::agent("fake_read", read_path(), &*harness.runner);
+    request.tier = Some(Tier::Prod);
+    let (call, _sender) = request.into_call(&harness.rules);
+    let mine = AlwaysYes(AtomicUsize::new(0));
+
+    let result = harness.broker.run_with(call, &mine).await.unwrap();
+
+    assert_eq!(result.text, "fine");
+    assert_eq!(mine.0.load(Ordering::SeqCst), 1);
+    assert!(harness.consent.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_approval_that_cannot_be_recorded_runs_nothing() {
+    let harness = harness(Setup { fail_on: Some(2), script: Script::Answer(true), ..Setup::default() });
+    let mut request = Request::agent("fake_read", read_path(), &PanicRunner);
+    request.tier = Some(Tier::Prod);
+
+    assert_eq!(run(&harness, request).await, Err(BrokerError::AuditUnavailable));
+
+    assert_eq!(harness.sink.outcomes(), [Outcome::Requested, Outcome::Failed]);
+    assert_eq!(seen(&harness.events), ["audit:requested", "consent", "audit:approved", "audit:failed"]);
 }

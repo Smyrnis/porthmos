@@ -162,6 +162,8 @@ pub enum Message {
     AgentNewChatPressed,
     AgentRowToggled(String),
     AgentCopyPressed(usize),
+    AgentCardAnswered(bool),
+    AgentCardOpened,
     AgentOpenSettings,
     ChatGptSignInPressed,
     ChatGptSignOutPressed,
@@ -1092,6 +1094,8 @@ impl App {
             }
             Event::AgentFailed { agent, message } => self.agent.conversations.failed(agent, message.to_string()),
             Event::AgentInputRedacted { agent, count } => self.agent.conversations.redacted(agent, count),
+            Event::AgentApproval { agent, card, waiting } => self.agent.conversations.approval(agent, card, waiting),
+            Event::AgentApprovalExpired { agent } => self.agent.conversations.expired(agent),
             Event::Providers(statuses) => self.providers_arrived(&statuses),
             Event::ProviderKeySaved { provider, session_only } => self.provider_key_saved(provider, session_only),
             Event::ChatGptSignInStarted { url } => self.chatgpt_sign_in_started(url.expose().to_string()),
@@ -1764,6 +1768,8 @@ impl App {
             | Message::AgentNewChatPressed
             | Message::AgentRowToggled(_)
             | Message::AgentCopyPressed(_)
+            | Message::AgentCardAnswered(_)
+            | Message::AgentCardOpened
             | Message::AgentOpenSettings) => return self.agent_message(message),
             Message::LogsSessionChosen(name) => self.logs_session_chosen(name),
             Message::LogsStartRequested => self.logs_start(),

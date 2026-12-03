@@ -14,9 +14,10 @@ use serde_json::Value;
 use tokio::sync::{mpsc::UnboundedSender, oneshot};
 
 use super::super::{Engine, Event, Internal, RunId, SessionId, ToolActor, ToolArguments, ToolListing, ToolReply};
+use super::agent::approval::CARD_EXPIRY;
 use crate::{EnvironmentTier, Message, i18n, profiles::ConnectionEntry, tasks::Scope};
 
-const CONSENT_TIMEOUT: Duration = Duration::from_secs(60);
+const CONSENT_TIMEOUT: Duration = CARD_EXPIRY.saturating_mul(12);
 const OWNER_TIMEOUT: Duration = Duration::from_secs(60);
 const OWNER_OUTPUT_CAP: usize = 256 * 1024;
 const WHOLE_ARGUMENTS: &str = "arguments";
@@ -64,17 +65,6 @@ impl ToolRun {
             CONSENT_TIMEOUT,
         ));
         Self { broker, audit, live: HashMap::new(), generation: 0 }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn use_consent(&mut self, consent: Arc<dyn Consent>) {
-        self.broker = Arc::new(Broker::new(
-            Registry::standard(),
-            Policy::default(),
-            self.audit.clone(),
-            consent,
-            CONSENT_TIMEOUT,
-        ));
     }
 
     pub(crate) fn broker(&self) -> Arc<Broker> {

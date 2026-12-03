@@ -150,3 +150,13 @@ fn the_status_bar_announces_an_active_speed_limit_only() {
 
     assert_eq!(limit_text(&harness.app).as_deref(), Some("speed limit 512k"));
 }
+
+#[test]
+fn the_agent_button_says_how_many_cards_wait_and_where() {
+    let quiet = super::agent_texts(0, &[], "hint".to_string());
+    assert_eq!(quiet, ("Agent".to_string(), "hint".to_string()));
+
+    let busy = super::agent_texts(2, &["db".to_string(), "web\u{202e}".to_string()], "hint".to_string());
+
+    assert_eq!(busy, ("Agent · 2 waiting".to_string(), "Waiting for your approval: db, web· · hint".to_string()));
+}

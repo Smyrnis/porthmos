@@ -1,10 +1,11 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use iced::widget::Id;
 use iced::widget::operation::{self, RelativeOffset};
 use iced::widget::text_editor::{Action as Edit, Content, Motion};
 use iced::{Size, Task};
-use porthmos_core::{AgentId, Command, ProviderKind, Severity, i18n};
+use porthmos_core::{AgentId, CardId, Command, ProviderKind, Severity, i18n};
 
 use super::{App, Message};
 use crate::agent::{Conversations, Entry};
@@ -22,12 +23,17 @@ pub struct AgentPanel {
     pub(in crate::app) chatgpt: ChatGptSignIn,
     pub(in crate::app) escaped: bool,
     shown: Option<String>,
+    shown_card: Option<CardId>,
     blank: Content,
 }
 
 impl App {
     pub fn agent_stream_id() -> Id {
         Id::new("agent-stream")
+    }
+
+    pub fn agent_card_body_id() -> Id {
+        Id::new("agent-card-body")
     }
 
     pub fn agent_open(&self) -> bool {
@@ -86,11 +92,20 @@ impl App {
     pub(in crate::app) fn agent_snap(&mut self) -> Task<Message> {
         let drawn = agent_width(self.window_size.width, self.agent.open) > 0.0;
         let shown = self.agent_name().filter(|_| drawn).map(str::to_string);
+        let card = shown
+            .as_deref()
+            .and_then(|name| self.agent.conversations.get(name)?.card.as_ref())
+            .map(|card| card.approval.id);
+        let new_card = card.is_some() && card != self.agent.shown_card;
+        self.agent.shown_card = card;
+        let top =
+            if new_card { operation::snap_to(Self::agent_card_body_id(), RelativeOffset::START) } else { Task::none() };
         if shown == self.agent.shown {
-            return Task::none();
+            return top;
         }
         self.agent.shown = shown;
-        if self.agent.shown.is_some() { Self::agent_stream_end() } else { Task::none() }
+        let end = if self.agent.shown.is_some() { Self::agent_stream_end() } else { Task::none() };
+        Task::batch([top, end])
     }
 
     fn agent_stream_end() -> Task<Message> {
@@ -127,6 +142,12 @@ impl App {
                 };
                 if let Some(agent) = self.agent.conversations.reset(&name) {
                     self.core.send(Command::AgentReset { agent });
+                }
+            }
+            Message::AgentCardAnswered(allow) => self.answer_agent_card(allow),
+            Message::AgentCardOpened => {
+                if let Some(name) = self.agent_name().map(str::to_string) {
+                    self.agent.conversations.open(&name, Instant::now());
                 }
             }
             Message::AgentRowToggled(id) => {
@@ -166,6 +187,15 @@ impl App {
             self.drawer.focused = false;
         }
         self.agent.drafts.entry(name).or_default().perform(edit);
+    }
+
+    fn answer_agent_card(&mut self, allow: bool) {
+        let Some(name) = self.agent_name().map(str::to_string) else {
+            return;
+        };
+        if let Some((agent, card)) = self.agent.conversations.answer(&name, allow, Instant::now()) {
+            self.core.send(Command::AgentDecide { agent, card, allow });
+        }
     }
 
     fn send_to_agent(&mut self) {

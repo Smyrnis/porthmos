@@ -1076,7 +1076,7 @@ async fn dropping_the_events_receiver_cancels_the_run() {
     let agent = agent(&provider, &host);
 
     let handle = agent.send("go".into()).expect("send");
-    let RunHandle { events, cancel: _keep_handle_alive } = handle;
+    let RunHandle { events, cancel: _keep_handle_alive, .. } = handle;
     drop(events);
     wait_until_idle(&agent).await;
 
@@ -1523,4 +1523,53 @@ async fn with_messages_is_refused_while_the_agent_runs() {
     assert!(matches!(agent.with_messages(vec![Message::user_text("swapped")]), Err(AgentError::Busy)));
     while handle.events.recv().await.is_some() {}
     assert_eq!(shared.messages_snapshot()[0], Message::user_text("one"));
+}
+
+const MINUTE: Duration = Duration::from_secs(60);
+
+async fn held_at_the_gate() -> (RunHandle, oneshot::Sender<GateDecision>) {
+    let provider = provider(vec![tool_turn(&[("c1", "ls")]), answer("done")]);
+    let host = FakeToolHost::new(vec![tool("ls")]).with_result("ls", ok("a b"));
+    let (decide, decision) = oneshot::channel();
+    let gate = Arc::new(DroppedGate { decision: Mutex::new(Some(decision)) });
+    let mut handle = agent_with(&provider, &host, gate, config()).send("go".into()).unwrap();
+    while !matches!(handle.events.recv().await.expect("an event"), AgentEvent::ToolResultHeld { .. }) {}
+    (handle, decide)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_clock_does_not_time_the_run_out() {
+    let (mut handle, decide) = held_at_the_gate().await;
+
+    handle.hold(true);
+    tokio::time::sleep(60 * MINUTE).await;
+    decide.send(GateDecision::Release).unwrap();
+    handle.hold(false);
+
+    assert_eq!(drain(&mut handle).await.last(), Some(&AgentEvent::Finished(FinishReason::Answered)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn time_used_before_a_hold_still_counts_after_it() {
+    let (mut handle, _decide) = held_at_the_gate().await;
+    let started = tokio::time::Instant::now();
+
+    tokio::time::sleep(9 * MINUTE).await;
+    handle.hold(true);
+    tokio::time::sleep(30 * MINUTE).await;
+    handle.hold(false);
+
+    assert_eq!(drain(&mut handle).await.last(), Some(&AgentEvent::Finished(FinishReason::TimedOut)));
+    assert_eq!(started.elapsed().as_secs(), (40 * MINUTE).as_secs());
+}
+
+#[tokio::test(start_paused = true)]
+async fn cancel_ends_a_held_run() {
+    let (mut handle, _decide) = held_at_the_gate().await;
+
+    handle.hold(true);
+    tokio::time::sleep(60 * MINUTE).await;
+    handle.cancel();
+
+    assert_eq!(drain(&mut handle).await.last(), Some(&AgentEvent::Finished(FinishReason::Cancelled)));
 }

@@ -1,7 +1,7 @@
 use std::{future::pending, sync::Arc};
 
 use porthmos_agent::{CancelToken, FailureKind, ToolFailure, ToolHost, ToolText};
-use porthmos_broker::{Broker, BrokerError, Call, Tier};
+use porthmos_broker::{Broker, BrokerError, Call, Consent, Tier};
 use porthmos_provider::ToolDef;
 use porthmos_redact::PathRules;
 use porthmos_vfs::{CommandRunner, async_trait};
@@ -17,13 +17,15 @@ pub(crate) struct CoreToolHost {
     tier: Option<Tier>,
     runner: Arc<dyn CommandRunner>,
     rules: PathRules,
+    consent: Arc<dyn Consent>,
 }
 
 impl CoreToolHost {
     pub(crate) fn new(
         broker: Arc<Broker>, connection: String, tier: Option<Tier>, runner: Arc<dyn CommandRunner>, rules: PathRules,
+        consent: Arc<dyn Consent>,
     ) -> Self {
-        Self { broker, connection, tier, runner, rules }
+        Self { broker, connection, tier, runner, rules, consent }
     }
 }
 
@@ -68,7 +70,7 @@ impl ToolHost for CoreToolHost {
         &self, name: &str, arguments: serde_json::Value, mut cancel: CancelToken,
     ) -> Result<ToolText, ToolFailure> {
         let (stop, stopped) = oneshot::channel();
-        let run = self.broker.run(Call {
+        let call = Call {
             actor: agent(),
             connection: &self.connection,
             tier: self.tier,
@@ -79,7 +81,8 @@ impl ToolHost for CoreToolHost {
             timeout: None,
             output_cap: None,
             cancel: stopped,
-        });
+        };
+        let run = self.broker.run_with(call, self.consent.as_ref());
         let forward = async move {
             cancel.cancelled().await;
             let _ = stop.send(());

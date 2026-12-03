@@ -1,6 +1,14 @@
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
-use porthmos_core::{AgentEvent, AgentId, FailureKind, FinishReason, ReleasedText, SessionId, ToolOutcome, i18n};
+use porthmos_core::{
+    AgentEvent, AgentId, ApprovalAsk, ApprovalCard, CardId, FailureKind, FinishReason, ReleasedText, SessionId,
+    ToolOutcome, i18n,
+};
+
+use crate::view::agent::card::preview;
+
+pub const ARM_DELAY: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Default)]
 pub struct Conversations {
@@ -13,9 +21,33 @@ pub struct Conversation {
     pub entries: Vec<Entry>,
     pub running: bool,
     pub usage: Option<(u64, u64)>,
+    pub card: Option<Card>,
+    answered: Option<CardId>,
     agent: AgentId,
     session: SessionId,
     stale: bool,
+}
+
+#[derive(Debug)]
+pub struct Card {
+    pub approval: ApprovalCard,
+    pub waiting: usize,
+    pub opened: bool,
+    pub shown_at: Instant,
+    pub alternate: bool,
+}
+
+impl Card {
+    fn armed(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.shown_at) >= ARM_DELAY
+    }
+
+    pub fn can_allow(&self) -> bool {
+        match &self.approval.ask {
+            ApprovalAsk::Run { .. } => true,
+            ApprovalAsk::Send { text, .. } => self.opened || preview(text.as_str()).1,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -84,8 +116,20 @@ impl Conversation {
         })
     }
 
+    fn show(&mut self, approval: ApprovalCard, waiting: usize) {
+        match &mut self.card {
+            Some(card) if card.approval.id == approval.id => card.waiting = waiting,
+            _ if self.answered == Some(approval.id) => {}
+            _ => {
+                let alternate = self.card.as_ref().is_some_and(|card| !card.alternate);
+                self.card = Some(Card { approval, waiting, opened: false, shown_at: Instant::now(), alternate });
+            }
+        }
+    }
+
     fn stop(&mut self) {
         self.running = false;
+        self.card = None;
         for entry in &mut self.entries {
             if let Entry::Tool(row) = entry
                 && matches!(row.status, ToolStatus::Running | ToolStatus::Waiting)
@@ -149,6 +193,8 @@ impl Conversations {
             entries: Vec::new(),
             running: false,
             usage: None,
+            card: None,
+            answered: None,
             agent: fresh,
             session,
             stale: false,
@@ -201,6 +247,59 @@ impl Conversations {
         if let Some((_, conversation)) = self.running(agent) {
             conversation.notice(i18n::plural("agent.input_redacted", count), false, false);
         }
+    }
+
+    pub fn approval(&mut self, agent: AgentId, approval: Option<ApprovalCard>, waiting: usize) {
+        match approval {
+            Some(approval) => {
+                if let Some((_, conversation)) = self.running(agent) {
+                    conversation.show(approval, waiting);
+                }
+            }
+            None => {
+                for conversation in self.by_name.values_mut().filter(|conversation| conversation.agent == agent) {
+                    conversation.card = None;
+                }
+            }
+        }
+    }
+
+    pub fn expired(&mut self, agent: AgentId) {
+        if let Some((_, conversation)) = self.running(agent) {
+            conversation.notice(i18n::text("gui.agent.expired"), false, false);
+        }
+    }
+
+    pub fn card_mut(&mut self, name: &str) -> Option<&mut Card> {
+        self.by_name.get_mut(name)?.card.as_mut()
+    }
+
+    pub fn answer(&mut self, name: &str, allow: bool, now: Instant) -> Option<(AgentId, CardId)> {
+        let conversation = self.by_name.get_mut(name)?;
+        let card = conversation.card.as_ref()?;
+        if !card.armed(now) || (allow && !card.can_allow()) {
+            return None;
+        }
+        conversation.answered = Some(card.approval.id);
+        conversation.card.take().map(|card| (conversation.agent, card.approval.id))
+    }
+
+    pub fn open(&mut self, name: &str, now: Instant) {
+        if let Some(card) = self.card_mut(name).filter(|card| card.armed(now)) {
+            card.opened = true;
+        }
+    }
+
+    pub fn waiting(&self) -> (usize, Vec<String>) {
+        let waiting = |conversation: &Conversation| conversation.card.as_ref().map(|card| card.waiting);
+        let mut names: Vec<String> = self
+            .by_name
+            .iter()
+            .filter(|(_, conversation)| conversation.card.is_some())
+            .map(|(name, _)| name.clone())
+            .collect();
+        names.sort();
+        (self.by_name.values().filter_map(waiting).sum(), names)
     }
 
     pub fn disconnected(&mut self, session: SessionId) {
