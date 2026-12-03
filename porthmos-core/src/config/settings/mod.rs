@@ -1,3 +1,4 @@
+use super::ProviderSettings;
 use porthmos_agent::AgentConfig;
 use porthmos_provider::{ProviderId, ProviderKind};
 use serde::{Deserialize, Serialize};
@@ -268,6 +269,7 @@ pub struct Settings {
     pub logs: LogsSettings,
     pub redaction: RedactionSettings,
     pub agent: AgentSettings,
+    pub providers: ProviderSettings,
     pub language: Option<String>,
     pub frontend: toml::Table,
 }
@@ -298,6 +300,8 @@ pub(crate) struct SettingsFile {
     pub redaction: RedactionSettingsFile,
     #[serde(default)]
     pub agent: AgentSettingsFile,
+    #[serde(default)]
+    pub providers: Option<toml::Value>,
     #[serde(default)]
     pub general: GeneralSettingsFile,
     #[serde(flatten)]
@@ -730,6 +734,7 @@ pub(crate) fn settings_from_file(file: SettingsFile) -> (Settings, Vec<String>) 
 
     let redaction = redaction_from_file(file.redaction, &mut warnings);
     let agent = agent_from_file(file.agent, &mut warnings);
+    let providers = crate::config::providers_from_file(file.providers, &mut warnings);
 
     (
         Settings {
@@ -760,6 +765,7 @@ pub(crate) fn settings_from_file(file: SettingsFile) -> (Settings, Vec<String>) 
             logs,
             redaction,
             agent,
+            providers,
             language,
             frontend: file.frontend,
         },

@@ -50,6 +50,7 @@ fn engine_with(secrets: Secrets) -> TestEngine {
         secrets,
         redaction: crate::config::RedactionSettings::default(),
         agent: crate::config::AgentSettings::default(),
+        providers: crate::config::ProviderSettings::default(),
         history,
         last_used,
         edit: crate::config::settings::EditSettings::default(),

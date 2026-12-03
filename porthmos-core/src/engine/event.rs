@@ -85,6 +85,7 @@ pub struct ToolListing {
 pub struct ProviderStatus {
     pub provider: ProviderId,
     pub configured: bool,
+    pub has_key: bool,
     pub model: String,
     pub locality: Locality,
 }

@@ -7,7 +7,7 @@ use futures_util::Stream;
 
 use crate::{ErrorKind, ProviderError, TurnEvent, TurnRequest};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ProviderKind {
     Anthropic,
     OpenAi,
@@ -19,6 +19,10 @@ pub enum ProviderKind {
 }
 
 impl ProviderKind {
+    pub fn is_server(self) -> bool {
+        matches!(self, Self::Ollama | Self::LmStudio | Self::LlamaCpp | Self::Compatible)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Anthropic => "anthropic",
@@ -47,7 +51,7 @@ impl ProviderKind {
 
 pub const MAX_SERVER_NAME_CHARS: usize = 32;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ProviderId {
     kind: ProviderKind,
     name: Option<Arc<str>>,

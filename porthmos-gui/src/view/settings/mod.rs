@@ -15,6 +15,7 @@ use crate::shortcuts::{Action, Shortcuts};
 use crate::theme::Palette;
 
 mod agent;
+pub use agent::warned_model_label;
 
 pub use agent::{ChatGptState, KeyState};
 

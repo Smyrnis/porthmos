@@ -344,12 +344,18 @@ fn the_agent_settings_warnings_exist_in_english_and_greek_with_the_same_placehol
     }
 }
 
-const AGENT_KEYS: [&str; 29] = [
+const AGENT_KEYS: [&str; 35] = [
+    "agent.context_small",
+    "agent.local_needed",
+    "agent.model_unchecked",
+    "agent.no_tools",
+    "agent.remote_model",
     "agent.session_mismatch",
     "agent.not_connected",
     "agent.no_runner",
     "agent.cloud_blocked",
     "agent.no_model",
+    "agent.no_address",
     "agent.no_key",
     "agent.busy",
     "agent.auth_failed",

@@ -7,14 +7,18 @@ use iced::keyboard::key::Named;
 use iced::widget::Id;
 use iced::widget::operation::{self, RelativeOffset};
 use iced::{Size, Task, window};
+use porthmos_core::config::{
+    DEFAULT_CONTEXT_WINDOW, EndpointSettings, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW, address_problem, is_this_computer,
+};
 use porthmos_core::theme::{self, ThemeBase};
 use porthmos_core::{Command, ProviderId, ProviderKey, ProviderKind, ProviderStatus, ReopenMode, Severity, UpdateMode};
 
 use super::{App, Message};
+use crate::dialogs::Typed;
 use crate::refresh;
 use crate::settings_view::{
-    ChatGptSignIn, GuiSettings, LogsField, SettingsCategory, SettingsMessage, SettingsState, compare_limit_from_text,
-    editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text, provider_index,
+    ChatGptSignIn, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage, SettingsState,
+    compare_limit_from_text, editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text,
     refresh_seconds_from_text, search_depth_from_text, search_results_from_text,
 };
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
@@ -127,23 +131,26 @@ impl App {
         Task::batch([opening, shown])
     }
 
-    pub fn agent_key_state(&self, provider: ProviderKind) -> KeyState {
-        let Some(index) = provider_index(provider) else {
-            return KeyState::Missing;
-        };
-        match self.settings_state.as_ref().and_then(|state| state.agent_configured[index]) {
+    pub fn agent_key_state(&self, provider: &ProviderId) -> KeyState {
+        match self.settings_state.as_ref().and_then(|state| state.agent_has_key.get(provider)) {
             None => KeyState::Checking,
             Some(false) => KeyState::Missing,
-            Some(true) if self.agent.key_session_only[index] => KeyState::SessionOnly,
+            Some(true) if self.agent.key_session_only.contains(provider) => KeyState::SessionOnly,
             Some(true) => KeyState::Saved,
         }
+    }
+
+    pub fn agent_tick_available(&self) -> bool {
+        let viewed =
+            self.settings_state.as_ref().and_then(|state| self.gui_settings.providers.get(&state.agent_viewed));
+        viewed.is_some_and(|settings| is_this_computer(&settings.address))
     }
 
     pub fn chatgpt_state(&self) -> ChatGptState {
         match &self.agent.chatgpt {
             ChatGptSignIn::Waiting => ChatGptState::Waiting,
             ChatGptSignIn::Failed(reason) => ChatGptState::Failed(reason.clone()),
-            ChatGptSignIn::Idle => match self.agent_key_state(ProviderKind::ChatGpt) {
+            ChatGptSignIn::Idle => match self.agent_key_state(&ProviderKind::ChatGpt.into()) {
                 KeyState::Checking => ChatGptState::Checking,
                 KeyState::Missing => ChatGptState::SignedOut,
                 KeyState::Saved => ChatGptState::SignedIn,
@@ -166,21 +173,24 @@ impl App {
     pub(in crate::app) fn providers_arrived(&mut self, statuses: &[ProviderStatus]) {
         if let Some(state) = self.settings_state.as_mut() {
             for status in statuses {
-                if let Some(index) = provider_index(status.provider.kind()) {
-                    state.agent_configured[index] = Some(status.configured);
-                }
+                state.agent_has_key.insert(status.provider.clone(), status.has_key);
             }
         }
     }
 
-    pub(in crate::app) fn provider_key_saved(&mut self, provider: ProviderKind, session_only: bool) {
-        if let Some(index) = provider_index(provider) {
-            self.agent.key_session_only[index] = session_only;
+    pub(in crate::app) fn provider_key_saved(&mut self, provider: ProviderId, session_only: bool) {
+        if session_only {
+            self.agent.key_session_only.insert(provider.clone());
+        } else {
+            self.agent.key_session_only.remove(&provider);
         }
-        self.forget_models(&provider.into());
+        self.forget_models(&provider);
+        if !self.agent_provider_ids().contains(&provider) {
+            return;
+        }
         if self.settings_state.as_ref().is_some_and(|state| state.category == SettingsCategory::Agent) {
             self.core.send(Command::ListProviders);
-            self.request_models(provider.into());
+            self.request_models(provider);
         }
     }
 
@@ -194,9 +204,119 @@ impl App {
         }
         state.agent_viewed = provider.clone();
         state.agent_model_text = saved.unwrap_or_default();
-        state.agent_keys = Default::default();
+        state.agent_key = Typed::default();
         state.message = None;
+        let providers = self.gui_settings.providers.clone();
+        if let Some(state) = self.settings_state_mut() {
+            state.show_endpoint(&providers);
+        }
         self.request_models(provider);
+    }
+
+    fn viewed_server(&self) -> Option<(ProviderId, EndpointSettings)> {
+        let viewed = &self.settings_state.as_ref()?.agent_viewed;
+        Some((viewed.clone(), self.gui_settings.providers.get(viewed)?))
+    }
+
+    fn refuse_setting(&mut self, text: String) {
+        self.show_settings_message(Some(SettingsMessage::Error(text)));
+    }
+
+    fn save_endpoint(&mut self, provider: ProviderId, settings: EndpointSettings) -> bool {
+        let moved = self
+            .gui_settings
+            .providers
+            .get(&provider)
+            .is_none_or(|old| old.address != settings.address || old.runs_here != settings.runs_here);
+        let EndpointSettings { address, runs_here, context_window } = settings.clone();
+        let edit = Edit::SetEndpoint { provider: provider.clone(), address, runs_here, context_window };
+        if !self.save_setting(edit) {
+            return false;
+        }
+        if moved && provider == self.gui_settings.agent_provider {
+            self.agent.conversations.provider_changed();
+        }
+        self.gui_settings.providers.set(provider.clone(), settings.clone());
+        let EndpointSettings { address, runs_here, context_window } = settings;
+        self.core.send(Command::SetEndpoint { provider: provider.clone(), address, runs_here, context_window });
+        self.forget_models(&provider);
+        self.core.send(Command::ListProviders);
+        self.request_models(provider);
+        self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+        true
+    }
+
+    fn apply_endpoint(&mut self) {
+        let Some((provider, old)) = self.viewed_server() else {
+            return;
+        };
+        let Some(state) = self.settings_state.as_ref() else {
+            return;
+        };
+        let address = state.agent_address_text.trim().to_string();
+        let context = state.agent_context_text.trim().parse::<u64>().ok();
+        if let Some(problem) = address_problem(&address) {
+            return self.refuse_setting(problem);
+        }
+        let Some(context_window) = context.filter(|size| (MIN_CONTEXT_WINDOW..=MAX_CONTEXT_WINDOW).contains(size))
+        else {
+            let (min, max) = (MIN_CONTEXT_WINDOW.to_string(), MAX_CONTEXT_WINDOW.to_string());
+            return self.refuse_setting(i18n::text_with("gui.agent.context_range", &[("min", &min), ("max", &max)]));
+        };
+        let runs_here = old.runs_here && old.address == address;
+        self.save_endpoint(provider, EndpointSettings { address, runs_here, context_window });
+    }
+
+    fn set_runs_here(&mut self, runs_here: bool) {
+        let Some((provider, old)) = self.viewed_server() else {
+            return;
+        };
+        if runs_here && !is_this_computer(&old.address) {
+            return;
+        }
+        self.save_endpoint(provider, EndpointSettings { runs_here, ..old });
+    }
+
+    fn add_server(&mut self) {
+        let Some(state) = self.settings_state.as_ref() else {
+            return;
+        };
+        let name = state.agent_server_name.trim().to_string();
+        let address = state.agent_server_address.trim().to_string();
+        let Some(provider) = ProviderId::parse(&format!("compatible:{name}")) else {
+            return self.refuse_setting(i18n::text("gui.agent.server_name"));
+        };
+        if self.gui_settings.providers.get(&provider).is_some() {
+            return self.refuse_setting(i18n::text("gui.agent.server_exists"));
+        }
+        if let Some(problem) = address_problem(&address) {
+            return self.refuse_setting(problem);
+        }
+        let settings = EndpointSettings { address, runs_here: false, context_window: DEFAULT_CONTEXT_WINDOW };
+        if !self.save_endpoint(provider.clone(), settings) {
+            return;
+        }
+        if let Some(state) = self.settings_state_mut() {
+            state.agent_server_name.clear();
+            state.agent_server_address.clear();
+        }
+        self.view_agent_provider(provider);
+    }
+
+    fn remove_server(&mut self) {
+        let Some((provider, _)) = self.viewed_server() else {
+            return;
+        };
+        if provider.kind() != ProviderKind::Compatible || !self.save_setting(Edit::RemoveProvider(provider.clone())) {
+            return;
+        }
+        self.gui_settings.providers.remove(&provider);
+        self.core.send(Command::RemoveProvider { provider: provider.clone() });
+        self.forget_models(&provider);
+        if provider == self.gui_settings.agent_provider {
+            self.use_agent_model(ProviderKind::Anthropic.into(), String::new());
+        }
+        self.view_agent_provider(self.gui_settings.agent_provider.clone());
     }
 
     fn use_viewed_provider(&mut self, model: String) {
@@ -549,11 +669,17 @@ impl App {
                 state.category = category;
                 state.capturing = None;
                 state.message = None;
-                state.agent_keys = Default::default();
+                state.agent_key = Typed::default();
                 if category == SettingsCategory::Agent {
                     let viewed = state.agent_viewed.clone();
                     self.core.send(Command::ListProviders);
-                    self.request_models(viewed);
+                    self.request_models(viewed.clone());
+                    for server in self.gui_settings.providers.ids() {
+                        let wanted = matches!(self.agent_models(&server), None | Some(ModelList::Failed(_)));
+                        if server != viewed && wanted {
+                            self.request_models(server);
+                        }
+                    }
                 }
                 return operation::snap_to(App::settings_list_id(), RelativeOffset::START);
             }
@@ -585,29 +711,57 @@ impl App {
                 }
             }
             Message::SettingsAgentKeyTyped(provider, typed) => {
-                if let Some((state, index)) = self.settings_state_mut().zip(provider_index(provider)) {
-                    state.agent_keys[index] = typed;
+                if let Some(state) = self.settings_state_mut().filter(|state| state.agent_viewed == provider) {
+                    state.agent_key = typed;
                 }
             }
             Message::SettingsAgentKeySaved(provider) => {
-                let Some((state, index)) = self.settings_state_mut().zip(provider_index(provider)) else {
+                let saved = self.gui_settings.providers.get(&provider).map(|settings| settings.address);
+                let Some(state) = self.settings_state_mut().filter(|state| state.agent_viewed == provider) else {
                     return Task::none();
                 };
-                let field = &mut state.agent_keys[index];
-                if field.as_str().trim().is_empty() {
+                if state.agent_key.as_str().trim().is_empty() {
                     return Task::none();
                 }
-                let key = ProviderKey::new(std::mem::take(field).into_string());
-                self.core.send(Command::SetProviderKey { provider: provider.into(), key });
+                if saved.is_some_and(|address| address != state.agent_address_text.trim()) {
+                    self.refuse_setting(i18n::text("gui.agent.apply_address_first"));
+                    return Task::none();
+                }
+                let key = ProviderKey::new(std::mem::take(&mut state.agent_key).into_string());
+                self.core.send(Command::SetProviderKey { provider, key });
             }
             Message::SettingsAgentKeyRemoved(provider) => {
-                let Some((state, index)) = self.settings_state_mut().zip(provider_index(provider)) else {
+                let Some(state) = self.settings_state_mut().filter(|state| state.agent_viewed == provider) else {
                     return Task::none();
                 };
-                state.agent_keys[index] = Default::default();
+                state.agent_key = Typed::default();
                 let key = ProviderKey::new(String::new());
-                self.core.send(Command::SetProviderKey { provider: provider.into(), key });
+                self.core.send(Command::SetProviderKey { provider, key });
             }
+            Message::SettingsEndpointAddressTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.agent_address_text = text;
+                }
+            }
+            Message::SettingsEndpointContextTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.agent_context_text = text;
+                }
+            }
+            Message::SettingsEndpointApplied => self.apply_endpoint(),
+            Message::SettingsEndpointRunsHere(runs_here) => self.set_runs_here(runs_here),
+            Message::SettingsServerNameTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.agent_server_name = text;
+                }
+            }
+            Message::SettingsServerAddressTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.agent_server_address = text;
+                }
+            }
+            Message::SettingsServerAdded => self.add_server(),
+            Message::SettingsServerRemoved => self.remove_server(),
             _ => {}
         }
         Task::none()

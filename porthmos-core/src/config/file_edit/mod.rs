@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::{RefreshTab, ReopenMode, UpdateMode};
 use crate::theme::ThemeBase;
-use porthmos_provider::ProviderId;
+use porthmos_provider::{ProviderId, ProviderKind};
 use toml_edit::{Array, DocumentMut, Item, Table, TableLike, Value};
 
 const FILE_NAME: &str = "config.toml";
@@ -34,6 +34,8 @@ pub enum Edit {
     SetLanguage(Option<String>),
     SetAgentProvider(ProviderId),
     SetAgentModel(Option<String>),
+    SetEndpoint { provider: ProviderId, address: String, runs_here: bool, context_window: u64 },
+    RemoveProvider(ProviderId),
 }
 
 impl Edit {
@@ -73,6 +75,12 @@ fn section<'a>(root: &'a mut Table, path: &[&str], create: bool) -> Result<Optio
         current = next.ok_or_else(|| format!("[{trail}] is not a table"))?;
     }
     Ok(Some(current))
+}
+
+fn provider_path(provider: &ProviderId) -> Vec<&str> {
+    let mut path = vec!["providers", provider.kind().name()];
+    path.extend(provider.name().filter(|_| provider.kind() == ProviderKind::Compatible));
+    path
 }
 
 fn put(table: &mut dyn TableLike, key: &str, value: Value) {
@@ -187,6 +195,20 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
             Some(model) => set_in(&mut document, &["agent"], "model", Value::from(model))?,
             None => remove_in(&mut document, &["agent"], "model")?,
         },
+        Edit::SetEndpoint { provider, address, runs_here, context_window } => {
+            if provider.kind().is_server() {
+                let path = provider_path(provider);
+                set_in(&mut document, &path, "address", Value::from(address.as_str()))?;
+                set_in(&mut document, &path, "runs_here", Value::from(*runs_here))?;
+                let window = i64::try_from(*context_window).unwrap_or(i64::MAX);
+                set_in(&mut document, &path, "context_window", Value::from(window))?;
+            }
+        }
+        Edit::RemoveProvider(provider) => {
+            if let Some((name, parent)) = provider_path(provider).split_last() {
+                remove_in(&mut document, parent, name)?;
+            }
+        }
         Edit::SetThemeBase(base) => set_in(&mut document, &[], "base", Value::from(base.name()))?,
         Edit::SetSearchPreview(on) => set_in(&mut document, &["search"], "preview", Value::from(*on))?,
         Edit::SetSearchMaxDepth(depth) => {

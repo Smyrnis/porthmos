@@ -135,7 +135,7 @@ initial_lines = 500
 
 # The AI agent that investigates a server through read-only tools. The API key
 # is never written here; it is kept in the operating system keyring. "provider"
-# is "anthropic" or "openai". An empty "model" means the provider's default
+# is "anthropic", "openai", "chatgpt" or one of the servers below. An empty "model" means the provider's default
 # ("claude-sonnet-5-5" for anthropic; openai has none, so name one). A limit
 # outside its range is ignored with a warning. The values below are the defaults.
 #
@@ -147,6 +147,21 @@ initial_lines = 500
 #   output_budget = 50000
 #   run_timeout_secs = 600
 #   tool_result_bytes = 49152
+
+# Servers for the agent's "ollama", "lmstudio", "llamacpp" and
+# "compatible:<name>" providers. "http" is only for this computer; anything else
+# needs "https". "runs_here" is your word that the models run on this computer,
+# which connections marked "local model only" require. A key, if the server
+# wants one, is kept in the system keyring for that address. The addresses below
+# are the defaults; a compatible server has none and its address ends in "/v1".
+#
+#   [providers.ollama]
+#   address = "http://localhost:11434"
+#   runs_here = false
+#   context_window = 16384
+#
+#   [providers.compatible.gateway]
+#   address = "https://llm.example/v1"
 
 # Key bindings. A key is written as a name ("f5", "tab", "enter", "esc",
 # "space", "up", "down", "left", "right", "home", "end", "backspace",

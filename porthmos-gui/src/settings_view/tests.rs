@@ -24,6 +24,7 @@ fn settings(editor: Option<&str>) -> GuiSettings {
         language: None,
         agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),
+        providers: Default::default(),
     }
 }
 

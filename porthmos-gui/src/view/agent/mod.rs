@@ -6,7 +6,7 @@ use iced::widget::{button, column, container, pick_list, row, scrollable, space,
 use iced::{Element, Font, Length, alignment};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionEntry;
-use porthmos_core::{EnvironmentTier, FailureKind, ProviderKind, i18n};
+use porthmos_core::{EnvironmentTier, FailureKind, ProviderId, ProviderKind, i18n};
 
 use super::button::{Look, compact_button, flat, hinted, text_button};
 use super::file_list::TEXT_SIZE;
@@ -55,7 +55,7 @@ impl Readiness {
     }
 }
 
-pub fn readiness(session: Option<&Session>, entry: Option<&ConnectionEntry>) -> Readiness {
+pub fn readiness(session: Option<&Session>, entry: Option<&ConnectionEntry>, local_model: bool) -> Readiness {
     let Some(session) = session else {
         return Readiness::NoConnection;
     };
@@ -65,7 +65,7 @@ pub fn readiness(session: Option<&Session>, entry: Option<&ConnectionEntry>) -> 
     let Some(entry) = entry else {
         return Readiness::UnknownConnection;
     };
-    if entry.local_model_only {
+    if entry.local_model_only && !local_model {
         return Readiness::CloudBlocked;
     }
     match entry.environment.as_deref().map(str::trim).filter(|label| !label.is_empty()) {
@@ -129,15 +129,15 @@ pub fn status_text(status: ToolStatus) -> String {
     i18n::text(key)
 }
 
-pub fn provider_label(provider: ProviderKind) -> &'static str {
-    match provider {
-        ProviderKind::Ollama => "Ollama",
-        ProviderKind::LmStudio => "LM Studio",
-        ProviderKind::LlamaCpp => "llama.cpp",
-        ProviderKind::Compatible => "OpenAI-compatible",
-        ProviderKind::Anthropic => "Claude",
-        ProviderKind::OpenAi => "OpenAI",
-        ProviderKind::ChatGpt => "ChatGPT",
+pub fn provider_label(provider: &ProviderId) -> String {
+    match provider.kind() {
+        ProviderKind::Ollama => "Ollama".to_string(),
+        ProviderKind::LmStudio => "LM Studio".to_string(),
+        ProviderKind::LlamaCpp => "llama.cpp".to_string(),
+        ProviderKind::Compatible => fit(provider.name().unwrap_or_default(), TOOL_SUMMARY_CELLS),
+        ProviderKind::Anthropic => "Claude".to_string(),
+        ProviderKind::OpenAi => "OpenAI".to_string(),
+        ProviderKind::ChatGpt => "ChatGPT".to_string(),
     }
 }
 
@@ -153,7 +153,8 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     let mut about = column![];
     if card.is_none() {
         about = about.push(container(selector(app)).padding([XS, SM]));
-        let sent_to = i18n::text_with("gui.agent.sent_to", &[("provider", provider_label(app.agent_provider()))]);
+        let sent_to =
+            i18n::text_with("gui.agent.sent_to", &[("provider", &provider_label(&app.gui_settings().agent_provider))]);
         let mut disclosure = row![container(wrapped_label(sent_to, palette.fg_dim)).width(Length::Fill)].spacing(SM);
         if app.agent_provider() == ProviderKind::ChatGpt {
             let manage = compact_button(&tr("Manage usage"), Some(Message::ChatGptUsagePressed), palette);

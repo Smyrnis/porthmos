@@ -384,6 +384,7 @@ impl CoreBuilder {
             secrets: self.secrets.unwrap_or_else(secrets::Secrets::native),
             redaction: self.settings.redaction,
             agent: self.settings.agent,
+            providers: self.settings.providers,
             history,
             last_used,
             edit: self.settings.edit,

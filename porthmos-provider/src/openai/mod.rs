@@ -11,7 +11,7 @@ use tokio::time::{Instant, timeout_at};
 use zeroize::Zeroizing;
 
 use crate::http::{fetch_models, over_time_limit, plan_kind, send_before};
-use crate::mapping::{EventMapper, turn_events};
+use crate::mapping::{EventMapper, MAX_OPEN_FUNCTION_CALLS, MAX_TOOL_ARGUMENT_BYTES, turn_events};
 use crate::secret::scrub;
 use crate::{
     Block, ErrorKind, Locality, Message, ModelInfo, Provider, ProviderError, ProviderKind, Role, Secret, SseEvent,
@@ -19,8 +19,6 @@ use crate::{
 };
 
 const DEFAULT_BASE_URL: &str = "https://api.openai.com";
-const MAX_OPEN_FUNCTION_CALLS: usize = 64;
-const MAX_TOOL_ARGUMENT_BYTES: usize = 1024 * 1024;
 const TOOL_NAMESPACE: &str = "porthmos";
 pub const CHATGPT_AUTO_MODEL: &str = "auto";
 

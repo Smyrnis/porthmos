@@ -6,7 +6,9 @@ use std::{
 
 use porthmos_agent::{FailureKind, ToolOutcome};
 use porthmos_audit::{Outcome, Record};
-use porthmos_provider::{Block, ModelInfo, Script, ScriptedProvider, StopReason, TurnEvent};
+use porthmos_provider::{
+    Block, Endpoint, ModelInfo, Provider, Script, ScriptedProvider, Secret, StopReason, TurnEvent,
+};
 use porthmos_vfs::{
     CommandOutput,
     testing::{FakeFs, FakeRunner},
@@ -14,7 +16,7 @@ use porthmos_vfs::{
 use serde_json::json;
 
 use super::*;
-use crate::engine::{ApprovalAsk, ApprovalCard, CardId};
+use crate::engine::{ApprovalAsk, ApprovalCard, CardId, ProviderKey, ProviderStatus};
 use crate::{
     AgentEvent as RootAgentEvent, FailureKind as RootFailureKind, FinishReason as RootFinishReason,
     Locality as RootLocality, ProviderKind as RootProviderKind, ToolOutcome as RootToolOutcome, Usage as RootUsage,
@@ -105,7 +107,7 @@ fn rig_on(mut t: TestEngine, scripts: Vec<Script>, environment: Option<&str>, lo
     let (made, seen, asked) = (provider.clone(), keys.clone(), kinds.clone());
     t.engine.make_providers_with(
         move |_| locality,
-        move |kind, key| {
+        move |kind, _, key| {
             asked.lock().unwrap().push(kind);
             seen.lock().unwrap().push(key.expose().to_string());
             Ok(Arc::new(made.clone()))
@@ -712,30 +714,45 @@ async fn list_providers_never_contains_a_key_and_reads_the_keyring_only_on_deman
         tokio::time::sleep(Duration::from_millis(10)).await;
     };
 
+    let servers: Vec<String> = listed[3..].iter().map(|status| status.provider.to_string()).collect();
+    assert_eq!(servers, ["ollama", "lmstudio", "llamacpp"]);
     assert_eq!(
-        listed,
+        listed[..3],
         [
             ProviderStatus {
                 provider: ProviderKind::Anthropic.into(),
                 configured: true,
+                has_key: true,
                 model: "claude-sonnet-5-5".to_string(),
                 locality: Locality::Cloud,
             },
             ProviderStatus {
                 provider: ProviderKind::OpenAi.into(),
                 configured: false,
+                has_key: false,
                 model: String::new(),
                 locality: Locality::Cloud,
             },
             ProviderStatus {
                 provider: ProviderKind::ChatGpt.into(),
                 configured: false,
+                has_key: false,
                 model: "auto".to_string(),
                 locality: Locality::Cloud,
             },
         ]
     );
-    assert_eq!(backend.calls(), ["get provider:anthropic", "get provider:openai", "get provider:chatgpt"]);
+    assert_eq!(
+        backend.calls(),
+        [
+            "get provider:anthropic",
+            "get provider:openai",
+            "get provider:chatgpt",
+            "get provider:ollama@http://localhost:11434",
+            "get provider:lmstudio@http://localhost:1234",
+            "get provider:llamacpp@http://localhost:8080",
+        ]
+    );
     assert!(!format!("{listed:?}").contains(&provider_key()));
     assert!(t.engine.secrets.cached(ANTHROPIC_ACCOUNT).is_none());
 }
@@ -929,7 +946,7 @@ async fn an_idle_agent_keeps_only_its_history_and_no_provider_holding_the_key() 
     let (scripted, counter) = (rig.provider.clone(), dropped.clone());
     rig.t.engine.make_providers_with(
         |_| Locality::Cloud,
-        move |_, key| Ok(Arc::new(CountedProvider { inner: scripted.clone(), _key: key, dropped: counter.clone() })),
+        move |_, _, key| Ok(Arc::new(CountedProvider { inner: scripted.clone(), _key: key, dropped: counter.clone() })),
     );
 
     send(&mut rig.t, rig.session, "first");
@@ -977,7 +994,7 @@ async fn list_providers_reports_each_providers_own_locality() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     let listed = listed.expect("a Providers event");
-    assert!(listed.iter().all(|status| status.locality == Locality::Local), "{listed:?}");
+    assert!(listed[..3].iter().all(|status| status.locality == Locality::Local), "{listed:?}");
 }
 
 fn change_settings(t: &mut TestEngine, provider: ProviderKind, model: &str) {
@@ -1779,7 +1796,7 @@ fn small_model() -> ModelInfo {
 async fn listing_sends_back_the_providers_models() {
     let mut rig = rig(Vec::new());
     let provider = rig.provider.clone().with_models(Ok(vec![small_model()]));
-    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _| Ok(Arc::new(provider.clone())));
+    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _, _| Ok(Arc::new(provider.clone())));
 
     list(&mut rig.t, ProviderKind::Anthropic);
 
@@ -1805,7 +1822,7 @@ async fn a_failed_listing_carries_a_message_without_the_key() {
     let mut rig = rig(Vec::new());
     let failure = ProviderError::new(ErrorKind::Auth, Some(401), format!("bad key {}", provider_key()));
     let provider = rig.provider.clone().with_models(Err(failure));
-    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _| Ok(Arc::new(provider.clone())));
+    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _, _| Ok(Arc::new(provider.clone())));
 
     list(&mut rig.t, ProviderKind::Anthropic);
 
@@ -1818,7 +1835,7 @@ async fn a_failed_listing_carries_a_message_without_the_key() {
 async fn chatgpt_lists_models_only_when_signed_in() {
     let mut rig = rig_on(test_engine(), Vec::new(), None, Locality::Cloud);
     let provider = rig.provider.clone().with_models(Ok(vec![small_model()]));
-    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _| Ok(Arc::new(provider.clone())));
+    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _, _| Ok(Arc::new(provider.clone())));
 
     list(&mut rig.t, ProviderKind::ChatGpt);
 
@@ -1845,10 +1862,361 @@ async fn a_signed_in_chatgpt_account_lists_its_models() {
     let mut rig = rig_on(test_engine(), Vec::new(), None, Locality::Cloud);
     rig.t.engine.secrets.remember(CHATGPT_ACCOUNT, &saved_sign_in());
     let provider = rig.provider.clone().with_models(Ok(vec![small_model()]));
-    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _| Ok(Arc::new(provider.clone())));
+    rig.t.engine.make_providers_with(|_| Locality::Cloud, move |_, _, _| Ok(Arc::new(provider.clone())));
 
     list(&mut rig.t, ProviderKind::ChatGpt);
 
     let (_, outcome, _) = listed(&mut rig.t).await;
     assert_eq!(outcome, Ok(vec![small_model()]));
+}
+
+fn set_endpoint(t: &mut TestEngine, provider: &str, address: &str) {
+    t.engine.handle_command(Command::SetEndpoint {
+        provider: ProviderId::parse(provider).unwrap(),
+        address: address.to_string(),
+        runs_here: false,
+        context_window: 16_384,
+    });
+}
+
+async fn save_key(t: &mut TestEngine, provider: &str, key: &str) {
+    let provider = ProviderId::parse(provider).unwrap();
+    t.engine.handle_command(Command::SetProviderKey { provider, key: ProviderKey::new(key.to_string()) });
+    until(t, |event| matches!(event, Event::ProviderKeySaved { .. })).await;
+}
+
+async fn listing_key(rig: &mut Rig, provider: &str) -> Option<String> {
+    let before = rig.keys.lock().unwrap().len();
+    let provider = ProviderId::parse(provider).unwrap();
+    rig.t.engine.handle_command(Command::ListModels { provider, request: 41 });
+    let _ = listed(&mut rig.t).await;
+    rig.keys.lock().unwrap().get(before).cloned()
+}
+
+#[tokio::test]
+async fn a_key_is_not_found_after_the_address_changes() {
+    let backend = Arc::new(TestBackend::new());
+    let mut rig = rig_on(test_engine_with_secrets(backend.clone()), Vec::new(), None, Locality::Cloud);
+    let key = provider_key();
+
+    save_key(&mut rig.t, "ollama", &key).await;
+    assert_eq!(backend.stored("provider:ollama@http://localhost:11434"), Some(key.clone()));
+    assert_eq!(backend.stored("provider:ollama"), None);
+    assert_eq!(listing_key(&mut rig, "ollama").await, Some(key.clone()));
+
+    set_endpoint(&mut rig.t, "ollama", "https://other.example");
+    assert_eq!(listing_key(&mut rig, "ollama").await, Some(String::new()));
+
+    set_endpoint(&mut rig.t, "ollama", "http://localhost:11434/proxy");
+    assert_eq!(listing_key(&mut rig, "ollama").await, Some(key));
+}
+
+#[tokio::test]
+async fn removing_a_provider_removes_its_key_and_settings() {
+    let backend = Arc::new(TestBackend::new());
+    let mut rig = rig_on(test_engine_with_secrets(backend.clone()), Vec::new(), None, Locality::Cloud);
+    let account = "provider:compatible:gateway@https://llm.example";
+    set_endpoint(&mut rig.t, "compatible:gateway", "https://llm.example/v1");
+    save_key(&mut rig.t, "compatible:gateway", &provider_key()).await;
+    assert!(backend.stored(account).is_some());
+
+    let provider = ProviderId::parse("compatible:gateway").unwrap();
+    rig.t.engine.handle_command(Command::RemoveProvider { provider });
+    until(&mut rig.t, |event| matches!(event, Event::ProviderKeySaved { .. })).await;
+
+    assert_eq!(backend.stored(account), None);
+    assert!(rig.t.engine.secrets.cached(account).is_none());
+    assert_eq!(listing_key(&mut rig, "compatible:gateway").await, None);
+}
+
+#[tokio::test]
+async fn a_server_without_a_usable_address_gets_no_key_and_no_request() {
+    let backend = Arc::new(TestBackend::new());
+    let mut rig = rig_on(test_engine_with_secrets(backend.clone()), Vec::new(), None, Locality::Cloud);
+    set_endpoint(&mut rig.t, "ollama", "http://elsewhere.example");
+    let provider = ProviderId::parse("ollama").unwrap();
+
+    rig.t.engine.handle_command(Command::SetProviderKey { provider, key: ProviderKey::new(provider_key()) });
+    assert_eq!(listing_key(&mut rig, "ollama").await, None);
+    change_settings(&mut rig.t, ProviderKind::Ollama, "tiny");
+    send(&mut rig.t, rig.session, "hello");
+    let events = until_done(&mut rig.t).await;
+
+    assert!(events.iter().any(|event| matches!(event, Event::AgentRefused { needs_settings: true, .. })), "{events:?}");
+    assert!(rig.keys.lock().unwrap().is_empty());
+    assert_eq!(backend.stored("provider:ollama@http://elsewhere.example"), None);
+    assert_eq!(backend.stored("provider:ollama"), None);
+}
+
+#[tokio::test]
+async fn a_server_needs_no_key() {
+    let mut rig = server_rig(vec![answer("hi")], false, tiny(16_384));
+    change_settings(&mut rig.rig.t, ProviderKind::Ollama, "tiny");
+    let mut rig = rig.rig;
+
+    send(&mut rig.t, rig.session, "hello");
+    let events = until_done(&mut rig.t).await;
+
+    assert!(matches!(events.last(), Some(Event::Agent { event: AgentEvent::Finished(_), .. })), "{events:?}");
+    assert!(rig.keys.lock().unwrap().iter().all(String::is_empty));
+    assert_eq!(rig.provider.turn_count(), 1);
+}
+
+struct ServerRig {
+    rig: Rig,
+    endpoints: Arc<Mutex<Vec<Option<Endpoint>>>>,
+}
+
+fn tiny(context: u64) -> Result<Vec<ModelInfo>, ProviderError> {
+    Ok(vec![ModelInfo { id: "tiny".to_string(), context: Some(context), tools: Some(true), ..ModelInfo::default() }])
+}
+
+fn serve(rig: &mut Rig, models: Result<Vec<ModelInfo>, ProviderError>) -> Arc<Mutex<Vec<Option<Endpoint>>>> {
+    let endpoints = Arc::new(Mutex::new(Vec::new()));
+    let (provider, seen) = (rig.provider.clone().with_models(models), endpoints.clone());
+    let keys = rig.keys.clone();
+    rig.t.engine.make_providers_with(
+        |_| Locality::Cloud,
+        move |_, endpoint: Option<Endpoint>, key| {
+            keys.lock().unwrap().push(key.expose().to_string());
+            seen.lock().unwrap().push(endpoint.clone());
+            let locality = endpoint.map_or(Locality::Cloud, |endpoint| endpoint.locality());
+            Ok(Arc::new(provider.clone().with_locality(locality)))
+        },
+    );
+    endpoints
+}
+
+fn ollama_at(t: &mut TestEngine, address: &str, runs_here: bool, context_window: u64) {
+    let provider = ProviderKind::Ollama.into();
+    let address = address.to_string();
+    t.engine.handle_command(Command::SetEndpoint { provider, address, runs_here, context_window });
+}
+
+fn server_rig(scripts: Vec<Script>, local_only: bool, models: Result<Vec<ModelInfo>, ProviderError>) -> ServerRig {
+    let mut rig = rig_on(test_engine(), scripts, None, Locality::Cloud);
+    seed(&rig.t, "box", None, local_only);
+    change_settings(&mut rig.t, ProviderKind::Ollama, "tiny");
+    ollama_at(&mut rig.t, "http://localhost:11434", true, 16_384);
+    let endpoints = serve(&mut rig, models);
+    ServerRig { rig, endpoints }
+}
+
+async fn said(rig: &mut Rig) -> Vec<Event> {
+    send(&mut rig.t, rig.session, "hello");
+    until_done(&mut rig.t).await
+}
+
+fn answered(events: &[Event]) -> bool {
+    agent_events(events).last() == Some(&AgentEvent::Finished(FinishReason::Answered))
+}
+
+async fn refused_without_a_turn(rig: &mut Rig, expected: Message) {
+    let events = said(rig).await;
+    assert_eq!(refused_with(&events), expected, "{events:?}");
+    rig.t.settle().await;
+    assert_eq!(rig.provider.turn_count(), 0);
+    assert!(records(&rig.t).is_empty());
+}
+
+fn named(key: &str, values: &[(&str, &str)]) -> Message {
+    Message::new(i18n::text_with(key, values))
+}
+
+#[tokio::test]
+async fn a_local_only_host_refuses_without_the_tick() {
+    let mut rig = server_rig(vec![answer("never")], true, tiny(16_384));
+    ollama_at(&mut rig.rig.t, "http://localhost:11434", false, 16_384);
+
+    refused_without_a_turn(&mut rig.rig, named("agent.local_needed", &[("provider", "ollama")])).await;
+    assert!(rig.endpoints.lock().unwrap().is_empty());
+
+    ollama_at(&mut rig.rig.t, "https://gpu.example", true, 16_384);
+    refused_without_a_turn(&mut rig.rig, named("agent.local_needed", &[("provider", "ollama")])).await;
+    assert!(rig.endpoints.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_local_only_host_refuses_a_remote_ollama_model() {
+    let remote = ModelInfo { id: "tiny".to_string(), remote: true, ..ModelInfo::default() };
+    let mut rig = server_rig(vec![answer("never")], true, Ok(vec![remote]));
+
+    refused_without_a_turn(&mut rig.rig, named("agent.remote_model", &[("model", "tiny")])).await;
+}
+
+#[tokio::test]
+async fn a_local_only_host_refuses_when_the_model_cannot_be_checked() {
+    let down = ProviderError::new(ErrorKind::Network, None, "the provider could not be reached");
+    for models in [Err(down.clone()), Ok(Vec::new())] {
+        let mut rig = server_rig(vec![answer("never")], true, models);
+
+        let events = said(&mut rig.rig).await;
+
+        let message = refused_with(&events).one_line();
+        assert!(message.contains("tiny") && message.contains("local model"), "{message}");
+        assert_eq!(rig.rig.provider.turn_count(), 0);
+    }
+
+    let mut rig = server_rig(vec![answer("never")], false, Err(down));
+    let events = said(&mut rig.rig).await;
+    assert!(events.iter().any(|event| matches!(event, Event::AgentFailed { .. })), "{events:?}");
+    assert_eq!(rig.rig.provider.turn_count(), 0);
+}
+
+#[tokio::test]
+async fn a_local_only_host_runs_with_a_local_model() {
+    let mut rig = server_rig(vec![answer("local")], true, tiny(16_384));
+
+    let events = said(&mut rig.rig).await;
+
+    assert!(answered(&events), "{events:?}");
+}
+
+#[tokio::test]
+async fn a_host_marked_local_only_while_starting_is_still_refused() {
+    let remote = ModelInfo { id: "tiny".to_string(), remote: true, ..ModelInfo::default() };
+    let mut rig = server_rig(vec![answer("never")], false, Ok(vec![remote])).rig;
+
+    send(&mut rig.t, rig.session, "hello");
+    seed(&rig.t, "box", None, true);
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(refused_with(&events), named("agent.remote_model", &[("model", "tiny")]));
+    assert_eq!(rig.provider.turn_count(), 0);
+
+    let mut rig = server_rig(vec![answer("never")], true, tiny(16_384)).rig;
+    send(&mut rig.t, rig.session, "hello");
+    ollama_at(&mut rig.t, "https://gpu.example", true, 16_384);
+    let events = until_done(&mut rig.t).await;
+
+    assert_eq!(refused_with(&events), named("agent.local_needed", &[("provider", "ollama")]));
+    assert_eq!(rig.provider.turn_count(), 0);
+}
+
+#[tokio::test]
+async fn history_is_dropped_when_the_address_changes() {
+    let mut rig = server_rig(vec![answer("one"), answer("two"), answer("three")], false, tiny(16_384)).rig;
+
+    said(&mut rig).await;
+    ollama_at(&mut rig.t, "http://localhost:11434", true, 32_768);
+    said(&mut rig).await;
+    ollama_at(&mut rig.t, "https://gpu.example", true, 32_768);
+    said(&mut rig).await;
+
+    assert_eq!(message_counts(&rig.provider), [1, 3, 1]);
+}
+
+#[tokio::test]
+async fn history_is_dropped_from_a_local_to_a_remote_model() {
+    let mut rig = server_rig(vec![answer("one"), answer("two")], false, tiny(16_384)).rig;
+
+    said(&mut rig).await;
+    let remote = ModelInfo { id: "far".to_string(), remote: true, ..ModelInfo::default() };
+    serve(&mut rig, Ok(vec![remote]));
+    change_settings(&mut rig.t, ProviderKind::Ollama, "far");
+    said(&mut rig).await;
+
+    assert_eq!(message_counts(&rig.provider), [1, 1]);
+}
+
+#[tokio::test]
+async fn limits_follow_the_context_size() {
+    let mut rig = server_rig(vec![answer("one")], false, tiny(16_384));
+    ollama_at(&mut rig.rig.t, "http://localhost:11434", true, 65_536);
+
+    let events = said(&mut rig.rig).await;
+
+    assert!(answered(&events), "{events:?}");
+    assert_eq!(rig.rig.provider.requests()[0].max_output_tokens, 4096);
+    let windows: Vec<u64> =
+        rig.endpoints.lock().unwrap().iter().map(|endpoint| endpoint.as_ref().unwrap().context_window).collect();
+    assert_eq!(windows, [65_536, 16_384]);
+}
+
+#[tokio::test]
+async fn a_small_context_refuses_with_the_setting_named() {
+    let mut rig = server_rig(vec![answer("never")], false, tiny(4096)).rig;
+
+    let events = said(&mut rig).await;
+
+    let message = refused_with(&events).one_line();
+    assert!(message.contains("context_window") && message.contains("4096") && message.contains("8192"), "{message}");
+    assert_eq!(rig.provider.turn_count(), 0);
+}
+
+#[tokio::test]
+async fn a_model_without_tools_is_refused() {
+    let plain = ModelInfo { id: "tiny".to_string(), tools: Some(false), ..ModelInfo::default() };
+    let mut rig = server_rig(vec![answer("never")], false, Ok(vec![plain])).rig;
+
+    refused_without_a_turn(&mut rig, named("agent.no_tools", &[("model", "tiny")])).await;
+}
+
+#[tokio::test]
+async fn a_compatible_server_needs_no_model_lookup() {
+    let down = ProviderError::new(ErrorKind::Network, None, "no such route");
+    let mut rig = server_rig(vec![answer("hi")], true, Err(down)).rig;
+    set_endpoint(&mut rig.t, "compatible:gateway", "https://llm.example/v1");
+    let provider = ProviderId::parse("compatible:gateway").unwrap();
+    rig.t.engine.handle_command(Command::SetAgentSettings { provider: provider.clone(), model: "any".to_string() });
+
+    refused_without_a_turn(&mut rig, named("agent.local_needed", &[("provider", "compatible:gateway")])).await;
+
+    seed(&rig.t, "box", None, false);
+    let events = said(&mut rig).await;
+    assert!(answered(&events), "{events:?}");
+}
+
+#[tokio::test]
+async fn production_cards_name_the_local_provider() {
+    let mut rig = rig_on(test_engine(), vec![reads_the_file(), answer("done")], Some("prod"), Locality::Cloud);
+    change_settings(&mut rig.t, ProviderKind::Ollama, "tiny");
+    serve(&mut rig, tiny(16_384));
+
+    let card = send_card(&mut rig).await;
+
+    assert!(
+        matches!(&card.ask, ApprovalAsk::Send { provider, .. } if provider.kind() == ProviderKind::Ollama),
+        "{card:?}"
+    );
+}
+
+#[tokio::test]
+async fn list_providers_includes_the_servers() {
+    let mut rig = rig_on(test_engine(), Vec::new(), None, Locality::Cloud);
+    set_endpoint(&mut rig.t, "compatible:gateway", "https://llm.example/v1");
+    ollama_at(&mut rig.t, "http://localhost:11434", true, 16_384);
+
+    rig.t.engine.handle_command(Command::ListProviders);
+    let events = until(&mut rig.t, |event| matches!(event, Event::Providers(_))).await;
+
+    let listed = events.iter().find_map(|event| match event {
+        Event::Providers(statuses) => Some(statuses.clone()),
+        _ => None,
+    });
+    let listed = listed.unwrap();
+    let ids: Vec<String> = listed.iter().map(|status| status.provider.to_string()).collect();
+    assert_eq!(ids, ["anthropic", "openai", "chatgpt", "ollama", "lmstudio", "llamacpp", "compatible:gateway"]);
+    let local: Vec<bool> = listed.iter().map(|status| status.locality == Locality::Local).collect();
+    assert_eq!(local, [false, false, false, true, false, false, false]);
+    assert!(listed[3..].iter().all(|status| status.configured), "{listed:?}");
+}
+
+#[tokio::test]
+async fn list_providers_says_which_servers_have_a_key() {
+    let backend = Arc::new(TestBackend::new());
+    backend.put("provider:ollama@http://localhost:11434", &provider_key());
+    let mut t = test_engine_with_secrets(backend);
+
+    t.engine.handle_command(Command::ListProviders);
+    let events = until(&mut t, |event| matches!(event, Event::Providers(_))).await;
+
+    let listed = events.iter().find_map(|event| match event {
+        Event::Providers(statuses) => Some(statuses.clone()),
+        _ => None,
+    });
+    let keys: Vec<(String, bool)> =
+        listed.unwrap().iter().map(|status| (status.provider.to_string(), status.has_key)).collect();
+    assert_eq!(&keys[3..5], [("ollama".to_string(), true), ("lmstudio".to_string(), false)]);
+    assert!(!format!("{events:?}").contains(&provider_key()));
 }

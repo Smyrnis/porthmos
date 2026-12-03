@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use porthmos_core::config::ProviderSettings;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::theme::ThemeBase;
@@ -25,6 +28,7 @@ pub struct GuiSettings {
     pub language: Option<String>,
     pub agent_provider: ProviderId,
     pub agent_model: String,
+    pub providers: ProviderSettings,
 }
 
 impl Default for GuiSettings {
@@ -47,6 +51,7 @@ impl Default for GuiSettings {
             language: None,
             agent_provider: ProviderKind::Anthropic.into(),
             agent_model: String::new(),
+            providers: ProviderSettings::default(),
         }
     }
 }
@@ -144,14 +149,18 @@ pub struct SettingsState {
     pub logs_initial_text: String,
     pub agent_model_text: String,
     pub agent_viewed: ProviderId,
-    pub agent_keys: [Typed; PROVIDERS.len()],
-    pub agent_configured: [Option<bool>; PROVIDERS.len()],
+    pub agent_key: Typed,
+    pub agent_has_key: HashMap<ProviderId, bool>,
+    pub agent_address_text: String,
+    pub agent_context_text: String,
+    pub agent_server_name: String,
+    pub agent_server_address: String,
     pub message: Option<SettingsMessage>,
 }
 
 impl SettingsState {
     pub fn new(settings: &GuiSettings) -> Self {
-        Self {
+        let mut state = Self {
             category: SettingsCategory::default(),
             capturing: None,
             editor_text: settings.editor.clone().unwrap_or_default(),
@@ -165,10 +174,22 @@ impl SettingsState {
             logs_initial_text: settings.logs.initial_lines.to_string(),
             agent_model_text: settings.agent_model.clone(),
             agent_viewed: settings.agent_provider.clone(),
-            agent_keys: Default::default(),
-            agent_configured: [None; PROVIDERS.len()],
+            agent_key: Typed::default(),
+            agent_has_key: HashMap::new(),
+            agent_address_text: String::new(),
+            agent_context_text: String::new(),
+            agent_server_name: String::new(),
+            agent_server_address: String::new(),
             message: None,
-        }
+        };
+        state.show_endpoint(&settings.providers);
+        state
+    }
+
+    pub fn show_endpoint(&mut self, providers: &ProviderSettings) {
+        let shown = providers.get(&self.agent_viewed);
+        self.agent_address_text = shown.as_ref().map(|settings| settings.address.clone()).unwrap_or_default();
+        self.agent_context_text = shown.map(|settings| settings.context_window.to_string()).unwrap_or_default();
     }
 }
 
@@ -188,16 +209,6 @@ pub enum ModelList {
     Ready(Vec<ModelInfo>),
     NeedsKey,
     Failed(String),
-}
-
-pub fn provider_index(provider: ProviderKind) -> Option<usize> {
-    PROVIDERS.iter().position(|listed| *listed == provider)
-}
-
-impl SettingsState {
-    pub fn agent_key(&self, provider: ProviderKind) -> &str {
-        provider_index(provider).map_or("", |index| self.agent_keys[index].as_str())
-    }
 }
 
 pub fn compare_limit_from_text(text: &str) -> Option<u64> {

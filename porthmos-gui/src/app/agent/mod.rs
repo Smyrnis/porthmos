@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use iced::widget::Id;
@@ -15,6 +15,7 @@ use crate::geometry::{AGENT_MIN_WINDOW, HAIRLINE, agent_width};
 use crate::settings_view::{ChatGptSignIn, ModelList, PROVIDERS};
 use crate::shortcuts::{self, Action};
 use crate::view::agent::{Readiness, provider_label, readiness};
+use crate::view::settings::warned_model_label;
 use crate::view::text_fit::fit;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,9 +27,8 @@ pub struct PanelModel {
 
 impl PanelModel {
     fn new(provider: ProviderId, model: &str, name: &str) -> Self {
-        let service = provider_label(provider.kind());
-        let label =
-            if name.is_empty() { service.to_string() } else { format!("{service} \u{b7} {}", fit(name, MODEL_CELLS)) };
+        let service = provider_label(&provider);
+        let label = if name.is_empty() { service } else { format!("{service} \u{b7} {name}") };
         Self { provider, model: model.to_string(), label }
     }
 }
@@ -46,7 +46,7 @@ pub struct AgentPanel {
     open: bool,
     pub(in crate::app) conversations: Conversations,
     drafts: HashMap<String, Content>,
-    pub(in crate::app) key_session_only: [bool; PROVIDERS.len()],
+    pub(in crate::app) key_session_only: HashSet<ProviderId>,
     pub(in crate::app) chatgpt: ChatGptSignIn,
     models: HashMap<ProviderId, ModelList>,
     model_requests: HashMap<ProviderId, RequestId>,
@@ -74,16 +74,21 @@ impl App {
         self.gui_settings.agent_provider.kind()
     }
 
+    pub fn agent_provider_ids(&self) -> Vec<ProviderId> {
+        let cloud = PROVIDERS.into_iter().map(ProviderId::from);
+        cloud.chain(self.gui_settings.providers.ids()).collect()
+    }
+
     pub fn agent_models(&self, provider: &ProviderId) -> Option<&ModelList> {
         self.agent.models.get(provider)
     }
 
     pub fn agent_choices(&self) -> Vec<PanelModel> {
         let mut choices = Vec::new();
-        for kind in PROVIDERS {
-            if let Some(ModelList::Ready(models)) = self.agent.models.get(&kind.into()) {
+        for provider in self.agent_provider_ids() {
+            if let Some(ModelList::Ready(models)) = self.agent.models.get(&provider) {
                 choices.extend(models.iter().map(|model| {
-                    PanelModel::new(kind.into(), &model.id, model.display_name.as_deref().unwrap_or(&model.id))
+                    PanelModel::new(provider.clone(), &model.id, &warned_model_label(model, MODEL_CELLS))
                 }));
             }
         }
@@ -96,7 +101,7 @@ impl App {
         let model = if saved.is_empty() { default_agent_model(provider.kind()) } else { saved };
         let listed =
             self.agent_choices().into_iter().find(|choice| choice.provider == provider && choice.model == model);
-        listed.unwrap_or_else(|| PanelModel::new(provider, model, model))
+        listed.unwrap_or_else(|| PanelModel::new(provider, model, &fit(model, MODEL_CELLS)))
     }
 
     pub fn agent_selector_options(&self) -> Vec<PanelModel> {
@@ -114,8 +119,7 @@ impl App {
     }
 
     pub(in crate::app) fn agent_selector_opened(&mut self) {
-        for kind in PROVIDERS {
-            let id = ProviderId::from(kind);
+        for id in self.agent_provider_ids() {
             if matches!(self.agent.models.get(&id), None | Some(ModelList::Failed(_))) {
                 self.request_models(id);
             }
@@ -183,7 +187,7 @@ impl App {
         let entry = session.and_then(|session| {
             self.manager().entries().iter().find(|entry| entry.name == session.name && !entry.source.is_orphan_labels())
         });
-        readiness(session, entry)
+        readiness(session, entry, self.gui_settings.providers.runs_locally(&self.gui_settings.agent_provider))
     }
 
     pub fn agent_copy_text(&self, index: usize) -> Option<String> {

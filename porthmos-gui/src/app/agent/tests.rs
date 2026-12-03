@@ -789,7 +789,7 @@ fn opening_the_selector_asks_only_for_lists_it_does_not_have() {
     use porthmos_core::ProviderKind::OpenAi;
     let mut harness = ready(&["web"]);
     harness.press(Message::AgentSelectorOpened);
-    assert_eq!(asked_lists(&mut harness), ["anthropic", "openai", "chatgpt"]);
+    assert_eq!(asked_lists(&mut harness), ["anthropic", "openai", "chatgpt", "ollama", "lmstudio", "llamacpp"]);
 
     harness.press(Message::AgentSelectorOpened);
     assert!(asked_lists(&mut harness).is_empty());
@@ -907,4 +907,55 @@ fn a_pick_that_cannot_be_saved_says_so() {
 
     assert!(harness.sent().is_empty());
     assert!(harness.app.notices().len() > before);
+}
+
+#[test]
+fn the_panel_says_when_a_local_model_is_needed() {
+    let mut harness = ready(&["db"]);
+    harness.feed(Event::Profiles(vec![profile("db", None, true)]));
+    assert_eq!(harness.app.agent_readiness(), Readiness::CloudBlocked);
+    let reason = harness.app.agent_readiness().reason().unwrap();
+    assert!(reason.contains("local model") && reason.contains("Settings"), "{reason}");
+
+    harness.press(Message::AgentModelPicked(porthmos_core::ProviderKind::Ollama.into(), "qwen".to_string()));
+    assert_eq!(harness.app.agent_readiness(), Readiness::CloudBlocked);
+
+    harness.press(Message::AgentOpenSettings);
+    harness.press(Message::SettingsAgentProviderChosen(porthmos_core::ProviderKind::Ollama.into()));
+    harness.press(Message::SettingsEndpointRunsHere(true));
+    harness.press(Message::SettingsClosed);
+
+    assert_eq!(harness.app.agent_readiness(), Readiness::Ready);
+}
+
+#[test]
+fn the_selector_asks_every_server_and_lists_its_models() {
+    let mut harness = ready(&["web"]);
+
+    harness.press(Message::AgentSelectorOpened);
+    assert_eq!(asked_lists(&mut harness), ["anthropic", "openai", "chatgpt", "ollama", "lmstudio", "llamacpp"]);
+    listed_models(&mut harness, porthmos_core::ProviderKind::Ollama, &["qwen"]);
+
+    let labels: Vec<String> = harness.app.agent_choices().iter().map(ToString::to_string).collect();
+    assert_eq!(labels, ["Ollama \u{b7} qwen"]);
+}
+
+#[test]
+fn the_selector_puts_warnings_before_the_name_so_they_are_not_cut_off() {
+    let mut harness = ready(&["web"]);
+    harness.press(Message::AgentSelectorOpened);
+    let provider = porthmos_core::ProviderId::from(porthmos_core::ProviderKind::Ollama);
+    let request = harness.app.agent_models_request(&provider);
+    let far = porthmos_core::ModelInfo {
+        id: "far".to_string(),
+        context: Some(32_768),
+        tools: Some(false),
+        remote: true,
+        ..porthmos_core::ModelInfo::default()
+    };
+
+    harness.feed(Event::Models { provider, request, outcome: Ok(vec![far]), needs_key: false });
+
+    let labels: Vec<String> = harness.app.agent_choices().iter().map(ToString::to_string).collect();
+    assert_eq!(labels, ["Ollama \u{b7} runs elsewhere \u{b7} no tools \u{b7} far \u{b7} 32K context"]);
 }

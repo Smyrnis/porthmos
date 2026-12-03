@@ -244,9 +244,17 @@ pub enum Message {
     AgentModelPicked(porthmos_core::ProviderId, String),
     SettingsAgentModelTyped(String),
     SettingsAgentModelApplied,
-    SettingsAgentKeyTyped(porthmos_core::ProviderKind, Typed),
-    SettingsAgentKeySaved(porthmos_core::ProviderKind),
-    SettingsAgentKeyRemoved(porthmos_core::ProviderKind),
+    SettingsAgentKeyTyped(porthmos_core::ProviderId, Typed),
+    SettingsAgentKeySaved(porthmos_core::ProviderId),
+    SettingsAgentKeyRemoved(porthmos_core::ProviderId),
+    SettingsEndpointAddressTyped(String),
+    SettingsEndpointContextTyped(String),
+    SettingsEndpointApplied,
+    SettingsEndpointRunsHere(bool),
+    SettingsServerNameTyped(String),
+    SettingsServerAddressTyped(String),
+    SettingsServerAdded,
+    SettingsServerRemoved,
     ReopenPressed,
     QuickConnectPressed(String),
     SettingsClosed,
@@ -1104,9 +1112,7 @@ impl App {
             Event::Models { provider, request, outcome, needs_key } => {
                 self.models_arrived(provider, request, outcome, needs_key)
             }
-            Event::ProviderKeySaved { provider, session_only } => {
-                self.provider_key_saved(provider.kind(), session_only)
-            }
+            Event::ProviderKeySaved { provider, session_only } => self.provider_key_saved(provider, session_only),
             Event::ChatGptSignInStarted { url } => self.chatgpt_sign_in_started(url.expose().to_string()),
             Event::ChatGptSignInEnded { error } => self.chatgpt_sign_in_ended(error.as_ref()),
             Event::Tunnels(rows) => self.tunnels_arrived(rows),
@@ -1523,6 +1529,14 @@ impl App {
             | Message::SettingsAgentKeyTyped(..)
             | Message::SettingsAgentKeySaved(_)
             | Message::SettingsAgentKeyRemoved(_)
+            | Message::SettingsEndpointAddressTyped(_)
+            | Message::SettingsEndpointContextTyped(_)
+            | Message::SettingsEndpointApplied
+            | Message::SettingsEndpointRunsHere(_)
+            | Message::SettingsServerNameTyped(_)
+            | Message::SettingsServerAddressTyped(_)
+            | Message::SettingsServerAdded
+            | Message::SettingsServerRemoved
             | Message::ChatGptSignInPressed
             | Message::ChatGptSignOutPressed
             | Message::ChatGptUsagePressed) => return self.settings_message(message),

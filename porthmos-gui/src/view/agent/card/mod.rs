@@ -110,7 +110,7 @@ pub fn summary(approval: &ApprovalCard, waiting: usize) -> Vec<String> {
     match &approval.ask {
         ApprovalAsk::Run { .. } => shown.push(i18n::text_with("gui.agent.card.run", &[("tool", &tool)])),
         ApprovalAsk::Send { text, truncated, provider } => {
-            let to = [("tool", tool.as_str()), ("provider", provider_label(provider.kind()))];
+            let to = [("tool", tool.as_str()), ("provider", &provider_label(provider))];
             shown.push(i18n::text_with("gui.agent.card.send", &to));
             let lines = i18n::plural("gui.agent.card.lines", text.as_str().lines().count());
             let size = size_text(text.as_str().len() as u64);

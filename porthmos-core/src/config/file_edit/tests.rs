@@ -554,3 +554,31 @@ fn set_logs_max_lines_updates_only_its_own_key() {
     assert!(written.contains("[logs]\nmax_lines = 1000\ninitial_lines = 100 # keep\n"), "{written}");
     assert!(written.contains("[search]\nmax_depth = 4\n"), "{written}");
 }
+
+#[test]
+fn endpoints_are_written_replaced_and_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "# mine\n[agent]\nprovider = \"ollama\"\n").unwrap();
+    let gateway = porthmos_provider::ProviderId::parse("compatible:gateway").unwrap();
+    let set = |provider, address: &str, runs_here| {
+        let address = address.to_string();
+        save(&path, &Edit::SetEndpoint { provider, address, runs_here, context_window: 32_768 }).unwrap();
+    };
+
+    set(porthmos_provider::ProviderKind::Ollama.into(), "http://localhost:11500", true);
+    set(gateway.clone(), "https://llm.example/v1", false);
+
+    let table: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(table["providers"]["ollama"]["address"].as_str(), Some("http://localhost:11500"));
+    assert_eq!(table["providers"]["ollama"]["runs_here"].as_bool(), Some(true));
+    assert_eq!(table["providers"]["ollama"]["context_window"].as_integer(), Some(32_768));
+    assert_eq!(table["providers"]["compatible"]["gateway"]["address"].as_str(), Some("https://llm.example/v1"));
+
+    save(&path, &Edit::RemoveProvider(gateway)).unwrap();
+    save(&path, &Edit::RemoveProvider(porthmos_provider::ProviderKind::Ollama.into())).unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("providers"), "{text}");
+    assert!(text.contains("# mine") && text.contains("provider = \"ollama\""), "{text}");
+}

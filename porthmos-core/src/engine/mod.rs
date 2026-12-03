@@ -294,6 +294,7 @@ pub(crate) struct Engine {
     tool_run: handlers::ToolRun,
     agent_run: handlers::AgentRun,
     agent_settings: crate::config::AgentSettings,
+    provider_settings: crate::config::ProviderSettings,
     monitor_run: handlers::MonitorRun,
     ports_run: handlers::Fetches<()>,
     services_run: handlers::Fetches<porthmos_monitor::ServicesSnapshot>,
@@ -321,6 +322,7 @@ pub(crate) struct EngineParts {
     pub(crate) secrets: Secrets,
     pub(crate) redaction: crate::config::RedactionSettings,
     pub(crate) agent: crate::config::AgentSettings,
+    pub(crate) providers: crate::config::ProviderSettings,
     pub(crate) history: History,
     pub(crate) last_used: crate::last_used::LastUsed,
     pub(crate) edit: EditSettings,
@@ -397,6 +399,7 @@ impl Engine {
             tool_run: handlers::ToolRun::new(),
             agent_run,
             agent_settings: parts.agent,
+            provider_settings: parts.providers,
             monitor_run: handlers::MonitorRun::default(),
             ports_run: handlers::Fetches::default(),
             services_run: handlers::Fetches::default(),
@@ -525,6 +528,11 @@ impl Engine {
             Command::AgentDecide { agent, card, allow } => self.agent_decide(agent, card, allow),
             Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
             Command::SetAgentSettings { provider, model } => self.set_agent_settings(provider, &model),
+            Command::SetEndpoint { provider, address, runs_here, context_window } => {
+                let settings = crate::config::EndpointSettings { address, runs_here, context_window };
+                self.provider_settings.set(provider, settings);
+            }
+            Command::RemoveProvider { provider } => self.remove_provider(provider),
             Command::ListProviders => self.list_providers(),
             Command::ListModels { provider, request } => self.list_models(provider, request),
             Command::ChatGptSignIn => self.chatgpt_sign_in(),

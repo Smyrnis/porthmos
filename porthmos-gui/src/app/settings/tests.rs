@@ -106,6 +106,7 @@ fn opening_shows_the_saved_editor() {
         language: None,
         agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),
+        providers: Default::default(),
     };
     let mut harness = Harness::with_gui_settings(settings);
 
@@ -1293,15 +1294,17 @@ mod agent {
     }
 
     fn status(provider: ProviderKind, configured: bool) -> ProviderStatus {
-        ProviderStatus { provider: provider.into(), configured, model: String::new(), locality: Locality::Cloud }
+        let (has_key, model, locality) = (configured, String::new(), Locality::Cloud);
+        ProviderStatus { provider: provider.into(), configured, has_key, model, locality }
     }
 
     fn type_key(harness: &mut Harness, provider: ProviderKind, text: &str) {
-        harness.press(Message::SettingsAgentKeyTyped(provider, Typed::new(text.to_string())));
+        harness.press(Message::SettingsAgentKeyTyped(provider.into(), Typed::new(text.to_string())));
     }
 
     fn typed_key(harness: &Harness, provider: ProviderKind) -> String {
-        state(harness).agent_key(provider).to_string()
+        assert!(state(harness).agent_key.as_str().is_empty() || state(harness).agent_viewed == provider.into());
+        state(harness).agent_key.as_str().to_string()
     }
 
     #[test]
@@ -1317,8 +1320,16 @@ mod agent {
 
         harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
 
-        assert!(matches!(harness.sent().as_slice(),
-            [Command::ListProviders, Command::ListModels { provider, .. }] if *provider == CLAUDE.into()));
+        let asked: Vec<String> = harness
+            .sent()
+            .iter()
+            .map(|command| match command {
+                Command::ListProviders => "providers".to_string(),
+                Command::ListModels { provider, .. } => provider.to_string(),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(asked, ["providers", "anthropic", "ollama", "lmstudio", "llamacpp"]);
     }
 
     fn models(ids: &[&str]) -> Vec<ModelInfo> {
@@ -1437,8 +1448,8 @@ mod agent {
         let mut harness = on_the_agent_page();
         type_key(&mut harness, CLAUDE, SENTINEL);
 
-        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
-        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE.into()));
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE.into()));
 
         assert!(matches!(harness.sent().as_slice(),
             [Command::SetProviderKey { provider, key }] if *provider == CLAUDE.into() && key.expose() == SENTINEL));
@@ -1450,7 +1461,7 @@ mod agent {
         let mut harness = on_the_agent_page();
         type_key(&mut harness, CLAUDE, "   ");
 
-        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE.into()));
 
         assert!(harness.sent().is_empty());
     }
@@ -1458,9 +1469,11 @@ mod agent {
     #[test]
     fn removing_a_key_sends_an_empty_key_and_lists_again() {
         let mut harness = on_the_agent_page();
+        view(&mut harness, OPENAI);
+        harness.sent();
         type_key(&mut harness, OPENAI, SENTINEL);
 
-        harness.press(Message::SettingsAgentKeyRemoved(OPENAI));
+        harness.press(Message::SettingsAgentKeyRemoved(OPENAI.into()));
 
         assert!(matches!(harness.sent().as_slice(),
             [Command::SetProviderKey { provider, key }] if *provider == OPENAI.into() && key.is_empty()));
@@ -1493,19 +1506,19 @@ mod agent {
         harness.press(Message::SettingsClosed);
         open(&mut harness);
         assert_eq!(typed_key(&harness, CLAUDE), "");
-        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE.into()));
         assert!(harness.sent().is_empty());
     }
 
     #[test]
     fn debug_of_messages_and_settings_state_never_shows_the_key() {
         let mut harness = on_the_agent_page();
-        let message = Message::SettingsAgentKeyTyped(CLAUDE, Typed::new(SENTINEL.to_string()));
+        let message = Message::SettingsAgentKeyTyped(CLAUDE.into(), Typed::new(SENTINEL.to_string()));
         assert!(!format!("{message:?}").contains(SENTINEL));
         harness.press(message);
         assert!(!format!("{:?}", state(&harness)).contains(SENTINEL));
 
-        harness.press(Message::SettingsAgentKeySaved(CLAUDE));
+        harness.press(Message::SettingsAgentKeySaved(CLAUDE.into()));
 
         let sent = harness.sent();
         assert!(!format!("{sent:?}").contains(SENTINEL));
@@ -1535,7 +1548,7 @@ mod agent {
     #[test]
     fn session_only_and_saved_and_missing_are_shown_per_provider() {
         let mut harness = on_the_agent_page();
-        let shown = |harness: &Harness| [CLAUDE, OPENAI].map(|provider| harness.app.agent_key_state(provider));
+        let shown = |harness: &Harness| [CLAUDE, OPENAI].map(|provider| harness.app.agent_key_state(&provider.into()));
         assert_eq!(shown(&harness), [KeyState::Checking, KeyState::Checking]);
 
         harness.feed(Event::Providers(vec![status(CLAUDE, true), status(OPENAI, false)]));
@@ -1559,7 +1572,7 @@ mod agent {
 
         harness.press(Message::AgentOpenSettings);
         assert_eq!(state(&harness).category, SettingsCategory::Agent);
-        assert!(matches!(harness.sent().as_slice(), [Command::ListProviders, Command::ListModels { .. }]));
+        assert!(matches!(harness.sent().as_slice(), [Command::ListProviders, Command::ListModels { .. }, ..]));
 
         harness.press(Message::SettingsCategoryChosen(SettingsCategory::General));
         harness.press(Message::AgentOpenSettings);
@@ -1627,5 +1640,197 @@ mod agent {
         harness.feed(Event::Providers(vec![status(CHATGPT, true)]));
 
         assert_eq!(harness.app.chatgpt_state(), ChatGptState::SignedInSessionOnly);
+    }
+
+    fn id(text: &str) -> porthmos_core::ProviderId {
+        porthmos_core::ProviderId::parse(text).unwrap()
+    }
+
+    fn endpoint_commands(harness: &mut Harness) -> Vec<(String, String, bool, u64)> {
+        harness
+            .sent()
+            .into_iter()
+            .filter_map(|command| match command {
+                Command::SetEndpoint { provider, address, runs_here, context_window } => {
+                    Some((provider.to_string(), address, runs_here, context_window))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn on_server(text: &str) -> Harness {
+        let mut harness = on_the_agent_page();
+        harness.press(Message::SettingsAgentProviderChosen(id(text)));
+        harness.sent();
+        harness
+    }
+
+    fn apply_endpoint(harness: &mut Harness, address: &str, context: &str) {
+        harness.press(Message::SettingsEndpointAddressTyped(address.to_string()));
+        harness.press(Message::SettingsEndpointContextTyped(context.to_string()));
+        harness.press(Message::SettingsEndpointApplied);
+    }
+
+    fn runs_here(harness: &Harness, text: &str) -> bool {
+        harness.app.gui_settings().providers.get(&id(text)).is_some_and(|settings| settings.runs_here)
+    }
+
+    #[test]
+    fn local_providers_show_address_tick_and_context() {
+        let ids = harness_ids(&on_the_agent_page());
+        assert_eq!(ids, ["anthropic", "openai", "chatgpt", "ollama", "lmstudio", "llamacpp"]);
+
+        let harness = on_server("ollama");
+
+        assert_eq!(state(&harness).agent_address_text, "http://localhost:11434");
+        assert_eq!(state(&harness).agent_context_text, "16384");
+        assert!(harness.app.agent_tick_available());
+    }
+
+    fn harness_ids(harness: &Harness) -> Vec<String> {
+        harness.app.agent_provider_ids().iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn the_tick_is_off_for_a_new_provider() {
+        let mut harness = on_server("ollama");
+        assert!(!runs_here(&harness, "ollama"));
+
+        harness.press(Message::SettingsEndpointRunsHere(true));
+
+        assert_eq!(endpoint_commands(&mut harness), [("ollama".into(), "http://localhost:11434".into(), true, 16_384)]);
+        assert!(runs_here(&harness, "ollama"));
+        assert!(config_text(&harness).contains("runs_here = true"));
+
+        apply_endpoint(&mut harness, "http://localhost:9999", "32768");
+        assert_eq!(endpoint_commands(&mut harness), [("ollama".into(), "http://localhost:9999".into(), false, 32_768)]);
+        assert!(!runs_here(&harness, "ollama"));
+
+        harness.press(Message::SettingsEndpointRunsHere(true));
+        apply_endpoint(&mut harness, "http://localhost:9999", "16384");
+        assert!(runs_here(&harness, "ollama"), "the tick stays while the address does");
+    }
+
+    #[test]
+    fn the_tick_is_unavailable_for_another_machine() {
+        let mut harness = on_server("ollama");
+        apply_endpoint(&mut harness, "https://gpu.example", "16384");
+        harness.sent();
+
+        assert!(!harness.app.agent_tick_available());
+        harness.press(Message::SettingsEndpointRunsHere(true));
+
+        assert!(harness.sent().is_empty());
+        assert!(!runs_here(&harness, "ollama"));
+    }
+
+    #[test]
+    fn a_bad_address_is_explained_and_not_saved() {
+        let mut harness = on_server("lmstudio");
+        for (address, context) in [
+            ("http://gpu-box:1234", "16384"),
+            ("https://user:hunter2@x.example", "16384"),
+            ("nonsense", "16384"),
+            ("http://localhost:1234", "100"),
+            ("http://localhost:1234", "lots"),
+        ] {
+            apply_endpoint(&mut harness, address, context);
+
+            assert!(!error_of(&harness).is_empty(), "{address} {context}");
+            assert!(!error_of(&harness).contains("hunter2"));
+            assert!(endpoint_commands(&mut harness).is_empty(), "{address} {context}");
+        }
+        assert!(!config_text(&harness).contains("providers"));
+    }
+
+    #[test]
+    fn a_key_is_not_saved_while_the_address_is_only_typed() {
+        let mut harness = on_server("ollama");
+        harness.press(Message::SettingsEndpointAddressTyped("https://gpu.example".to_string()));
+        harness.press(Message::SettingsAgentKeyTyped(id("ollama"), Typed::new(SENTINEL.to_string())));
+
+        harness.press(Message::SettingsAgentKeySaved(id("ollama")));
+
+        assert!(harness.sent().is_empty());
+        assert!(!error_of(&harness).is_empty());
+    }
+
+    #[test]
+    fn adding_and_removing_a_server() {
+        let mut harness = on_the_agent_page();
+        let add = |harness: &mut Harness, name: &str, address: &str| {
+            harness.press(Message::SettingsServerNameTyped(name.to_string()));
+            harness.press(Message::SettingsServerAddressTyped(address.to_string()));
+            harness.press(Message::SettingsServerAdded);
+        };
+        for (name, address) in [("", "https://llm.example/v1"), ("two words", "https://llm.example/v1"), ("ok", "")] {
+            add(&mut harness, name, address);
+            assert!(!error_of(&harness).is_empty(), "{name:?} {address:?}");
+            assert!(endpoint_commands(&mut harness).is_empty());
+        }
+
+        add(&mut harness, " gateway ", "https://llm.example/v1");
+
+        assert_eq!(
+            endpoint_commands(&mut harness),
+            [("compatible:gateway".into(), "https://llm.example/v1".into(), false, 16_384)]
+        );
+        assert_eq!(state(&harness).agent_viewed, id("compatible:gateway"));
+        assert_eq!(state(&harness).agent_server_name, "");
+        assert!(harness_ids(&harness).contains(&"compatible:gateway".to_string()));
+        assert!(config_text(&harness).contains("[providers.compatible.gateway]"));
+
+        add(&mut harness, "gateway", "https://other.example/v1");
+        assert!(!error_of(&harness).is_empty());
+        assert!(endpoint_commands(&mut harness).is_empty());
+
+        harness.press(Message::SettingsServerRemoved);
+
+        assert!(harness.sent().iter().any(|command| matches!(command,
+            Command::RemoveProvider { provider } if *provider == id("compatible:gateway"))));
+        assert!(!harness_ids(&harness).contains(&"compatible:gateway".to_string()));
+        assert!(!config_text(&harness).contains("gateway]"));
+        assert_eq!(state(&harness).agent_viewed, CLAUDE.into());
+        harness.feed(Event::ProviderKeySaved { provider: id("compatible:gateway"), session_only: false });
+        assert!(harness.sent().iter().all(|command| !matches!(command, Command::ListModels { .. })));
+    }
+
+    #[test]
+    fn a_server_key_shows_as_saved_when_core_says_so() {
+        let mut harness = on_server("ollama");
+        assert_eq!(harness.app.agent_key_state(&id("ollama")), KeyState::Checking);
+        let status = |has_key| ProviderStatus {
+            provider: id("ollama"),
+            configured: true,
+            has_key,
+            model: String::new(),
+            locality: Locality::Cloud,
+        };
+
+        harness.feed(Event::Providers(vec![status(false)]));
+        assert_eq!(harness.app.agent_key_state(&id("ollama")), KeyState::Missing);
+        harness.feed(Event::Providers(vec![status(true)]));
+        assert_eq!(harness.app.agent_key_state(&id("ollama")), KeyState::Saved);
+    }
+
+    #[test]
+    fn removing_the_server_in_use_goes_back_to_claude() {
+        let mut harness = on_the_agent_page();
+        harness.press(Message::SettingsServerNameTyped("gateway".to_string()));
+        harness.press(Message::SettingsServerAddressTyped("https://llm.example/v1".to_string()));
+        harness.press(Message::SettingsServerAdded);
+        harness.press(Message::SettingsAgentModelTyped("m".to_string()));
+        harness.press(Message::SettingsAgentModelApplied);
+        assert_eq!(harness.app.gui_settings().agent_provider, id("compatible:gateway"));
+        harness.sent();
+
+        harness.press(Message::SettingsServerRemoved);
+
+        assert_eq!(harness.app.gui_settings().agent_provider, CLAUDE.into());
+        assert_eq!(harness.app.gui_settings().agent_model, "");
+        assert!(harness.sent().iter().any(|command| matches!(command,
+            Command::SetAgentSettings { provider, model } if *provider == CLAUDE.into() && model.is_empty())));
+        assert!(!config_text(&harness).contains("gateway"));
     }
 }

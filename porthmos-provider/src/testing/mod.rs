@@ -51,6 +51,11 @@ impl ScriptedProvider {
         self
     }
 
+    pub fn with_locality(mut self, locality: Locality) -> Self {
+        self.locality = locality;
+        self
+    }
+
     pub fn requests(&self) -> Vec<TurnRequest> {
         self.state().requests.clone()
     }

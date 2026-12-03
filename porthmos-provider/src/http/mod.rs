@@ -27,11 +27,15 @@ impl Default for Timeouts {
     }
 }
 
-pub fn client(timeouts: &Timeouts) -> Result<reqwest::Client, ProviderError> {
+pub(crate) fn builder(timeouts: &Timeouts) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .connect_timeout(timeouts.connect)
         .read_timeout(timeouts.idle)
         .redirect(reqwest::redirect::Policy::none())
+}
+
+pub fn client(timeouts: &Timeouts) -> Result<reqwest::Client, ProviderError> {
+    builder(timeouts)
         .build()
         .map_err(|_| ProviderError::new(ErrorKind::Network, None, "the HTTP client could not be set up"))
 }
@@ -64,6 +68,7 @@ fn mentions_context_limit(message: &str) -> bool {
     let message = message.to_lowercase();
     message.contains("context length")
         || message.contains("context window")
+        || message.contains("context size")
         || message.contains("too long")
         || (message.contains("maximum") && message.contains("token") && !message.contains("output"))
 }
@@ -108,7 +113,11 @@ pub fn transport_error(error: &reqwest::Error) -> ProviderError {
     }
 }
 
-pub async fn error_for_response(mut response: reqwest::Response) -> ProviderError {
+pub async fn error_for_response(response: reqwest::Response) -> ProviderError {
+    error_with(response, str::to_string).await
+}
+
+async fn error_with(mut response: reqwest::Response, normal: fn(&str) -> String) -> ProviderError {
     let status = response.status().as_u16();
     let retry_after =
         response.headers().get(reqwest::header::RETRY_AFTER).and_then(|value| value.to_str().ok()).map(str::to_string);
@@ -120,12 +129,28 @@ pub async fn error_for_response(mut response: reqwest::Response) -> ProviderErro
         }
     }
     body.truncate(ERROR_BODY_LIMIT_BYTES);
-    classify(status, retry_after.as_deref(), &String::from_utf8_lossy(&body))
+    classify(status, retry_after.as_deref(), &normal(&String::from_utf8_lossy(&body)))
 }
 
-struct Streaming<S> {
+pub(crate) trait Framing {
+    fn push(&mut self, bytes: &[u8]) -> Result<Vec<SseEvent>, ProviderError>;
+
+    fn is_mid_event(&self) -> bool;
+}
+
+impl Framing for SseParser {
+    fn push(&mut self, bytes: &[u8]) -> Result<Vec<SseEvent>, ProviderError> {
+        SseParser::push(self, bytes)
+    }
+
+    fn is_mid_event(&self) -> bool {
+        SseParser::is_mid_event(self)
+    }
+}
+
+struct Streaming<S, F> {
     body: Pin<Box<S>>,
-    parser: SseParser,
+    parser: F,
     pending: VecDeque<SseEvent>,
     deadline: Instant,
     idle: Duration,
@@ -140,10 +165,13 @@ fn body_error(error: &reqwest::Error) -> ProviderError {
     }
 }
 
-async fn next_event<S, B>(mut state: Streaming<S>) -> Option<(Result<SseEvent, ProviderError>, Streaming<S>)>
+type Next<S, F> = Option<(Result<SseEvent, ProviderError>, Streaming<S, F>)>;
+
+async fn next_event<S, B, F>(mut state: Streaming<S, F>) -> Next<S, F>
 where
     S: Stream<Item = Result<B, reqwest::Error>>,
     B: AsRef<[u8]>,
+    F: Framing,
 {
     loop {
         if let Some(event) = state.pending.pop_front() {
@@ -186,9 +214,15 @@ where
 pub fn events(
     response: reqwest::Response, timeouts: &Timeouts,
 ) -> impl Stream<Item = Result<SseEvent, ProviderError>> + Send + use<> {
+    framed_events(response, timeouts, SseParser::new())
+}
+
+pub(crate) fn framed_events<F: Framing + Send>(
+    response: reqwest::Response, timeouts: &Timeouts, parser: F,
+) -> impl Stream<Item = Result<SseEvent, ProviderError>> + Send + use<F> {
     let state = Streaming {
         body: Box::pin(response.bytes_stream()),
-        parser: SseParser::new(),
+        parser,
         pending: VecDeque::new(),
         deadline: Instant::now() + timeouts.hard,
         idle: timeouts.idle,
@@ -204,9 +238,15 @@ pub(crate) fn over_time_limit() -> ProviderError {
 pub(crate) async fn send_before(
     builder: reqwest::RequestBuilder, deadline: Instant,
 ) -> Result<(reqwest::Response, Duration), ProviderError> {
+    send_with(builder, deadline, str::to_string).await
+}
+
+pub(crate) async fn send_with(
+    builder: reqwest::RequestBuilder, deadline: Instant, normal: fn(&str) -> String,
+) -> Result<(reqwest::Response, Duration), ProviderError> {
     let answered = tokio::time::timeout_at(deadline, async {
         let response = builder.send().await.map_err(|error| transport_error(&error))?;
-        if response.status().is_success() { Ok(response) } else { Err(error_for_response(response).await) }
+        if response.status().is_success() { Ok(response) } else { Err(error_with(response, normal).await) }
     })
     .await
     .map_err(|_| over_time_limit())??;
@@ -224,9 +264,11 @@ async fn read_capped(response: &mut reqwest::Response) -> Result<Vec<u8>, Provid
     Ok(body)
 }
 
-fn parse_models(body: &[u8]) -> Result<Vec<ModelInfo>, ProviderError> {
-    let not_understood = || ProviderError::new(ErrorKind::Protocol, None, "the model list was not understood");
-    let listing: Value = serde_json::from_slice(body).map_err(|_| not_understood())?;
+fn not_understood() -> ProviderError {
+    ProviderError::new(ErrorKind::Protocol, None, "the model list was not understood")
+}
+
+pub(crate) fn parse_models(listing: &Value) -> Result<Vec<ModelInfo>, ProviderError> {
     if let Some(plan) = listing["models"].as_array() {
         let listed = plan.iter().filter(|model| model["visibility"] == "list");
         return listed
@@ -253,12 +295,16 @@ fn parse_models(body: &[u8]) -> Result<Vec<ModelInfo>, ProviderError> {
         .collect()
 }
 
+pub(crate) async fn json_of(mut response: reqwest::Response, deadline: Instant) -> Result<Value, ProviderError> {
+    let body = tokio::time::timeout_at(deadline, read_capped(&mut response)).await.map_err(|_| over_time_limit())??;
+    serde_json::from_slice(&body).map_err(|_| not_understood())
+}
+
 pub(crate) async fn fetch_models(
     builder: reqwest::RequestBuilder, deadline: Instant,
 ) -> Result<Vec<ModelInfo>, ProviderError> {
-    let (mut response, _) = send_before(builder, deadline).await?;
-    let body = tokio::time::timeout_at(deadline, read_capped(&mut response)).await.map_err(|_| over_time_limit())??;
-    parse_models(&body)
+    let (response, _) = send_before(builder, deadline).await?;
+    parse_models(&json_of(response, deadline).await?)
 }
 
 #[cfg(test)]

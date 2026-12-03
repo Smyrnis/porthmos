@@ -34,6 +34,7 @@ fn settings_from_file_accepts_valid_panel_values() {
         logs: LogsSettingsFile::default(),
         redaction: RedactionSettingsFile::default(),
         agent: AgentSettingsFile::default(),
+        providers: None,
         general: GeneralSettingsFile::default(),
     };
 
@@ -61,6 +62,7 @@ fn settings_from_file_falls_back_and_warns_on_an_unknown_sort_key() {
         logs: LogsSettingsFile::default(),
         redaction: RedactionSettingsFile::default(),
         agent: AgentSettingsFile::default(),
+        providers: None,
         general: GeneralSettingsFile::default(),
     };
 

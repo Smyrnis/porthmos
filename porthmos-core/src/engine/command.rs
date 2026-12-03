@@ -232,6 +232,8 @@ pub enum Command {
     ChatGptSignIn,
     ChatGptSignOut,
     SetAgentSettings { provider: porthmos_provider::ProviderId, model: String },
+    SetEndpoint { provider: porthmos_provider::ProviderId, address: String, runs_here: bool, context_window: u64 },
+    RemoveProvider { provider: porthmos_provider::ProviderId },
     SaveTunnel { original: Option<TunnelKey>, spec: Box<TunnelSpec> },
     DeleteTunnel { key: TunnelKey },
     StartTunnel { key: TunnelKey },
