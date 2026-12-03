@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
 use porthmos_core::edit::printable;
+use porthmos_core::i18n;
 use porthmos_core::preview::Preview;
 use porthmos_core::{Entry, Location, Message, VfsPath};
 
 use crate::preview_view::PreviewState;
-
-const TOP_FOLDER: &str = "(top folder)";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchStatus {
@@ -133,7 +132,6 @@ impl SearchState {
         self.location
     }
 
-    #[cfg(test)]
     pub fn root(&self) -> &VfsPath {
         &self.root
     }
@@ -226,7 +224,7 @@ impl SearchState {
             return parent.to_string();
         }
         let rest: Vec<_> = below[root.len()..].iter().map(|segment| segment.to_string_lossy()).collect();
-        if rest.is_empty() { TOP_FOLDER.to_string() } else { rest.join("/") }
+        if rest.is_empty() { i18n::text("gui.search.top_folder") } else { rest.join("/") }
     }
 
     pub fn scope_text(&self, place: &str) -> String {
@@ -236,14 +234,14 @@ impl SearchState {
     pub fn status_text(&self) -> String {
         let count = self.results.len();
         match &self.status {
-            SearchStatus::Idle => format!("Type a name to search under {}", self.root),
-            SearchStatus::Searching if count == 0 => "Searching…".to_string(),
-            SearchStatus::Searching => format!("Searching… {count} found"),
+            SearchStatus::Idle => i18n::text_with("gui.search.idle", &[("root", &self.root.to_string())]),
+            SearchStatus::Searching if count == 0 => i18n::text("gui.search.searching"),
+            SearchStatus::Searching => i18n::plural("gui.search.searching_found", count),
             SearchStatus::Done { truncated, unreadable } => {
                 let summary = match (*truncated, count) {
-                    (true, 1..) => format!("Showing the first {count} matches; narrow the search"),
-                    (_, 0) => "Nothing found".to_string(),
-                    _ => format!("{count} found"),
+                    (true, 1..) => i18n::plural("gui.search.truncated", count),
+                    (_, 0) => i18n::text("gui.search.nothing"),
+                    _ => i18n::plural("gui.search.found", count),
                 };
                 if *unreadable > 0 {
                     format!("{summary}. {}", porthmos_core::search_incomplete_note(*unreadable))
@@ -251,7 +249,9 @@ impl SearchState {
                     summary
                 }
             }
-            SearchStatus::Failed(message) => format!("Search failed: {}", printable(&message.one_line())),
+            SearchStatus::Failed(message) => {
+                i18n::text_with("gui.search.failed", &[("error", &printable(&message.one_line()))])
+            }
         }
     }
 }

@@ -349,3 +349,15 @@ fn until_a_result_is_chosen_the_highlight_stays_on_the_first_row() {
     state.found(hit("/data/a.txt"));
     assert_eq!(state.selected_row(), Some(0));
 }
+
+#[test]
+fn status_lines_come_from_the_translations() {
+    use porthmos_core::i18n;
+
+    let mut state = state();
+    assert_eq!(state.status_text(), i18n::text_with("gui.search.idle", &[("root", "/data")]));
+    state.set_pattern("a".to_string());
+    assert_eq!(state.status_text(), i18n::text("gui.search.searching"));
+    state.found(hit("/data/a.txt"));
+    assert_eq!(state.status_text(), i18n::plural("gui.search.searching_found", 1));
+}

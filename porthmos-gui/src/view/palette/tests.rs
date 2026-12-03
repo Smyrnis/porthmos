@@ -8,7 +8,7 @@ use crate::palette::PaletteState;
 use crate::shortcuts::Action;
 use crate::testing::Harness;
 use crate::tools::Tool;
-use crate::view::tools::{PALETTE_CHROME, PALETTE_HEIGHT, PALETTE_WIDTH, frame_size, list_height, overlay};
+use crate::view::tools::{PALETTE_HEIGHT, PALETTE_WIDTH, frame_size, list_height, overlay};
 
 fn palette_tool() -> Tool {
     Tool::Palette(PaletteState::new(Vec::new()))
@@ -19,7 +19,7 @@ fn the_palette_keeps_its_size_in_a_large_window() {
     let window = Size::new(1100.0, 700.0);
 
     assert_eq!(frame_size(&palette_tool(), window), Size::new(PALETTE_WIDTH, PALETTE_HEIGHT));
-    assert_eq!(list_height(&palette_tool(), window), PALETTE_HEIGHT - PALETTE_CHROME);
+    assert_eq!(list_height(&palette_tool(), window), 15.0 * ROW_HEIGHT);
 }
 
 #[test]

@@ -58,7 +58,8 @@ pub fn sync_list_height(window: Size) -> f32 {
 }
 
 pub fn palette_list_height(window: Size) -> f32 {
-    (fit(window, PALETTE_WIDTH, PALETTE_HEIGHT).height - PALETTE_CHROME).max(ROW_HEIGHT)
+    let room = fit(window, PALETTE_WIDTH, PALETTE_HEIGHT).height - PALETTE_CHROME;
+    (room / ROW_HEIGHT).floor().max(1.0) * ROW_HEIGHT
 }
 
 pub fn preview_list_height(window: Size) -> f32 {

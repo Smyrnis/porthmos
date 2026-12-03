@@ -65,7 +65,7 @@ impl App {
         if rail == Rail::Health && rail.shows(self.workspace) {
             return Task::none();
         }
-        if matches!(rail, Rail::Files | Rail::Terminal | Rail::Tunnels) {
+        if rail == Rail::Files {
             self.set_workspace(Workspace::Files);
         }
         if let Some(action) = rail.action() {

@@ -5,7 +5,8 @@ use porthmos_core::sync::{SyncAction, SyncBy, SyncDirection, SyncFacts, SyncItem
 use porthmos_core::{Event, VfsPath};
 
 use super::{
-    SYNC_STACK_EXTRA, SYNC_TIMES_MIN_WIDTH, glyph, row_texts, run_enabled, show_times, stacked_buttons, window_for,
+    SYNC_STACK_EXTRA, SYNC_TIMES_MIN_WIDTH, glyph, header_titles, row_texts, run_enabled, show_times, stacked_buttons,
+    window_for,
 };
 use crate::geometry::ROW_HEIGHT;
 use crate::sync_view::SyncView;
@@ -181,4 +182,10 @@ fn the_buttons_stack_in_a_narrow_frame_and_the_list_gives_up_the_room() {
     let wide = sync_list_height(Size::new(1400.0, 800.0));
 
     assert_eq!(wide - narrow, SYNC_STACK_EXTRA);
+}
+
+#[test]
+fn column_headers_start_with_a_capital() {
+    assert_eq!(header_titles(false), ["Reason", "Path", "Size"]);
+    assert_eq!(header_titles(true), ["Reason", "Path", "Size", "Local", "Remote"]);
 }

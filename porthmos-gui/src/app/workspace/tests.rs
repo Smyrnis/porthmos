@@ -114,14 +114,16 @@ fn the_bottom_toggle_opens_and_closes_the_bottom_panel() {
 }
 
 #[test]
-fn a_rail_choice_that_lives_in_the_bottom_panel_comes_back_to_files_first() {
-    let mut harness = elsewhere(Workspace::Logs);
+fn a_rail_choice_for_the_bottom_panel_stays_on_a_view_that_can_show_it() {
+    for (from, lands) in [(Workspace::Logs, Workspace::Logs), (Workspace::Connections, Workspace::Files)] {
+        let mut harness = elsewhere(from);
 
-    harness.press(Message::RailChosen(Rail::Tunnels));
+        harness.press(Message::RailChosen(Rail::Tunnels));
 
-    assert_eq!(harness.app.workspace(), Workspace::Files);
-    assert!(harness.app.drawer().open);
-    assert_eq!(harness.app.drawer().view, crate::drawer::DrawerView::Tunnels);
+        assert_eq!(harness.app.workspace(), lands);
+        assert!(harness.app.drawer().open);
+        assert_eq!(harness.app.drawer().view, crate::drawer::DrawerView::Tunnels);
+    }
 }
 
 #[test]
@@ -159,4 +161,35 @@ async fn a_new_terminal_is_never_opened_off_screen() {
         assert_eq!(harness.app.workspace(), after);
         assert!(harness.app.drawer().open);
     }
+}
+
+#[test]
+fn a_desktop_hover_outside_files_offers_no_upload() {
+    let mut harness = elsewhere(Workspace::Logs);
+
+    harness.press(Message::Desktop(DesktopEvent::Hover(vec![std::path::PathBuf::from("/x/a")])));
+
+    assert!(harness.app.drag_hint().is_none());
+}
+
+#[test]
+fn escape_used_by_a_field_does_not_leave_a_tool_view() {
+    let escape = || {
+        let key = Key::Named(Named::Escape);
+        KeyPress { key: key.clone(), modified_key: key, modifiers: Modifiers::empty(), text: None }
+    };
+    let mut harness = elsewhere(Workspace::Logs);
+    let window = harness.main_id();
+
+    harness.press(Message::CapturedEscape(window, escape()));
+    assert_eq!(harness.app.workspace(), Workspace::Logs);
+
+    harness.press(Message::WindowKey(window, escape()));
+    assert_eq!(harness.app.workspace(), Workspace::Files);
+
+    let mut settings = elsewhere(Workspace::Files);
+    settings.app.open_settings().units();
+    let window = settings.main_id();
+    settings.press(Message::CapturedEscape(window, escape()));
+    assert_eq!(settings.app.workspace(), Workspace::Files);
 }

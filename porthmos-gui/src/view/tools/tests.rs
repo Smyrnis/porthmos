@@ -60,3 +60,14 @@ fn a_long_bookmark_path_is_shortened_with_an_ellipsis_to_the_column() {
     assert!(unicode_width::UnicodeWidthStr::width(shown.as_str()) <= 20);
     assert_eq!(fit_place("/short", 20), "/short");
 }
+
+#[test]
+fn the_palette_list_shows_only_whole_rows() {
+    for height in [420.0, 441.0, 500.0, 700.0, 900.0] {
+        let list = palette_list_height(Size::new(1280.0, height));
+
+        assert_eq!(list % ROW_HEIGHT, 0.0, "{height} -> {list}");
+        assert!(list >= ROW_HEIGHT);
+    }
+    assert_eq!(palette_list_height(Size::new(1280.0, 20.0)), ROW_HEIGHT);
+}

@@ -1,7 +1,7 @@
 use super::{MoreItem, MoreState, more_items};
 
 fn state(hidden_shown: bool, file: bool) -> MoreState {
-    MoreState { hidden_shown, file, sync: true, reopen: false }
+    MoreState { hidden_shown, file, sync: true, reopen: false, files: true }
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn edit_in_the_more_menu_follows_the_file_flag() {
 #[test]
 fn the_more_item_is_disabled_without_a_listed_connection() {
     let sync_for = |sync: bool| {
-        more_items(MoreState { hidden_shown: false, file: false, sync, reopen: false })
+        more_items(MoreState { hidden_shown: false, file: false, sync, reopen: false, files: true })
             .into_iter()
             .find(|(item, _, _)| *item == MoreItem::Sync)
             .map(|(_, title, enabled)| (title, enabled))
@@ -223,7 +223,7 @@ fn properties_work_on_any_number_of_real_entries_and_map_to_their_action() {
 #[test]
 fn the_reopen_item_is_enabled_only_while_core_offers_connections() {
     let reopen_for = |reopen: bool| {
-        more_items(MoreState { hidden_shown: false, file: false, sync: false, reopen })
+        more_items(MoreState { hidden_shown: false, file: false, sync: false, reopen, files: true })
             .into_iter()
             .find(|(item, _, _)| *item == MoreItem::Reopen)
             .map(|(_, title, enabled)| (title, enabled))
@@ -264,4 +264,16 @@ fn follow_as_log_sits_right_after_edit() {
     let edit = order.iter().position(|item| *item == MenuItem::Edit).unwrap();
 
     assert_eq!(order[edit + 1], MenuItem::FollowAsLog);
+}
+
+#[test]
+fn outside_files_the_file_items_are_greyed() {
+    let items = more_items(MoreState { files: false, ..state(false, true) });
+    let enabled = |wanted: MoreItem| items.iter().any(|(item, _, enabled)| *item == wanted && *enabled);
+
+    assert!(!enabled(MoreItem::ToggleHidden));
+    assert!(!enabled(MoreItem::SelectAll));
+    assert!(!enabled(MoreItem::Preview));
+    assert!(enabled(MoreItem::Search));
+    assert!(enabled(MoreItem::Palette));
 }

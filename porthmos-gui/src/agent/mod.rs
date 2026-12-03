@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use porthmos_core::{
@@ -29,6 +29,7 @@ pub struct Conversation {
     session: SessionId,
     stale: bool,
     unsent_command: bool,
+    open_steps: HashSet<String>,
 }
 
 #[derive(Debug)]
@@ -127,6 +128,10 @@ fn finish_key(reason: FinishReason) -> Option<&'static str> {
 }
 
 impl Conversation {
+    pub fn steps_toggled(&self, first: &str) -> bool {
+        self.open_steps.contains(first)
+    }
+
     pub fn running_agent(&self) -> Option<AgentId> {
         self.running.then_some(self.agent)
     }
@@ -243,6 +248,7 @@ impl Conversations {
             session,
             stale: false,
             unsent_command: false,
+            open_steps: HashSet::new(),
         });
         let reconnected = conversation.session != session;
         if (reconnected || conversation.stale) && !conversation.entries.is_empty() {
@@ -390,6 +396,19 @@ impl Conversations {
 
     pub fn get(&self, name: &str) -> Option<&Conversation> {
         self.by_name.get(name)
+    }
+
+    pub fn toggle_steps(&mut self, name: &str, index: usize) {
+        let Some(conversation) = self.by_name.get_mut(name) else {
+            return;
+        };
+        let Some(Entry::Tool(row)) = conversation.entries.get(index) else {
+            return;
+        };
+        let first = row.id.clone();
+        if !conversation.open_steps.remove(&first) {
+            conversation.open_steps.insert(first);
+        }
     }
 
     pub fn toggle_row(&mut self, name: &str, id: &str) {

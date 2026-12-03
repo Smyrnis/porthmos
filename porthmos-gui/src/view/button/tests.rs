@@ -239,3 +239,17 @@ fn a_disabled_button_has_a_fainter_edge_than_one_that_can_be_pressed() {
     }
     assert_ne!(palette.line, palette.line_strong);
 }
+
+#[test]
+fn the_round_button_is_a_circle_in_the_accent_and_fades_when_it_cannot_be_pressed() {
+    let palette = palette();
+
+    let ready = super::round_face(&palette, true, Status::Active);
+    let idle = super::round_face(&palette, false, Status::Disabled);
+
+    assert_eq!(ready.background, Some(palette.accent.into()));
+    assert_eq!(ready.text_color, palette.bg);
+    assert_eq!(ready.border.radius.top_left, 14.0);
+    assert_eq!(idle.background, Some(palette.surface.into()));
+    assert_eq!(idle.border.color, palette.line);
+}

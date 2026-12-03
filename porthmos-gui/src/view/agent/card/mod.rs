@@ -21,7 +21,7 @@ const PREVIEW_ROW_CELLS: usize = 32;
 const TAB_CELLS: usize = 4;
 const NAME_CELLS: usize = 80;
 const MARK: char = '·';
-const CARD_RESERVED: f32 = 300.0;
+const CARD_RESERVED: f32 = 330.0;
 const BODY_MIN_HEIGHT: f32 = 80.0;
 
 pub fn body_height(window_height: f32) -> f32 {
@@ -180,7 +180,7 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
     let text = wrapped_label(body(&shown.approval, shown.opened), palette.fg)
         .font(Font::MONOSPACE)
         .wrapping(Wrapping::WordOrGlyph);
-    content = content.push(container(text).padding(SM).width(Length::Fill).style(filled(palette.surface)));
+    content = content.push(container(text).padding(SM).width(Length::Fill).style(filled(palette.bg)));
     if let ApprovalAsk::Send { text, .. } = &shown.approval.ask
         && !shown.opened
         && !preview(text.as_str()).1
@@ -202,7 +202,8 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
         let always = text_button(&verb, remember, Look::Normal, palette);
         buttons = buttons.push(row![space().width(Length::Fill), always]);
     }
-    let scrolled = scrollable(content).id(App::agent_card_body_id()).style(crate::view::scroll::style(palette));
+    let scrolled =
+        scrollable(content).spacing(XS).id(App::agent_card_body_id()).style(crate::view::scroll::style(palette));
     let mut stacked = column![];
     if shown.alternate {
         stacked = stacked.push(space());

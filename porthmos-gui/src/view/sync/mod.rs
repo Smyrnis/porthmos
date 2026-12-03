@@ -109,21 +109,25 @@ fn text_color(row: &SyncRow, palette: &Palette) -> Color {
     }
 }
 
-fn header<'a>(times: bool, palette: &Palette) -> Element<'a, Message> {
-    let dim = palette.fg_dim;
-    let mut line = row![
-        space().width(Length::Fixed(LEFT_WIDTH)),
-        cell(tr("reason"), Length::Fixed(REASON_WIDTH), dim),
-        cell(tr("path"), Length::Fill, dim),
-        cell(tr("size"), Length::Fixed(SIZE_WIDTH), dim),
-    ]
-    .spacing(GAP);
+fn header_titles(times: bool) -> Vec<String> {
+    let mut titles = vec![tr("Reason"), tr("Path"), tr("Size")];
     if times {
-        line = line.push(cell(tr("local"), Length::Fixed(TIME_WIDTH), dim)).push(cell(
-            tr("remote"),
-            Length::Fixed(TIME_WIDTH),
-            dim,
-        ));
+        titles.extend([tr("Local"), tr("Remote")]);
+    }
+    titles
+}
+
+fn header<'a>(times: bool, palette: &Palette) -> Element<'a, Message> {
+    let widths = [
+        Length::Fixed(REASON_WIDTH),
+        Length::Fill,
+        Length::Fixed(SIZE_WIDTH),
+        Length::Fixed(TIME_WIDTH),
+        Length::Fixed(TIME_WIDTH),
+    ];
+    let mut line = row![space().width(Length::Fixed(LEFT_WIDTH))].spacing(GAP);
+    for (title, width) in header_titles(times).into_iter().zip(widths) {
+        line = line.push(cell(title, width, palette.fg_dim));
     }
     line.push(space().width(Length::Fixed(EDGE))).into()
 }

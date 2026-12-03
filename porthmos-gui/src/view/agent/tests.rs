@@ -1,11 +1,14 @@
 use iced::keyboard::key::{Named, NativeCode, Physical};
 use iced::keyboard::{Key, Modifiers};
 use iced::widget::text_editor::{Binding, KeyPress, Status};
-use porthmos_core::{FailureKind, ProviderKind};
+use porthmos_core::{ApprovalAsk, ApprovalCard, CardText, FailureKind, ProviderKind};
 
-use super::{command_detail, command_text, composer_binding, provider_label, status_text};
-use crate::agent::ToolRow;
+use super::{
+    Block, command_detail, command_text, composer_binding, grouped, provider_label, shown_status, status_text,
+    steps_open, steps_title, suggestions,
+};
 use crate::agent::ToolStatus;
+use crate::agent::{Card, Entry, ToolRow};
 use crate::app::Message;
 use porthmos_core::{AgentMode, Approval};
 
@@ -171,4 +174,87 @@ fn a_command_row_shows_the_whole_command_how_it_was_approved_and_its_status() {
     assert_eq!(command_detail(&unknown).as_deref(), Some("Allow mode"));
     assert_eq!(status_text(unknown.status), "outcome unknown");
     assert_eq!(command_detail(&command_row(ToolStatus::Running, None, None, "ls")), None);
+}
+
+fn tool_entry(id: &str, command: Option<&str>, status: ToolStatus) -> Entry {
+    Entry::Tool(ToolRow {
+        id: id.to_string(),
+        name: if command.is_some() { "run_command" } else { "read_logs" }.to_string(),
+        arguments: "{}".to_string(),
+        command: command.map(str::to_string),
+        status,
+        exit: None,
+        approval: None,
+        output: None,
+        expanded: false,
+    })
+}
+
+fn rows(entries: &[Entry]) -> Vec<&ToolRow> {
+    entries.iter().filter_map(|entry| if let Entry::Tool(row) = entry { Some(row) } else { None }).collect()
+}
+
+fn asking_to_run(command: &str) -> Card {
+    let ask = ApprovalAsk::Run { command: CardText::new(command), caution: None, rememberable: false };
+    let approval = ApprovalCard { id: 1, connection: "web".into(), tool: "run_command".into(), production: false, ask };
+    Card { approval, waiting: 1, opened: false, shown_at: std::time::Instant::now(), alternate: false }
+}
+
+const DONE: ToolStatus = ToolStatus::Done { truncated: false };
+
+#[test]
+fn consecutive_tool_entries_make_one_steps_box() {
+    let entries = [
+        Entry::User("why".into()),
+        tool_entry("a", None, DONE),
+        tool_entry("b", None, DONE),
+        Entry::Answer("because".into()),
+    ];
+
+    assert_eq!(grouped(&entries), [Block::Message(0), Block::Steps(1..3), Block::Message(3)]);
+}
+
+#[test]
+fn a_message_between_tools_splits_the_boxes() {
+    let entries = [tool_entry("a", None, DONE), Entry::Answer("so".into()), tool_entry("b", None, DONE)];
+
+    assert_eq!(grouped(&entries), [Block::Steps(0..1), Block::Message(1), Block::Steps(2..3)]);
+}
+
+#[test]
+fn a_box_with_a_waiting_approval_is_never_collapsed() {
+    let held = [tool_entry("a", None, DONE), tool_entry("b", None, ToolStatus::Waiting)];
+    assert!(steps_open(&rows(&held), None, false));
+
+    let running = [tool_entry("a", Some("rm x"), ToolStatus::Running)];
+    let card = asking_to_run("rm x");
+    assert_eq!(shown_status(rows(&running)[0], Some(&card)), ToolStatus::Waiting);
+    assert!(steps_open(&rows(&running), Some(&card), false));
+    assert_eq!(shown_status(rows(&running)[0], None), ToolStatus::Running);
+    assert!(!steps_open(&rows(&running), None, false));
+    assert_eq!(shown_status(rows(&running)[0], Some(&asking_to_run("ls"))), ToolStatus::Running);
+}
+
+#[test]
+fn a_closed_box_says_what_it_holds_and_how_it_ended() {
+    let entries = [
+        tool_entry("a", None, DONE),
+        tool_entry("b", Some("df"), ToolStatus::Failed(FailureKind::TimedOut)),
+        tool_entry("c", Some("ls"), DONE),
+    ];
+
+    let title = steps_title(&rows(&entries), None);
+
+    assert!(title.contains("3 steps"), "{title}");
+    assert!(title.contains("2 commands"), "{title}");
+    assert!(title.contains(&status_text(ToolStatus::Failed(FailureKind::TimedOut))), "{title}");
+    assert!(steps_title(&rows(&entries[..1]), None).contains(&status_text(DONE)));
+}
+
+#[test]
+fn the_empty_panel_suggests_three_questions() {
+    let suggested = suggestions();
+
+    assert_eq!(suggested.len(), 3);
+    assert!(suggested.iter().all(|question| question.ends_with('?')), "{suggested:?}");
 }

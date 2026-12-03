@@ -1,19 +1,21 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use std::ops::Range;
+
 use iced::widget::text::Wrapping;
 use iced::widget::text_editor::{Binding, KeyPress, Status};
 use iced::widget::{button, column, container, pick_list, row, scrollable, space, text_editor, tooltip};
-use iced::{Element, Font, Length, alignment};
+use iced::{Border, Element, Font, Length, Padding, alignment};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionEntry;
-use porthmos_core::{AgentMode, Approval, EnvironmentTier, FailureKind, ProviderId, ProviderKind, i18n};
+use porthmos_core::{AgentMode, Approval, ApprovalAsk, EnvironmentTier, FailureKind, ProviderId, ProviderKind, i18n};
 
-use super::button::{Look, compact_button, flat, hinted, text_button};
+use super::button::{Look, compact_button, flat, hinted, round_button, text_button};
 use super::file_list::TEXT_SIZE;
-use super::spacing::{SM, XS};
+use super::spacing::{MD, SM, XS};
 use super::text_fit::{fit, multiline};
-use super::{bold_label, filled, hairline_across, label, wrapped_label};
-use crate::agent::{Conversation, Entry, Notice, ToolRow, ToolStatus};
+use super::{bold_label, filled, hairline_across, label, radius, wrapped_label};
+use crate::agent::{Card, Conversation, Entry, Notice, ToolRow, ToolStatus};
 use crate::app::{App, Message, PanelModel};
 use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE};
 use crate::sessions::Session;
@@ -143,6 +145,57 @@ pub fn provider_label(provider: &ProviderId) -> String {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Block {
+    Message(usize),
+    Steps(Range<usize>),
+}
+
+pub fn grouped(entries: &[Entry]) -> Vec<Block> {
+    let mut blocks: Vec<Block> = Vec::new();
+    for (index, entry) in entries.iter().enumerate() {
+        match (entry, blocks.last_mut()) {
+            (Entry::Tool(_), Some(Block::Steps(range))) => range.end = index + 1,
+            (Entry::Tool(_), _) => blocks.push(Block::Steps(index..index + 1)),
+            _ => blocks.push(Block::Message(index)),
+        }
+    }
+    blocks
+}
+
+pub fn shown_status(row: &ToolRow, card: Option<&Card>) -> ToolStatus {
+    let asked = card.is_some_and(|card| match &card.approval.ask {
+        ApprovalAsk::Run { command, .. } => {
+            card.approval.tool == row.name && row.command.as_deref().is_none_or(|own| own == command.as_str())
+        }
+        ApprovalAsk::Send { .. } => false,
+    });
+    if asked && row.status == ToolStatus::Running { ToolStatus::Waiting } else { row.status }
+}
+
+pub fn steps_open(rows: &[&ToolRow], card: Option<&Card>, toggled: bool) -> bool {
+    toggled || rows.iter().any(|row| shown_status(row, card) == ToolStatus::Waiting)
+}
+
+pub fn steps_title(rows: &[&ToolRow], card: Option<&Card>) -> String {
+    let statuses: Vec<ToolStatus> = rows.iter().map(|row| shown_status(row, card)).collect();
+    let busy = statuses.iter().find(|status| matches!(status, ToolStatus::Running | ToolStatus::Waiting));
+    let odd = statuses.iter().find(|status| !matches!(status, ToolStatus::Done { .. }));
+    let truncated = statuses.contains(&ToolStatus::Done { truncated: true });
+    let ended = *busy.or(odd).unwrap_or(&ToolStatus::Done { truncated });
+    let mut parts = vec![i18n::plural("gui.agent.steps", rows.len())];
+    let commands = rows.iter().filter(|row| row.command.is_some()).count();
+    if commands > 0 {
+        parts.push(i18n::plural("gui.agent.commands", commands));
+    }
+    parts.push(status_text(ended));
+    parts.join(" \u{b7} ")
+}
+
+pub fn suggestions() -> [String; 3] {
+    ["gui.agent.suggest.slow", "gui.agent.suggest.disk", "gui.agent.suggest.services"].map(i18n::text)
+}
+
 pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     let width = app.frame().agent;
     if width == 0.0 {
@@ -157,7 +210,6 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
         about = about.push(container(wrapped_label(warning, palette.err)).padding([XS, SM]));
     }
     if card.is_none() {
-        about = about.push(container(selector(app)).padding([XS, SM]));
         let sent_to =
             i18n::text_with("gui.agent.sent_to", &[("provider", &provider_label(&app.gui_settings().agent_provider))]);
         let mut disclosure = row![container(wrapped_label(sent_to, palette.fg_dim)).width(Length::Fill)].spacing(SM);
@@ -171,22 +223,35 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
         }
     }
     let mut tokens = column![];
-    if let Some((input, output)) = conversation.and_then(|conversation| conversation.usage) {
+    if let Some((input, output)) = conversation.and_then(|conversation| conversation.usage)
+        && card.is_none()
+    {
         let counts =
             i18n::text_with("gui.agent.tokens", &[("input", &input.to_string()), ("output", &output.to_string())]);
         tokens = tokens.push(container(label(counts, palette.fg_dim)).padding([XS, SM]));
     }
     let mut asking = column![];
     if let Some(shown) = card {
-        asking = asking.push(hairline_across(palette)).push(card::view(shown, app.window_size().height, palette));
+        let raised = container(card::view(shown, app.window_size().height, palette))
+            .width(Length::Fill)
+            .style(boxed(palette.surface, palette.line_strong));
+        asking = asking.push(container(raised).padding([XS, SM]));
     }
-    let mut content = column![header(app, conversation), about, stream(palette, conversation), tokens, asking];
-    if readiness.can_send() {
-        let running = conversation.is_some_and(|conversation| conversation.running);
-        content = content.push(hairline_across(palette)).push(composer(app, running));
-    }
+    let content = column![
+        header(app, conversation),
+        about,
+        stream(palette, conversation, readiness.can_send()),
+        tokens,
+        asking,
+        composer(app, readiness.can_send(), conversation.is_some_and(|conversation| conversation.running)),
+    ];
     let framed = container(content).padding(HAIRLINE).width(Length::Fixed(width)).height(Length::Fill);
     Some(framed.style(crate::view::panel_frame(palette)).into())
+}
+
+fn boxed<'a>(fill: iced::Color, edge: iced::Color) -> impl Fn(&iced::Theme) -> container::Style + 'a {
+    let border = Border { color: edge, width: HAIRLINE, radius: radius::CARD.into() };
+    move |_| container::Style { background: Some(fill.into()), border, ..container::Style::default() }
 }
 
 fn selector(app: &App) -> Element<'_, Message> {
@@ -244,9 +309,8 @@ fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'
     let close = compact_button("×", Some(Message::AgentToggled), palette);
     let title = bold_label(tr("Agent"), palette.fg_bright);
     let close = hinted(close, tr("Close"), tooltip::Position::Bottom, palette);
-    let line = row![title, container(mode_selector(app)).width(Length::Fill), new_chat, close]
-        .spacing(SM)
-        .align_y(alignment::Vertical::Center);
+    let line =
+        row![title, space().width(Length::Fill), new_chat, close].spacing(SM).align_y(alignment::Vertical::Center);
     container(line)
         .padding([0.0, SM])
         .width(Length::Fill)
@@ -256,24 +320,23 @@ fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'
         .into()
 }
 
-fn stream<'a>(palette: &Palette, conversation: Option<&'a Conversation>) -> Element<'a, Message> {
+fn stream<'a>(palette: &Palette, conversation: Option<&'a Conversation>, asks: bool) -> Element<'a, Message> {
     let entries = conversation.map_or(&[][..], |conversation| &conversation.entries);
-    let mut shown = column![].spacing(SM).padding(SM).width(Length::Fill);
-    for (index, entry) in entries.iter().enumerate() {
-        shown = shown.push(match entry {
-            Entry::User(text) => container(block(text, palette.fg_bright, Font::DEFAULT))
-                .padding(SM)
-                .width(Length::Fill)
-                .style(filled(palette.surface))
-                .into(),
-            Entry::Answer(text) => {
-                column![block(text, palette.fg, Font::DEFAULT), copy_button(index, palette)].spacing(XS).into()
-            }
-            Entry::Tool(row) => tool(palette, index, row),
-            Entry::Notice(notice) => notice_line(palette, notice),
-            Entry::Divider => {
-                column![hairline_across(palette), label(tr("New conversation"), palette.fg_dim)].spacing(XS).into()
-            }
+    let room = Padding { right: MD, ..Padding::from(SM) };
+    let mut shown = column![].spacing(SM).padding(room).width(Length::Fill);
+    if entries.is_empty() && asks {
+        for question in suggestions() {
+            let press = Message::AgentSuggestionChosen(question.clone());
+            let body = wrapped_label(question, palette.fg);
+            let offer =
+                button(body).padding(SM).width(Length::Fill).on_press(press).style(flat(palette, palette.fg, true));
+            shown = shown.push(container(offer).width(Length::Fill).style(boxed(palette.bg, palette.line)));
+        }
+    }
+    for part in grouped(entries) {
+        shown = shown.push(match part {
+            Block::Message(index) => message(palette, index, &entries[index]),
+            Block::Steps(range) => steps(palette, conversation, range),
         });
     }
     scrollable(shown)
@@ -282,6 +345,57 @@ fn stream<'a>(palette: &Palette, conversation: Option<&'a Conversation>) -> Elem
         .height(Length::Fill)
         .style(crate::view::scroll::style(palette))
         .into()
+}
+
+fn message<'a>(palette: &Palette, index: usize, entry: &'a Entry) -> Element<'a, Message> {
+    match entry {
+        Entry::User(text) => container(block(text, palette.fg_bright, Font::DEFAULT))
+            .padding(SM)
+            .width(Length::Fill)
+            .style(boxed(palette.surface, palette.surface))
+            .into(),
+        Entry::Answer(text) => {
+            column![block(text, palette.fg, Font::DEFAULT), copy_button(index, palette)].spacing(XS).into()
+        }
+        Entry::Tool(row) => tool(palette, index, row, row.status),
+        Entry::Notice(notice) => notice_line(palette, notice),
+        Entry::Divider => {
+            column![hairline_across(palette), label(tr("New conversation"), palette.fg_dim)].spacing(XS).into()
+        }
+    }
+}
+
+fn steps<'a>(palette: &Palette, conversation: Option<&'a Conversation>, range: Range<usize>) -> Element<'a, Message> {
+    let Some(conversation) = conversation else {
+        return space().into();
+    };
+    let card = conversation.card.as_ref();
+    let first = range.start;
+    let rows: Vec<(usize, &ToolRow)> = range
+        .filter_map(|index| match &conversation.entries[index] {
+            Entry::Tool(row) => Some((index, row)),
+            _ => None,
+        })
+        .collect();
+    let all: Vec<&ToolRow> = rows.iter().map(|(_, row)| *row).collect();
+    let toggled = all.first().is_some_and(|row| conversation.steps_toggled(&row.id));
+    let open = steps_open(&all, card, toggled);
+    let marker = if open { "▾" } else { "▸" };
+    let title = wrapped_label(steps_title(&all, card), palette.fg_muted);
+    let head = button(row![label(marker, palette.fg_muted), title].spacing(XS))
+        .padding(SM)
+        .width(Length::Fill)
+        .style(flat(palette, palette.fg, true))
+        .on_press(Message::AgentStepsToggled(first));
+    let mut shown = column![head];
+    if open {
+        for (index, row) in rows {
+            shown = shown
+                .push(hairline_across(palette))
+                .push(container(tool(palette, index, row, shown_status(row, card))).padding([XS, SM]));
+        }
+    }
+    container(shown).padding(HAIRLINE).width(Length::Fill).style(boxed(palette.bg, palette.line)).into()
 }
 
 fn block<'a>(content: &str, color: iced::Color, font: Font) -> Element<'a, Message> {
@@ -309,7 +423,7 @@ pub fn command_detail(entry: &ToolRow) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
 }
 
-fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow) -> Element<'a, Message> {
+fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow, status: ToolStatus) -> Element<'a, Message> {
     let marker = if entry.expanded { "▾" } else { "▸" };
     let command = command_text(entry);
     let summary = match command {
@@ -318,9 +432,8 @@ fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow) -> Element<'a, Mes
     };
     let line = row![
         label(marker, palette.fg_muted),
-        label(summary, palette.fg),
-        space().width(Length::Fill),
-        label(status_text(entry.status), palette.fg_muted),
+        container(label(summary, palette.fg)).width(Length::Fill).clip(true),
+        label(status_text(status), palette.fg_muted),
     ]
     .spacing(XS);
     let head = button(line)
@@ -360,26 +473,48 @@ fn notice_line<'a>(palette: &Palette, notice: &Notice) -> Element<'a, Message> {
     shown.into()
 }
 
-fn composer(app: &App, running: bool) -> Element<'_, Message> {
+fn composer(app: &App, asks: bool, running: bool) -> Element<'_, Message> {
     let palette = app.palette();
     let style = *palette;
     let draft = app.agent_draft();
-    let editor = text_editor(draft)
-        .placeholder(tr("Ask about this server"))
-        .on_action(Message::AgentComposer)
-        .key_binding(composer_binding)
-        .size(TEXT_SIZE)
-        .font(Font::DEFAULT)
-        .min_height(COMPOSER_MIN_HEIGHT)
-        .max_height(COMPOSER_MAX_HEIGHT)
-        .style(move |_, status| super::input::editor_face(&style, status));
-    let action = if running {
-        text_button(&tr("Stop"), Some(Message::AgentStopPressed), Look::Normal, palette)
-    } else {
-        let press = (!draft.text().trim().is_empty()).then_some(Message::AgentSendPressed);
-        text_button(&tr("Send"), press, Look::Primary, palette)
-    };
-    container(column![editor, row![space().width(Length::Fill), action]].spacing(SM)).padding(SM).into()
+    let mut card = column![].spacing(XS);
+    let mut pickers = row![mode_selector(app), space().width(Length::Fill)].align_y(alignment::Vertical::Center);
+    if asks {
+        let editor = text_editor(draft)
+            .id(App::agent_composer_id())
+            .placeholder(tr("Ask about this server"))
+            .on_action(Message::AgentComposer)
+            .key_binding(composer_binding)
+            .size(TEXT_SIZE)
+            .font(Font::DEFAULT)
+            .min_height(COMPOSER_MIN_HEIGHT)
+            .max_height(COMPOSER_MAX_HEIGHT)
+            .style(move |_, status| {
+                let mut face = super::input::editor_face(&style, status);
+                if !matches!(status, Status::Focused { .. }) {
+                    face.border.width = 0.0;
+                }
+                face.border.radius = radius::CONTROL.into();
+                face
+            });
+        card = card.push(editor);
+    }
+    card = card.push(container(selector(app)).width(Length::Fill).clip(true));
+    if asks {
+        let (glyph, press, hint) = if running {
+            ("\u{25a0}", Some(Message::AgentStopPressed), tr("Stop"))
+        } else {
+            let press = (!draft.text().trim().is_empty()).then_some(Message::AgentSendPressed);
+            ("\u{2191}", press, tr("Send"))
+        };
+        let action = round_button(glyph, press, palette);
+        pickers = pickers.push(hinted(action, hint, tooltip::Position::Top, palette));
+    }
+    let framed = container(card.push(pickers))
+        .padding(SM)
+        .width(Length::Fill)
+        .style(boxed(palette.surface, palette.line_strong));
+    container(framed).padding(SM).into()
 }
 
 #[cfg(test)]

@@ -6,6 +6,7 @@ use porthmos_core::i18n;
 use super::{App, Message};
 use crate::shortcuts::KeyPress;
 use crate::window_memory::WindowMemory;
+use crate::workspace::Workspace;
 
 impl App {
     pub fn with_main_window(mut self, id: window::Id) -> App {
@@ -57,6 +58,16 @@ impl App {
             return Task::none();
         }
         self.handle(Message::KeyPressed(press))
+    }
+
+    pub(in crate::app) fn captured_escape(&mut self, id: window::Id, press: KeyPress) -> Task<Message> {
+        let tool_view =
+            matches!(self.workspace, Workspace::Health(_) | Workspace::Logs | Workspace::Keys | Workspace::Snippets);
+        if tool_view && self.tool.is_none() && self.modals.is_empty() {
+            self.agent.escaped = false;
+            return Task::none();
+        }
+        self.window_key(id, press)
     }
 
     pub(in crate::app) fn window_sized(&mut self, id: window::Id, size: Size) -> Task<Message> {

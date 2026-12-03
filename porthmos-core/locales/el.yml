@@ -1166,7 +1166,32 @@ protocol:
     description: "aws, r2, minio, b2"
     limits_note: "χωρίς δικαιώματα ή συμβολικούς συνδέσμους · η μετονομασία είναι αντιγραφή + διαγραφή"
 gui:
+  search:
+    idle: "Πληκτρολογήστε όνομα για αναζήτηση στο %{root}"
+    searching: "Αναζήτηση…"
+    searching_found:
+      one: "Αναζήτηση… βρέθηκε %{count}"
+      other: "Αναζήτηση… βρέθηκαν %{count}"
+    truncated:
+      one: "Εμφανίζεται το πρώτο %{count} αποτέλεσμα· περιορίστε την αναζήτηση"
+      other: "Εμφανίζονται τα πρώτα %{count} αποτελέσματα· περιορίστε την αναζήτηση"
+    nothing: "Δεν βρέθηκε τίποτα"
+    found:
+      one: "Βρέθηκε %{count}"
+      other: "Βρέθηκαν %{count}"
+    failed: "Η αναζήτηση απέτυχε: %{error}"
+    top_folder: "(αρχικός φάκελος)"
   agent:
+    steps:
+      one: "%{count} βήμα"
+      other: "%{count} βήματα"
+    commands:
+      one: "%{count} εντολή"
+      other: "%{count} εντολές"
+    suggest:
+      slow: "Γιατί είναι αργός αυτός ο διακομιστής;"
+      disk: "Τι πιάνει χώρο στον δίσκο;"
+      services: "Ποιες υπηρεσίες έχουν αποτύχει;"
     unknown_connection: "Το Porthmos δεν έχει αποθηκευμένες ρυθμίσεις για αυτή τη σύνδεση, οπότε τίποτα δεν αποστέλλεται σε μοντέλο στο νέφος"
     model_context: "%{size} συμφραζόμενα"
     context_range: "Το μέγεθος συμφραζομένων πρέπει να είναι αριθμός από %{min} έως %{max}"
@@ -1392,6 +1417,7 @@ gui:
     empty: "Δεν υπάρχουν ακόμη μεταφορές."
     no_match: "Καμία μεταφορά δεν ταιριάζει."
   bookmarks:
+    connect_first: "Συνδεθείτε πρώτα στο %{host}"
     empty: "Δεν υπάρχουν ακόμη σελιδοδείκτες. Χρησιμοποιήστε την Προσθήκη σελιδοδείκτη σε αυτόν τον φάκελο."
   file:
     unreadable_target: "→ μη αναγνώσιμος στόχος"
@@ -1538,6 +1564,9 @@ mark:
   size_differs: "διαφορετικό μέγεθος"
   kind_differs: "αρχείο έναντι φακέλου"
 label:
+  Owner: "Ιδιοκτήτης"
+  Reason: "Αιτία"
+  Path: "Διαδρομή"
   Signed_in_until_Porthmos_quits_Using_your_ChatGPT_plan: "Συνδεδεμένοι μέχρι να κλείσει το Porthmos. Χρησιμοποιείται το πρόγραμμα ChatGPT σας"
   OpenAI_ChatGPT_account_: "OpenAI (λογαριασμός ChatGPT)"
   OpenAI_compatible_server: "Server συμβατός με OpenAI"
@@ -1694,11 +1723,7 @@ label:
   File_already_exists: "Το αρχείο υπάρχει ήδη"
   File_was_partly_copied_before: "Το αρχείο αντιγράφηκε μερικώς στο παρελθόν"
   Apply_to_the_rest_of_this_batch: "Εφαρμογή στις υπόλοιπες αυτής της ομάδας"
-  reason: "λόγος"
-  path: "διαδρομή"
-  size: "μέγεθος"
   local: "τοπικό"
-  remote: "απομακρυσμένο"
   Filter_rows: "Φίλτρο γραμμών"
   Tick_all: "Επιλογή όλων"
   Untick_all: "Αποεπιλογή όλων"
@@ -1848,7 +1873,6 @@ label:
   Start_folder: "Φάκελος εκκίνησης"
   Status: "Κατάσταση"
   yes: "ναι"
-  labels_only: "μόνο ετικέτες"
   Not_connected: "Χωρίς σύνδεση"
   Connecting: "Σύνδεση σε εξέλιξη"
   Connected: "Συνδεδεμένο"
@@ -1930,7 +1954,6 @@ label:
   Search_terminal: "Αναζήτηση στο τερματικό"
   Tunnels: "Σήραγγες"
   Show_tunnels: "Εμφάνιση σηράγγων"
-  Health: "Υγεία"
   Show_health: "Εμφάνιση υγείας"
   Services: "Υπηρεσίες"
   Show_services: "Εμφάνιση υπηρεσιών"
@@ -2049,7 +2072,6 @@ label:
   Seconds_between_refreshes_5_to_300_: "Δευτερόλεπτα ανάμεσα στις ανανεώσεις (5 έως 300)."
   seconds: "δευτερόλεπτα"
   Enter_a_whole_number_from_5_to_300_: "Εισάγετε έναν ακέραιο αριθμό από 5 έως 300."
-  Snippets: "Αποσπάσματα"
   Show_snippets: "Εμφάνιση αποσπασμάτων"
   New_snippet_: "Νέο απόσπασμα…"
   New_snippet: "Νέο απόσπασμα"
@@ -2081,7 +2103,6 @@ label:
   Fill_in_every_variable: "Συμπληρώστε κάθε μεταβλητή"
   None_of_the_chosen_connections_can_run_commands: "Καμία από τις επιλεγμένες συνδέσεις δεν εκτελεί εντολές"
   Save_a_connection_first: "Αποθηκεύστε πρώτα μια σύνδεση"
-  Keys: "Κλειδιά"
   Show_SSH_keys: "Εμφάνιση κλειδιών SSH"
   Generate_SSH_key_: "Δημιουργία κλειδιού SSH…"
   Generate_SSH_key: "Δημιουργία κλειδιού SSH"

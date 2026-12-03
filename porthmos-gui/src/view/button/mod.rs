@@ -23,6 +23,7 @@ pub enum Look {
 }
 
 const NAV_ITEM_HEIGHT: f32 = 30.0;
+const ROUND_SIZE: f32 = 28.0;
 const HOVER_LIFT: f32 = 0.07;
 const PRESS_LIFT: f32 = 0.13;
 const CHOSEN_TINT: f32 = 0.22;
@@ -175,6 +176,31 @@ pub fn hinted<'a>(
         container::Style { background: Some(Background::Color(surface)), border, ..container::Style::default() }
     });
     tooltip(body, tip, position).delay(TOOLTIP_DELAY).into()
+}
+
+pub fn round_face(palette: &Palette, enabled: bool, status: Status) -> button::Style {
+    let hovered = matches!(status, Status::Hovered | Status::Pressed);
+    let (fill, text_color, edge) = match (enabled, hovered) {
+        (false, _) => (palette.surface, palette.fg_dim, palette.line),
+        (true, false) => (palette.accent, palette.bg, palette.accent),
+        (true, true) => (palette.accent.scale_alpha(0.85), palette.bg, palette.accent),
+    };
+    button::Style {
+        background: Some(Background::Color(fill)),
+        text_color,
+        border: Border { color: edge, width: 1.0, radius: (ROUND_SIZE / 2.0).into() },
+        ..button::Style::default()
+    }
+}
+
+pub fn round_button<'a>(glyph: &'a str, press: Option<Message>, palette: &Palette) -> Element<'a, Message> {
+    let palette = *palette;
+    let enabled = press.is_some();
+    button_widget(container(text(glyph).size(15.0).font(Font::DEFAULT)).center(Length::Fixed(ROUND_SIZE)))
+        .padding(0)
+        .on_press_maybe(press)
+        .style(move |_, status| round_face(&palette, enabled, status))
+        .into()
 }
 
 pub fn text_button<'a>(title: &str, press: Option<Message>, look: Look, palette: &Palette) -> Element<'a, Message> {

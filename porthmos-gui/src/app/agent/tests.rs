@@ -1106,3 +1106,44 @@ fn the_new_card_button_obeys_the_arm_delay_and_no_key_presses_it() {
         "{sent:?}"
     );
 }
+
+#[test]
+fn a_suggestion_fills_the_composer_without_sending() {
+    let mut harness = ready(&["web"]);
+
+    harness.press(Message::AgentSuggestionChosen("What is using the disk?".to_string()));
+
+    assert_eq!(draft(&harness), "What is using the disk?");
+    assert!(harness.sent().is_empty());
+}
+
+#[test]
+fn a_steps_box_opens_and_closes_by_its_first_row() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "go");
+    let started = |id: &str| AgentEvent::ToolStarted {
+        id: id.to_string(),
+        name: "read_logs".to_string(),
+        arguments: serde_json::json!({}),
+    };
+    for id in ["a", "b"] {
+        harness.feed(Event::Agent { agent, event: started(id) });
+    }
+    let open = |harness: &Harness| harness.app.agent_conversations().get("web").unwrap().steps_toggled("a");
+
+    harness.press(Message::AgentStepsToggled(1));
+    assert!(open(&harness));
+    harness.press(Message::AgentStepsToggled(1));
+    assert!(!open(&harness));
+}
+
+#[test]
+fn a_suggestion_keeps_what_was_typed_and_moves_the_keys_to_the_composer() {
+    let mut harness = ready(&["web"]);
+
+    let units = harness.app.update(Message::AgentSuggestionChosen("What is using the disk?".to_string())).units();
+    assert_eq!(units, 1);
+
+    harness.press(Message::AgentSuggestionChosen("Which services have failed?".to_string()));
+    assert_eq!(draft(&harness), "What is using the disk?\nWhich services have failed?");
+}

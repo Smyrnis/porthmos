@@ -87,6 +87,7 @@ pub fn more_menu(app: &App) -> Element<'_, Message> {
         file: app.single_file(),
         sync: app.sync_possible(),
         reopen: !app.reopen_offer().is_empty(),
+        files: app.workspace().shows_files(),
     }) {
         let color = if enabled { palette.fg_bright } else { palette.fg_dim };
         let mut line = row![label(title, color), space().width(Length::Fill)].spacing(12);

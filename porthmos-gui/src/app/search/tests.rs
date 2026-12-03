@@ -1060,3 +1060,60 @@ fn escape_closes_a_tool_over_search_before_it_closes_search() {
     named(&mut harness, Named::Escape);
     assert_eq!(harness.app.workspace(), Workspace::Files);
 }
+
+fn opened_deep_result() -> Harness {
+    let mut harness = Harness::new();
+    open_search(&mut harness);
+    search(&mut harness, "a");
+    found(&mut harness, "/home/tester/deep/a1");
+    found(&mut harness, "/home/tester/deep/a2");
+    named(&mut harness, Named::ArrowDown);
+    named(&mut harness, Named::Enter);
+    harness.feed(Event::Listed {
+        location: Location::Local,
+        path: VfsPath::new("/home/tester/deep"),
+        entries: vec![hit("/home/tester/deep/a1"), hit("/home/tester/deep/a2")],
+    });
+    harness.sent();
+    harness
+}
+
+#[test]
+fn ctrl_f_after_opening_a_result_brings_the_list_back() {
+    let mut harness = opened_deep_result();
+
+    ctrl(&mut harness, "f");
+
+    let state = search_state(&harness);
+    assert_eq!((state.pattern(), state.results().len()), ("a", 2));
+    assert_eq!(state.selected().unwrap().name, "a2");
+    assert_eq!(state.status(), &SearchStatus::Done { truncated: true, unreadable: 0 });
+    assert!(harness.sent().is_empty());
+    named(&mut harness, Named::Escape);
+    ctrl(&mut harness, "f");
+    assert_eq!(search_state(&harness).pattern(), "");
+}
+
+#[test]
+fn a_search_from_another_folder_starts_clean() {
+    let mut harness = opened_deep_result();
+    named(&mut harness, Named::Backspace);
+    harness.feed(Event::Listed { location: Location::Local, path: VfsPath::new("/home/tester"), entries: Vec::new() });
+
+    ctrl(&mut harness, "f");
+
+    assert_eq!(search_state(&harness).pattern(), "");
+}
+
+#[test]
+fn a_disconnect_forgets_the_results_kept_for_that_server() {
+    let mut harness = remote_harness();
+    open_search(&mut harness);
+    search(&mut harness, "a");
+    found(&mut harness, "/srv/sub/a.txt");
+    named(&mut harness, Named::Enter);
+
+    harness.feed(Event::Disconnected { session: 1, name: "alpha".to_string() });
+
+    assert!(harness.app.keeps_search().is_none());
+}

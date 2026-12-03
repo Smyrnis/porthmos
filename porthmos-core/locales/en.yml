@@ -1166,7 +1166,32 @@ protocol:
     description: "aws, r2, minio, b2"
     limits_note: "no permissions or symlinks · rename is copy + delete"
 gui:
+  search:
+    idle: "Type a name to search under %{root}"
+    searching: "Searching…"
+    searching_found:
+      one: "Searching… %{count} found"
+      other: "Searching… %{count} found"
+    truncated:
+      one: "Showing the first %{count} match; narrow the search"
+      other: "Showing the first %{count} matches; narrow the search"
+    nothing: "Nothing found"
+    found:
+      one: "%{count} found"
+      other: "%{count} found"
+    failed: "Search failed: %{error}"
+    top_folder: "(top folder)"
   agent:
+    steps:
+      one: "%{count} step"
+      other: "%{count} steps"
+    commands:
+      one: "%{count} command"
+      other: "%{count} commands"
+    suggest:
+      slow: "Why is this server slow?"
+      disk: "What is using the disk?"
+      services: "Which services have failed?"
     unknown_connection: "Porthmos has no saved settings for this connection, so nothing is sent to a cloud model"
     model_context: "%{size} context"
     context_range: "The context size must be a number from %{min} to %{max}"
@@ -1392,6 +1417,7 @@ gui:
     empty: "No transfers yet."
     no_match: "No transfers match."
   bookmarks:
+    connect_first: "Connect to %{host} first"
     empty: "No bookmarks yet. Use Bookmark this folder."
   file:
     unreadable_target: "→ unreadable target"
@@ -1538,6 +1564,9 @@ mark:
   size_differs: "size differs"
   kind_differs: "file vs folder"
 label:
+  Owner: "Owner"
+  Reason: "Reason"
+  Path: "Path"
   Signed_in_until_Porthmos_quits_Using_your_ChatGPT_plan: "Signed in until Porthmos quits. Using your ChatGPT plan"
   OpenAI_ChatGPT_account_: "OpenAI (ChatGPT account)"
   OpenAI_compatible_server: "OpenAI-compatible server"
@@ -1694,11 +1723,7 @@ label:
   File_already_exists: "File already exists"
   File_was_partly_copied_before: "File was partly copied before"
   Apply_to_the_rest_of_this_batch: "Apply to the rest of this batch"
-  reason: "reason"
-  path: "path"
-  size: "size"
   local: "local"
-  remote: "remote"
   Filter_rows: "Filter rows"
   Tick_all: "Tick all"
   Untick_all: "Untick all"
@@ -1848,7 +1873,6 @@ label:
   Start_folder: "Start folder"
   Status: "Status"
   yes: "yes"
-  labels_only: "labels only"
   Not_connected: "Not connected"
   Connecting: "Connecting"
   Connected: "Connected"
@@ -1930,7 +1954,6 @@ label:
   Search_terminal: "Search terminal"
   Tunnels: "Tunnels"
   Show_tunnels: "Show tunnels"
-  Health: "Health"
   Show_health: "Show health"
   Services: "Services"
   Show_services: "Show services"
@@ -2049,7 +2072,6 @@ label:
   Seconds_between_refreshes_5_to_300_: "Seconds between refreshes (5 to 300)."
   seconds: "seconds"
   Enter_a_whole_number_from_5_to_300_: "Enter a whole number from 5 to 300."
-  Snippets: "Snippets"
   Show_snippets: "Show snippets"
   New_snippet_: "New snippet…"
   New_snippet: "New snippet"
@@ -2081,7 +2103,6 @@ label:
   Fill_in_every_variable: "Fill in every variable"
   None_of_the_chosen_connections_can_run_commands: "None of the chosen connections can run commands"
   Save_a_connection_first: "Save a connection first"
-  Keys: "Keys"
   Show_SSH_keys: "Show SSH keys"
   Generate_SSH_key_: "Generate SSH key…"
   Generate_SSH_key: "Generate SSH key"

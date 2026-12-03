@@ -14,6 +14,7 @@ use crate::palette::{Entry, Group, PaletteState, Target};
 use crate::shortcuts::{self, Action, KeyPress};
 use crate::tools::Tool;
 use crate::view::tools::list_height;
+use crate::workspace::Workspace;
 
 type Available = fn(&App) -> bool;
 
@@ -114,7 +115,7 @@ impl App {
     pub(in crate::app) fn palette_entries(&self) -> Vec<Entry> {
         let mut entries = Vec::new();
         for (action, available) in COMMANDS {
-            if available(self) {
+            if available(self) && (self.workspace.shows_files() || !action.needs_files()) {
                 entries.push(Entry {
                     group: Group::Commands,
                     label: action.title().to_string(),
@@ -203,6 +204,7 @@ impl App {
         if !self.show_location(location) {
             return Task::none();
         }
+        self.show_view(Workspace::Files);
         let side = self.active;
         let Some(pane) = self.side_mut(side) else {
             return Task::none();

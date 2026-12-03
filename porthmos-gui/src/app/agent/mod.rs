@@ -62,6 +62,10 @@ impl App {
         Id::new("agent-stream")
     }
 
+    pub fn agent_composer_id() -> Id {
+        Id::new("agent-composer")
+    }
+
     pub fn agent_card_body_id() -> Id {
         Id::new("agent-card-body")
     }
@@ -305,6 +309,12 @@ impl App {
                     self.agent.conversations.toggle_row(&name, &id);
                 }
             }
+            Message::AgentStepsToggled(index) => {
+                if let Some(name) = self.agent_name().map(str::to_string) {
+                    self.agent.conversations.toggle_steps(&name, index);
+                }
+            }
+            Message::AgentSuggestionChosen(question) => return self.suggest_to_agent(question),
             Message::AgentCopyPressed(index) => {
                 return self.agent_copy_text(index).map_or_else(Task::none, iced::clipboard::write);
             }
@@ -337,6 +347,20 @@ impl App {
             self.drawer.focused = false;
         }
         self.agent.drafts.entry(name).or_default().perform(edit);
+    }
+
+    fn suggest_to_agent(&mut self, question: String) -> Task<Message> {
+        let Some(name) = self.agent_name().map(str::to_string) else {
+            return Task::none();
+        };
+        let typed = self.agent_draft().text().trim_end().to_string();
+        let text = if typed.is_empty() { question } else { format!("{typed}\n{question}") };
+        let mut draft = Content::with_text(&text);
+        draft.perform(Edit::Move(Motion::DocumentEnd));
+        self.agent.drafts.insert(name, draft);
+        self.dismiss_inline_editors();
+        self.drawer.focused = false;
+        operation::focus(Self::agent_composer_id())
     }
 
     fn answer_agent_card(&mut self, answer: CardAnswer) {

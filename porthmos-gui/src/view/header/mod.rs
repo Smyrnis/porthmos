@@ -53,18 +53,12 @@ pub fn columns<'a>(side: PanelSide, panel: &Panel, shown: Columns, palette: &Pal
     }
     if shown.modified {
         let left = alignment::Horizontal::Left;
-        line = line.push(sortable(
-            side,
-            panel,
-            SortKey::Modified,
-            "  Modified",
-            Length::Fixed(MODIFIED_WIDTH),
-            left,
-            palette,
-        ));
+        let title = format!("  {}", tr("Modified"));
+        let width = Length::Fixed(MODIFIED_WIDTH);
+        line = line.push(sortable(side, panel, SortKey::Modified, &title, width, left, palette));
     }
     if shown.owner {
-        line = line.push(plain("  Owner", OWNER_WIDTH, palette));
+        line = line.push(plain(&format!("  {}", tr("Owner")), OWNER_WIDTH, palette));
     }
     container(line.push(space().width(Length::Fixed(PADDING))))
         .width(Length::Fill)

@@ -835,3 +835,20 @@ fn connecting_from_the_side_list_leaves_search() {
         assert!(harness.sent().contains(&Command::Connect { profile: "web".to_string() }));
     }
 }
+
+#[test]
+fn a_connection_that_comes_up_leaves_the_keyboard_where_the_user_put_it() {
+    let up = || Message::Core(Event::Connected { session: 7, name: "beta".to_string(), shell_available: false });
+    let mut already_on_files = Harness::new();
+    feed_profiles(&mut already_on_files, &["beta"]);
+    let untouched = already_on_files.app.update(up()).units();
+
+    let mut harness = Harness::new();
+    feed_profiles(&mut harness, &["beta"]);
+    open_manager(&mut harness);
+    harness.press(Message::ManagerRowPressed(0));
+
+    assert_eq!(harness.app.update(Message::ManagerConnect).units(), 1);
+    assert_eq!(harness.app.update(up()).units(), untouched);
+    assert!(!harness.app.manager_open());
+}

@@ -115,6 +115,7 @@ pub enum Message {
     CloseRequested,
     WindowCloseRequested(window::Id),
     WindowKey(window::Id, KeyPress),
+    CapturedEscape(window::Id, KeyPress),
     WindowSized(window::Id, Size),
     WindowMoved(window::Id, Point),
     WindowSizeSettled(window::Id, Size, bool),
@@ -166,6 +167,8 @@ pub enum Message {
     AgentStopPressed,
     AgentNewChatPressed,
     AgentRowToggled(String),
+    AgentStepsToggled(usize),
+    AgentSuggestionChosen(String),
     AgentCopyPressed(usize),
     AgentCardAnswered(porthmos_core::CardAnswer),
     AgentCardOpened,
@@ -487,6 +490,7 @@ pub struct App {
     tool: Option<Tool>,
     tool_scroll: f32,
     search: Option<SearchState>,
+    kept_search: Option<(SearchState, VfsPath)>,
     search_scroll: f32,
     search_preview_scroll: f32,
     sync_view: SyncView,
@@ -588,6 +592,7 @@ impl App {
             tool: None,
             tool_scroll: 0.0,
             search: None,
+            kept_search: None,
             search_scroll: 0.0,
             search_preview_scroll: 0.0,
             sync_view: SyncView::default(),
@@ -862,6 +867,9 @@ impl App {
     }
 
     fn desktop_hint(&self, count: usize) -> Option<DragHint> {
+        if !self.workspace.shows_files() {
+            return None;
+        }
         let target = self.pointer.and_then(|at| self.hit_at(at)).map(|hit| self.target_of(hit));
         if let Some(refused) = target.and_then(|target| drop_in_refusal(target.as_ref())) {
             return Some(DragHint { glyph: "✕", text: refused.message(), refused: true });
@@ -1017,6 +1025,7 @@ impl App {
                     self.active = PanelSide::Remote;
                 }
                 self.sessions.set_shell_available(session, shell_available);
+                self.palette_profiles_changed();
             }
             Event::ShellReady { invocation, .. } => self.shell_ready(invocation),
             Event::TerminalOpened { id, stream, .. } => self.terminal_opened(id, stream),
@@ -1036,6 +1045,7 @@ impl App {
                 self.terminal_session_ended(session);
                 self.agent.conversations.disconnected(session);
                 self.sessions.remove(session);
+                self.palette_profiles_changed();
                 self.context_menu = None;
                 if self.sessions.is_empty() {
                     self.active = PanelSide::Local;
@@ -1048,6 +1058,7 @@ impl App {
                 if let Some(session) = self.sessions.by_id_mut(session) {
                     session.healthy = healthy;
                 }
+                self.palette_profiles_changed();
             }
             Event::SessionCapabilities { session, preserves_times, embedded_shell, can_exec } => {
                 if let Some(session) = self.sessions.by_id_mut(session) {
@@ -1320,6 +1331,8 @@ impl App {
         let prompt_before = self.prompt_version;
         let workspace_before = self.workspace;
         let tool_before = self.tool_version;
+        let connecting_before = self.manager_connecting.clone();
+        let from_core = matches!(message, Message::Core(_));
         let task = self.handle(message);
         self.report_active_connection();
         self.sync_monitor();
@@ -1339,14 +1352,19 @@ impl App {
             }
         };
         self.show_next_conflict();
-        let left_a_page = workspace_before != Workspace::Files
+        let started_connecting = self.manager_connecting.is_some() && self.manager_connecting != connecting_before;
+        let left_a_page = !from_core
+            && workspace_before != Workspace::Files
             && self.workspace != workspace_before
             && self.workspace != Workspace::Search
             && self.tool.is_none()
             && self.modals.is_empty()
             && !self.history_has_keys();
-        let task =
-            if left_a_page { Task::batch([task, operation::focus(iced::widget::Id::new("nothing"))]) } else { task };
+        let task = if left_a_page || started_connecting {
+            Task::batch([task, operation::focus(iced::widget::Id::new("nothing"))])
+        } else {
+            task
+        };
         let task = if self.prompt_version == prompt_before {
             task
         } else {
@@ -1391,6 +1409,7 @@ impl App {
             Message::CloseRequested => return self.request_close(),
             Message::WindowCloseRequested(id) => return self.window_close_requested(id),
             Message::WindowKey(id, press) => return self.window_key(id, press),
+            Message::CapturedEscape(id, press) => return self.captured_escape(id, press),
             Message::WindowSized(id, size) => return self.window_sized(id, size),
             Message::WindowMoved(id, position) => return self.window_moved(id, position),
             Message::WindowSizeSettled(id, size, maximized) => self.window_size_settled(id, size, maximized),
@@ -1858,6 +1877,8 @@ impl App {
             | Message::AgentStopPressed
             | Message::AgentNewChatPressed
             | Message::AgentRowToggled(_)
+            | Message::AgentStepsToggled(_)
+            | Message::AgentSuggestionChosen(_)
             | Message::AgentCopyPressed(_)
             | Message::AgentCardAnswered(_)
             | Message::AgentCardOpened
@@ -2844,7 +2865,11 @@ impl App {
                 }) if status == event::Status::Ignored || key == keyboard::Key::Named(keyboard::key::Named::Escape) => {
                     let text = text.map(|text| text.to_string());
                     let key = crate::shortcuts::latinized(key, physical_key, modifiers);
-                    Some(Message::WindowKey(window, KeyPress { key, modified_key, modifiers, text }))
+                    let press = KeyPress { key, modified_key, modifiers, text };
+                    Some(match status {
+                        event::Status::Ignored => Message::WindowKey(window, press),
+                        event::Status::Captured => Message::CapturedEscape(window, press),
+                    })
                 }
                 _ => None,
             }),

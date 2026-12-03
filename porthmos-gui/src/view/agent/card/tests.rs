@@ -81,8 +81,8 @@ fn a_result_is_shown_as_its_first_lines_until_it_is_opened() {
 
 #[test]
 fn a_short_window_scrolls_the_card_body_so_its_buttons_stay_on_screen() {
-    assert_eq!(super::body_height(700.0), 400.0);
-    assert_eq!(super::body_height(600.0), 300.0);
+    assert_eq!(super::body_height(700.0), 370.0);
+    assert_eq!(super::body_height(600.0), 270.0);
     assert_eq!(super::body_height(320.0), 80.0);
 }
 

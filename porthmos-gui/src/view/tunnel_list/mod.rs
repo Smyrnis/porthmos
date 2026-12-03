@@ -6,7 +6,7 @@ use porthmos_core::{TunnelInfo, TunnelStatus};
 
 use super::button::{Look, compact_button, hinted, text_button};
 use super::text_fit::fit;
-use super::{bold_label, label};
+use super::{bold_label, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::theme::Palette;
 use crate::tunnels_view::{rate_text, row_path_text, total_text};
@@ -147,7 +147,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .width(Length::Fill);
     let rows = &app.tunnels().rows;
     let body: Element<Message> = if rows.is_empty() {
-        container(label(i18n::text("gui.tunnels.empty"), palette.fg_dim))
+        container(wrapped_label(i18n::text("gui.tunnels.empty"), palette.fg_dim).center())
+            .padding([0.0, MD])
             .width(Length::Fill)
             .height(Length::Fill)
             .center_x(Length::Fill)

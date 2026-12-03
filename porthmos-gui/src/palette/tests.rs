@@ -189,3 +189,19 @@ fn replacing_the_entries_keeps_the_query_and_ranks_the_new_list() {
     assert_eq!(state.hits().iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Connect gamma"]);
     assert_eq!(state.selected(), 0);
 }
+
+#[test]
+fn replaced_entries_keep_the_selected_one() {
+    let mut state = PaletteState::new(vec![host("Connect alpha", "alpha"), host("Connect beta", "beta")]);
+    state.move_selection(1);
+
+    state.replace_entries(vec![
+        host("Connect aaa", "aaa"),
+        host("Connect alpha", "alpha"),
+        host("Connect beta", "beta"),
+    ]);
+
+    assert_eq!(state.selected_entry().unwrap().target, Target::Connect("beta".to_string()));
+    state.replace_entries(vec![host("Connect aaa", "aaa")]);
+    assert_eq!(state.selected(), 0);
+}

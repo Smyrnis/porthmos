@@ -645,3 +645,37 @@ fn a_connected_host_is_offered_disconnect_but_not_connect() {
 
     assert_eq!(harness.sent(), [Command::Disconnect { session: 1 }]);
 }
+
+#[test]
+fn a_connection_that_comes_up_while_the_palette_is_open_is_no_longer_offered() {
+    let mut harness = Harness::new();
+    harness.feed(Event::Profiles(vec![profile("alpha")]));
+    open(&mut harness);
+    typed(&mut harness, "@");
+
+    connect(&mut harness, 1, "alpha", false);
+    assert_eq!(labels(&harness), ["Disconnect alpha"]);
+
+    harness.feed(Event::SessionHealth { session: 1, healthy: false });
+    assert!(labels(&harness).contains(&"Connect alpha".to_string()));
+
+    harness.feed(Event::Disconnected { session: 1, name: "alpha".to_string() });
+    assert_eq!(labels(&harness), ["Connect alpha"]);
+}
+
+#[test]
+fn outside_files_the_palette_offers_no_file_command_and_a_file_result_goes_to_files() {
+    let mut harness = Harness::new();
+    let start = harness.start_folder();
+    list_local(&mut harness, vec![file(&start, "notes.txt")]);
+    harness.app.set_workspace(crate::workspace::Workspace::Logs);
+
+    open(&mut harness);
+    let offered = labels(&harness);
+    assert!(!offered.contains(&Action::Refresh.title()), "{offered:?}");
+    assert!(offered.contains(&Action::Search.title()), "{offered:?}");
+
+    typed(&mut harness, "#notes");
+    named(&mut harness, Named::Enter);
+    assert_eq!(harness.app.workspace(), crate::workspace::Workspace::Files);
+}

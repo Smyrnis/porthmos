@@ -43,6 +43,11 @@ impl App {
         self.frame().workspace.size()
     }
 
+    #[cfg(test)]
+    pub fn keeps_search(&self) -> Option<&SearchState> {
+        self.kept_search.as_ref().map(|(state, _)| state)
+    }
+
     pub fn search_place(&self) -> String {
         match self.search.as_ref().map(SearchState::location) {
             Some(Location::Session(id)) => {
@@ -60,14 +65,27 @@ impl App {
     }
 
     pub(in crate::app) fn open_search(&mut self) -> Task<Message> {
+        let mut reveal = Task::none();
         if self.workspace != Workspace::Search {
-            let Some(state) = self.new_search() else {
+            let Some(fresh) = self.new_search() else {
                 return Task::none();
             };
+            let kept = self
+                .kept_search
+                .take()
+                .filter(|(state, folder)| state.location() == fresh.location() && fresh.root() == folder);
             self.set_workspace(Workspace::Search);
-            self.search = Some(state);
+            match kept {
+                Some((mut state, _)) => {
+                    state.set_preview_enabled(self.gui_settings.search_preview);
+                    self.search = Some(state);
+                    self.sync_search_preview();
+                    reveal = self.reveal_search_selection();
+                }
+                None => self.search = Some(fresh),
+            }
         }
-        operation::focus(App::search_input_id())
+        Task::batch([operation::focus(App::search_input_id()), reveal])
     }
 
     pub(in crate::app) fn cancel_search_work(&mut self) {
@@ -112,6 +130,9 @@ impl App {
     }
 
     pub(in crate::app) fn close_search_on(&mut self, location: Location) {
+        if self.kept_search.as_ref().is_some_and(|(state, _)| state.location() == location) {
+            self.kept_search = None;
+        }
         if self.search.as_ref().is_some_and(|state| state.location() == location) {
             self.close_search();
         }
@@ -180,6 +201,11 @@ impl App {
         let location = state.location();
         let parent = result_parent(&entry);
         if self.show_location(location) {
+            self.cancel_search_work();
+            if let Some(mut state) = self.search.take() {
+                state.finished(true, 0);
+                self.kept_search = Some((state, parent.clone()));
+            }
             self.set_workspace(Workspace::Files);
             self.reveal(location, parent, entry.path);
         }

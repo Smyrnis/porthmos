@@ -71,8 +71,11 @@ impl PaletteState {
     }
 
     pub fn replace_entries(&mut self, entries: Vec<Entry>) {
+        let chosen = self.selected_entry().map(|entry| entry.target.clone());
         self.entries = entries;
         self.refresh();
+        let kept = self.hits.iter().position(|index| Some(&self.entries[*index].target) == chosen.as_ref());
+        self.selected = kept.unwrap_or(0);
     }
 
     pub fn hits(&self) -> Vec<&Entry> {

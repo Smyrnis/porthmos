@@ -3,6 +3,7 @@ use iced::keyboard;
 use iced::widget::{Id, operation};
 use porthmos_core::config::bookmarks::Bookmark;
 use porthmos_core::history::HistoryEntry;
+use porthmos_core::i18n;
 use porthmos_core::preview::PreviewSlot;
 use porthmos_core::{Command, Location, Severity};
 
@@ -228,7 +229,7 @@ impl App {
             Goto::Local(path) => (Location::Local, path),
             Goto::Session { id, path } => (Location::Session(id), path),
             Goto::NotConnected(host) => {
-                self.push_notice(Severity::Warning, format!("Connect to {host} first"));
+                self.push_notice(Severity::Warning, i18n::text_with("gui.bookmarks.connect_first", &[("host", &host)]));
                 return false;
             }
         };

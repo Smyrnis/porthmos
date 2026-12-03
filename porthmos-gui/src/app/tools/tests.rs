@@ -638,3 +638,15 @@ fn function_keys_that_do_not_act_on_files_still_work_in_history() {
 
     assert_eq!(harness.app.bottom_view(), Some(DrawerView::Terminals));
 }
+
+#[test]
+fn the_notice_for_a_bookmark_on_a_closed_server_comes_from_the_translations() {
+    let mut harness = Harness::new();
+    feed_bookmarks(&mut harness, vec![marked("Web", "/var/www", Some("beta"))]);
+    ctrl(&mut harness, "b");
+
+    harness.press(Message::BookmarkRowActivated(0));
+
+    let expected = porthmos_core::i18n::text_with("gui.bookmarks.connect_first", &[("host", "beta")]);
+    assert_eq!(harness.app.notices().last().unwrap().message, expected.as_str());
+}

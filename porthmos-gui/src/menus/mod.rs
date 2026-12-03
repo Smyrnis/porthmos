@@ -57,6 +57,7 @@ pub struct MoreState {
     pub file: bool,
     pub sync: bool,
     pub reopen: bool,
+    pub files: bool,
 }
 
 pub fn more_items(state: MoreState) -> Vec<(MoreItem, String, bool)> {
@@ -75,6 +76,12 @@ pub fn more_items(state: MoreState) -> Vec<(MoreItem, String, bool)> {
         (MoreItem::Reopen, tr("Reopen last connections"), state.reopen),
         (MoreItem::CheckForUpdates, tr("Check for updates"), true),
     ]
+    .into_iter()
+    .map(|(item, title, enabled)| {
+        let reachable = state.files || !item.action().is_some_and(Action::needs_files);
+        (item, title, enabled && reachable)
+    })
+    .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
