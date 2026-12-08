@@ -96,6 +96,7 @@ impl Engine {
         let renamed_from = original.filter(|old| *old != profile.name);
         if let Some(old) = &renamed_from {
             self.tunnels_connection_renamed(old, &profile.name);
+            self.conversations_renamed(old, &profile.name);
         }
         let saved_before = preserve_from.map(|entry| entry.in_keyring).unwrap_or_default();
         let secret_keys: Vec<&str> =
@@ -153,6 +154,7 @@ impl Engine {
                     Ok(()) => {
                         if !self.names_a_live_connection(from) {
                             self.merge_last_used(from, to);
+                            self.conversations_renamed(from, to);
                         }
                         if !saved.is_empty() {
                             self.move_ssh_password(from, to, saved);
@@ -175,6 +177,7 @@ impl Engine {
         }
         if !self.names_a_live_connection(name) {
             self.forget_last_used(name);
+            self.conversations_forgotten(name);
         }
         self.list_profiles();
         self.drop_ssh_password(name, saved, false);
@@ -201,6 +204,7 @@ impl Engine {
         }
         self.forget_last_used(name);
         self.tunnels_connection_deleted(name);
+        self.conversations_forgotten(name);
         self.book.resume_folders.remove(name);
         self.list_profiles();
         self.forget_profile_secrets(name.to_string(), saved);

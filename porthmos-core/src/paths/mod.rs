@@ -84,6 +84,10 @@ impl Paths {
         self.config_dir.join("known_certificates.toml")
     }
 
+    pub fn conversations_dir(&self) -> PathBuf {
+        self.state_dir.join("conversations")
+    }
+
     pub fn bookmarks_file(&self) -> PathBuf {
         self.config_dir.join("bookmarks.toml")
     }

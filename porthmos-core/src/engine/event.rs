@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 
+use crate::conversations::{ConversationInfo, SavedStep};
 use porthmos_keys::{authorized::Entry as AuthorizedEntry, local::LocalKey};
 use porthmos_monitor::{
     ContainerDetails, ContainerRef, ContainersSnapshot, ResourceDetails, ResourceKind, ResourceList, ResourceRef,
@@ -223,6 +224,10 @@ pub enum Event {
     ToolFinished { call: RunId, outcome: Result<ToolReply, Message> },
     Tools(Vec<ToolListing>),
     Agent { agent: AgentId, event: AgentEvent },
+    Conversations { connection: String, list: Vec<ConversationInfo> },
+    ConversationOpened { agent: AgentId, connection: String, steps: Vec<SavedStep> },
+    ConversationDeleted { agent: AgentId },
+    AgentContextDropped { agent: AgentId },
     AgentRefused { agent: AgentId, message: Message, needs_settings: bool },
     AgentFailed { agent: AgentId, message: Message },
     AgentInputRedacted { agent: AgentId, count: usize },

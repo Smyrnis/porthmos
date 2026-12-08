@@ -346,7 +346,7 @@ fn the_agent_settings_warnings_exist_in_english_and_greek_with_the_same_placehol
     }
 }
 
-const AGENT_KEYS: [&str; 35] = [
+const AGENT_KEYS: [&str; 37] = [
     "agent.context_small",
     "agent.local_needed",
     "agent.model_unchecked",
@@ -382,6 +382,8 @@ const AGENT_KEYS: [&str; 35] = [
     "agent.finish.timed_out",
     "agent.finish.tools_unavailable",
     "agent.finish.repeated_failure",
+    "agent.not_saved",
+    "agent.conversation_gone",
 ];
 
 #[test]

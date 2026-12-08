@@ -30,6 +30,7 @@ use super::{
 use crate::{
     Location, Message, Severity,
     config::MIN_CONTEXT_WINDOW,
+    conversations::Destination,
     engine::{AgentId, CardAnswer, CardId, Engine, Event, Internal, SessionId, SignInUrl, report::Reporter},
     i18n,
     secrets::Secrets,
@@ -61,14 +62,6 @@ impl RegistrationStore for KeyringSignIn {
             }
         }
     }
-}
-
-#[derive(PartialEq, Eq)]
-struct Destination {
-    provider: ProviderId,
-    address: Option<String>,
-    locality: Locality,
-    remote_model: bool,
 }
 
 pub(crate) struct AgentRun {
@@ -132,6 +125,9 @@ struct Bound {
     cards: Cards,
     remembered: HashSet<String>,
     commands: HashSet<String>,
+    connection: String,
+    saved: Option<String>,
+    restored: bool,
 }
 
 impl Bound {
@@ -334,6 +330,7 @@ impl Engine {
         let generation = self.next_agent_generation();
         let (provider, provider_epoch) = (plan.provider.clone(), plan.provider_epoch);
         let account = self.provider_account(&provider).unwrap_or_default();
+        let connection = plan.connection.clone();
         let bound = self.agent_run.agents.entry(agent).or_insert(Bound {
             session,
             generation,
@@ -346,6 +343,9 @@ impl Engine {
             cards: Cards::default(),
             remembered: HashSet::new(),
             commands: HashSet::new(),
+            connection,
+            saved: None,
+            restored: false,
         });
         let (endpoint, model) = (plan.endpoint.clone(), plan.config.model.clone());
         bound.generation = generation;
@@ -433,9 +433,9 @@ impl Engine {
             return self.emit(Event::AgentFailed { agent, message: failure_text(provider_kind, error).into() });
         }
         let destination = Destination {
-            provider: plan.provider.clone(),
+            provider: plan.provider.to_string(),
             address: plan.endpoint.as_ref().map(|endpoint| endpoint.address.as_str().to_string()),
-            locality: prepared.provider.locality(),
+            local: prepared.provider.locality() == Locality::Local,
             remote_model: matches!(&prepared.model, Some(Ok(found)) if found.remote),
         };
         let (provider_id, provider) = (plan.provider, prepared.provider);
@@ -466,6 +466,10 @@ impl Engine {
         let history = if unmoved { bound.history.clone() } else { Vec::new() };
         if !unmoved {
             bound.remembered.clear();
+            bound.saved = None;
+            if std::mem::take(&mut bound.restored) {
+                self.emit(Event::AgentContextDropped { agent });
+            }
         }
         let started = Agent::new(audited, tools, gate, config)
             .with_messages(history)
@@ -503,19 +507,20 @@ impl Engine {
             AgentEvent::ToolFinished { id, .. } => bound.commands.remove(id).then_some(bound.session),
             _ => None,
         };
-        match event {
-            AgentEvent::Failed(error) => {
-                bound.settle();
-                let message = failure_text(bound.provider.kind(), &error).into();
-                self.emit(Event::AgentFailed { agent, message });
-            }
-            event => {
-                if matches!(event, AgentEvent::Finished(_)) {
-                    bound.settle();
-                }
-                self.emit(Event::Agent { agent, event });
-            }
+        let ended = matches!(event, AgentEvent::Failed(_) | AgentEvent::Finished(_));
+        if ended {
+            bound.settle();
         }
+        let event = match event {
+            AgentEvent::Failed(error) => {
+                Event::AgentFailed { agent, message: failure_text(bound.provider.kind(), &error).into() }
+            }
+            event => Event::Agent { agent, event },
+        };
+        if ended {
+            self.keep_agent(agent);
+        }
+        self.emit(event);
         if let Some(session) = relist {
             self.emit(Event::LocationChanged { location: Location::Session(session) });
         }
@@ -529,7 +534,15 @@ impl Engine {
         discard_cards(&self.events, agent, bound);
         bound.settle();
         if !was_idle {
+            self.keep_agent(agent);
             self.agent_cancelled(agent);
+        }
+    }
+
+    fn keep_agent(&mut self, agent: AgentId) {
+        if let Some(mut bound) = self.agent_run.agents.remove(&agent) {
+            self.keep_conversation(&mut bound);
+            self.agent_run.agents.insert(agent, bound);
         }
     }
 
@@ -560,6 +573,8 @@ impl Engine {
             bound.agent = None;
             bound.history.clear();
             bound.remembered.clear();
+            bound.saved = None;
+            bound.restored = false;
         } else {
             self.agent_refused(agent, refusal("agent.busy"));
         }
@@ -584,6 +599,8 @@ impl Engine {
             }
             discard_cards(&self.events, agent, &mut removed);
             if running {
+                removed.settle();
+                self.keep_conversation(&mut removed);
                 self.agent_cancelled(agent);
             }
         }
@@ -727,5 +744,6 @@ impl Engine {
     }
 }
 
+mod saved;
 #[cfg(test)]
 mod tests;

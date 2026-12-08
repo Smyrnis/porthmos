@@ -7,7 +7,7 @@ use futures_util::Stream;
 
 use crate::{ErrorKind, ProviderError, TurnEvent, TurnRequest};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Deserialize, serde::Serialize)]
 pub enum ProviderKind {
     Anthropic,
     OpenAi,

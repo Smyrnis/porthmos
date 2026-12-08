@@ -1,12 +1,14 @@
+use serde::{Deserialize, Serialize};
+
 use crate::ProviderKind;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Role {
     User,
     Assistant,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Block {
     Text(String),
     ToolUse { id: String, name: String, arguments: serde_json::Value },
@@ -31,7 +33,7 @@ impl std::fmt::Debug for Block {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Message {
     pub role: Role,
     pub content: Vec<Block>,

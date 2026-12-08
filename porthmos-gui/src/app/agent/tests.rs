@@ -1147,3 +1147,60 @@ fn a_suggestion_keeps_what_was_typed_and_moves_the_keys_to_the_composer() {
     harness.press(Message::AgentSuggestionChosen("Which services have failed?".to_string()));
     assert_eq!(draft(&harness), "What is using the disk?\nWhich services have failed?");
 }
+
+fn saved_info(id: &str) -> porthmos_core::conversations::ConversationInfo {
+    porthmos_core::conversations::ConversationInfo {
+        id: id.to_string(),
+        title: "why is it slow".to_string(),
+        updated: Default::default(),
+    }
+}
+
+#[test]
+fn a_saved_conversation_is_listed_opened_and_carried_on() {
+    use porthmos_core::conversations::SavedStep;
+
+    let mut harness = ready(&["web"]);
+    let (old, ..) = send(&mut harness, "go");
+    event(&mut harness, old, AgentEvent::Finished(porthmos_core::FinishReason::Answered));
+
+    harness.press(Message::AgentSavedPressed);
+    assert!(matches!(harness.sent().as_slice(), [Command::ListConversations { connection }] if connection == "web"));
+    harness.feed(porthmos_core::Event::Conversations { connection: "web".into(), list: vec![saved_info("1-1")] });
+    assert_eq!(harness.app.agent_saved().and_then(|saved| saved.list.as_ref()).map(Vec::len), Some(1));
+
+    harness.press(Message::AgentSavedChosen("1-1".into()));
+    let sent = harness.sent();
+    let [Command::OpenConversation { agent, session: 1, id }] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    let (agent, id) = (*agent, id.clone());
+    assert_eq!(id, "1-1");
+    assert_ne!(agent, old);
+    harness.feed(porthmos_core::Event::ConversationOpened {
+        agent,
+        connection: "web".into(),
+        steps: vec![SavedStep::User("why".into()), SavedStep::Answer("because".into())],
+    });
+
+    assert!(matches!(harness.sent().as_slice(), [Command::AgentReset { agent: replaced }] if *replaced == old));
+    assert!(harness.app.agent_saved().is_none());
+    assert_eq!(harness.app.agent_copy_text(1).as_deref(), Some("because"));
+    let (carried, ..) = send(&mut harness, "and now?");
+    assert_eq!(carried, agent);
+    assert_eq!(harness.app.agent_conversations().get("web").unwrap().entries.len(), 3);
+}
+
+#[test]
+fn deleting_a_saved_conversation_asks_first() {
+    let mut harness = ready(&["web"]);
+    harness.press(Message::AgentSavedPressed);
+    harness.sent();
+    harness.feed(porthmos_core::Event::Conversations { connection: "web".into(), list: vec![saved_info("1-1")] });
+
+    harness.press(Message::AgentSavedDeletePressed("1-1".into()));
+    assert!(harness.sent().is_empty());
+    harness.press(Message::ModalAccepted);
+
+    assert!(matches!(harness.sent().as_slice(), [Command::DeleteConversation { id, .. }] if id == "1-1"));
+}

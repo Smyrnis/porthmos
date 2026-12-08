@@ -1,6 +1,7 @@
 pub mod config;
 mod connection_state;
 pub mod connections_tree;
+pub mod conversations;
 pub mod delete_prompt;
 pub mod diff;
 pub mod edit;

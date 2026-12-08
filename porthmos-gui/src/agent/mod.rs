@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
+use porthmos_core::conversations::SavedStep;
 use porthmos_core::{
     AgentEvent, AgentId, AgentMode, Approval, ApprovalAsk, ApprovalCard, CardAnswer, CardId, FailureKind, FinishReason,
     ReleasedText, SessionId, ToolOutcome, i18n,
@@ -16,6 +17,7 @@ pub struct Conversations {
     by_name: HashMap<String, Conversation>,
     modes: HashMap<String, (SessionId, AgentMode)>,
     last_agent: AgentId,
+    opening: HashMap<AgentId, (String, SessionId)>,
 }
 
 #[derive(Debug)]
@@ -107,6 +109,33 @@ pub struct Notice {
     pub text: String,
     pub is_error: bool,
     pub open_settings: bool,
+}
+
+fn restored(step: SavedStep) -> Entry {
+    match step {
+        SavedStep::User(text) => Entry::User(text),
+        SavedStep::Answer(text) => Entry::Answer(text),
+        SavedStep::Tool { id, name, arguments, output, failed } => {
+            let status = match &output {
+                _ if failed => ToolStatus::Failed(FailureKind::Failed),
+                Some(_) => ToolStatus::Done { truncated: false },
+                None => ToolStatus::Stopped,
+            };
+            Entry::Tool(ToolRow {
+                command: (name == COMMAND_TOOL)
+                    .then(|| arguments.get("command")?.as_str().map(str::to_string))
+                    .flatten(),
+                arguments: arguments.to_string(),
+                id,
+                name,
+                status,
+                exit: None,
+                approval: None,
+                output: output.filter(|_| !failed),
+                expanded: false,
+            })
+        }
+    }
 }
 
 fn asks_to_run(approval: &ApprovalCard) -> bool {
@@ -392,6 +421,48 @@ impl Conversations {
         }
         self.modes.remove(name);
         self.by_name.remove(name).map(|conversation| conversation.agent)
+    }
+
+    pub fn open_saved(&mut self, name: &str, session: SessionId) -> Option<AgentId> {
+        if self.by_name.get(name).is_some_and(|conversation| conversation.running) {
+            return None;
+        }
+        self.last_agent += 1;
+        self.opening.insert(self.last_agent, (name.to_string(), session));
+        Some(self.last_agent)
+    }
+
+    pub fn opened(&mut self, agent: AgentId, steps: Vec<SavedStep>) -> Option<AgentId> {
+        let (name, session) = self.opening.remove(&agent)?;
+        if self.by_name.get(&name).is_some_and(|conversation| conversation.running) {
+            return None;
+        }
+        let conversation = Conversation {
+            entries: steps.into_iter().map(restored).collect(),
+            running: false,
+            usage: None,
+            card: None,
+            answered: None,
+            agent,
+            session,
+            stale: false,
+            unsent_command: false,
+            open_steps: HashSet::new(),
+        };
+        self.by_name.insert(name, conversation).map(|replaced| replaced.agent)
+    }
+
+    pub fn deleted(&mut self, agent: AgentId) {
+        self.by_name.retain(|_, conversation| conversation.agent != agent || conversation.running);
+    }
+
+    pub fn context_dropped(&mut self, agent: AgentId) {
+        if let Some((_, conversation)) = self.running(agent) {
+            let sent = conversation.entries.iter().rposition(|entry| matches!(entry, Entry::User(_)));
+            let notice =
+                Notice { text: i18n::text("gui.agent.context_dropped"), is_error: false, open_settings: false };
+            conversation.entries.insert(sent.unwrap_or(conversation.entries.len()), Entry::Notice(notice));
+        }
     }
 
     pub fn get(&self, name: &str) -> Option<&Conversation> {

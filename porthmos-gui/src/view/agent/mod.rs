@@ -2,6 +2,8 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use std::ops::Range;
 
+use chrono::Local;
+
 use iced::widget::text::Wrapping;
 use iced::widget::text_editor::{Binding, KeyPress, Status};
 use iced::widget::{button, column, container, pick_list, row, scrollable, space, text_editor, tooltip};
@@ -12,11 +14,12 @@ use porthmos_core::{AgentMode, Approval, ApprovalAsk, EnvironmentTier, FailureKi
 
 use super::button::{Look, compact_button, flat, hinted, round_button, text_button};
 use super::file_list::TEXT_SIZE;
+use super::format;
 use super::spacing::{MD, SM, XS};
 use super::text_fit::{fit, multiline};
 use super::{bold_label, filled, hairline_across, label, radius, wrapped_label};
 use crate::agent::{Card, Conversation, Entry, Notice, ToolRow, ToolStatus};
-use crate::app::{App, Message, PanelModel};
+use crate::app::{App, Message, PanelModel, SavedList};
 use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE};
 use crate::sessions::Session;
 use crate::shortcuts;
@@ -28,6 +31,7 @@ const COMPOSER_MIN_HEIGHT: f32 = 52.0;
 const COMPOSER_MAX_HEIGHT: f32 = 128.0;
 const TOOL_SUMMARY_CELLS: usize = 34;
 const END_SLACK: f32 = 1.0;
+const SAVED_TITLE_CELLS: usize = 34;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readiness {
@@ -240,7 +244,10 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     let content = column![
         header(app, conversation),
         about,
-        stream(palette, conversation, readiness.can_send()),
+        match app.agent_saved() {
+            Some(saved) => saved_list(palette, saved),
+            None => stream(palette, conversation, readiness.can_send()),
+        },
         tokens,
         asking,
         composer(app, readiness.can_send(), conversation.is_some_and(|conversation| conversation.running)),
@@ -306,11 +313,14 @@ fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'
     let palette = app.palette();
     let can_reset = conversation.is_some_and(|conversation| !conversation.running);
     let new_chat = compact_button(&tr("New chat"), can_reset.then_some(Message::AgentNewChatPressed), palette);
+    let listable = app.agent_name().is_some() && conversation.is_none_or(|conversation| !conversation.running);
+    let saved = compact_button(&tr("Saved"), listable.then_some(Message::AgentSavedPressed), palette);
     let close = compact_button("×", Some(Message::AgentToggled), palette);
     let title = bold_label(tr("Agent"), palette.fg_bright);
     let close = hinted(close, tr("Close"), tooltip::Position::Bottom, palette);
-    let line =
-        row![title, space().width(Length::Fill), new_chat, close].spacing(SM).align_y(alignment::Vertical::Center);
+    let line = row![title, space().width(Length::Fill), saved, new_chat, close]
+        .spacing(SM)
+        .align_y(alignment::Vertical::Center);
     container(line)
         .padding([0.0, SM])
         .width(Length::Fill)
@@ -318,6 +328,31 @@ fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'
         .align_y(alignment::Vertical::Center)
         .clip(true)
         .into()
+}
+
+fn saved_list<'a>(palette: &Palette, saved: &SavedList) -> Element<'a, Message> {
+    let room = Padding { right: MD, ..Padding::from(SM) };
+    let mut shown = column![wrapped_label(i18n::text("gui.agent.saved_note"), palette.fg_dim)]
+        .spacing(SM)
+        .padding(room)
+        .width(Length::Fill);
+    if saved.list.as_ref().is_some_and(Vec::is_empty) {
+        shown = shown.push(wrapped_label(i18n::text("gui.agent.saved_empty"), palette.fg_muted));
+    }
+    for info in saved.list.iter().flatten() {
+        let when = format::modified(u64::try_from(info.updated.timestamp()).ok(), &Local);
+        let body = column![label(fit(&info.title, SAVED_TITLE_CELLS), palette.fg), label(when, palette.fg_dim)];
+        let open = button(body)
+            .padding(SM)
+            .width(Length::Fill)
+            .on_press(Message::AgentSavedChosen(info.id.clone()))
+            .style(flat(palette, palette.fg, true));
+        let delete = compact_button("×", Some(Message::AgentSavedDeletePressed(info.id.clone())), palette);
+        let delete = hinted(delete, tr("Delete"), tooltip::Position::Left, palette);
+        let line = row![open, delete].spacing(XS).align_y(alignment::Vertical::Center);
+        shown = shown.push(container(line).width(Length::Fill).style(boxed(palette.bg, palette.line)));
+    }
+    scrollable(shown).height(Length::Fill).style(crate::view::scroll::style(palette)).into()
 }
 
 fn stream<'a>(palette: &Palette, conversation: Option<&'a Conversation>, asks: bool) -> Element<'a, Message> {

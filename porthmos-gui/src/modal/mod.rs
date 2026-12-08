@@ -155,6 +155,11 @@ pub enum Modal {
     ConfirmDeleteSnippet {
         name: String,
     },
+    ConfirmDeleteConversation {
+        connection: String,
+        id: String,
+        title: String,
+    },
     ConfirmDeleteTunnel {
         key: TunnelKey,
     },
@@ -207,6 +212,7 @@ impl Modal {
                 | Modal::ConfirmQuit { .. }
                 | Modal::ConfirmDeleteTunnel { .. }
                 | Modal::ConfirmDeleteSnippet { .. }
+                | Modal::ConfirmDeleteConversation { .. }
                 | Modal::ConfirmRemoveKey { .. }
                 | Modal::ConfirmSignal { .. }
                 | Modal::ConfirmServiceAction { .. }

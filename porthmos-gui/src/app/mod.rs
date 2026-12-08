@@ -166,6 +166,9 @@ pub enum Message {
     AgentSendPressed,
     AgentStopPressed,
     AgentNewChatPressed,
+    AgentSavedPressed,
+    AgentSavedChosen(String),
+    AgentSavedDeletePressed(String),
     AgentRowToggled(String),
     AgentStepsToggled(usize),
     AgentSuggestionChosen(String),
@@ -1165,6 +1168,10 @@ impl App {
             Event::AgentInputRedacted { agent, count } => self.agent.conversations.redacted(agent, count),
             Event::AgentApproval { agent, card, waiting } => self.agent.conversations.approval(agent, card, waiting),
             Event::AgentApprovalExpired { agent } => self.agent.conversations.expired(agent),
+            Event::Conversations { connection, list } => self.conversations_listed(&connection, list),
+            Event::ConversationOpened { agent, steps, .. } => self.conversation_opened(agent, steps),
+            Event::ConversationDeleted { agent } => self.agent.conversations.deleted(agent),
+            Event::AgentContextDropped { agent } => self.agent.conversations.context_dropped(agent),
             Event::Providers(statuses) => self.providers_arrived(&statuses),
             Event::Models { provider, request, outcome, needs_key } => {
                 self.models_arrived(provider, request, outcome, needs_key)
@@ -1898,6 +1905,9 @@ impl App {
             | Message::AgentSendPressed
             | Message::AgentStopPressed
             | Message::AgentNewChatPressed
+            | Message::AgentSavedPressed
+            | Message::AgentSavedChosen(_)
+            | Message::AgentSavedDeletePressed(_)
             | Message::AgentRowToggled(_)
             | Message::AgentStepsToggled(_)
             | Message::AgentSuggestionChosen(_)
@@ -2330,6 +2340,9 @@ impl App {
                 self.core.send(Command::AddBookmark { label: text.trim().to_string(), location, path });
             }
             (true, Modal::ConfirmClearHistory) => self.core.send(Command::ClearHistory),
+            (true, Modal::ConfirmDeleteConversation { connection, id, .. }) => {
+                self.core.send(Command::DeleteConversation { connection, id })
+            }
             (true, Modal::ConfirmDisconnect { session, .. }) => self.core.send(Command::Disconnect { session }),
             (true, Modal::OpenLink { target }) => self.open_link(target),
             (true, Modal::ConfirmPaste { terminal, text }) => self.write_paste(terminal, text),
@@ -2940,7 +2953,7 @@ impl App {
 }
 
 mod agent;
-pub use agent::PanelModel;
+pub use agent::{PanelModel, SavedList};
 mod compare;
 mod connections;
 mod containers;

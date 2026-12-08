@@ -32,6 +32,7 @@ use crate::{
 };
 
 const AGENT: AgentId = 7;
+const REOPENED: AgentId = AGENT + 1;
 const FILE_TEXT: &str = "line one of the notes\n";
 const FILE_PATH: &str = "/srv/app/notes.txt";
 const ANTHROPIC_ACCOUNT: &str = "provider:anthropic";
@@ -133,8 +134,8 @@ fn send_in(t: &mut TestEngine, session: SessionId, text: &str, mode: AgentMode) 
 
 fn ends(event: &Event) -> bool {
     match event {
-        Event::Agent { agent, event: AgentEvent::Finished(_) } => *agent == AGENT,
-        Event::AgentFailed { agent, .. } | Event::AgentRefused { agent, .. } => *agent == AGENT,
+        Event::Agent { agent, event: AgentEvent::Finished(_) } => [AGENT, REOPENED].contains(agent),
+        Event::AgentFailed { agent, .. } | Event::AgentRefused { agent, .. } => [AGENT, REOPENED].contains(agent),
         _ => false,
     }
 }
@@ -2523,4 +2524,99 @@ async fn a_finished_command_asks_for_the_connection_to_be_listed_again() {
     let events = until_done(&mut rig.t).await;
 
     assert_eq!(relisted(&events, rig.session), 1);
+}
+
+fn saved_ids(t: &TestEngine) -> Vec<String> {
+    let list = crate::conversations::list(&t.engine.host.paths.conversations_dir(), "box");
+    list.into_iter().map(|info| info.id).collect()
+}
+
+fn open(t: &mut TestEngine, agent: u64, session: SessionId, id: &str) -> Vec<Event> {
+    t.engine.handle_command(Command::OpenConversation { agent, session, id: id.to_string() });
+    t.drain()
+}
+
+fn sent_texts(request: &porthmos_provider::TurnRequest) -> Vec<String> {
+    request
+        .messages
+        .iter()
+        .flat_map(|message| &message.content)
+        .filter_map(|block| match block {
+            Block::Text(text) => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_finished_conversation_is_saved_redacted_and_can_be_carried_on() {
+    let mut rig = rig(vec![answer("first answer"), answer("second answer")]);
+    let token = github_token();
+    send(&mut rig.t, rig.session, &format!("my token is {token}"));
+    until_done(&mut rig.t).await;
+    let ids = saved_ids(&rig.t);
+    assert_eq!(ids.len(), 1);
+    let file = rig.t.engine.host.paths.conversations_dir().join(&ids[0]).with_extension("json");
+    let bytes = std::fs::read_to_string(file).unwrap();
+    assert!(bytes.contains("first answer"));
+    assert!(!bytes.contains(&token) && !bytes.contains(&provider_key()), "a secret was saved");
+
+    rig.t.engine.handle_command(Command::AgentReset { agent: AGENT });
+    let events = open(&mut rig.t, REOPENED, rig.session, &ids[0]);
+    assert!(events.iter().any(|event| matches!(event, Event::ConversationOpened { steps, .. } if steps.len() == 2)));
+
+    let command = Command::AgentSend {
+        agent: REOPENED,
+        session: rig.session,
+        text: "and now?".to_string(),
+        mode: AgentMode::Auto,
+    };
+    rig.t.engine.handle_command(command);
+    until_done(&mut rig.t).await;
+
+    let second = sent_texts(&rig.provider.requests()[1]);
+    assert!(second.contains(&"first answer".to_string()), "{second:?}");
+    assert!(second.contains(&"and now?".to_string()), "{second:?}");
+    assert_eq!(saved_ids(&rig.t), ids);
+}
+
+#[tokio::test]
+async fn a_conversation_from_another_destination_is_not_sent_again() {
+    let mut rig = rig(vec![answer("kept private"), answer("fresh")]);
+    send(&mut rig.t, rig.session, "hello");
+    until_done(&mut rig.t).await;
+    let id = saved_ids(&rig.t).remove(0);
+    let dir = rig.t.engine.host.paths.conversations_dir();
+    let mut saved = crate::conversations::load(&dir, "box", &id).unwrap();
+    saved.destination.provider = "openai".to_string();
+    crate::conversations::save(&dir, &id, &saved).unwrap();
+    rig.t.engine.handle_command(Command::AgentReset { agent: AGENT });
+    open(&mut rig.t, REOPENED, rig.session, &id);
+
+    let command =
+        Command::AgentSend { agent: REOPENED, session: rig.session, text: "again".to_string(), mode: AgentMode::Auto };
+    rig.t.engine.handle_command(command);
+    let mut events = until_done(&mut rig.t).await;
+    rig.t.settle().await;
+    events.extend(rig.t.drain());
+
+    assert!(events.iter().any(|event| matches!(event, Event::AgentContextDropped { .. })), "{events:?}");
+    assert_eq!(sent_texts(&rig.provider.requests()[1]), ["again"]);
+    assert_eq!(saved_ids(&rig.t).len(), 2);
+}
+
+#[tokio::test]
+async fn deleting_the_open_conversation_ends_it_and_it_does_not_come_back() {
+    let mut rig = rig(vec![answer("bye")]);
+    send(&mut rig.t, rig.session, "hello");
+    until_done(&mut rig.t).await;
+    let id = saved_ids(&rig.t).remove(0);
+
+    rig.t.engine.handle_command(Command::DeleteConversation { connection: "box".to_string(), id: id.clone() });
+    let events = rig.t.drain();
+
+    assert!(events.iter().any(|event| matches!(event, Event::ConversationDeleted { agent: AGENT })), "{events:?}");
+    assert!(saved_ids(&rig.t).is_empty());
+    let gone = open(&mut rig.t, REOPENED, rig.session, &id);
+    assert!(!gone.iter().any(|event| matches!(event, Event::ConversationOpened { .. })));
 }

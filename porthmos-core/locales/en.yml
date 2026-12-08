@@ -656,6 +656,8 @@ chatgpt:
   rejected: "OpenAI refused the sign-in (%{reason}). Try again"
   revoke_failed: "Signed out here, but OpenAI did not confirm it. Remove Porthmos in ChatGPT settings"
 agent:
+  not_saved: "The conversation couldn't be saved: %{reason}"
+  conversation_gone: "That conversation is no longer saved"
   local_needed: "This connection only allows a local model. For %{provider}, use an address on this computer and tick \"Models run on this computer\" in Settings"
   remote_model: "This connection only allows a local model, and %{model} runs on another computer"
   model_unchecked: "This connection only allows a local model, and %{model} could not be checked: %{reason}"
@@ -1214,6 +1216,10 @@ gui:
     failed: "Search failed: %{error}"
     top_folder: "(top folder)"
   agent:
+    saved_note: "Conversations are saved on this computer. Opening one sends it to the model again with your next message."
+    saved_empty: "No saved conversations for this connection yet."
+    delete_question: "Delete the conversation \"%{title}\"? This can't be undone."
+    context_dropped: "The agent can't remember what is above, because the model service is different. Your message starts a new conversation."
     steps:
       one: "%{count} step"
       other: "%{count} steps"
@@ -1612,6 +1618,8 @@ mark:
   size_differs: "size differs"
   kind_differs: "file vs folder"
 label:
+  Saved: "Saved"
+  Delete_conversation: "Delete conversation"
   Owner: "Owner"
   Reason: "Reason"
   Path: "Path"

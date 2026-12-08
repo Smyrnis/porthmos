@@ -5,6 +5,7 @@ use iced::Task;
 use iced::widget::Id;
 use iced::widget::operation::{self, RelativeOffset};
 use iced::widget::text_editor::{Action as Edit, Content, Motion};
+use porthmos_core::conversations::{ConversationInfo, SavedStep};
 use porthmos_core::{
     AgentId, AgentMode, CardAnswer, CardId, Command, ModelInfo, ProviderId, ProviderKind, RequestId, Severity,
     default_agent_model, i18n,
@@ -12,6 +13,7 @@ use porthmos_core::{
 
 use super::{App, Message};
 use crate::agent::{Conversations, Entry};
+use crate::modal::Modal;
 use crate::settings_view::{ChatGptSignIn, ModelList, PROVIDERS};
 use crate::shortcuts::{self, Action};
 use crate::view::agent::{Readiness, provider_label, readiness};
@@ -41,6 +43,11 @@ impl std::fmt::Display for PanelModel {
 
 const MODEL_CELLS: usize = 28;
 
+pub struct SavedList {
+    pub connection: String,
+    pub list: Option<Vec<ConversationInfo>>,
+}
+
 #[derive(Default)]
 pub struct AgentPanel {
     open: bool,
@@ -55,6 +62,7 @@ pub struct AgentPanel {
     shown: Option<String>,
     shown_card: Option<CardId>,
     blank: Content,
+    saved: Option<SavedList>,
 }
 
 impl App {
@@ -199,6 +207,53 @@ impl App {
         self.agent.models.insert(provider, list);
     }
 
+    pub fn agent_saved(&self) -> Option<&SavedList> {
+        self.agent.saved.as_ref().filter(|saved| self.agent_name() == Some(saved.connection.as_str()))
+    }
+
+    fn toggle_saved(&mut self) {
+        if self.agent_saved().is_some() {
+            self.agent.saved = None;
+        } else if let Some(connection) = self.agent_name().map(str::to_string) {
+            self.agent.saved = Some(SavedList { connection: connection.clone(), list: None });
+            self.core.send(Command::ListConversations { connection });
+        }
+    }
+
+    pub(in crate::app) fn conversations_listed(&mut self, connection: &str, list: Vec<ConversationInfo>) {
+        if let Some(saved) = self.agent.saved.as_mut().filter(|saved| saved.connection == connection) {
+            saved.list = Some(list);
+        }
+    }
+
+    fn open_saved(&mut self, id: String) {
+        let Some((session, name)) = self.sessions.active().map(|session| (session.id, session.name.clone())) else {
+            return;
+        };
+        if let Some(agent) = self.agent.conversations.open_saved(&name, session) {
+            self.core.send(Command::OpenConversation { agent, session, id });
+        }
+    }
+
+    pub(in crate::app) fn conversation_opened(&mut self, agent: AgentId, steps: Vec<SavedStep>) {
+        if let Some(replaced) = self.agent.conversations.opened(agent, steps) {
+            self.core.send(Command::AgentReset { agent: replaced });
+        }
+        self.agent.saved = None;
+        self.agent.shown = None;
+    }
+
+    fn ask_to_delete_saved(&mut self, id: String) {
+        let Some(saved) = self.agent_saved() else {
+            return;
+        };
+        let Some(info) = saved.list.iter().flatten().find(|info| info.id == id) else {
+            return;
+        };
+        let (connection, title) = (saved.connection.clone(), info.title.clone());
+        self.modals.push(Modal::ConfirmDeleteConversation { connection, id, title });
+    }
+
     pub fn agent_conversations(&self) -> &Conversations {
         &self.agent.conversations
     }
@@ -290,7 +345,11 @@ impl App {
                     self.core.send(Command::AgentCancel { agent });
                 }
             }
+            Message::AgentSavedPressed => self.toggle_saved(),
+            Message::AgentSavedChosen(id) => self.open_saved(id),
+            Message::AgentSavedDeletePressed(id) => self.ask_to_delete_saved(id),
             Message::AgentNewChatPressed => {
+                self.agent.saved = None;
                 let Some(name) = self.agent_name().map(str::to_string) else {
                     return Task::none();
                 };
@@ -388,6 +447,7 @@ impl App {
         };
         self.agent.drafts.remove(&name);
         self.agent.shown = None;
+        self.agent.saved = None;
         self.core.send(Command::AgentSend { agent, session, text, mode });
     }
 }

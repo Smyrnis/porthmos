@@ -380,6 +380,17 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             ),
             cautious_buttons(&tr("Remove"), &tr("Cancel"), palette),
         ),
+        Modal::ConfirmDeleteConversation { title, .. } => (
+            tr("Delete conversation"),
+            body_text(
+                porthmos_core::i18n::text_with(
+                    "gui.agent.delete_question",
+                    &[("title", &crate::view::text_fit::fit(title, 60))],
+                ),
+                palette,
+            ),
+            cautious_buttons(&tr("Delete"), &tr("Cancel"), palette),
+        ),
         Modal::ConfirmDeleteSnippet { name } => (
             tr("Delete snippet"),
             body_text(
