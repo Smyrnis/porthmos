@@ -5,13 +5,23 @@ use porthmos_provider::ProviderId;
 use porthmos_vfs::async_trait;
 use tokio::sync::{mpsc::UnboundedSender, oneshot};
 
-use crate::engine::{AgentId, ApprovalAsk, ApprovalCard, CardAnswer, CardId, CardText, Internal};
+use crate::engine::{AgentId, ApprovalAsk, ApprovalCard, CardAnswer, CardId, CardText, Internal, RunsAs};
 
 pub(crate) const CARD_EXPIRY: Duration = Duration::from_secs(20 * 60);
 
 pub(crate) enum Body {
-    Run { command: CardText, caution: Option<Caution>, rememberable: bool },
-    Send { text: CardText, truncated: bool },
+    Run {
+        command: CardText,
+        caution: Option<Caution>,
+        rememberable: bool,
+        privilege: RunsAs,
+        verify: Option<CardText>,
+        undo: Option<CardText>,
+    },
+    Send {
+        text: CardText,
+        truncated: bool,
+    },
 }
 
 pub(crate) struct Question {
@@ -28,13 +38,25 @@ pub(crate) struct Approver {
     generation: u64,
     connection: String,
     production: bool,
+    user: String,
+}
+
+fn runs_as(user: &str, elevated: bool, caution: Option<Caution>) -> RunsAs {
+    match user {
+        _ if elevated => RunsAs::Elevated,
+        "root" => RunsAs::Root,
+        "" => RunsAs::Unknown,
+        _ if caution == Some(Caution::Unreadable) => RunsAs::Unknown,
+        user => RunsAs::User(user.to_string()),
+    }
 }
 
 impl Approver {
     pub(crate) fn new(
         internal: UnboundedSender<Internal>, agent: AgentId, generation: u64, connection: String, production: bool,
+        user: String,
     ) -> Self {
-        Self { internal, agent, generation, connection, production }
+        Self { internal, agent, generation, connection, production, user }
     }
 
     pub(crate) async fn ask(&self, tool: &str, body: Body) -> ConsentAnswer {
@@ -54,7 +76,14 @@ impl Approver {
 impl Consent for Approver {
     async fn ask(&self, request: &ConsentRequest) -> ConsentAnswer {
         let command = CardText::new(&request.command);
-        let body = Body::Run { command, caution: request.caution, rememberable: request.rememberable };
+        let body = Body::Run {
+            command,
+            caution: request.caution,
+            rememberable: request.rememberable,
+            privilege: runs_as(&self.user, request.elevated, request.caution),
+            verify: request.follow_up.verify.as_deref().map(CardText::new),
+            undo: request.follow_up.undo.as_deref().map(CardText::new),
+        };
         Approver::ask(self, &request.tool, body).await
     }
 }
@@ -121,9 +150,14 @@ impl Cards {
     pub(crate) fn head(&self, provider: ProviderId) -> Option<ApprovalCard> {
         let head = self.waiting.front()?;
         let ask = match &head.question.body {
-            Body::Run { command, caution, rememberable } => {
-                ApprovalAsk::Run { command: command.clone(), caution: *caution, rememberable: *rememberable }
-            }
+            Body::Run { command, caution, rememberable, privilege, verify, undo } => ApprovalAsk::Run {
+                command: command.clone(),
+                caution: *caution,
+                rememberable: *rememberable,
+                privilege: privilege.clone(),
+                verify: verify.clone(),
+                undo: undo.clone(),
+            },
             Body::Send { text, truncated } => ApprovalAsk::Send { text: text.clone(), truncated: *truncated, provider },
         };
         let (connection, tool) = (head.question.connection.clone(), head.question.tool.clone());

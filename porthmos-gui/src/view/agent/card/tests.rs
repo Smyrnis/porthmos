@@ -3,12 +3,19 @@ use std::time::Instant;
 use iced::advanced::widget::Tree;
 use porthmos_core::{ApprovalAsk, ApprovalCard, CardText, Caution, ProviderKind};
 
-use super::{body, preview, remember_verb, summary, verbs, view};
+use super::{body, claims, preview, remember_verb, summary, verbs, view};
 use crate::agent::Card;
 use crate::theme::{Palette, ThemeSettings};
 
 fn run(command: &str) -> ApprovalCard {
-    let ask = ApprovalAsk::Run { command: CardText::new(command), caution: None, rememberable: false };
+    let ask = ApprovalAsk::Run {
+        command: CardText::new(command),
+        caution: None,
+        rememberable: false,
+        privilege: porthmos_core::RunsAs::Unknown,
+        verify: None,
+        undo: None,
+    };
     card("read_file", ask)
 }
 
@@ -142,7 +149,14 @@ fn a_replacing_card_shares_no_widget_state_with_the_one_before() {
 }
 
 fn command_card(caution: Option<Caution>, rememberable: bool) -> ApprovalCard {
-    let ask = ApprovalAsk::Run { command: CardText::new("reboot"), caution, rememberable };
+    let ask = ApprovalAsk::Run {
+        command: CardText::new("reboot"),
+        caution,
+        rememberable,
+        privilege: porthmos_core::RunsAs::Unknown,
+        verify: None,
+        undo: None,
+    };
     card("run_command", ask)
 }
 
@@ -177,4 +191,30 @@ fn only_a_production_card_names_production() {
 #[test]
 fn a_command_card_asks_about_the_command_not_the_tool_name() {
     assert_eq!(summary(&command_card(None, true), 1)[2], "Run this command on the server?");
+}
+
+#[test]
+fn the_card_says_who_runs_the_command_and_labels_the_agents_claims() {
+    let ask = ApprovalAsk::Run {
+        command: CardText::new("sudo systemctl restart nginx"),
+        caution: None,
+        rememberable: false,
+        privilege: porthmos_core::RunsAs::Elevated,
+        verify: Some(CardText::new("systemctl is-active nginx")),
+        undo: None,
+    };
+    let approval = ApprovalCard {
+        id: 1,
+        connection: "web-1".to_string(),
+        tool: "run_command".to_string(),
+        production: false,
+        ask,
+    };
+
+    assert!(summary(&approval, 1).iter().any(|line| line.contains("sudo")));
+    assert_eq!(body(&approval, false), "sudo systemctl restart nginx");
+    let shown = claims(&approval.ask);
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].0.contains("agent says"), "{shown:?}");
+    assert_eq!(shown[0].1, "systemctl is-active nginx");
 }

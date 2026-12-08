@@ -20,7 +20,7 @@ pub use command::{
 };
 pub use event::{
     ApprovalAsk, ApprovalCard, AuditStatus, ContainersState, Event, LogState, MonitorState, PortsState, ProviderStatus,
-    ServicesState, SnippetOutcome, SnippetResult, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
+    RunsAs, ServicesState, SnippetOutcome, SnippetResult, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
 };
 use host::Host;
 use porthmos_vfs::{Environment, FileSystem, Protocol, VfsPath};

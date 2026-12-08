@@ -1233,6 +1233,8 @@ fn the_command_tool_is_listed_only_with_a_mode() {
 #[test]
 fn debug_of_a_consent_request_hides_the_command() {
     let request = ConsentRequest {
+        elevated: false,
+        follow_up: Default::default(),
         tool: "run_command".to_string(),
         connection: "web-1".to_string(),
         tier: Tier::Dev,

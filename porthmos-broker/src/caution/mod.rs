@@ -5,6 +5,8 @@ use lex::{Segment, Word};
 
 const MAX_COMMAND_BYTES: usize = 64 * 1024;
 const MAX_SEGMENT_WORDS: usize = 1024;
+const MAX_NESTED_SHELLS: usize = 3;
+const ELEVATORS: [&str; 5] = ["sudo", "doas", "pkexec", "su", "runuser"];
 
 const KEYWORDS: [&str; 12] = ["if", "then", "elif", "else", "while", "until", "do", "!", "}", "fi", "done", "esac"];
 const SAFE_DEVICES: [&str; 6] = ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/zero", "/dev/fd/"];
@@ -124,6 +126,47 @@ pub fn caution(command: &str) -> Option<Caution> {
         return Some(Caution::Unreadable);
     };
     segments.iter().find_map(segment)
+}
+
+pub fn elevates(command: &str) -> bool {
+    elevated_within(command, MAX_NESTED_SHELLS)
+}
+
+fn elevated_within(command: &str, depth: usize) -> bool {
+    if command.len() > MAX_COMMAND_BYTES {
+        return false;
+    }
+    lex::segments(command).is_some_and(|segments| {
+        segments.iter().any(|segment| {
+            let start =
+                segment.words.iter().position(|word| !is_assignment(word) && !KEYWORDS.contains(&word.text.as_str()));
+            start.is_some_and(|start| elevated(&segment.words[start..], depth))
+        })
+    })
+}
+
+fn elevated(words: &[Word], depth: usize) -> bool {
+    let mut words = words;
+    loop {
+        let Some(first) = words.first() else {
+            return false;
+        };
+        let name = base_name(first);
+        let arguments = &words[1..];
+        if ELEVATORS.contains(&name) {
+            return true;
+        }
+        if SHELLS.contains(&name) {
+            return depth > 0 && arguments.iter().any(|word| elevated_within(&word.text, depth - 1));
+        }
+        let Some(wrapper) = PREFIXES.iter().find(|wrapper| wrapper.name == name) else {
+            return false;
+        };
+        match command_position(wrapper, arguments) {
+            Some(at) => words = &arguments[at..],
+            None => return arguments.iter().any(|word| ELEVATORS.contains(&base_name(word))),
+        }
+    }
 }
 
 fn segment(segment: &Segment) -> Option<Caution> {

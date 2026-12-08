@@ -447,7 +447,9 @@ impl Engine {
         let environment = environment_of(plan.tier).to_string();
         let generation = self.next_agent_generation();
         let production = plan.tier == Some(Tier::Prod);
-        let approver = Approver::new(self.internal.clone(), agent, generation, plan.connection.clone(), production);
+        let user = self.connection_entry(&plan.connection).map(|entry| entry.username).unwrap_or_default();
+        let (internal, connection) = (self.internal.clone(), plan.connection.clone());
+        let approver = Approver::new(internal, agent, generation, connection, production, user);
         let sink = self.tool_run.audit_sink();
         let audited = Arc::new(AuditedProvider::new(
             provider,

@@ -336,7 +336,14 @@ fn command_started(id: &str) -> AgentEvent {
 }
 
 fn run_card(rememberable: bool) -> ApprovalCard {
-    let ask = ApprovalAsk::Run { command: CardText::new(SECRET), caution: None, rememberable };
+    let ask = ApprovalAsk::Run {
+        command: CardText::new(SECRET),
+        caution: None,
+        rememberable,
+        privilege: porthmos_core::RunsAs::Unknown,
+        verify: None,
+        undo: None,
+    };
     ApprovalCard { id: 4, connection: "web".to_string(), tool: "run_command".to_string(), production: false, ask }
 }
 

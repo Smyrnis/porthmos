@@ -1293,6 +1293,12 @@ gui:
     waiting: "Agent · %{count} waiting"
     waiting_hint: "Waiting for your approval: %{names}"
     card:
+      runs:
+        elevated: "Uses sudo or similar, so it can act as another user, usually root"
+        root: "Runs as root, the user of this connection"
+        user: "Runs as %{user}"
+      claims_check: "The agent says it will check it like this"
+      claims_undo: "The agent says it can be undone like this"
       why:
         removes: "It can remove many files, so it always asks"
         disk: "It can destroy a disk or partition, so it always asks"

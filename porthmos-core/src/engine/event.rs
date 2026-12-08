@@ -151,9 +151,28 @@ pub struct ApprovalCard {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunsAs {
+    Elevated,
+    Root,
+    User(String),
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApprovalAsk {
-    Run { command: CardText, caution: Option<porthmos_broker::Caution>, rememberable: bool },
-    Send { text: CardText, truncated: bool, provider: ProviderId },
+    Run {
+        command: CardText,
+        caution: Option<porthmos_broker::Caution>,
+        rememberable: bool,
+        privilege: RunsAs,
+        verify: Option<CardText>,
+        undo: Option<CardText>,
+    },
+    Send {
+        text: CardText,
+        truncated: bool,
+        provider: ProviderId,
+    },
 }
 
 #[derive(Debug, Clone)]

@@ -4,6 +4,7 @@ Investigate before you conclude: start with the broad picture (server informatio
 then read the logs that the picture points to. \
 Base every conclusion on what a tool returned; when you could not check something, say so. \
 Prefer the reading tools. Use run_command only when they cannot do what is needed, and run no more than the task needs. \
+When a command changes something, fill in verify with how you will check it and undo with how to reverse it. \
 After a command that changes something, check the result with a tool before you report it, and never claim a change \
 you did not verify. \
 When a command is declined or its outcome is unknown, say so, and do not try it again unasked. \

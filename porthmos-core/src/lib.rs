@@ -56,7 +56,7 @@ pub use connection_state::ConnectionState;
 pub use engine::{
     AgentId, ApprovalAsk, ApprovalCard, AuditStatus, CardAnswer, CardId, CardText, Command, ContainersState, Event,
     Location, LogId, LogState, MonitorState, Passphrase, PortsState, ProviderKey, ProviderStatus, RequestId, RunId,
-    ServicesState, SessionId, SignInUrl, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments,
+    RunsAs, ServicesState, SessionId, SignInUrl, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments,
     ToolListing, ToolReply, TunnelInfo, TunnelStatus,
 };
 pub use error::{

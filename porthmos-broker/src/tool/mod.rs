@@ -13,6 +13,12 @@ pub struct ToolContext<'a> {
     pub rules: &'a PathRules,
 }
 
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct FollowUp {
+    pub verify: Option<String>,
+    pub undo: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ToolOutput {
     pub text: String,
@@ -47,6 +53,9 @@ pub trait Tool: Send + Sync {
     fn risk(&self) -> Risk;
     fn schema(&self) -> &'static str;
     fn preview(&self, arguments: &Value) -> Result<String, ArgumentError>;
+    fn follow_up(&self, _arguments: &Value) -> FollowUp {
+        FollowUp::default()
+    }
     async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError>;
 }
 

@@ -7,10 +7,11 @@ use super::{bad_arguments, failed};
 use crate::arguments::{ArgumentError, Arguments};
 use crate::policy::Risk;
 use crate::registry::Registry;
-use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use crate::tool::{FollowUp, Tool, ToolContext, ToolError, ToolOutput};
 
 const COMMAND_CHARS: usize = 1_048_576;
-const SCHEMA: &str = r#"{"type":"object","properties":{"command":{"type":"string","maxLength":1048576}},"required":["command"],"additionalProperties":false}"#;
+const FOLLOW_UP_CHARS: usize = 2000;
+const SCHEMA: &str = r#"{"type":"object","properties":{"command":{"type":"string","maxLength":1048576},"verify":{"type":"string","maxLength":2000,"description":"How you will check that the command worked."},"undo":{"type":"string","maxLength":2000,"description":"How to reverse the change, when that is possible."}},"required":["command"],"additionalProperties":false}"#;
 
 pub(super) fn register(registry: &mut Registry) {
     registry.register(Arc::new(RunCommand));
@@ -18,7 +19,9 @@ pub(super) fn register(registry: &mut Registry) {
 
 fn command_argument(arguments: &Value) -> Result<&str, ArgumentError> {
     let parsed = Arguments::new(arguments)?;
-    parsed.reject_unknown(&["command"])?;
+    parsed.reject_unknown(&["command", "verify", "undo"])?;
+    parsed.optional_text("verify", FOLLOW_UP_CHARS)?;
+    parsed.optional_text("undo", FOLLOW_UP_CHARS)?;
     parsed.text("command", COMMAND_CHARS)
 }
 
@@ -44,6 +47,14 @@ impl Tool for RunCommand {
 
     fn preview(&self, arguments: &Value) -> Result<String, ArgumentError> {
         command_argument(arguments).map(str::to_string)
+    }
+
+    fn follow_up(&self, arguments: &Value) -> FollowUp {
+        let Ok(parsed) = Arguments::new(arguments) else {
+            return FollowUp::default();
+        };
+        let text = |field| parsed.optional_text(field, FOLLOW_UP_CHARS).ok().flatten().map(str::to_string);
+        FollowUp { verify: text("verify"), undo: text("undo") }
     }
 
     async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError> {

@@ -512,7 +512,14 @@ fn a_connection_without_a_saved_entry_says_so_and_sends_nothing() {
 }
 
 fn run_ask() -> ApprovalAsk {
-    ApprovalAsk::Run { command: CardText::new("cat -- /etc/hostname"), caution: None, rememberable: false }
+    ApprovalAsk::Run {
+        command: CardText::new("cat -- /etc/hostname"),
+        caution: None,
+        rememberable: false,
+        privilege: porthmos_core::RunsAs::Unknown,
+        verify: None,
+        undo: None,
+    }
 }
 
 fn send_ask(text: &str) -> ApprovalAsk {
@@ -1082,7 +1089,14 @@ fn only_allow_shows_the_warning_line() {
 
 #[test]
 fn the_new_card_button_obeys_the_arm_delay_and_no_key_presses_it() {
-    let ask = ApprovalAsk::Run { command: CardText::new("systemctl restart x"), caution: None, rememberable: true };
+    let ask = ApprovalAsk::Run {
+        command: CardText::new("systemctl restart x"),
+        caution: None,
+        rememberable: true,
+        privilege: porthmos_core::RunsAs::Unknown,
+        verify: None,
+        undo: None,
+    };
     let (mut harness, agent) = asked(ask);
 
     harness.press(Message::AgentCardAnswered(CardAnswer::Remember));

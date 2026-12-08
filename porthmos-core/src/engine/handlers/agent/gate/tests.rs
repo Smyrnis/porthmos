@@ -16,7 +16,7 @@ use crate::engine::{
 
 fn gate(tier: Option<Tier>, sink: &Arc<RecordingSink>) -> (Arc<CoreResultGate>, UnboundedReceiver<Internal>) {
     let (internal, asked) = mpsc::unbounded_channel();
-    let approver = Approver::new(internal, 1, 1, "web-1".to_string(), true);
+    let approver = Approver::new(internal, 1, 1, "web-1".to_string(), true, "me".to_string());
     (
         Arc::new(CoreResultGate::new(
             tier,

@@ -2,7 +2,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{column, container, row, scrollable, space};
 use iced::{Element, Font, Length, Padding};
 use porthmos_core::i18n::label as tr;
-use porthmos_core::{ApprovalAsk, ApprovalCard, CardAnswer, Caution, i18n, size_text};
+use porthmos_core::{ApprovalAsk, ApprovalCard, CardAnswer, Caution, RunsAs, i18n, size_text};
 use unicode_width::UnicodeWidthChar;
 
 use super::provider_label;
@@ -111,6 +111,25 @@ fn why(caution: Caution) -> String {
     })
 }
 
+fn privilege_line(privilege: &RunsAs) -> Option<String> {
+    match privilege {
+        RunsAs::Elevated => Some(i18n::text("gui.agent.card.runs.elevated")),
+        RunsAs::Root => Some(i18n::text("gui.agent.card.runs.root")),
+        RunsAs::User(user) => Some(i18n::text_with("gui.agent.card.runs.user", &[("user", &fit(user, NAME_CELLS))])),
+        RunsAs::Unknown => None,
+    }
+}
+
+pub fn claims(ask: &ApprovalAsk) -> Vec<(String, String)> {
+    let ApprovalAsk::Run { verify, undo, .. } = ask else {
+        return Vec::new();
+    };
+    [("gui.agent.card.claims_check", verify), ("gui.agent.card.claims_undo", undo)]
+        .into_iter()
+        .filter_map(|(key, text)| Some((i18n::text(key), shown_command(text.as_ref()?.as_str()))))
+        .collect()
+}
+
 pub fn summary(approval: &ApprovalCard, waiting: usize) -> Vec<String> {
     let connection = fit(&approval.connection, NAME_CELLS);
     let tool = fit(&approval.tool, NAME_CELLS);
@@ -121,13 +140,14 @@ pub fn summary(approval: &ApprovalCard, waiting: usize) -> Vec<String> {
     };
     let mut shown = vec![heading, i18n::text_with("gui.agent.card.position", &[("count", &waiting.to_string())])];
     match &approval.ask {
-        ApprovalAsk::Run { caution, .. } => {
+        ApprovalAsk::Run { caution, privilege, .. } => {
             shown.push(if approval.tool == "run_command" {
                 i18n::text("gui.agent.card.command")
             } else {
                 i18n::text_with("gui.agent.card.run", &[("tool", &tool)])
             });
             shown.extend(caution.map(why));
+            shown.extend(privilege_line(privilege));
         }
         ApprovalAsk::Send { text, truncated, provider } => {
             let to = [("tool", tool.as_str()), ("provider", &provider_label(provider))];
@@ -181,6 +201,10 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
         .font(Font::MONOSPACE)
         .wrapping(Wrapping::WordOrGlyph);
     content = content.push(container(text).padding(SM).width(Length::Fill).style(filled(palette.bg)));
+    for (title, claim) in claims(&shown.approval.ask) {
+        content = content.push(wrapped_label(title, palette.fg_muted));
+        content = content.push(wrapped_label(claim, palette.fg_muted).wrapping(Wrapping::WordOrGlyph));
+    }
     if let ApprovalAsk::Send { text, .. } = &shown.approval.ask
         && !shown.opened
         && !preview(text.as_str()).1

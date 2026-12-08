@@ -210,7 +210,7 @@ impl Engine {
         self.emit(Event::ToolFinished { call, outcome: Err(message) });
     }
 
-    fn connection_entry(&self, connection: &str) -> Option<ConnectionEntry> {
+    pub(crate) fn connection_entry(&self, connection: &str) -> Option<ConnectionEntry> {
         self.all_profiles().ok()?.into_iter().find(|entry| entry.name == connection && !entry.source.is_orphan_labels())
     }
 

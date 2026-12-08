@@ -11,7 +11,14 @@ fn push(cards: &mut Cards, id: u64) -> (bool, Receiver<ConsentAnswer>) {
         connection: "web-1".to_string(),
         tool: format!("tool{id}"),
         production: false,
-        body: Body::Run { command: CardText::new("uptime"), caution: None, rememberable: id == 2 },
+        body: Body::Run {
+            command: CardText::new("uptime"),
+            caution: None,
+            rememberable: id == 2,
+            privilege: crate::RunsAs::Unknown,
+            verify: None,
+            undo: None,
+        },
     };
     (cards.push(id, question, reply), answer)
 }

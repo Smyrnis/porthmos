@@ -115,3 +115,15 @@ fn the_schema_requires_exactly_a_command() {
     assert_eq!(schema["additionalProperties"], false);
     assert_eq!(schema["properties"]["command"]["maxLength"], 1_048_576);
 }
+
+#[test]
+fn the_check_and_undo_are_optional_and_never_part_of_the_command() {
+    let arguments = serde_json::json!({"command": "rm /tmp/x", "verify": "ls /tmp", "undo": "touch /tmp/x"});
+
+    assert_eq!(RunCommand.preview(&arguments).unwrap(), "rm /tmp/x");
+    let follow_up = RunCommand.follow_up(&arguments);
+    assert_eq!(follow_up.verify.as_deref(), Some("ls /tmp"));
+    assert_eq!(follow_up.undo.as_deref(), Some("touch /tmp/x"));
+    assert!(RunCommand.follow_up(&serde_json::json!({"command": "id"})).verify.is_none());
+    assert!(RunCommand.preview(&serde_json::json!({"command": "id", "verify": 3})).is_err());
+}

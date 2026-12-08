@@ -195,7 +195,14 @@ fn rows(entries: &[Entry]) -> Vec<&ToolRow> {
 }
 
 fn asking_to_run(command: &str) -> Card {
-    let ask = ApprovalAsk::Run { command: CardText::new(command), caution: None, rememberable: false };
+    let ask = ApprovalAsk::Run {
+        command: CardText::new(command),
+        caution: None,
+        rememberable: false,
+        privilege: porthmos_core::RunsAs::Unknown,
+        verify: None,
+        undo: None,
+    };
     let approval = ApprovalCard { id: 1, connection: "web".into(), tool: "run_command".into(), production: false, ask };
     Card { approval, waiting: 1, opened: false, shown_at: std::time::Instant::now(), alternate: false }
 }

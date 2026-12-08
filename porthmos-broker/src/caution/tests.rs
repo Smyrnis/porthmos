@@ -444,3 +444,22 @@ fn ordinary_container_commands_do_not_ask() {
     ];
     all(&commands, None);
 }
+
+#[test]
+fn elevation_is_found_through_wrappers_and_nested_shells_but_not_in_arguments() {
+    for command in [
+        "sudo systemctl restart nginx",
+        "cd /srv && sudo -n rm x",
+        "LANG=C nohup sudo reboot",
+        "doas apk add curl",
+        "/usr/bin/sudo -u www id",
+        "sh -c 'sudo id'",
+        "echo x | sudo tee /etc/x",
+        "su - postgres -c psql",
+    ] {
+        assert!(elevates(command), "{command}");
+    }
+    for command in ["grep sudo /var/log/auth.log", "echo 'sudo id'", "apt list sudo", "ls -la", ""] {
+        assert!(!elevates(command), "{command}");
+    }
+}

@@ -15,11 +15,11 @@ use tokio::time::{Instant, timeout};
 
 use crate::arguments::ArgumentError;
 use crate::caution::rules::{CommandRules, Ruling};
-use crate::caution::{Caution, caution};
+use crate::caution::{Caution, caution, elevates};
 use crate::policy::{Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
 use crate::registry::{Registry, ToolInfo};
 use crate::sink::{AuditSink, SinkError};
-use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use crate::tool::{FollowUp, Tool, ToolContext, ToolError, ToolOutput};
 
 mod summary;
 
@@ -37,6 +37,8 @@ pub struct ConsentRequest {
     pub command: String,
     pub caution: Option<Caution>,
     pub rememberable: bool,
+    pub elevated: bool,
+    pub follow_up: FollowUp,
 }
 
 impl fmt::Debug for ConsentRequest {
@@ -48,6 +50,7 @@ impl fmt::Debug for ConsentRequest {
             .field("tier", &self.tier)
             .field("caution", &self.caution)
             .field("rememberable", &self.rememberable)
+            .field("elevated", &self.elevated)
             .finish_non_exhaustive()
     }
 }
@@ -439,6 +442,8 @@ impl Broker {
         let mut approved = if by_rule { ApprovedBy::Rule } else { ApprovedBy::AllowMode };
         if decision == Decision::NeedsConsent {
             let request = ConsentRequest {
+                elevated: executes && elevates(&command),
+                follow_up: tool.follow_up(&call.arguments),
                 tool: tool.name().to_string(),
                 connection: call.connection.to_string(),
                 tier: call.tier.unwrap_or(Tier::Prod),

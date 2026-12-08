@@ -18,4 +18,4 @@ pub use policy::{ConnectionRule, Decision, DenyReason, Mode, Policy, PolicyReque
 pub use quote::shell_quote;
 pub use registry::{Registry, ToolInfo};
 pub use sink::{AuditSink, SinkError};
-pub use tool::{Tool, ToolContext, ToolError, ToolOutput};
+pub use tool::{FollowUp, Tool, ToolContext, ToolError, ToolOutput};
