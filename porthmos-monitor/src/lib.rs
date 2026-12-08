@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 mod arrange;
+mod checks;
 mod command;
 mod containers;
 mod logs;
@@ -14,6 +15,7 @@ mod services;
 mod testing;
 
 pub use arrange::{Sort, arranged};
+pub use checks::{Check, CheckKind, CheckOutcome, check_script, parse_check};
 pub use command::{
     CommandError, Nice, SHELL_COMMAND, Signal, change_script, may_signal, renice_command, signal_command,
 };

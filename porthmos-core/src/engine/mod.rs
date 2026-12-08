@@ -161,6 +161,12 @@ pub(crate) enum Internal {
         generation: u64,
         update: handlers::PortsUpdate,
     },
+    Connectivity {
+        session: SessionId,
+        generation: u64,
+        check: porthmos_monitor::Check,
+        outcome: porthmos_monitor::CheckOutcome,
+    },
     Services {
         session: SessionId,
         generation: u64,
@@ -310,6 +316,7 @@ pub(crate) struct Engine {
     provider_settings: crate::config::ProviderSettings,
     monitor_run: handlers::MonitorRun,
     ports_run: handlers::Fetches<()>,
+    check_run: handlers::Fetches<()>,
     services_run: handlers::Fetches<porthmos_monitor::ServicesSnapshot>,
     containers_run: handlers::Fetches<porthmos_monitor::ContainersSnapshot>,
     listed_containers: std::collections::HashSet<(SessionId, porthmos_monitor::ContainerRef)>,
@@ -418,6 +425,7 @@ impl Engine {
             provider_settings: parts.providers,
             monitor_run: handlers::MonitorRun::default(),
             ports_run: handlers::Fetches::default(),
+            check_run: handlers::Fetches::default(),
             services_run: handlers::Fetches::default(),
             containers_run: handlers::Fetches::default(),
             listed_containers: std::collections::HashSet::new(),
@@ -572,6 +580,7 @@ impl Engine {
             Command::StartPorts { session } => self.start_ports(session),
             Command::RefreshPorts { session } => self.refresh_ports(session),
             Command::StopPorts { session } => self.stop_ports(session),
+            Command::CheckConnectivity { session, check } => self.check_connectivity(session, check),
             Command::StartServices { session } => self.start_services(session),
             Command::RefreshServices { session } => self.refresh_services(session),
             Command::StopServices { session } => self.stop_services(session),
@@ -713,6 +722,9 @@ impl Engine {
             Internal::AgentCardExpired { agent, card } => self.agent_card_expired(agent, card),
             Internal::Monitor { session, generation, update } => self.monitor_update(session, generation, update),
             Internal::Ports { session, generation, update } => self.ports_update(session, generation, update),
+            Internal::Connectivity { session, generation, check, outcome } => {
+                self.connectivity_checked(session, generation, check, outcome)
+            }
             Internal::Services { session, generation, update } => self.services_update(session, generation, update),
             Internal::ServiceChanged { session } => self.service_changed(session),
             Internal::Containers { session, generation, update } => self.containers_update(session, generation, update),

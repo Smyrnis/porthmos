@@ -1,6 +1,7 @@
 use porthmos_core::i18n;
 use porthmos_core::{
-    NetInterface, PortsSnapshot, PortsState as PortsEvent, SessionId, Socket, SocketProtocol, SocketState,
+    Check, CheckKind, CheckOutcome, NetInterface, PortsSnapshot, PortsState as PortsEvent, SessionId, Socket,
+    SocketProtocol, SocketState,
 };
 
 const MISSING: &str = "\u{2014}";
@@ -11,6 +12,7 @@ pub enum PortsPane {
     Listening,
     Connections,
     Interfaces,
+    Checks,
 }
 
 #[derive(Debug, Default)]
@@ -20,6 +22,7 @@ pub struct PortsState {
     pub state: Option<PortsEvent>,
     pub pane: PortsPane,
     pub filter: String,
+    pub checks: CheckForm,
     kept: Option<Box<PortsSnapshot>>,
 }
 
@@ -28,6 +31,7 @@ impl PortsState {
         self.session = Some(session);
         self.state = None;
         self.kept = None;
+        self.checks.follow(session);
     }
 
     pub fn clear(&mut self) {
@@ -60,6 +64,89 @@ impl PortsState {
     pub fn failing(&self) -> bool {
         matches!(self.state, Some(PortsEvent::Failing(_)))
     }
+}
+
+#[derive(Debug, Default)]
+pub struct CheckForm {
+    pub kind: CheckKind,
+    pub host: String,
+    pub port: String,
+    pub running: bool,
+    pub result: Option<(Check, CheckOutcome)>,
+    session: Option<SessionId>,
+}
+
+impl CheckForm {
+    fn follow(&mut self, session: SessionId) {
+        if self.session != Some(session) {
+            self.session = Some(session);
+            self.running = false;
+            self.result = None;
+        }
+    }
+
+    pub fn ready(&self) -> Option<Check> {
+        Check::new(self.kind, &self.host, &self.port).filter(|_| !self.running)
+    }
+
+    pub fn start(&mut self) -> Option<Check> {
+        let check = self.ready()?;
+        self.running = true;
+        self.result = None;
+        Some(check)
+    }
+
+    pub fn arrived(&mut self, session: SessionId, check: Check, outcome: CheckOutcome) {
+        if self.session == Some(session) {
+            self.running = false;
+            self.result = Some((check, outcome));
+        }
+    }
+
+    pub fn problem(&self) -> Option<String> {
+        let host_bad = !self.host.trim().is_empty() && Check::new(CheckKind::Ping, &self.host, "").is_none();
+        let port_bad = self.kind == CheckKind::Port
+            && !self.port.trim().is_empty()
+            && Check::new(CheckKind::Port, "host", &self.port).is_none();
+        if host_bad {
+            Some(i18n::text("gui.ports.check.bad_host"))
+        } else {
+            port_bad.then(|| i18n::text("gui.ports.check.bad_port"))
+        }
+    }
+}
+
+pub fn outcome_text(outcome: &CheckOutcome) -> String {
+    let key = |name: &str| format!("gui.ports.check.{name}");
+    match outcome {
+        CheckOutcome::Open { millis: Some(millis) } => {
+            i18n::text_with(&key("open_in"), &[("millis", &millis.to_string())])
+        }
+        CheckOutcome::Open { millis: None } => i18n::text(&key("open")),
+        CheckOutcome::Refused => i18n::text(&key("refused")),
+        CheckOutcome::TimedOut => i18n::text(&key("timed_out")),
+        CheckOutcome::Unreachable => i18n::text(&key("unreachable")),
+        CheckOutcome::NotResolved => i18n::text(&key("not_resolved")),
+        CheckOutcome::Replies { sent, received, average } => {
+            let (sent, received) = (sent.to_string(), received.to_string());
+            let mut values = vec![("sent", sent.as_str()), ("received", received.as_str())];
+            match average {
+                Some(average) => {
+                    values.push(("average", average));
+                    i18n::text_with(&key("replies_in"), &values)
+                }
+                None => i18n::text_with(&key("replies"), &values),
+            }
+        }
+        CheckOutcome::NoReply { sent } => i18n::text_with(&key("no_reply"), &[("sent", &sent.to_string())]),
+        CheckOutcome::Addresses(found) => found.join(", "),
+        CheckOutcome::NoTool => i18n::text(&key("no_tool")),
+        CheckOutcome::Failed(reason) => i18n::text_with(&key("failed"), &[("reason", reason)]),
+    }
+}
+
+pub fn succeeded(outcome: &CheckOutcome) -> bool {
+    matches!(outcome, CheckOutcome::Open { .. } | CheckOutcome::Replies { .. } | CheckOutcome::Addresses(_))
 }
 
 pub fn protocol_text(protocol: SocketProtocol) -> &'static str {

@@ -1,6 +1,7 @@
 mod agent;
 mod audit;
 mod bookmarks;
+mod checks;
 mod connect;
 mod containers;
 mod count;

@@ -48,6 +48,15 @@ impl App {
         }
     }
 
+    pub(in crate::app) fn check_requested(&mut self) {
+        let Some(session) = self.ports.started else {
+            return;
+        };
+        if let Some(check) = self.ports.checks.start() {
+            self.core.send(Command::CheckConnectivity { session, check });
+        }
+    }
+
     pub(in crate::app) fn ports_tick(&mut self) {
         if self.ports_visible() {
             self.ports_refresh();

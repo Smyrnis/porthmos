@@ -256,6 +256,7 @@ pub enum Command {
     StartPorts { session: SessionId },
     RefreshPorts { session: SessionId },
     StopPorts { session: SessionId },
+    CheckConnectivity { session: SessionId, check: porthmos_monitor::Check },
     StartServices { session: SessionId },
     RefreshServices { session: SessionId },
     StopServices { session: SessionId },

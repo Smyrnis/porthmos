@@ -234,6 +234,7 @@ pub enum Event {
     TunnelStats(Vec<(TunnelKey, StatsSnapshot)>),
     Monitor { session: SessionId, state: MonitorState },
     Ports { session: SessionId, state: PortsState },
+    Connectivity { session: SessionId, check: porthmos_monitor::Check, outcome: porthmos_monitor::CheckOutcome },
     Services { session: SessionId, state: ServicesState },
     Log { id: LogId, state: LogState },
     ServiceStatus { session: SessionId, unit: String, text: String },

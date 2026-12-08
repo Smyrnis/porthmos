@@ -2,7 +2,9 @@ use iced::widget::{column, container, pick_list, row, scrollable, text_input};
 use iced::{Alignment, Color, Element, Font, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
-use porthmos_core::{NetInterface, PortsSnapshot, PortsState as PortsEvent, Socket, arranged_sockets, size_text};
+use porthmos_core::{
+    CheckKind, NetInterface, PortsSnapshot, PortsState as PortsEvent, Socket, arranged_sockets, size_text,
+};
 
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM};
@@ -11,12 +13,14 @@ use super::{hairline_across, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::geometry::ROW_HEIGHT;
 use crate::ports_view::{
-    PortsPane, PortsState, addresses_text, interface_state_text, mac_text, mtu_text, owner_hint, owner_text,
-    protocol_text, socket_state_text,
+    CheckForm, PortsPane, PortsState, addresses_text, interface_state_text, mac_text, mtu_text, outcome_text,
+    owner_hint, owner_text, protocol_text, socket_state_text, succeeded,
 };
 use crate::theme::Palette;
 
 const PICKER_WIDTH: f32 = 220.0;
+const HOST_WIDTH: f32 = 280.0;
+const PORT_WIDTH: f32 = 96.0;
 const PROTOCOL_WIDTH: f32 = 64.0;
 const ADDRESS_WIDTH: f32 = 224.0;
 const STATE_WIDTH: f32 = 112.0;
@@ -35,7 +39,7 @@ pub fn shows_session_picker(app: &App) -> bool {
 }
 
 pub fn shows_filter(pane: PortsPane) -> bool {
-    pane != PortsPane::Interfaces
+    matches!(pane, PortsPane::Listening | PortsPane::Connections)
 }
 
 pub fn hidden_owner_hint(snapshot: &PortsSnapshot) -> Option<String> {
@@ -186,6 +190,7 @@ fn tables<'a>(state: &PortsState, snapshot: &PortsSnapshot, dimmed: bool, palett
                 .collect();
             table(socket_head(true, palette), rows, palette)
         }
+        PortsPane::Checks => column![].into(),
         PortsPane::Interfaces => {
             let rows = snapshot.interfaces.iter().map(|interface| interface_row(interface, dimmed, palette)).collect();
             table(interface_head(palette), rows, palette)
@@ -230,8 +235,68 @@ fn snapshot_page<'a>(
     page.into()
 }
 
+fn kind_button<'a>(title: String, kind: CheckKind, current: CheckKind, palette: &Palette) -> Element<'a, Message> {
+    let look = if kind == current { Look::Chosen } else { Look::Normal };
+    text_button(&title, Some(Message::CheckKindChosen(kind)), look, palette)
+}
+
+fn check_input<'a>(
+    placeholder: &str, value: &str, changed: fn(String) -> Message, width: f32, palette: &Palette,
+) -> Element<'a, Message> {
+    text_input(placeholder, value)
+        .style(super::input::style(palette))
+        .on_input(changed)
+        .on_submit(Message::CheckRequested)
+        .size(13.0)
+        .font(Font::DEFAULT)
+        .width(Length::Fixed(width))
+        .into()
+}
+
+fn check_result<'a>(form: &CheckForm, palette: &Palette) -> Element<'a, Message> {
+    if form.running {
+        return label(i18n::text("gui.ports.check.running"), palette.fg_dim).into();
+    }
+    if let Some(problem) = form.problem() {
+        return label(problem, palette.err).into();
+    }
+    let Some((check, outcome)) = &form.result else {
+        return wrapped_label(i18n::text("gui.ports.check.hint"), palette.fg_dim).into();
+    };
+    let (glyph, color) = if succeeded(outcome) { ("\u{25cf}", palette.ok) } else { ("!", palette.err) };
+    row![
+        label(glyph, color),
+        label(check.target(), palette.fg_bright),
+        container(wrapped_label(outcome_text(outcome), palette.fg)).width(Length::Fill),
+    ]
+    .spacing(SM)
+    .into()
+}
+
+fn checks_page<'a>(form: &CheckForm, palette: &Palette) -> Element<'a, Message> {
+    let kinds = row![
+        kind_button(tr("Port"), CheckKind::Port, form.kind, palette),
+        kind_button(tr("Ping"), CheckKind::Ping, form.kind, palette),
+        kind_button(tr("Name lookup"), CheckKind::Lookup, form.kind, palette),
+    ]
+    .spacing(SM);
+    let mut fields =
+        row![check_input(&tr("Host name or address"), &form.host, Message::CheckHostChanged, HOST_WIDTH, palette)]
+            .spacing(SM)
+            .align_y(Alignment::Center);
+    if form.kind == CheckKind::Port {
+        fields = fields.push(check_input(&tr("Port"), &form.port, Message::CheckPortChanged, PORT_WIDTH, palette));
+    }
+    let run = form.ready().map(|_| Message::CheckRequested);
+    fields = fields.push(text_button(&tr("Check"), run, Look::Primary, palette));
+    container(column![kinds, fields, check_result(form, palette)].spacing(MD)).padding(MD).width(Length::Fill).into()
+}
+
 fn body<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
     let state = app.ports();
+    if state.pane == PortsPane::Checks {
+        return checks_page(&state.checks, palette);
+    }
     match &state.state {
         None => centered(label(i18n::text("gui.ports.loading"), palette.fg_dim)),
         Some(PortsEvent::Unavailable(message)) => centered(label(message.to_string(), palette.fg_dim)),
@@ -275,7 +340,8 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     line = line
         .push(pane_button(tr("Listening"), PortsPane::Listening, state.pane, palette))
         .push(pane_button(tr("Connections"), PortsPane::Connections, state.pane, palette))
-        .push(pane_button(tr("Interfaces"), PortsPane::Interfaces, state.pane, palette));
+        .push(pane_button(tr("Interfaces"), PortsPane::Interfaces, state.pane, palette))
+        .push(pane_button(tr("Checks"), PortsPane::Checks, state.pane, palette));
     if shows_filter(state.pane) {
         line = line.push(
             text_input(&tr("Filter sockets"), &state.filter)
@@ -289,7 +355,10 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
         line = line.push(container(iced::widget::space()).width(Length::Fill));
     }
     let refresh = text_button(&tr("Refresh"), state.started.map(|_| Message::PortsRefresh), Look::Normal, palette);
-    container(line.push(refresh)).padding([SM, MD]).width(Length::Fill).into()
+    if state.pane != PortsPane::Checks {
+        line = line.push(refresh);
+    }
+    container(line).padding([SM, MD]).width(Length::Fill).into()
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {
