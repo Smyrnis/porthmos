@@ -8,7 +8,7 @@ use crate::app::{App, Message};
 use crate::dialogs::Typed;
 use crate::settings_view::{ModelList, RuleList, SettingsState};
 use crate::view::agent::mode_label;
-use crate::view::button::{Look, compact_button, text_button};
+use crate::view::button::{Look, remove_button, text_button};
 use crate::view::spacing::{SM, XS};
 use crate::view::text_fit::fit;
 use crate::view::{label, wrapped_label};
@@ -326,7 +326,7 @@ fn rule_rows<'a>(app: &'a App, state: &'a SettingsState, list: RuleList) -> Elem
     let typed = state.rule_text(list);
     let mut rows = column![].spacing(XS);
     for (index, rule) in app.listed(list).into_iter().flatten().enumerate() {
-        let remove = compact_button("\u{d7}", Some(Message::SettingsRuleRemoved(list, index)), palette);
+        let remove = remove_button(Message::SettingsRuleRemoved(list, index), tr("Remove"), palette);
         let shown = container(label(fit(&rule, RULE_CELLS), palette.fg_bright)).width(Length::Fill).clip(true);
         rows = rows.push(row![shown, remove].spacing(SM).align_y(Alignment::Center));
     }
@@ -382,7 +382,7 @@ fn policy_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Messag
     .style(crate::view::dropdown::style(palette))
     .menu_style(crate::view::dropdown::menu_style(palette));
     let remove = text_button(&tr("Remove policy"), Some(Message::SettingsPolicyRemoved), Look::Normal, palette);
-    rows.push(label(tr("Most the agent may do"), palette.fg))
+    rows.push(label(tr("Highest mode allowed"), palette.fg))
         .push(row![picker, remove].spacing(SM).align_y(Alignment::Center))
         .push(label(tr("Commands that run without asking"), palette.fg))
         .push(rule_rows(app, state, RuleList::PolicyAllow))

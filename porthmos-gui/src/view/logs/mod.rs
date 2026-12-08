@@ -11,7 +11,7 @@ use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
-use super::button::{Look, compact_button, hinted, text_button};
+use super::button::{Look, close_button, compact_button, hinted, text_button};
 use super::services::{session_picker, shows_session_picker};
 use super::spacing::{MD, SM};
 use super::text_fit::fit;
@@ -174,7 +174,7 @@ fn tab_strip<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
         let look = if index == tabs.active_index() { Look::Chosen } else { Look::Normal };
         let title = fit(&tab_title(app, index), TAB_TITLE_CELLS);
         line = line.push(text_button(&title, Some(Message::LogsTabSelected(index)), look, palette));
-        let close = compact_button("×", Some(Message::LogsTabClosed(index)), palette);
+        let close = close_button(Message::LogsTabClosed(index), tr("Close log tab"), palette);
         line = line.push(hinted(close, i18n::text("gui.logs.close_tab"), Position::Bottom, palette));
     }
     let (press, reason) = add_press(tabs);

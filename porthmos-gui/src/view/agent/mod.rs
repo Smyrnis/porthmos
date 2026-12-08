@@ -14,7 +14,7 @@ use porthmos_core::{
     AgentMode, Approval, ApprovalAsk, EnvironmentTier, FailureKind, ProviderId, ProviderKind, i18n, stricter,
 };
 
-use super::button::{Look, compact_button, flat, hinted, round_button, text_button};
+use super::button::{Look, close_button, compact_button, flat, hinted, remove_button, round_button, text_button};
 use super::file_list::TEXT_SIZE;
 use super::format;
 use super::spacing::{MD, SM, XS};
@@ -333,7 +333,7 @@ fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'
     let new_chat = compact_button(&tr("New chat"), can_reset.then_some(Message::AgentNewChatPressed), palette);
     let listable = app.agent_name().is_some() && conversation.is_none_or(|conversation| !conversation.running);
     let saved = compact_button(&tr("Saved"), listable.then_some(Message::AgentSavedPressed), palette);
-    let close = compact_button("×", Some(Message::AgentToggled), palette);
+    let close = close_button(Message::AgentToggled, tr("Close the agent panel"), palette);
     let title = bold_label(tr("Agent"), palette.fg_bright);
     let close = hinted(close, tr("Close"), tooltip::Position::Bottom, palette);
     let line = row![title, space().width(Length::Fill), saved, new_chat, close]
@@ -365,7 +365,8 @@ fn saved_list<'a>(palette: &Palette, saved: &SavedList) -> Element<'a, Message> 
             .width(Length::Fill)
             .on_press(Message::AgentSavedChosen(info.id.clone()))
             .style(flat(palette, palette.fg, true));
-        let delete = compact_button("×", Some(Message::AgentSavedDeletePressed(info.id.clone())), palette);
+        let delete =
+            remove_button(Message::AgentSavedDeletePressed(info.id.clone()), tr("Delete conversation"), palette);
         let delete = hinted(delete, tr("Delete"), tooltip::Position::Left, palette);
         let line = row![open, delete].spacing(XS).align_y(alignment::Vertical::Center);
         shown = shown.push(container(line).width(Length::Fill).style(boxed(palette.bg, palette.line)));

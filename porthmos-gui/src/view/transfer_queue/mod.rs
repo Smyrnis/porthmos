@@ -67,7 +67,7 @@ pub fn percent_text(row: &QueueRow) -> String {
 
 fn state_color(row: &QueueRow, palette: &Palette) -> iced::Color {
     match row.state {
-        RowState::Done => palette.ok,
+        RowState::Done => palette.ok_dim,
         RowState::Failed | RowState::PartlyFailed(_) => palette.err,
         _ => palette.fg_muted,
     }
@@ -100,7 +100,7 @@ fn row_view<'a>(row: &QueueRow, cells: usize, palette: &Palette) -> Element<'a, 
         RowState::Done | RowState::Cancelled => palette.fg_muted,
         _ => palette.fg,
     };
-    let mut buttons = row![].spacing(2);
+    let mut buttons = row![].spacing(crate::view::spacing::XS);
     for action in row_buttons(row) {
         let press = button(&action.title(), Message::QueueRowPressed(row.kind, action), palette);
         buttons = buttons.push(match button_width(action) {

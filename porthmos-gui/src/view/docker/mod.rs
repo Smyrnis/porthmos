@@ -45,11 +45,19 @@ pub fn prune_body<'a>(kind: ResourceKind, privilege: Privilege, palette: &Palett
     content.into()
 }
 
+pub fn prune_title(kind: ResourceKind) -> String {
+    match kind {
+        ResourceKind::Images => tr("Remove unused images"),
+        ResourceKind::Volumes => tr("Remove unused volumes"),
+        ResourceKind::Networks | ResourceKind::Projects => tr("Remove unused networks"),
+    }
+}
+
 fn toolbar<'a>(kind: ResourceKind, palette: &Palette) -> Element<'a, Message> {
     let mut bar = row![].spacing(SM);
     let input = match kind {
         ResourceKind::Images => Some(tr("Pull image\u{2026}")),
-        ResourceKind::Projects => Some(tr("Up from a file\u{2026}")),
+        ResourceKind::Projects => Some(tr("Bring up from a file\u{2026}")),
         _ => None,
     };
     if let Some(title) = input {
@@ -199,3 +207,6 @@ pub fn body<'a>(app: &'a App, kind: ResourceKind, palette: &Palette) -> Element<
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

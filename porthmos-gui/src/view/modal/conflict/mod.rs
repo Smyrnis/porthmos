@@ -67,11 +67,17 @@ fn line<'a>(title: &str, existing: String, new: String, palette: &Palette) -> El
     .into()
 }
 
+pub fn heading(view: &ConflictView) -> String {
+    let (index, total) = ((view.index + 1).to_string(), view.total.to_string());
+    let values = [("name", view.file_name.as_str()), ("index", &index), ("total", &total)];
+    i18n::text_with("gui.conflict.heading", &values)
+}
+
 pub fn body<'a>(view: &ConflictView, apply_to_rest: bool, palette: &Palette) -> Element<'a, Message> {
     let (existing_size, existing_modified) = existing_text(view.existing);
     let (new_size, new_modified) = new_text(view);
     let mut content = column![
-        body_text(format!("{}  ({} of {})", view.file_name, view.index + 1, view.total), palette),
+        body_text(heading(view), palette),
         row![
             label("", palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)),
             label(tr("Existing"), palette.fg_dim).width(Length::Fixed(COLUMN_WIDTH)),
@@ -86,10 +92,8 @@ pub fn body<'a>(view: &ConflictView, apply_to_rest: bool, palette: &Palette) -> 
     }
     let toggle = checkbox(apply_to_rest)
         .label(apply_text())
-        .text_size(13.0)
         .on_toggle(|_| Message::ConflictApplyToRestToggled)
-        .size(16)
-        .text_size(13)
+        .text_size(13.0)
         .style(crate::view::checkbox::style(palette));
     content.push(toggle).spacing(8).into()
 }

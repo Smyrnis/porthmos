@@ -209,6 +209,22 @@ pub fn text_button<'a>(title: &str, press: Option<Message>, look: Look, palette:
     pressable(body.into(), Padding::from([5.0, 16.0]), press, look, palette)
 }
 
+pub const SMALL_ICON: f32 = 12.0;
+pub const SMALL_BUTTON: f32 = 20.0;
+
+fn small_icon_button<'a>(icon: Icon, press: Message, hint: String, palette: &Palette) -> Element<'a, Message> {
+    let button = icon_button(icon, SMALL_ICON, SMALL_BUTTON, false, Some(press), palette);
+    hinted(button, hint, tooltip::Position::Bottom, palette)
+}
+
+pub fn close_button<'a>(press: Message, hint: String, palette: &Palette) -> Element<'a, Message> {
+    small_icon_button(Icon::Close, press, hint, palette)
+}
+
+pub fn remove_button<'a>(press: Message, hint: String, palette: &Palette) -> Element<'a, Message> {
+    small_icon_button(Icon::Delete, press, hint, palette)
+}
+
 pub fn compact_button<'a>(title: &str, press: Option<Message>, palette: &Palette) -> Element<'a, Message> {
     let look = if press.is_none() { Look::Disabled } else { Look::Normal };
     let body = content(None, title, true, look, palette.light);

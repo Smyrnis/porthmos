@@ -4,7 +4,7 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{EnvironmentTier, TerminalId};
 
-use super::button::{compact_button, hinted};
+use super::button::{close_button, compact_button, hinted};
 use super::terminal_grid::terminal_grid;
 use super::text_fit::fit;
 use super::{bold_label, filled, floating, hairline_across, label};
@@ -62,7 +62,7 @@ pub fn search_bar(app: &App) -> Element<'_, Message> {
         palette,
     );
     let close = hinted(
-        compact_button("×", Some(Message::TerminalSearchClosed), palette),
+        close_button(Message::TerminalSearchClosed, tr("Close search"), palette),
         tr("Close search"),
         iced::widget::tooltip::Position::Bottom,
         palette,
@@ -153,7 +153,7 @@ fn tab_button<'a>(entry: TabEntry, focused: bool, palette: &Palette) -> Element<
     let text = if entry.active { bold_label(title, color) } else { label(title, color) };
     let underline = if entry.active { edge_color(focused, palette) } else { palette.bg };
     let close = hinted(
-        compact_button("×", Some(Message::TerminalTabClosed(entry.id)), palette),
+        close_button(Message::TerminalTabClosed(entry.id), tr("Close terminal tab"), palette),
         tr("Close terminal tab"),
         iced::widget::tooltip::Position::Bottom,
         palette,

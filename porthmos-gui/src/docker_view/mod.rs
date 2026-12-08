@@ -136,7 +136,7 @@ pub fn verb_text(verb: ResourceVerb) -> String {
         ResourceVerb::Stop => tr("Stop"),
         ResourceVerb::Restart => tr("Restart"),
         ResourceVerb::Down => tr("Take down"),
-        ResourceVerb::Up => tr("Up"),
+        ResourceVerb::Up => tr("Bring up"),
         ResourceVerb::Pull => tr("Pull"),
     }
 }
