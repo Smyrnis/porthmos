@@ -1,8 +1,8 @@
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
-    Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef, ResourceVerb, SessionId,
-    resource_allows, size_text,
+    DockerTask, Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef, ResourceVerb,
+    SessionId, compose_file, resource_allows, size_text,
 };
 
 type Details = Result<ResourceDetails, String>;
@@ -84,6 +84,7 @@ impl DockerPane {
     pub fn blocked(&self, verb: ResourceVerb) -> Option<String> {
         let key = match (self.kind, self.selected_resource()) {
             (Some(kind), Some(resource)) if resource_allows(kind, resource, verb) => return None,
+            (Some(_), Some(_)) if verb == ResourceVerb::Pull => "untagged",
             (Some(_), Some(resource)) if !resource.used_by.is_empty() => "in_use",
             (Some(_), Some(_)) => "builtin",
             _ => "select_first",
@@ -120,8 +121,11 @@ pub fn cells(kind: ResourceKind, resource: &Resource) -> Vec<String> {
 
 pub fn verbs(kind: ResourceKind) -> &'static [ResourceVerb] {
     match kind {
-        ResourceKind::Projects => &[ResourceVerb::Start, ResourceVerb::Stop, ResourceVerb::Restart, ResourceVerb::Down],
-        ResourceKind::Images | ResourceKind::Volumes | ResourceKind::Networks => &[ResourceVerb::Remove],
+        ResourceKind::Projects => {
+            &[ResourceVerb::Up, ResourceVerb::Start, ResourceVerb::Stop, ResourceVerb::Restart, ResourceVerb::Down]
+        }
+        ResourceKind::Images => &[ResourceVerb::Pull, ResourceVerb::Remove],
+        ResourceKind::Volumes | ResourceKind::Networks => &[ResourceVerb::Remove],
     }
 }
 
@@ -132,20 +136,39 @@ pub fn verb_text(verb: ResourceVerb) -> String {
         ResourceVerb::Stop => tr("Stop"),
         ResourceVerb::Restart => tr("Restart"),
         ResourceVerb::Down => tr("Take down"),
+        ResourceVerb::Up => tr("Up"),
+        ResourceVerb::Pull => tr("Pull"),
     }
 }
 
 pub fn question(kind: ResourceKind, verb: ResourceVerb, name: &str) -> String {
     let key = match (kind, verb) {
+        (ResourceKind::Images, ResourceVerb::Pull) => "pull_image",
         (ResourceKind::Images, _) => "remove_image",
         (ResourceKind::Volumes, _) => "remove_volume",
         (ResourceKind::Networks, _) => "remove_network",
+        (ResourceKind::Projects, ResourceVerb::Up) => "up_project",
         (ResourceKind::Projects, ResourceVerb::Start) => "start_project",
         (ResourceKind::Projects, ResourceVerb::Stop) => "stop_project",
         (ResourceKind::Projects, ResourceVerb::Restart) => "restart_project",
         (ResourceKind::Projects, _) => "down_project",
     };
     i18n::text_with(&format!("gui.docker.{key}"), &[("name", name)])
+}
+
+pub fn prompt(kind: ResourceKind) -> String {
+    i18n::text(match kind {
+        ResourceKind::Images => "gui.docker.image_prompt",
+        _ => "gui.docker.file_prompt",
+    })
+}
+
+pub fn input_task(kind: ResourceKind, text: &str) -> Result<DockerTask, String> {
+    let (task, problem) = match kind {
+        ResourceKind::Images => (ResourceRef::new(text.trim()).map(DockerTask::Pull), "gui.docker.bad_image"),
+        _ => (compose_file(text), "gui.docker.bad_file"),
+    };
+    task.ok_or_else(|| i18n::text(problem))
 }
 
 pub fn detail_lines(resource: &Resource, details: &ResourceDetails) -> Vec<(String, String)> {

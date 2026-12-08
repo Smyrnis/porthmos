@@ -273,6 +273,7 @@ pub enum Command {
     ContainerDetails { session: SessionId, container: ContainerRef },
     ListDocker { session: SessionId, kind: ResourceKind },
     DockerAction { session: SessionId, kind: ResourceKind, reference: ResourceRef, verb: ResourceVerb },
+    DockerTask { session: SessionId, task: porthmos_monitor::DockerTask },
     DockerDetails { session: SessionId, kind: ResourceKind, reference: ResourceRef },
     StartLog { id: LogId, session: SessionId, source: porthmos_monitor::LogSource, initial_lines: u32 },
     StopLog { id: LogId },

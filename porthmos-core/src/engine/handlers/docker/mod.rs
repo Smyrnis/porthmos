@@ -1,9 +1,10 @@
 use std::{sync::Arc, time::Duration};
 
 use porthmos_monitor::{
-    ContainerRef, DockerProblem, POLL_TIMEOUT, Privilege, Resource, ResourceDetails, ResourceKind, ResourceList,
-    ResourceRef, ResourceVerb, SHELL_COMMAND, SudoProblem, Token, parse_resource_inspect, parse_resources,
-    resource_allows, resource_command, resource_inspect_command, resources_command, sudo_problem,
+    ContainerRef, DockerProblem, DockerTask, POLL_TIMEOUT, Privilege, Resource, ResourceDetails, ResourceKind,
+    ResourceList, ResourceRef, ResourceVerb, SHELL_COMMAND, SudoProblem, Token, docker_task_command,
+    parse_resource_inspect, parse_resources, resource_allows, resource_command, resource_inspect_command,
+    resources_command, sudo_problem,
 };
 use porthmos_vfs::{CommandOutput, CommandRunner};
 use tokio::time::timeout;
@@ -16,6 +17,7 @@ use super::{
 use crate::{Message, Severity, i18n, tasks::Scope};
 
 pub(crate) const RESOURCE_TIMEOUT: Duration = Duration::from_secs(120);
+pub(crate) const SLOW_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 
 async fn list(runner: Arc<dyn CommandRunner>, kind: ResourceKind) -> Result<Box<ResourceList>, Message> {
     let token = Token::new();
@@ -52,6 +54,12 @@ fn said(stderr: &[u8]) -> String {
     let lines = || text.lines().filter(|line| !line.trim().is_empty());
     let line = lines().find(|line| line.contains("Error") || line.contains("error")).or_else(|| lines().next_back());
     line.and_then(|line| first_line(line.as_bytes())).unwrap_or_else(|| i18n::text("containers.reason_failed"))
+}
+
+fn reclaimed(stdout: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(stdout);
+    let line = text.lines().find(|line| line.starts_with("Total reclaimed space:"))?;
+    first_line(line.as_bytes())
 }
 
 fn action_failure(name: &str, privilege: Privilege, output: &CommandOutput) -> String {
@@ -161,13 +169,61 @@ impl Engine {
             ResourceVerb::Stop => "containers.stopped",
             ResourceVerb::Restart => "containers.restarted",
             ResourceVerb::Down => "containers.taken_down",
+            ResourceVerb::Up => "containers.brought_up",
+            ResourceVerb::Pull => "containers.pulled",
         };
+        let slow = matches!(verb, ResourceVerb::Up | ResourceVerb::Pull);
+        self.run_docker_change(session, kind, name, command, privilege, key, runner, slow);
+    }
+
+    pub(crate) fn docker_task(&mut self, session: SessionId, task: DockerTask) {
+        let (kind, name, key) = match &task {
+            DockerTask::Prune(kind) => {
+                let noun = match kind {
+                    ResourceKind::Images => "containers.unused_images",
+                    ResourceKind::Volumes => "containers.unused_volumes",
+                    ResourceKind::Networks => "containers.unused_networks",
+                    ResourceKind::Projects => return,
+                };
+                (*kind, i18n::text(noun), "containers.removed")
+            }
+            DockerTask::Pull(image) => (ResourceKind::Images, image.as_str().to_string(), "containers.pulled"),
+            DockerTask::UpFile(path) => (ResourceKind::Projects, path.clone(), "containers.brought_up"),
+        };
+        let privilege = self
+            .docker_run
+            .slot(session)
+            .and_then(|slot| slot.latest.as_ref())
+            .filter(|list| list.kind == kind)
+            .map(|list| list.privilege);
+        let runner = self.book.sessions.get(&session).and_then(|live| live.fs.runner());
+        let command = privilege.and_then(|privilege| Some((privilege, docker_task_command(&task, privilege)?)));
+        let (Some((privilege, command)), Some(runner)) = (command, runner) else {
+            self.report(Severity::Warning, i18n::text("containers.unknown_resource"));
+            return;
+        };
+        let slow = !matches!(task, DockerTask::Prune(_));
+        self.run_docker_change(session, kind, name, command, privilege, key, runner, slow);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_docker_change(
+        &mut self, session: SessionId, kind: ResourceKind, name: String, command: String, privilege: Privilege,
+        key: &'static str, runner: Arc<dyn CommandRunner>, slow: bool,
+    ) {
+        if slow {
+            self.report(Severity::Info, i18n::text_with("containers.working", &[("name", &name)]));
+        }
+        let limit = if slow { SLOW_TIMEOUT } else { RESOURCE_TIMEOUT };
         let success = i18n::text_with(key, &[("name", &name)]);
         let reporter = self.reporter.clone();
         let internal = self.internal.clone();
         self.tasks.spawn("docker-action", Scope::Background, move |_| async move {
-            let (severity, text) = match run_change_within(runner, command, RESOURCE_TIMEOUT).await {
-                Ok(output) if output.status == Some(0) => (Severity::Info, success),
+            let (severity, text) = match run_change_within(runner, command, limit).await {
+                Ok(output) if output.status == Some(0) => match reclaimed(&output.stdout) {
+                    Some(space) => (Severity::Info, format!("{success}. {space}")),
+                    None => (Severity::Info, success),
+                },
                 Ok(output) => (Severity::Error, action_failure(&name, privilege, &output)),
                 Err(reason) => {
                     (Severity::Error, i18n::text_with("containers.failed", &[("name", &name), ("reason", &reason)]))

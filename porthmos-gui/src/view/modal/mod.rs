@@ -434,6 +434,20 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             services::body(unit, *verb, *privilege, palette),
             cautious_buttons(&services::accept(*verb), &tr("Cancel"), palette),
         ),
+        Modal::ConfirmDockerPrune { kind, privilege, .. } => (
+            tr("Remove unused\u{2026}"),
+            crate::view::docker::prune_body(*kind, *privilege, palette),
+            cautious_buttons(&tr("Remove"), &tr("Cancel"), palette),
+        ),
+        Modal::DockerInput { kind, text, error, .. } => {
+            let (title, accept) = match kind {
+                porthmos_core::ResourceKind::Images => (tr("Pull an image"), tr("Pull")),
+                _ => (tr("Bring up a project"), tr("Up")),
+            };
+            let prompt = label(crate::docker_view::prompt(*kind), palette.fg_muted);
+            let body = column![prompt, name_prompt(text, error, palette)].spacing(crate::view::spacing::SM);
+            (title, body.into(), buttons(&accept, &tr("Cancel"), palette))
+        }
         Modal::ConfirmDockerAction { kind, name, verb, privilege, .. } => (
             crate::docker_view::verb_text(*verb),
             super::docker::question_body(*kind, *verb, name, *privilege, palette),

@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{
     Privilege, SudoFallback,
+    logs::script::quoted,
     parse::{
         sections,
         split::{self, Name},
@@ -66,6 +67,15 @@ pub enum ResourceVerb {
     Stop,
     Restart,
     Down,
+    Up,
+    Pull,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DockerTask {
+    Prune(ResourceKind),
+    Pull(ResourceRef),
+    UpFile(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,7 +118,8 @@ pub type ResourceDetails = Vec<(ResourceDetail, String)>;
 
 pub fn resource_allows(kind: ResourceKind, resource: &Resource, verb: ResourceVerb) -> bool {
     match (kind, verb) {
-        (ResourceKind::Projects, verb) => verb != ResourceVerb::Remove,
+        (ResourceKind::Projects, verb) => !matches!(verb, ResourceVerb::Remove | ResourceVerb::Pull),
+        (ResourceKind::Images, ResourceVerb::Pull) => !resource.name.starts_with(NONE),
         (ResourceKind::Networks, ResourceVerb::Remove) => {
             resource.used_by.is_empty() && !BUILTIN_NETWORKS.contains(&resource.name.as_str())
         }
@@ -344,6 +355,7 @@ pub fn resource_command(
 ) -> Option<String> {
     let (prefix, target) = (privilege.prefix(), reference.as_str());
     let noun = match (kind, verb) {
+        (ResourceKind::Images, ResourceVerb::Pull) => return Some(format!("{prefix}docker pull {target} </dev/null")),
         (ResourceKind::Images, ResourceVerb::Remove) => "image",
         (ResourceKind::Volumes, ResourceVerb::Remove) => "volume",
         (ResourceKind::Networks, ResourceVerb::Remove) => "network",
@@ -353,7 +365,8 @@ pub fn resource_command(
                 ResourceVerb::Stop => "stop",
                 ResourceVerb::Restart => "restart",
                 ResourceVerb::Down => "down",
-                ResourceVerb::Remove => return None,
+                ResourceVerb::Up => return Some(up_command(&ContainerRef::new(target)?, privilege)),
+                ResourceVerb::Remove | ResourceVerb::Pull => return None,
             };
             ContainerRef::new(target)?;
             return Some(format!("cd / && {prefix}docker compose -p {target} {word} </dev/null"));
@@ -361,6 +374,50 @@ pub fn resource_command(
         _ => return None,
     };
     Some(format!("{prefix}docker {noun} rm {target} </dev/null"))
+}
+
+fn up_command(project: &ContainerRef, privilege: Privilege) -> String {
+    let (prefix, name) = (privilege.prefix(), project.as_str());
+    format!(
+        r#"i=$({prefix}docker ps -aq --filter label=com.docker.compose.project={name} </dev/null | head -n 1)
+[ -n "$i" ] || {{ echo "Error: the project has no containers" >&2; exit 1; }}
+l() {{ {prefix}docker inspect --format "{{{{index .Config.Labels \"com.docker.compose.project.$1\"}}}}" "$i" </dev/null; }}
+d=$(l working_dir)
+f=$(l config_files)
+[ -n "$f" ] || {{ echo "Error: the project does not say which Compose files made it" >&2; exit 1; }}
+cd "$d" || exit 1
+set -f
+IFS=,
+set --
+for x in $f; do set -- "$@" -f "$x"; done
+{prefix}docker compose -p {name} --project-directory "$d" "$@" up -d </dev/null"#
+    )
+}
+
+pub fn compose_file(path: &str) -> Option<DockerTask> {
+    let path = path.trim();
+    let valid = path.starts_with('/') && path.len() <= MAX_REFERENCE_CHARS && !path.chars().any(char::is_control);
+    valid.then(|| DockerTask::UpFile(path.to_string()))
+}
+
+pub fn docker_task_command(task: &DockerTask, privilege: Privilege) -> Option<String> {
+    let prefix = privilege.prefix();
+    Some(match task {
+        DockerTask::Prune(kind) => {
+            let noun = match kind {
+                ResourceKind::Images => "image",
+                ResourceKind::Volumes => "volume",
+                ResourceKind::Networks => "network",
+                ResourceKind::Projects => return None,
+            };
+            format!("{prefix}docker {noun} prune -f </dev/null")
+        }
+        DockerTask::Pull(image) => format!("{prefix}docker pull {} </dev/null", image.as_str()),
+        DockerTask::UpFile(path) => {
+            compose_file(path)?;
+            format!("cd / && {prefix}docker compose -f {} up -d </dev/null", quoted(path))
+        }
+    })
 }
 
 #[cfg(test)]

@@ -118,6 +118,21 @@ impl App {
         self.modals.push(Modal::ConfirmDockerAction { session, kind, reference, name, verb, privilege });
     }
 
+    pub(in crate::app) fn docker_prune_requested(&mut self) {
+        let pane = &self.containers.docker;
+        if let (Some(session), Some(kind), Some(Ok(list))) = (self.containers.started, pane.kind, pane.list()) {
+            let privilege = list.privilege;
+            self.modals.push(Modal::ConfirmDockerPrune { session, kind, privilege });
+        }
+    }
+
+    pub(in crate::app) fn docker_input_requested(&mut self) {
+        let pane = &self.containers.docker;
+        if let (Some(session), Some(kind)) = (self.containers.started, pane.kind) {
+            self.modals.push(Modal::DockerInput { session, kind, text: String::new(), error: None });
+        }
+    }
+
     pub(in crate::app) fn docker_logs_requested(&mut self) {
         let pane = &self.containers.docker;
         let (Some(session), Some(resource), Some(Ok(list))) =

@@ -175,6 +175,17 @@ pub enum Modal {
         verb: porthmos_core::ServiceVerb,
         privilege: porthmos_core::Privilege,
     },
+    DockerInput {
+        session: SessionId,
+        kind: porthmos_core::ResourceKind,
+        text: String,
+        error: Option<String>,
+    },
+    ConfirmDockerPrune {
+        session: SessionId,
+        kind: porthmos_core::ResourceKind,
+        privilege: porthmos_core::Privilege,
+    },
     ConfirmDockerAction {
         session: porthmos_core::SessionId,
         kind: porthmos_core::ResourceKind,
@@ -218,6 +229,7 @@ impl Modal {
                 | Modal::ConfirmServiceAction { .. }
                 | Modal::ConfirmContainerAction { .. }
                 | Modal::ConfirmDockerAction { .. }
+                | Modal::ConfirmDockerPrune { .. }
         )
     }
 }

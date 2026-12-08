@@ -109,3 +109,42 @@ fn actions_never_force_and_down_keeps_volumes() {
         None
     );
 }
+
+#[test]
+fn prune_pull_and_up_from_a_file_build_the_expected_commands() {
+    let command = |task: DockerTask| docker_task_command(&task, Privilege::Direct);
+    assert_eq!(command(DockerTask::Prune(ResourceKind::Images)).unwrap(), "docker image prune -f </dev/null");
+    assert_eq!(command(DockerTask::Prune(ResourceKind::Volumes)).unwrap(), "docker volume prune -f </dev/null");
+    assert_eq!(command(DockerTask::Prune(ResourceKind::Networks)).unwrap(), "docker network prune -f </dev/null");
+    assert_eq!(command(DockerTask::Prune(ResourceKind::Projects)), None);
+    let image = ResourceRef::new("nginx:latest").unwrap();
+    assert_eq!(command(DockerTask::Pull(image)).unwrap(), "docker pull nginx:latest </dev/null");
+    assert_eq!(
+        command(compose_file(" /srv/it's;here/compose.yml ").unwrap()).unwrap(),
+        r"cd / && docker compose -f '/srv/it'\''s;here/compose.yml' up -d </dev/null"
+    );
+    for path in ["", "compose.yml", "-f", "/a\nb", "/a\0b"] {
+        assert_eq!(compose_file(path), None, "{path:?}");
+        assert_eq!(command(DockerTask::UpFile(path.to_string())), None, "{path:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn up_hands_compose_every_file_the_project_was_made_from() {
+    let fake = r#"docker() {
+  case "$1" in
+    ps) echo abc ;;
+    inspect) case "$3" in *working_dir*) echo / ;; *) echo '/a b.yml,/*' ;; esac ;;
+    compose) for a in "$@"; do echo "[$a]"; done ;;
+  esac
+}
+"#;
+    let project = ResourceRef::new("shop").unwrap();
+    let script = resource_command(ResourceKind::Projects, &project, ResourceVerb::Up, Privilege::Direct).unwrap();
+
+    let output = std::process::Command::new("sh").arg("-c").arg(format!("{fake}{script}")).output().unwrap();
+
+    let expected = "[compose]\n[-p]\n[shop]\n[--project-directory]\n[/]\n[-f]\n[/a b.yml]\n[-f]\n[/*]\n[up]\n[-d]\n";
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected, "{}", String::from_utf8_lossy(&output.stderr));
+}

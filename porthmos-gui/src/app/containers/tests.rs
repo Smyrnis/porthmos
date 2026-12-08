@@ -300,3 +300,37 @@ fn view_logs_from_containers_selects_logs() {
 
     assert_eq!(harness.app.workspace(), Workspace::Logs);
 }
+
+#[test]
+fn prune_is_confirmed_and_a_typed_image_is_checked_before_it_is_pulled() {
+    use porthmos_core::{DockerTask, ResourceKind, ResourceList};
+
+    let mut harness = Harness::new();
+    watching(&mut harness, Privilege::Direct);
+    harness.press(Message::DockerViewChosen(Some(ResourceKind::Images)));
+    harness.feed(Event::Docker {
+        session: 3,
+        kind: ResourceKind::Images,
+        list: Ok(Box::new(ResourceList { kind: ResourceKind::Images, rows: Vec::new(), privilege: Privilege::Direct })),
+    });
+    harness.sent();
+
+    harness.press(Message::DockerPruneRequested);
+    assert!(harness.sent().is_empty());
+    harness.press(Message::ModalAccepted);
+    assert!(matches!(
+        harness.sent().as_slice(),
+        [Command::DockerTask { session: 3, task: DockerTask::Prune(ResourceKind::Images) }]
+    ));
+
+    harness.press(Message::DockerInputRequested);
+    harness.press(Message::ModalTyped("-a".into()));
+    harness.press(Message::ModalAccepted);
+    assert!(harness.sent().is_empty());
+    harness.press(Message::ModalTyped("nginx:latest".into()));
+    harness.press(Message::ModalAccepted);
+    assert!(matches!(
+        harness.sent().as_slice(),
+        [Command::DockerTask { task: DockerTask::Pull(image), .. }] if image.as_str() == "nginx:latest"
+    ));
+}

@@ -385,6 +385,8 @@ pub enum Message {
     DockerViewChosen(Option<porthmos_core::ResourceKind>),
     DockerSelected(porthmos_core::ResourceRef),
     DockerActionRequested(porthmos_core::ResourceVerb),
+    DockerPruneRequested,
+    DockerInputRequested,
     DockerLogsRequested,
     ServicesRefresh,
     ServicesRetry,
@@ -1413,9 +1415,9 @@ impl App {
             Some(Modal::Question(Dialog::Password { .. }) | Modal::NewFolder { .. }) => {
                 operation::focus(App::dialog_input_id())
             }
-            Some(Modal::Rename { .. } | Modal::BookmarkName { .. } | Modal::Renice { .. }) => {
-                Task::batch([operation::focus(App::dialog_input_id()), operation::select_all(App::dialog_input_id())])
-            }
+            Some(
+                Modal::Rename { .. } | Modal::BookmarkName { .. } | Modal::DockerInput { .. } | Modal::Renice { .. },
+            ) => Task::batch([operation::focus(App::dialog_input_id()), operation::select_all(App::dialog_input_id())]),
             _ => return task,
         };
         Task::batch([task, focus])
@@ -1734,7 +1736,8 @@ impl App {
                 if let Some(
                     Modal::NewFolder { text, error, .. }
                     | Modal::Rename { text, error, .. }
-                    | Modal::BookmarkName { text, error, .. },
+                    | Modal::BookmarkName { text, error, .. }
+                    | Modal::DockerInput { text, error, .. },
                 ) = self.modals.front_mut()
                 {
                     *text = typed;
@@ -1901,6 +1904,8 @@ impl App {
             Message::DockerViewChosen(kind) => self.docker_view_chosen(kind),
             Message::DockerSelected(reference) => self.docker_selected(reference),
             Message::DockerActionRequested(verb) => self.docker_action_requested(verb),
+            Message::DockerPruneRequested => self.docker_prune_requested(),
+            Message::DockerInputRequested => self.docker_input_requested(),
             Message::DockerLogsRequested => self.docker_logs_requested(),
             Message::ServicesRefresh | Message::ServicesRetry => self.services_refresh(),
             Message::ServicesFilterChanged(text) => self.services.filter = text,
@@ -1983,6 +1988,9 @@ impl App {
     }
 
     fn prompt_problem(&self) -> Option<String> {
+        if let Some(Modal::DockerInput { kind, text, .. }) = self.modals.front() {
+            return crate::docker_view::input_task(*kind, text).err();
+        }
         if let Some(Modal::BookmarkName { text, .. }) = self.modals.front() {
             return text.trim().is_empty().then(|| tr("Enter a name"));
         }
@@ -2290,7 +2298,10 @@ impl App {
         }
         if accepted && let Some(problem) = self.prompt_problem() {
             if let Some(
-                Modal::NewFolder { error, .. } | Modal::Rename { error, .. } | Modal::BookmarkName { error, .. },
+                Modal::NewFolder { error, .. }
+                | Modal::Rename { error, .. }
+                | Modal::BookmarkName { error, .. }
+                | Modal::DockerInput { error, .. },
             ) = self.modals.front_mut()
             {
                 *error = Some(problem);
@@ -2354,6 +2365,14 @@ impl App {
                 self.core.send(Command::AddBookmark { label: text.trim().to_string(), location, path });
             }
             (true, Modal::ConfirmClearHistory) => self.core.send(Command::ClearHistory),
+            (true, Modal::DockerInput { session, kind, text, .. }) => {
+                if let Ok(task) = crate::docker_view::input_task(kind, &text) {
+                    self.core.send(Command::DockerTask { session, task });
+                }
+            }
+            (true, Modal::ConfirmDockerPrune { session, kind, .. }) => {
+                self.core.send(Command::DockerTask { session, task: porthmos_core::DockerTask::Prune(kind) })
+            }
             (true, Modal::ConfirmDeleteConversation { connection, id, .. }) => {
                 self.core.send(Command::DeleteConversation { connection, id })
             }

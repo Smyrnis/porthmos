@@ -32,6 +32,36 @@ pub fn question_body<'a>(
     content.into()
 }
 
+pub fn prune_body<'a>(kind: ResourceKind, privilege: Privilege, palette: &Palette) -> Element<'a, Message> {
+    let key = match kind {
+        ResourceKind::Images => "gui.docker.prune_images",
+        ResourceKind::Volumes => "gui.docker.prune_volumes",
+        _ => "gui.docker.prune_networks",
+    };
+    let mut content = column![wrapped_label(i18n::text(key), palette.fg)].spacing(SM);
+    if privilege == Privilege::Sudo {
+        content = content.push(wrapped_label(i18n::text("gui.containers.runs_with_sudo"), palette.fg_dim));
+    }
+    content.into()
+}
+
+fn toolbar<'a>(kind: ResourceKind, palette: &Palette) -> Element<'a, Message> {
+    let mut bar = row![].spacing(SM);
+    let input = match kind {
+        ResourceKind::Images => Some(tr("Pull image\u{2026}")),
+        ResourceKind::Projects => Some(tr("Up from a file\u{2026}")),
+        _ => None,
+    };
+    if let Some(title) = input {
+        bar = bar.push(text_button(&title, Some(Message::DockerInputRequested), Look::Normal, palette));
+    }
+    if kind != ResourceKind::Projects {
+        let press = Some(Message::DockerPruneRequested);
+        bar = bar.push(text_button(&tr("Remove unused\u{2026}"), press, Look::Normal, palette));
+    }
+    container(bar.wrap()).padding([SM, MD]).into()
+}
+
 fn centered<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     container(content).width(Length::Fill).height(Length::Fill).center_x(Length::Fill).center_y(Length::Fill).into()
 }
@@ -160,7 +190,7 @@ pub fn body<'a>(app: &'a App, kind: ResourceKind, palette: &Palette) -> Element<
             if let Some(detail) = detail(pane, kind, palette) {
                 split = split.push(hairline_down(palette)).push(container(detail).width(DETAIL_SHARE));
             }
-            let mut page = column![];
+            let mut page = column![toolbar(kind, palette)];
             if list.privilege == Privilege::Sudo {
                 let note = wrapped_label(i18n::text("gui.containers.sudo_in_use"), palette.fg_dim);
                 page = page.push(container(note).padding([SM, MD]));

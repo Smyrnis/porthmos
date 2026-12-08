@@ -1,5 +1,5 @@
 mod level;
-mod script;
+pub(crate) mod script;
 mod split;
 
 pub use level::detect_level;

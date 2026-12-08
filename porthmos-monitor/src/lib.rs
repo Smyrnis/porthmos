@@ -26,9 +26,9 @@ pub use containers::{
     parse_inspect, shell_command,
 };
 pub use containers::{
-    MAX_RESOURCES, Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef, ResourceVerb,
-    parse_resource_inspect, parse_resources, resource_allows, resource_command, resource_inspect_command,
-    resources_command,
+    DockerTask, MAX_RESOURCES, Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef,
+    ResourceVerb, compose_file, docker_task_command, parse_resource_inspect, parse_resources, resource_allows,
+    resource_command, resource_inspect_command, resources_command,
 };
 pub use logs::{
     LineSplitter, LogLevel, LogLine, LogSource, LogSourceError, MAX_INITIAL_LINES, MAX_LOG_LINE_BYTES, detect_level,

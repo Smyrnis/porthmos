@@ -90,7 +90,8 @@ pub use porthmos_monitor::{
     arranged, may_signal,
 };
 pub use porthmos_monitor::{
-    Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef, ResourceVerb, resource_allows,
+    DockerTask, Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef, ResourceVerb,
+    compose_file, resource_allows,
 };
 pub use porthmos_provider::{CHATGPT_USAGE_URL, Locality, ModelInfo, ProviderId, ProviderKind, Usage};
 pub use porthmos_tunnel::{

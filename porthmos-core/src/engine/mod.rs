@@ -619,6 +619,7 @@ impl Engine {
             Command::ContainerAction { session, container, verb } => self.container_action(session, &container, verb),
             Command::ContainerDetails { session, container } => self.container_details(session, &container),
             Command::ListDocker { session, kind } => self.list_docker(session, kind),
+            Command::DockerTask { session, task } => self.docker_task(session, task),
             Command::DockerAction { session, kind, reference, verb } => {
                 self.docker_action(session, kind, &reference, verb)
             }

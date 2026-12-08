@@ -18,7 +18,7 @@ pub enum LogSourceError {
 
 const GZIP_SUFFIX: &str = ".gz";
 
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 

@@ -116,3 +116,25 @@ async fn project_logs_need_a_listed_project() {
     assert!(t.drain().iter().any(|e| matches!(e, Event::Log { state: LogState::Unavailable(_), .. })));
     assert!(t.engine.project_was_listed(session, &ContainerRef::new("shop").unwrap()));
 }
+
+#[tokio::test(start_paused = true)]
+async fn prune_and_pull_need_that_list_on_screen_and_run_once() {
+    let mut t = test_engine();
+    let (session, changes) = server(&mut t, "free\tlocal\n", "", 0);
+    let prune = porthmos_monitor::DockerTask::Prune(ResourceKind::Volumes);
+    t.engine.handle_command(Command::DockerTask { session, task: prune.clone() });
+    assert_eq!(t.notices().len(), 1);
+    assert!(changes.lock().unwrap().is_empty());
+
+    list(&mut t, session, ResourceKind::Volumes).await;
+    let pull = porthmos_monitor::DockerTask::Pull(ResourceRef::new("nginx").unwrap());
+    t.engine.handle_command(Command::DockerTask { session, task: pull });
+    assert_eq!(t.notices().len(), 1);
+
+    t.engine.handle_command(Command::DockerTask { session, task: prune });
+    until(&mut t, |event| matches!(event, Event::Docker { .. })).await;
+
+    let ran = changes.lock().unwrap().clone();
+    assert_eq!(ran.len(), 1);
+    assert!(ran[0].contains("docker volume prune -f </dev/null"), "{ran:?}");
+}
