@@ -111,6 +111,7 @@ fn seed(t: &TestEngine, name: &str, environment: Option<&str>) {
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
@@ -662,6 +663,7 @@ fn seed_flagged(t: &TestEngine, name: &str, local_model_only: bool) {
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();

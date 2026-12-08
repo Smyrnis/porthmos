@@ -85,6 +85,7 @@ fn seed(t: &TestEngine, name: &str, environment: Option<&str>, local_model_only:
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
@@ -2620,4 +2621,54 @@ async fn deleting_the_open_conversation_ends_it_and_it_does_not_come_back() {
     assert!(saved_ids(&rig.t).is_empty());
     let gone = open(&mut rig.t, REOPENED, rig.session, &id);
     assert!(!gone.iter().any(|event| matches!(event, Event::ConversationOpened { .. })));
+}
+
+fn under_policy(rig: &mut Rig, assigned: &str, mode: AgentMode, allow: &[&str], deny: &[&str]) {
+    let mut profile = store::load(&rig.t.engine.host.paths).unwrap().remove(0);
+    profile.policy = Some(assigned.to_string());
+    store::save(&rig.t.engine.host.paths, &profile).unwrap();
+    let words = |list: &[&str]| list.iter().map(|word| word.to_string()).collect();
+    let rules = crate::CommandRules { allow: words(allow), deny: words(deny) };
+    let policies = crate::AgentPolicies::from([("web".to_string(), crate::AgentPolicy { mode, rules })]);
+    rig.t.engine.handle_command(Command::SetAgentPolicies { policies });
+}
+
+#[tokio::test]
+async fn a_policy_keeps_allow_mode_from_going_looser_than_it_says() {
+    let mut rig = mode_rig(vec![runs(&[CHANGE]), answer("done")], Some("dev"));
+    under_policy(&mut rig, "web", AgentMode::Auto, &[], &[]);
+
+    send_in(&mut rig.t, rig.session, "fix it", AgentMode::Allow);
+    let (card, _, _) = next_card(&mut rig.t, None).await;
+
+    assert_eq!(command_of(&card), CHANGE);
+    assert_eq!(ran(&rig, CHANGE), 0);
+}
+
+#[tokio::test]
+async fn a_missing_policy_makes_even_a_read_ask() {
+    let mut rig = mode_rig(vec![reads_the_file(), answer("done")], Some("dev"));
+    under_policy(&mut rig, "deleted", AgentMode::Allow, &[], &[]);
+
+    send_in(&mut rig.t, rig.session, "look", AgentMode::Allow);
+    let (card, _, _) = next_card(&mut rig.t, None).await;
+
+    assert_eq!(card.tool, "read_file");
+}
+
+#[tokio::test]
+async fn a_policys_refused_list_applies_on_its_server_and_its_allowed_list_skips_the_card() {
+    let mut rig = mode_rig(vec![runs(&[CHANGE]), answer("done")], Some("dev"));
+    under_policy(&mut rig, "web", AgentMode::Allow, &[], &[CHANGE]);
+    send_in(&mut rig.t, rig.session, "fix it", AgentMode::Allow);
+    let events = until_done(&mut rig.t).await;
+    assert!(!carded(&events));
+    assert_eq!(ran(&rig, CHANGE), 0);
+
+    let mut rig = mode_rig(vec![runs(&[CHANGE]), answer("done")], Some("dev"));
+    under_policy(&mut rig, "web", AgentMode::Auto, &[CHANGE], &[]);
+    send(&mut rig.t, rig.session, "fix it");
+    let events = until_done(&mut rig.t).await;
+    assert!(!carded(&events));
+    assert_eq!(ran(&rig, CHANGE), 1);
 }

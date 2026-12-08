@@ -8,7 +8,7 @@ use iced::widget::text_editor::{Action as Edit, Content, Motion};
 use porthmos_core::conversations::{ConversationInfo, SavedStep};
 use porthmos_core::{
     AgentId, AgentMode, CardAnswer, CardId, Command, ModelInfo, ProviderId, ProviderKind, RequestId, Severity,
-    default_agent_model, i18n,
+    default_agent_model, i18n, mode_ceiling, stricter,
 };
 
 use super::{App, Message};
@@ -135,7 +135,18 @@ impl App {
             return AgentMode::Ask;
         }
         let shown = self.sessions.active();
-        shown.map_or_else(AgentMode::default, |session| self.agent.conversations.mode(&session.name, session.id))
+        let chosen =
+            shown.map_or_else(AgentMode::default, |session| self.agent.conversations.mode(&session.name, session.id));
+        stricter(chosen, self.agent_mode_ceiling())
+    }
+
+    pub fn agent_policy(&self) -> Option<&str> {
+        let name = &self.sessions.active()?.name;
+        self.manager().entries().iter().find(|entry| &entry.name == name)?.policy.as_deref()
+    }
+
+    pub fn agent_mode_ceiling(&self) -> AgentMode {
+        mode_ceiling(&self.gui_settings.policies, self.agent_policy())
     }
 
     pub fn agent_mode_selectable(&self) -> bool {

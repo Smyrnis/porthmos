@@ -10,6 +10,7 @@ use super::{bold_label, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::connections::form::{
     Choice, FieldKind, FieldView, FormState, color_choice, color_choices, environment_choice, environment_choices,
+    policy_choice, policy_choices,
 };
 use crate::connections::trial::{TestPrompt, TestState, describe};
 use crate::connections::{LabelsState, MissingChoice, Screen};
@@ -218,6 +219,24 @@ fn color_line<'a>(selected: &str, palette: &Palette) -> Element<'a, Message> {
         .into()
 }
 
+fn policy_line<'a>(names: &[String], assigned: &str, palette: &Palette) -> Option<Element<'a, Message>> {
+    let choices = policy_choices(names, assigned);
+    let selected = policy_choice(&choices, assigned);
+    if choices.len() < 2 {
+        return None;
+    }
+    let picker = pick_list(choices, Some(selected), |choice: Choice| Message::LabelsPolicyChosen(choice.value))
+        .text_size(13.0)
+        .padding([6.0, 8.0])
+        .style(crate::view::dropdown::style(palette))
+        .menu_style(crate::view::dropdown::menu_style(palette))
+        .width(Length::Fill);
+    let line = row![label(tr("Agent policy"), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), picker]
+        .align_y(Alignment::Center)
+        .spacing(SM);
+    Some(line.into())
+}
+
 pub(super) fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element<'a, Message>, Element<'a, Message>) {
     let palette = app.palette();
     let line = |name: &str, value: &str, message: fn(String) -> Message, id: &str| -> Element<'a, Message> {
@@ -246,6 +265,9 @@ pub(super) fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element
         color_line(&labels.color, palette),
     ]
     .spacing(8);
+    if let Some(line) = policy_line(&app.policy_names(), &labels.policy, palette) {
+        body = body.push(line);
+    }
     if labels.saved_password {
         body = body.push(
             checkbox(labels.forget_password)

@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
-use porthmos_core::CommandRules;
 use porthmos_core::config::ProviderSettings;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::theme::ThemeBase;
+use porthmos_core::{AgentPolicies, CommandRules};
 use porthmos_core::{LogsSettings, ModelInfo, ProviderId, ProviderKind, RefreshSettings, ReopenMode, UpdateMode};
 
 use crate::dialogs::Typed;
@@ -14,6 +14,8 @@ use crate::shortcuts::Action;
 pub enum RuleList {
     Allow,
     Deny,
+    PolicyAllow,
+    PolicyDeny,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +38,7 @@ pub struct GuiSettings {
     pub agent_provider: ProviderId,
     pub agent_model: String,
     pub command_rules: CommandRules,
+    pub policies: AgentPolicies,
     pub providers: ProviderSettings,
 }
 
@@ -60,6 +63,7 @@ impl Default for GuiSettings {
             agent_provider: ProviderKind::Anthropic.into(),
             agent_model: String::new(),
             command_rules: CommandRules::default(),
+            policies: AgentPolicies::new(),
             providers: ProviderSettings::default(),
         }
     }
@@ -159,6 +163,10 @@ pub struct SettingsState {
     pub agent_model_text: String,
     pub allow_text: String,
     pub deny_text: String,
+    pub policy_viewed: Option<String>,
+    pub policy_name_text: String,
+    pub policy_allow_text: String,
+    pub policy_deny_text: String,
     pub agent_viewed: ProviderId,
     pub agent_key: Typed,
     pub agent_has_key: HashMap<ProviderId, bool>,
@@ -186,6 +194,10 @@ impl SettingsState {
             agent_model_text: settings.agent_model.clone(),
             allow_text: String::new(),
             deny_text: String::new(),
+            policy_viewed: None,
+            policy_name_text: String::new(),
+            policy_allow_text: String::new(),
+            policy_deny_text: String::new(),
             agent_viewed: settings.agent_provider.clone(),
             agent_key: Typed::default(),
             agent_has_key: HashMap::new(),
@@ -270,6 +282,26 @@ pub fn search_results_from_text(text: &str) -> Option<usize> {
 
 pub fn editor_from_text(text: &str) -> Option<String> {
     Some(text.trim()).filter(|editor| !editor.is_empty()).map(str::to_string)
+}
+
+impl SettingsState {
+    pub fn rule_text(&self, list: RuleList) -> &str {
+        match list {
+            RuleList::Allow => &self.allow_text,
+            RuleList::Deny => &self.deny_text,
+            RuleList::PolicyAllow => &self.policy_allow_text,
+            RuleList::PolicyDeny => &self.policy_deny_text,
+        }
+    }
+
+    pub fn rule_text_mut(&mut self, list: RuleList) -> &mut String {
+        match list {
+            RuleList::Allow => &mut self.allow_text,
+            RuleList::Deny => &mut self.deny_text,
+            RuleList::PolicyAllow => &mut self.policy_allow_text,
+            RuleList::PolicyDeny => &mut self.policy_deny_text,
+        }
+    }
 }
 
 #[cfg(test)]

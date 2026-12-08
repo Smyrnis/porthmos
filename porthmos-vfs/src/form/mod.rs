@@ -1,5 +1,17 @@
-pub const RESERVED_KEYS: [&str; 11] =
-    ["protocol", "name", "group", "tags", "host", "port", "username", "password", "in_keyring", "remote_path", "color"];
+pub const RESERVED_KEYS: [&str; 12] = [
+    "protocol",
+    "name",
+    "group",
+    "tags",
+    "host",
+    "port",
+    "username",
+    "password",
+    "in_keyring",
+    "remote_path",
+    "color",
+    "policy",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommonField {

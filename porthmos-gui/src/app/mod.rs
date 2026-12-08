@@ -160,6 +160,7 @@ pub enum Message {
     LabelsTagsTyped(String),
     LabelsEnvironmentChosen(String),
     LabelsColorChosen(String),
+    LabelsPolicyChosen(String),
     AgentToggled,
     AgentComposer(iced::widget::text_editor::Action),
     AgentComposerKey(KeyPress),
@@ -264,6 +265,11 @@ pub enum Message {
     SettingsRuleTyped(RuleList, String),
     SettingsRuleAdded(RuleList),
     SettingsRuleRemoved(RuleList, usize),
+    SettingsPolicyNameTyped(String),
+    SettingsPolicyAdded,
+    SettingsPolicyChosen(String),
+    SettingsPolicyModeChosen(porthmos_core::AgentMode),
+    SettingsPolicyRemoved,
     SettingsAgentKeyTyped(porthmos_core::ProviderId, Typed),
     SettingsAgentKeySaved(porthmos_core::ProviderId),
     SettingsAgentKeyRemoved(porthmos_core::ProviderId),
@@ -1623,6 +1629,11 @@ impl App {
             | Message::SettingsRuleTyped(..)
             | Message::SettingsRuleAdded(_)
             | Message::SettingsRuleRemoved(..)
+            | Message::SettingsPolicyNameTyped(_)
+            | Message::SettingsPolicyAdded
+            | Message::SettingsPolicyChosen(_)
+            | Message::SettingsPolicyModeChosen(_)
+            | Message::SettingsPolicyRemoved
             | Message::SettingsAgentKeyTyped(..)
             | Message::SettingsAgentKeySaved(_)
             | Message::SettingsAgentKeyRemoved(_)
@@ -1724,6 +1735,7 @@ impl App {
             | Message::LabelsTagsTyped(_)
             | Message::LabelsEnvironmentChosen(_)
             | Message::LabelsColorChosen(_)
+            | Message::LabelsPolicyChosen(_)
             | Message::LabelsForgetToggled(_)
             | Message::LabelsLocalModelOnlyToggled(_)
             | Message::LabelsSavePressed

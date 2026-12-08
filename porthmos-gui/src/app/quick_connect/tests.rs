@@ -22,6 +22,7 @@ fn entry(name: &str, source: ConnectionSource) -> ConnectionEntry {
         in_keyring: Vec::new(),
         source,
         color: None,
+        policy: Default::default(),
     }
 }
 

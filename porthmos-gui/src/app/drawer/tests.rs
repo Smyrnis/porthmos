@@ -3184,6 +3184,7 @@ fn labelled(harness: &mut Harness, environment: Option<&str>, color: Option<&str
         local_model_only: false,
         color: color.map(str::to_string),
         source: porthmos_core::profiles::ConnectionSource::Profile,
+        policy: Default::default(),
     };
     harness.feed(Event::Profiles(vec![entry]));
 }

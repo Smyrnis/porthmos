@@ -170,6 +170,7 @@ pub struct Broker {
     consent_timeout: Duration,
     slots: Mutex<HashMap<String, Arc<Semaphore>>>,
     commands: std::sync::RwLock<CommandRules>,
+    connection_commands: std::sync::RwLock<HashMap<String, CommandRules>>,
 }
 
 struct Trail<'a> {
@@ -327,6 +328,7 @@ impl Broker {
             consent_timeout,
             slots: Mutex::default(),
             commands: Default::default(),
+            connection_commands: Default::default(),
         }
     }
 
@@ -334,8 +336,19 @@ impl Broker {
         *self.commands.write().unwrap_or_else(std::sync::PoisonError::into_inner) = rules;
     }
 
-    fn rule(&self, command: &str) -> Ruling {
-        self.commands.read().unwrap_or_else(std::sync::PoisonError::into_inner).judge(command)
+    pub fn set_connection_rules(&self, connection: &str, rules: CommandRules) {
+        let mut all = self.connection_commands.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        all.insert(connection.to_string(), rules);
+    }
+
+    fn rule(&self, connection: &str, command: &str) -> Ruling {
+        let mut rules = self.commands.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let all = self.connection_commands.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(extra) = all.get(connection) {
+            rules.allow.extend(extra.allow.iter().cloned());
+            rules.deny.extend(extra.deny.iter().cloned());
+        }
+        rules.judge(command)
     }
 
     pub fn describe(&self, actor: &Actor, mode: Option<Mode>) -> Vec<ToolInfo> {
@@ -416,7 +429,7 @@ impl Broker {
             return Err(trail.denied(BrokerError::Denied(reason)));
         }
         let executes = tool.risk() == Risk::Execute;
-        let ruling = if executes { self.rule(&command) } else { Ruling::Unlisted };
+        let ruling = if executes { self.rule(call.connection, &command) } else { Ruling::Unlisted };
         if ruling == Ruling::Denied {
             return Err(trail.denied(BrokerError::Denied(DenyReason::CommandDenied)));
         }

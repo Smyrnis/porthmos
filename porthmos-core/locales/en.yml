@@ -1277,6 +1277,9 @@ gui:
     no_connection: "Connect to a server to ask about it"
     no_tools: "This connection can't run commands, so the agent can't look into it"
     cloud_blocked: "This connection is never sent to a cloud model. Choose a local model in Settings, with \"Models run on this computer\" ticked"
+    policy:
+      named: "Policy: %{name}"
+      missing: "Policy %{name} no longer exists, so it always asks"
     production: "You approve every command and every result on this host"
     mode:
       ask: "Always ask"
@@ -1619,6 +1622,7 @@ gui:
   settings:
     rules_allow_help: "One command per rule; * stands for any text. Used in Auto mode only. Production connections, risky commands, redirects and variables still ask."
     rules_deny_help: "The agent is never allowed to run these. This catches mistakes; it is not a sandbox, since a script can hide a command."
+    policies_help: "A policy limits the agent on the connections you give it to. Its command lists add to the two above."
     already_used: "Already used by %{name}"
     logs_range: "Enter a whole number from %{min} to %{max}."
     logs_max_label: "Most lines to keep (%{min} to %{max})"
@@ -1672,6 +1676,11 @@ mark:
   size_differs: "size differs"
   kind_differs: "file vs folder"
 label:
+  Agent_policy: "Agent policy"
+  Agent_policies: "Agent policies"
+  Add_policy: "Add policy"
+  Remove_policy: "Remove policy"
+  Most_the_agent_may_do: "Most the agent may do"
   Pull: "Pull"
   Pull_image_: "Pull image\u2026"
   Remove_unused_: "Remove unused\u2026"

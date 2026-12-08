@@ -309,6 +309,9 @@ pub enum Command {
     ListProfiles,
     VerifyAudit,
     ReadAudit,
+    SetAgentPolicies {
+        policies: crate::AgentPolicies,
+    },
     SetCommandRules {
         rules: porthmos_broker::CommandRules,
     },
@@ -326,6 +329,7 @@ pub enum Command {
         environment: String,
         local_model_only: bool,
         color: String,
+        policy: String,
     },
     MoveSshLabels {
         from: String,

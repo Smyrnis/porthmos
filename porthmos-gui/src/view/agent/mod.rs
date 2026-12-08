@@ -10,7 +10,9 @@ use iced::widget::{button, column, container, pick_list, row, scrollable, space,
 use iced::{Border, Element, Font, Length, Padding, alignment};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionEntry;
-use porthmos_core::{AgentMode, Approval, ApprovalAsk, EnvironmentTier, FailureKind, ProviderId, ProviderKind, i18n};
+use porthmos_core::{
+    AgentMode, Approval, ApprovalAsk, EnvironmentTier, FailureKind, ProviderId, ProviderKind, i18n, stricter,
+};
 
 use super::button::{Look, compact_button, flat, hinted, round_button, text_button};
 use super::file_list::TEXT_SIZE;
@@ -32,6 +34,7 @@ const COMPOSER_MAX_HEIGHT: f32 = 128.0;
 const TOOL_SUMMARY_CELLS: usize = 34;
 const END_SLACK: f32 = 1.0;
 const SAVED_TITLE_CELLS: usize = 34;
+const POLICY_CELLS: usize = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readiness {
@@ -298,15 +301,30 @@ impl std::fmt::Display for ModeChoice {
 fn mode_selector(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let chosen = app.agent_mode();
-    if !app.agent_mode_selectable() {
-        return label(mode_label(chosen), palette.fg_muted).into();
-    }
-    let choices = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].map(ModeChoice);
-    pick_list(choices, Some(ModeChoice(chosen)), |picked: ModeChoice| Message::AgentModePicked(picked.0))
-        .text_size(13.0)
-        .style(crate::view::dropdown::style(palette))
-        .menu_style(crate::view::dropdown::menu_style(palette))
-        .into()
+    let policy = app.agent_policy().map(|name| {
+        let key = if app.gui_settings().policies.contains_key(name) {
+            "gui.agent.policy.named"
+        } else {
+            "gui.agent.policy.missing"
+        };
+        label(i18n::text_with(key, &[("name", &fit(name, POLICY_CELLS))]), palette.fg_muted)
+    });
+    let selector: Element<'_, Message> = if app.agent_mode_selectable() {
+        let ceiling = app.agent_mode_ceiling();
+        let choices: Vec<ModeChoice> = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow]
+            .into_iter()
+            .filter(|mode| stricter(*mode, ceiling) == *mode)
+            .map(ModeChoice)
+            .collect();
+        pick_list(choices, Some(ModeChoice(chosen)), |picked: ModeChoice| Message::AgentModePicked(picked.0))
+            .text_size(13.0)
+            .style(crate::view::dropdown::style(palette))
+            .menu_style(crate::view::dropdown::menu_style(palette))
+            .into()
+    } else {
+        label(mode_label(chosen), palette.fg_muted).into()
+    };
+    row![selector].push(policy).spacing(SM).align_y(alignment::Vertical::Center).into()
 }
 
 fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'a, Message> {

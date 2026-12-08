@@ -47,6 +47,7 @@ fn entry(protocol: &str) -> ConnectionEntry {
         in_keyring: vec!["password".to_string()],
         source: ConnectionSource::Profile,
         color: None,
+        policy: Default::default(),
     }
 }
 

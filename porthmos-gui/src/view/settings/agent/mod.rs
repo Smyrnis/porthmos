@@ -1,12 +1,13 @@
 use iced::widget::{checkbox, column, container, pick_list, row, text_input};
 use iced::{Alignment, Element, Font, Length};
 use porthmos_core::i18n::label as tr;
-use porthmos_core::{ModelInfo, ProviderId, ProviderKind, default_agent_model, i18n};
+use porthmos_core::{AgentMode, ModelInfo, ProviderId, ProviderKind, default_agent_model, i18n, policy_name};
 
 use super::section;
 use crate::app::{App, Message};
 use crate::dialogs::Typed;
 use crate::settings_view::{ModelList, RuleList, SettingsState};
+use crate::view::agent::mode_label;
 use crate::view::button::{Look, compact_button, text_button};
 use crate::view::spacing::{SM, XS};
 use crate::view::text_fit::fit;
@@ -317,12 +318,17 @@ fn model_list<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message
 
 fn rule_rows<'a>(app: &'a App, state: &'a SettingsState, list: RuleList) -> Element<'a, Message> {
     let palette = app.palette();
-    let (listed, typed, example) = match list {
-        RuleList::Allow => (&app.gui_settings().command_rules.allow, &state.allow_text, "systemctl status *"),
-        RuleList::Deny => (&app.gui_settings().command_rules.deny, &state.deny_text, "reboot"),
+    let rules = match list {
+        RuleList::Allow | RuleList::Deny => Some(&app.gui_settings().command_rules),
+        RuleList::PolicyAllow | RuleList::PolicyDeny => app.viewed_policy().map(|(_, policy)| &policy.rules),
     };
+    let (listed, example) = match list {
+        RuleList::Allow | RuleList::PolicyAllow => (rules.map(|rules| &rules.allow), "systemctl status *"),
+        RuleList::Deny | RuleList::PolicyDeny => (rules.map(|rules| &rules.deny), "reboot"),
+    };
+    let typed = state.rule_text(list);
     let mut rows = column![].spacing(XS);
-    for (index, rule) in listed.iter().enumerate() {
+    for (index, rule) in listed.into_iter().flatten().enumerate() {
         let remove = compact_button("\u{d7}", Some(Message::SettingsRuleRemoved(list, index)), palette);
         let shown = container(label(fit(rule, RULE_CELLS), palette.fg_bright)).width(Length::Fill).clip(true);
         rows = rows.push(row![shown, remove].spacing(SM).align_y(Alignment::Center));
@@ -336,6 +342,56 @@ fn rule_rows<'a>(app: &'a App, state: &'a SettingsState, list: RuleList) -> Elem
     let add = (!typed.trim().is_empty()).then_some(Message::SettingsRuleAdded(list));
     let add = text_button(&tr("Add"), add, Look::Normal, palette);
     rows.push(row![input, add].spacing(SM).align_y(Alignment::Center)).into()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PolicyMode(AgentMode);
+
+impl std::fmt::Display for PolicyMode {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&mode_label(self.0))
+    }
+}
+
+fn policy_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
+    let palette = app.palette();
+    let mut rows = column![
+        label(tr("Agent policies"), palette.fg),
+        wrapped_label(i18n::text("gui.settings.policies_help"), palette.fg_dim),
+    ]
+    .spacing(SM);
+    for name in app.policy_names() {
+        let look = if state.policy_viewed.as_ref() == Some(&name) { Look::Chosen } else { Look::Normal };
+        let press = Some(Message::SettingsPolicyChosen(name.clone()));
+        rows = rows.push(text_button(&fit(&name, SERVER_CELLS), press, look, palette));
+    }
+    let input = text_input(&tr("Name"), &state.policy_name_text)
+        .style(crate::view::input::style(palette))
+        .on_input(Message::SettingsPolicyNameTyped)
+        .on_submit(Message::SettingsPolicyAdded)
+        .size(13.0)
+        .font(Font::DEFAULT);
+    let add = policy_name(&state.policy_name_text).map(|_| Message::SettingsPolicyAdded);
+    let add = text_button(&tr("Add policy"), add, Look::Normal, palette);
+    rows = rows.push(row![input, add].spacing(SM).align_y(Alignment::Center));
+    let Some((_, policy)) = app.viewed_policy() else {
+        return rows.into();
+    };
+    let modes = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].map(PolicyMode);
+    let picker = pick_list(modes, Some(PolicyMode(policy.mode)), |picked: PolicyMode| {
+        Message::SettingsPolicyModeChosen(picked.0)
+    })
+    .text_size(13.0)
+    .style(crate::view::dropdown::style(palette))
+    .menu_style(crate::view::dropdown::menu_style(palette));
+    let remove = text_button(&tr("Remove policy"), Some(Message::SettingsPolicyRemoved), Look::Normal, palette);
+    rows.push(label(tr("Most the agent may do"), palette.fg))
+        .push(row![picker, remove].spacing(SM).align_y(Alignment::Center))
+        .push(label(tr("Commands that run without asking"), palette.fg))
+        .push(rule_rows(app, state, RuleList::PolicyAllow))
+        .push(label(tr("Commands that are always refused"), palette.fg))
+        .push(rule_rows(app, state, RuleList::PolicyDeny))
+        .into()
 }
 
 pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
@@ -378,6 +434,7 @@ pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Elemen
         label(tr("Commands that are always refused"), palette.fg),
         wrapped_label(i18n::text("gui.settings.rules_deny_help"), palette.fg_dim),
         rule_rows(app, state, RuleList::Deny),
+        policy_rows(app, state),
     ]
     .spacing(SM)
     .into()

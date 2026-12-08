@@ -112,6 +112,7 @@ fn profile(name: &str, environment: Option<&str>, local_model_only: bool) -> Con
         local_model_only,
         source: ConnectionSource::Profile,
         color: None,
+        policy: Default::default(),
     }
 }
 

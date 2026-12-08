@@ -30,6 +30,7 @@ fn saved(name: &str, protocol: &str) -> ConnectionEntry {
         in_keyring: Vec::new(),
         source: ConnectionSource::Profile,
         color: None,
+        policy: Default::default(),
     }
 }
 

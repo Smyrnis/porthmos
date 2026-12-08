@@ -1,3 +1,4 @@
+pub mod agent_policy;
 pub mod config;
 mod connection_state;
 pub mod connections_tree;
@@ -43,6 +44,7 @@ pub mod update;
 
 use std::{path::PathBuf, sync::Arc};
 
+pub use agent_policy::{AgentPolicies, AgentPolicy, mode_ceiling, policy_name, stricter};
 use anyhow::{Context, Result};
 pub use config::snippets::{
     MAX_COMMAND_BYTES as SNIPPET_MAX_COMMAND_BYTES, Snippet, SnippetProblem, problem_text as snippet_problem_text,

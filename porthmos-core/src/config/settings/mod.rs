@@ -1,6 +1,7 @@
 use super::ProviderSettings;
+use crate::agent_policy::{AgentPolicies, AgentPolicy, parse_mode, policy_name};
 use porthmos_agent::AgentConfig;
-use porthmos_broker::CommandRules;
+use porthmos_broker::{CommandRules, Mode};
 use porthmos_provider::{ProviderId, ProviderKind};
 use serde::{Deserialize, Serialize};
 
@@ -213,6 +214,7 @@ pub struct AgentSettings {
     pub run_timeout_secs: u64,
     pub tool_result_bytes: usize,
     pub commands: CommandRules,
+    pub policies: AgentPolicies,
 }
 
 pub fn default_agent_model(provider: ProviderKind) -> &'static str {
@@ -236,6 +238,7 @@ impl Default for AgentSettings {
             run_timeout_secs: agent.run_timeout.as_secs(),
             tool_result_bytes: agent.tool_result_bytes,
             commands: CommandRules::default(),
+            policies: AgentPolicies::new(),
         }
     }
 }
@@ -373,6 +376,7 @@ pub(crate) struct AgentSettingsFile {
     pub tool_result_bytes: Option<toml::Value>,
     pub allow_commands: Option<toml::Value>,
     pub deny_commands: Option<toml::Value>,
+    pub policies: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -499,6 +503,52 @@ fn provider_from_text(text: &str) -> Option<ProviderId> {
     ProviderId::parse(&format!("{}{name}", kind.to_lowercase()))
 }
 
+fn policy_from_file(name: &str, value: toml::Value, warnings: &mut Vec<String>) -> AgentPolicy {
+    let before = warnings.len();
+    let mut table = match value {
+        toml::Value::Table(table) => table,
+        _ => {
+            warnings.push(format!("agent.policies.{name} must be a table, so it always asks"));
+            return AgentPolicy { mode: Mode::Ask, rules: CommandRules::default() };
+        }
+    };
+    let rules = CommandRules {
+        allow: path_list(&format!("agent.policies.{name}.allow_commands"), table.remove("allow_commands"), warnings),
+        deny: path_list(&format!("agent.policies.{name}.deny_commands"), table.remove("deny_commands"), warnings),
+    };
+    let mode = match table.remove("mode") {
+        None => Mode::Allow,
+        Some(value) => value.as_str().and_then(parse_mode).unwrap_or_else(|| {
+            warnings.push(format!("agent.policies.{name}.mode must be \"ask\", \"auto\" or \"allow\""));
+            Mode::Ask
+        }),
+    };
+    let mode = if warnings.len() > before { Mode::Ask } else { mode };
+    AgentPolicy { mode, rules }
+}
+
+fn policies_from_file(value: Option<toml::Value>, warnings: &mut Vec<String>) -> AgentPolicies {
+    let table = match value {
+        None => return AgentPolicies::new(),
+        Some(toml::Value::Table(table)) => table,
+        Some(_) => {
+            warnings.push("agent.policies must be a table, using none".to_string());
+            return AgentPolicies::new();
+        }
+    };
+    let mut policies = AgentPolicies::new();
+    for (key, value) in table {
+        match policy_name(&key) {
+            Some(name) => {
+                let policy = policy_from_file(&name, value, warnings);
+                policies.insert(name, policy);
+            }
+            None => warnings.push("an agent policy has an unusable name and was left out".to_string()),
+        }
+    }
+    policies
+}
+
 fn agent_from_file(file: AgentSettingsFile, warnings: &mut Vec<String>) -> AgentSettings {
     let default = AgentSettings::default();
     let provider = match agent_text("provider", file.provider, warnings) {
@@ -516,8 +566,10 @@ fn agent_from_file(file: AgentSettingsFile, warnings: &mut Vec<String>) -> Agent
         allow: path_list("agent.allow_commands", file.allow_commands, warnings),
         deny: path_list("agent.deny_commands", file.deny_commands, warnings),
     };
+    let policies = policies_from_file(file.policies, warnings);
     AgentSettings {
         commands,
+        policies,
         provider,
         model: model.trim().to_string(),
         max_turns: agent_limit("max_turns", file.max_turns, MAX_AGENT_TURNS.into(), default.max_turns.into(), warnings)

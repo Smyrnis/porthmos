@@ -76,6 +76,7 @@ pub fn save_ssh_labels(paths: &Paths, name: &str, labels: &Labels) -> Result<()>
         environment: labels.environment.clone(),
         local_model_only: labels.local_model_only,
         color: labels.color.clone(),
+        policy: labels.policy.clone(),
     };
     if record.is_empty() {
         file.ssh_hosts.remove(name);

@@ -582,3 +582,19 @@ fn endpoints_are_written_replaced_and_removed() {
     assert!(!text.contains("providers"), "{text}");
     assert!(text.contains("# mine") && text.contains("provider = \"ollama\""), "{text}");
 }
+
+#[test]
+fn agent_policies_are_rewritten_whole_and_leave_the_other_agent_settings() {
+    let before = "[agent]\nmodel = \"m\"\n\n[agent.policies.old]\nmode = \"ask\"\n";
+    let rules = crate::CommandRules { allow: Vec::new(), deny: vec!["reboot".to_string()] };
+    let policy = crate::AgentPolicy { mode: crate::AgentMode::Auto, rules };
+    let policies = crate::AgentPolicies::from([("Web servers".to_string(), policy)]);
+
+    let after = apply(before, &Edit::SetAgentPolicies(policies.clone())).unwrap();
+    let (settings, warnings) = crate::config::settings::settings_from_file(toml::from_str(&after).unwrap());
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!((settings.agent.model.as_str(), &settings.agent.policies), ("m", &policies));
+    let cleared = apply(&after, &Edit::SetAgentPolicies(Default::default())).unwrap();
+    assert!(!cleared.contains("policies") && cleared.contains("model"), "{cleared}");
+}

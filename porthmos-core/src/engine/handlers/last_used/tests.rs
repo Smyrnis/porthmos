@@ -204,6 +204,7 @@ fn profile(name: &str) -> ConnectionProfile {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     }
 }
 
@@ -299,6 +300,7 @@ fn group_only() -> Labels {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     }
 }
 

@@ -5,6 +5,8 @@ use std::path::Path;
 use super::{RefreshTab, ReopenMode, UpdateMode};
 use crate::theme::ThemeBase;
 use porthmos_broker::CommandRules;
+
+use crate::agent_policy::{AgentPolicies, mode_word};
 use porthmos_provider::{ProviderId, ProviderKind};
 use toml_edit::{Array, DocumentMut, Item, Table, TableLike, Value};
 
@@ -36,6 +38,7 @@ pub enum Edit {
     SetAgentProvider(ProviderId),
     SetAgentModel(Option<String>),
     SetCommandRules(CommandRules),
+    SetAgentPolicies(AgentPolicies),
     SetEndpoint { provider: ProviderId, address: String, runs_here: bool, context_window: u64 },
     RemoveProvider(ProviderId),
 }
@@ -204,6 +207,19 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
                 } else {
                     let list = list.iter().map(String::as_str).collect::<Array>();
                     set_in(&mut document, &["agent"], key, Value::Array(list))?;
+                }
+            }
+        }
+        Edit::SetAgentPolicies(policies) => {
+            remove_in(&mut document, &["agent"], "policies")?;
+            for (name, policy) in policies {
+                let path = ["agent", "policies", name.as_str()];
+                set_in(&mut document, &path, "mode", Value::from(mode_word(policy.mode)))?;
+                for (key, list) in [("allow_commands", &policy.rules.allow), ("deny_commands", &policy.rules.deny)] {
+                    if !list.is_empty() {
+                        let list = list.iter().map(String::as_str).collect::<Array>();
+                        set_in(&mut document, &path, key, Value::Array(list))?;
+                    }
                 }
             }
         }

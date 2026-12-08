@@ -1,3 +1,4 @@
+use crate::agent_policy::{mode_ceiling, stricter};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -282,6 +283,19 @@ impl Engine {
         self.agent_run.generation
     }
 
+    fn apply_policy(&self, connection: &str, mode: Mode) -> Mode {
+        let policies = &self.agent_settings.policies;
+        let entry = self.connection_entry(connection);
+        let assigned = entry.as_ref().and_then(|entry| entry.policy.as_deref());
+        let rules = assigned.and_then(|name| policies.get(name)).map(|policy| policy.rules.clone());
+        self.tool_run.broker().set_connection_rules(connection, rules.unwrap_or_default());
+        let ceiling = match entry {
+            None if !policies.is_empty() => Mode::Ask,
+            _ => mode_ceiling(policies, assigned),
+        };
+        stricter(mode, ceiling)
+    }
+
     fn plan_agent_send(&self, agent: AgentId, session: SessionId, text: &str, mode: Mode) -> Result<Plan, Refused> {
         if let Some(bound) = self.agent_run.agents.get(&agent) {
             if bound.session != session {
@@ -317,7 +331,7 @@ impl Engine {
             provider_epoch: self.agent_run.provider_epoch,
             text: redacted.text,
             redactions: redacted.total,
-            mode: if tier == Some(Tier::Prod) { Mode::Ask } else { mode },
+            mode: if tier == Some(Tier::Prod) { Mode::Ask } else { self.apply_policy(&connection, mode) },
             tier,
             rules: self.path_rules_for(&connection),
             local_only,

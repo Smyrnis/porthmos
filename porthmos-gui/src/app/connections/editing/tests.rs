@@ -259,6 +259,7 @@ fn editing_an_ssh_config_host_saves_only_its_labels() {
             group: "Work".to_string(),
             tags: "a, b".to_string(),
             color: String::new(),
+            policy: Default::default(),
         }]
     );
 }
@@ -284,6 +285,7 @@ fn forgetting_the_saved_ssh_password_also_sends_forget_ssh_password() {
                 group: String::new(),
                 tags: String::new(),
                 color: String::new(),
+                policy: Default::default(),
             },
             Command::ForgetSshPassword { alias: "host".to_string() },
         ]
@@ -373,6 +375,7 @@ fn choosing_an_environment_for_an_ssh_host_is_sent_with_its_labels() {
             group: String::new(),
             tags: String::new(),
             color: String::new(),
+            policy: Default::default(),
         }]
     );
 }

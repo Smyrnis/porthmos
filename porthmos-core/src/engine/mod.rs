@@ -686,10 +686,11 @@ impl Engine {
             Command::VerifyAudit => self.verify_audit(),
             Command::ReadAudit => self.read_audit(),
             Command::SetCommandRules { rules } => self.set_command_rules(rules),
+            Command::SetAgentPolicies { policies } => self.agent_settings.policies = policies,
             Command::SaveProfile { original, draft } => self.save_profile(original, *draft),
             Command::DeleteProfile { name } => self.delete_profile(&name),
-            Command::SaveSshLabels { name, group, tags, environment, local_model_only, color } => {
-                self.save_ssh_labels(&name, &group, &tags, &environment, local_model_only, &color)
+            Command::SaveSshLabels { name, group, tags, environment, local_model_only, color, policy } => {
+                self.save_ssh_labels(&name, &group, &tags, &environment, local_model_only, &color, &policy)
             }
             Command::MoveSshLabels { from, to } => self.move_ssh_labels(&from, &to),
             Command::ForgetSshLabels { name } => self.forget_ssh_labels(&name),

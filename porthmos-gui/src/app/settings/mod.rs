@@ -26,8 +26,8 @@ use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effectiv
 use crate::theme::{Palette, ThemeSettings};
 use crate::view::settings::{ChatGptState, KeyState};
 use crate::workspace::Workspace;
-use porthmos_core::CommandRules;
 use porthmos_core::config::file_edit::{self, Edit};
+use porthmos_core::{AgentMode, AgentPolicies, AgentPolicy, CommandRules, policy_name};
 
 fn restart_note() -> String {
     tr("Saved. Takes effect the next time Porthmos starts.")
@@ -60,8 +60,8 @@ fn plain_title(action: Action) -> String {
 
 fn rules_in(rules: &mut CommandRules, list: RuleList) -> &mut Vec<String> {
     match list {
-        RuleList::Allow => &mut rules.allow,
-        RuleList::Deny => &mut rules.deny,
+        RuleList::Allow | RuleList::PolicyAllow => &mut rules.allow,
+        RuleList::Deny | RuleList::PolicyDeny => &mut rules.deny,
     }
 }
 
@@ -329,39 +329,65 @@ impl App {
         self.use_agent_model(provider, model.trim().to_string());
     }
 
-    fn add_command_rule(&mut self, list: RuleList) {
-        let Some(state) = self.settings_state.as_ref() else {
-            return;
-        };
-        let typed = match list {
-            RuleList::Allow => &state.allow_text,
-            RuleList::Deny => &state.deny_text,
-        };
-        let rule = typed.trim().to_string();
-        if rule.is_empty() {
-            return;
-        }
-        let mut rules = self.gui_settings.command_rules.clone();
-        let listed = rules_in(&mut rules, list);
-        if !listed.contains(&rule) {
-            listed.push(rule);
-        }
-        if self.use_command_rules(rules)
-            && let Some(state) = self.settings_state_mut()
-        {
-            match list {
-                RuleList::Allow => state.allow_text.clear(),
-                RuleList::Deny => state.deny_text.clear(),
+    fn rules_of(&self, list: RuleList) -> Option<CommandRules> {
+        match list {
+            RuleList::Allow | RuleList::Deny => Some(self.gui_settings.command_rules.clone()),
+            RuleList::PolicyAllow | RuleList::PolicyDeny => {
+                self.viewed_policy().map(|(_, policy)| policy.rules.clone())
             }
         }
     }
 
+    pub fn viewed_policy(&self) -> Option<(&String, &AgentPolicy)> {
+        let name = self.settings_state.as_ref()?.policy_viewed.as_ref()?;
+        self.gui_settings.policies.get_key_value(name)
+    }
+
+    pub fn policy_names(&self) -> Vec<String> {
+        self.gui_settings.policies.keys().cloned().collect()
+    }
+
+    fn use_rules_of(&mut self, list: RuleList, rules: CommandRules) -> bool {
+        match list {
+            RuleList::Allow | RuleList::Deny => self.use_command_rules(rules),
+            RuleList::PolicyAllow | RuleList::PolicyDeny => {
+                let Some((name, policy)) = self.viewed_policy() else {
+                    return false;
+                };
+                let (name, mode) = (name.clone(), policy.mode);
+                let mut policies = self.gui_settings.policies.clone();
+                policies.insert(name, AgentPolicy { mode, rules });
+                self.use_policies(policies)
+            }
+        }
+    }
+
+    fn add_command_rule(&mut self, list: RuleList) {
+        let Some(typed) = self.settings_state.as_ref().map(|state| state.rule_text(list).trim().to_string()) else {
+            return;
+        };
+        let Some(mut rules) = self.rules_of(list).filter(|_| !typed.is_empty()) else {
+            return;
+        };
+        let listed = rules_in(&mut rules, list);
+        if !listed.contains(&typed) {
+            listed.push(typed);
+        }
+        if self.use_rules_of(list, rules)
+            && let Some(state) = self.settings_state_mut()
+        {
+            state.rule_text_mut(list).clear();
+        }
+    }
+
     fn remove_command_rule(&mut self, list: RuleList, index: usize) {
-        let mut rules = self.gui_settings.command_rules.clone();
+        let Some(mut rules) = self.rules_of(list) else {
+            return;
+        };
         let listed = rules_in(&mut rules, list);
         if index < listed.len() {
             listed.remove(index);
-            self.use_command_rules(rules);
+            self.use_rules_of(list, rules);
         }
     }
 
@@ -372,6 +398,51 @@ impl App {
         self.gui_settings.command_rules = rules.clone();
         self.core.send(Command::SetCommandRules { rules });
         true
+    }
+
+    fn use_policies(&mut self, policies: AgentPolicies) -> bool {
+        if !self.save_setting(Edit::SetAgentPolicies(policies.clone())) {
+            return false;
+        }
+        self.gui_settings.policies = policies.clone();
+        self.core.send(Command::SetAgentPolicies { policies });
+        true
+    }
+
+    fn add_policy(&mut self) {
+        let typed = self.settings_state.as_ref().and_then(|state| policy_name(&state.policy_name_text));
+        let Some(name) = typed else {
+            return;
+        };
+        let mut policies = self.gui_settings.policies.clone();
+        policies
+            .entry(name.clone())
+            .or_insert_with(|| AgentPolicy { mode: AgentMode::Auto, rules: CommandRules::default() });
+        if self.use_policies(policies)
+            && let Some(state) = self.settings_state_mut()
+        {
+            state.policy_viewed = Some(name);
+            state.policy_name_text.clear();
+        }
+    }
+
+    fn change_policy(&mut self, mode: Option<AgentMode>) {
+        let Some((name, _)) = self.viewed_policy() else {
+            return;
+        };
+        let name = name.clone();
+        let mut policies = self.gui_settings.policies.clone();
+        match mode {
+            Some(mode) => {
+                if let Some(policy) = policies.get_mut(&name) {
+                    policy.mode = mode;
+                }
+            }
+            None => {
+                policies.remove(&name);
+            }
+        }
+        self.use_policies(policies);
     }
 
     pub(in crate::app) fn use_agent_model(&mut self, provider: ProviderId, model: String) {
@@ -749,12 +820,24 @@ impl App {
             Message::ChatGptUsagePressed => self.open_link(porthmos_core::CHATGPT_USAGE_URL.to_string()),
             Message::SettingsRuleTyped(list, text) => {
                 if let Some(state) = self.settings_state_mut() {
-                    *match list {
-                        RuleList::Allow => &mut state.allow_text,
-                        RuleList::Deny => &mut state.deny_text,
-                    } = text;
+                    *state.rule_text_mut(list) = text;
                 }
             }
+            Message::SettingsPolicyNameTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.policy_name_text = text;
+                }
+            }
+            Message::SettingsPolicyChosen(name) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.policy_viewed = Some(name);
+                    state.policy_allow_text.clear();
+                    state.policy_deny_text.clear();
+                }
+            }
+            Message::SettingsPolicyAdded => self.add_policy(),
+            Message::SettingsPolicyModeChosen(mode) => self.change_policy(Some(mode)),
+            Message::SettingsPolicyRemoved => self.change_policy(None),
             Message::SettingsRuleAdded(list) => self.add_command_rule(list),
             Message::SettingsRuleRemoved(list, index) => self.remove_command_rule(list, index),
             Message::SettingsAgentModelTyped(text) => {

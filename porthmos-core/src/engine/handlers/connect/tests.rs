@@ -534,6 +534,7 @@ fn connecting_to_a_missing_ssh_host_fails_with_a_message() {
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
