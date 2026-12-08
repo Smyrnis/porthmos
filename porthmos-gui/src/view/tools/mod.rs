@@ -6,7 +6,7 @@ use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, text_button};
 use super::file_list::CELL_WIDTH;
-use super::spacing::{DIALOG_GAP, DIALOG_PADDING, SM};
+use super::spacing::{DIALOG_GAP, DIALOG_PADDING, MD, SM};
 use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
 use crate::bookmarks::{BookmarksState, row_text};
@@ -120,7 +120,7 @@ fn bookmarks_body<'a>(app: &'a App, state: &'a BookmarksState) -> Element<'a, Me
         rows = rows.push(bookmark_row(app, index, bookmark, selected == Some(index)));
     }
     if let Some(hint) = bookmarks_hint(state.items().len()) {
-        rows = rows.push(container(label(hint, palette.fg_dim)).padding(12));
+        rows = rows.push(container(label(hint, palette.fg_dim)).padding(MD));
     }
     let list = scrollable(rows)
         .style(crate::view::scroll::style(palette))

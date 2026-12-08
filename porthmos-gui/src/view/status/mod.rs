@@ -1,3 +1,4 @@
+use crate::view::spacing::{TIGHT, XXS};
 use iced::widget::{container, row, tooltip};
 use iced::{Element, Length, alignment};
 use porthmos_core::Severity;
@@ -16,6 +17,7 @@ use crate::panel::Panel;
 use crate::shortcuts::Action;
 use crate::update_view::badge_text;
 
+const SEGMENT_GAP: f32 = 14.0;
 const SEPARATOR: &str = "  ·  ";
 const WAITING_NAME_CELLS: usize = 60;
 const HINTS_MIN_WIDTH: f32 = 1200.0;
@@ -101,7 +103,7 @@ pub fn panel_line<'a>(app: &'a App, side: PanelSide, panel: &Panel, cells: usize
         summary = i18n::text_with("gui.status.filter_editing", &[("text", panel.filter().unwrap_or(""))]);
     }
     let mut line = row![container(label(fit(&summary, cells), palette.fg_dim)).width(Length::Fill).clip(true)]
-        .spacing(2)
+        .spacing(XXS)
         .align_y(alignment::Vertical::Center);
     let actions = footer_actions(panel, app.active_side() == side);
     if !actions.is_empty() {
@@ -190,15 +192,15 @@ pub fn bar(app: &App) -> Element<'_, Message> {
     let (connected, text) = connection_text(app);
     let (dot, color) = if connected { ("●", palette.ok) } else { ("○", palette.fg_dim) };
     let mut left =
-        row![label(dot, color), label(text, palette.fg_muted)].spacing(6).align_y(alignment::Vertical::Center);
+        row![label(dot, color), label(text, palette.fg_muted)].spacing(TIGHT).align_y(alignment::Vertical::Center);
     if let Some(protocol) = protocol_text(app) {
         left = left.push(label(protocol, palette.fg_dim));
     }
-    let mut line = row![left].spacing(14).align_y(alignment::Vertical::Center);
+    let mut line = row![left].spacing(SEGMENT_GAP).align_y(alignment::Vertical::Center);
     if let Some(summary) = app.transfer_summary() {
         let press = Message::ActionRequested(Action::ToggleQueue);
         let summary = iced::widget::button(label(summary, palette.accent))
-            .padding([2.0, 6.0])
+            .padding([XXS, TIGHT])
             .on_press(press)
             .style(flat(palette, palette.accent, true));
         line = line.push(summary);
@@ -249,7 +251,7 @@ pub fn bar(app: &App) -> Element<'_, Message> {
         ),
         agent_button(app),
     ]
-    .spacing(2)
+    .spacing(XXS)
     .align_y(alignment::Vertical::Center);
     container(line.push(toggles))
         .padding([0.0, PADDING])

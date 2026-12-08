@@ -10,7 +10,7 @@ use super::{bold_label, hairline_across, label};
 use crate::app::{App, Message};
 use crate::keys_view::{ServerKeys, ServerList};
 use crate::theme::Palette;
-use crate::view::spacing::{MD, SM, XS};
+use crate::view::spacing::{MD, SM, TIGHT, XS};
 
 const ROW_HEIGHT: f32 = 28.0;
 const NAME_CELLS: usize = 20;
@@ -139,7 +139,7 @@ fn server_panel<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
     let picker = pick_list(connections, chosen, Message::KeyServerChosen)
         .placeholder(tr("Choose a connection"))
         .text_size(13.0)
-        .padding([6.0, 8.0])
+        .padding([TIGHT, SM])
         .style(crate::view::dropdown::style(palette))
         .menu_style(crate::view::dropdown::menu_style(palette))
         .width(Length::Fixed(PICKER_WIDTH));

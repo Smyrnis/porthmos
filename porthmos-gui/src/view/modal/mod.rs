@@ -1,3 +1,4 @@
+use crate::view::spacing::{LG, MD, SM, SNUG, TIGHT};
 use porthmos_core::Caution;
 mod conflict;
 mod edit_diff;
@@ -77,7 +78,7 @@ fn name_input<'a>(value: &str, palette: &Palette) -> Element<'a, Message> {
 }
 
 fn name_prompt<'a>(value: &str, error: &Option<String>, palette: &Palette) -> Element<'a, Message> {
-    let mut content = column![name_input(value, palette)].spacing(6);
+    let mut content = column![name_input(value, palette)].spacing(TIGHT);
     if let Some(error) = error {
         content = content.push(label(error.clone(), palette.err));
     }
@@ -110,19 +111,20 @@ fn permissions_body<'a>(mode: u32, recursive: bool, has_folder: bool, palette: &
         .text_size(13.0)
         .on_toggle(Message::PermissionsRecursiveToggled)
         .style(crate::view::checkbox::style(palette));
-    column![grid, inside].spacing(12).into()
+    column![grid, inside].spacing(MD).into()
 }
 
 fn permissions_grid<'a>(mode: u32, palette: &Palette) -> Element<'a, Message> {
     let cell = |content: Element<'a, Message>| container(content).width(Length::Fixed(PERMISSION_CELL_WIDTH));
-    let mut header = row![label(String::new(), palette.fg_dim).width(Length::Fixed(PERMISSION_LABEL_WIDTH))].spacing(8);
+    let mut header =
+        row![label(String::new(), palette.fg_dim).width(Length::Fixed(PERMISSION_LABEL_WIDTH))].spacing(SM);
     for (kind, _) in PERMISSION_KINDS {
         header = header.push(cell(label(tr(kind), palette.fg_dim).into()));
     }
-    let mut rows = column![header].spacing(10);
+    let mut rows = column![header].spacing(SNUG);
     for (class, unit) in PERMISSION_CLASSES {
         let mut line = row![label(tr(class), palette.fg_dim).width(Length::Fixed(PERMISSION_LABEL_WIDTH))]
-            .spacing(8)
+            .spacing(SM)
             .align_y(alignment::Vertical::Center);
         for (_, weight) in PERMISSION_KINDS {
             let bit = unit * weight;
@@ -135,7 +137,7 @@ fn permissions_grid<'a>(mode: u32, palette: &Palette) -> Element<'a, Message> {
         }
         rows = rows.push(line);
     }
-    let mut specials = column![].spacing(6);
+    let mut specials = column![].spacing(TIGHT);
     for (name, bit) in PERMISSION_SPECIALS {
         specials = specials.push(
             checkbox(mode & bit != 0)
@@ -146,19 +148,19 @@ fn permissions_grid<'a>(mode: u32, palette: &Palette) -> Element<'a, Message> {
         );
     }
     column![rows, specials, label(format!("{}   {}", mode_text(mode), symbolic(mode)), palette.fg_dim)]
-        .spacing(12)
+        .spacing(MD)
         .into()
 }
 
 fn buttons<'a>(accept: &str, decline: &str, palette: &Palette) -> Element<'a, Message> {
     row![primary_button(accept, Message::ModalAccepted, palette), button(decline, Message::ModalDeclined, palette)]
-        .spacing(8)
+        .spacing(SM)
         .into()
 }
 
 fn cautious_buttons<'a>(accept: &str, decline: &str, palette: &Palette) -> Element<'a, Message> {
     row![button(accept, Message::ModalAccepted, palette), primary_button(decline, Message::ModalDeclined, palette)]
-        .spacing(8)
+        .spacing(SM)
         .into()
 }
 
@@ -180,7 +182,7 @@ fn conflict_content<'a>(diff: &DiffPane, palette: &Palette) -> Element<'a, Messa
             wrapped_label(edit_diff::failed_text(message), palette.err),
             body_text(conflict_explanation(), palette),
         ]
-        .spacing(8)
+        .spacing(SM)
         .into(),
         DiffPane::Idle | DiffPane::Comparing => body_text(conflict_explanation(), palette),
     }
@@ -192,16 +194,16 @@ fn conflict_buttons<'a>(diff: &DiffPane, palette: &Palette) -> Element<'a, Messa
     let cancel = button(&tr("Cancel"), Message::EditAnswered(EditChoice::Cancel), palette);
     match diff {
         DiffPane::Ready(_) => {
-            row![overwrite, keep, cancel, button(&tr("Back"), Message::EditDiffBack, palette)].spacing(8).into()
+            row![overwrite, keep, cancel, button(&tr("Back"), Message::EditDiffBack, palette)].spacing(SM).into()
         }
         DiffPane::Comparing => {
             row![text_button(&tr("Comparing\u{2026}"), None, Look::Normal, palette), overwrite, keep, cancel]
-                .spacing(8)
+                .spacing(SM)
                 .into()
         }
         DiffPane::Idle | DiffPane::Failed(_) => {
             row![button(&tr("Show differences"), Message::EditShowDiff, palette), overwrite, keep, cancel]
-                .spacing(8)
+                .spacing(SM)
                 .into()
         }
     }
@@ -229,7 +231,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
                 .on_submit(Message::ModalAccepted)
                 .size(13.0)
                 .font(Font::DEFAULT);
-            let mut content = column![body_text(prompt.clone(), palette), input].spacing(8);
+            let mut content = column![body_text(prompt.clone(), palette), input].spacing(SM);
             if let Some(save) = save {
                 content = content.push(
                     checkbox(*save)
@@ -315,7 +317,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
                         primary_button(&tr("Upload"), Message::EditAnswered(EditChoice::Upload), palette),
                         button(&tr("Discard"), Message::EditAnswered(EditChoice::Cancel), palette),
                     ]
-                    .spacing(8)
+                    .spacing(SM)
                     .into(),
                 ),
                 EditQuestionKind::Conflict => (title, conflict_content(diff, palette), conflict_buttons(diff, palette)),
@@ -491,15 +493,15 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
     };
     let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
     let surface = palette.surface;
-    let body = column![bold_label(title, palette.fg_bright), content, buttons].spacing(12);
-    let boxed = container(body).padding(16).width(Length::Fill).max_width(width).style(move |_| container::Style {
+    let body = column![bold_label(title, palette.fg_bright), content, buttons].spacing(MD);
+    let boxed = container(body).padding(LG).width(Length::Fill).max_width(width).style(move |_| container::Style {
         background: Some(iced::Background::Color(surface)),
         border,
         ..container::Style::default()
     });
     let backdrop = crate::view::scrim(palette);
     let placed = container(boxed)
-        .padding(16)
+        .padding(LG)
         .width(Length::Fill)
         .height(Length::Fill)
         .align_x(alignment::Horizontal::Center)

@@ -1,3 +1,4 @@
+use crate::view::spacing::{SM, SNUG, TIGHT};
 use iced::widget::{column, row};
 use iced::{Element, Length};
 use porthmos_core::i18n::label as tr;
@@ -17,17 +18,17 @@ fn choice<'a>(title: &str, chosen: bool, picked: SyncChoice, palette: &Palette) 
 
 fn line<'a>(name: &str, choices: Element<'a, Message>, palette: &Palette) -> Element<'a, Message> {
     row![label(name.to_string(), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), choices]
-        .spacing(8)
+        .spacing(SM)
         .align_y(iced::alignment::Vertical::Top)
         .into()
 }
 
 fn beside<'a>(choices: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    row(choices).spacing(6).into()
+    row(choices).spacing(TIGHT).into()
 }
 
 fn stacked<'a>(choices: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    column(choices).spacing(6).into()
+    column(choices).spacing(TIGHT).into()
 }
 
 fn direction_titles(offer_both: bool) -> Vec<(String, SyncDirection)> {
@@ -67,7 +68,7 @@ pub fn body<'a>(
         line(&tr("Subfolders"), beside(folders), palette),
         line(&tr("Mirror"), beside(mirroring), palette),
     ]
-    .spacing(10);
+    .spacing(SNUG);
     if !offer_both {
         content = content
             .push(label(tr("Both isn't offered: this connection can't keep modification times"), palette.fg_dim));

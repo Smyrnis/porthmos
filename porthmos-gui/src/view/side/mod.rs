@@ -5,7 +5,7 @@ use porthmos_core::i18n::label as tr;
 
 use super::button::{nav_item, nested_nav_item};
 use super::rail::Rail;
-use super::spacing::{MD, SM};
+use super::spacing::{MD, SM, XXS};
 use super::{bold_label, filled};
 use crate::app::{App, Message};
 use crate::workspace::{HealthSection, Workspace};
@@ -26,7 +26,7 @@ pub fn docker_pages() -> [(String, ResourceKind); 4] {
 fn health(app: &App, chosen: HealthSection) -> Element<'_, Message> {
     let palette = app.palette();
     let heading = container(bold_label(Rail::Health.title(), palette.fg_muted)).padding([SM, MD]);
-    let mut entries = column![heading].spacing(2);
+    let mut entries = column![heading].spacing(XXS);
     let kind = app.containers().docker.kind;
     for section in HealthSection::ALL {
         let nested = section == chosen && section == HealthSection::Containers;

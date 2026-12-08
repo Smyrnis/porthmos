@@ -1,3 +1,4 @@
+use crate::view::spacing::TIGHT;
 use iced::widget::{column, text_input};
 use iced::{Element, Font};
 use porthmos_core::i18n;
@@ -48,7 +49,7 @@ pub fn renice_body<'a>(
         .on_submit(Message::ModalAccepted)
         .size(13.0)
         .font(Font::DEFAULT);
-    let mut content = column![wrapped_label(question, palette.fg), input].spacing(6);
+    let mut content = column![wrapped_label(question, palette.fg), input].spacing(TIGHT);
     if let Some(error) = error {
         content = content.push(label(error.clone(), palette.err));
     }

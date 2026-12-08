@@ -7,7 +7,7 @@ use porthmos_core::{
 };
 
 use super::button::{Look, hinted, hinted_if, text_button};
-use super::spacing::{MD, SM};
+use super::spacing::{MD, SM, TIGHT};
 use super::text_fit::{fit, full_text_hint};
 use super::{hairline_across, label, wrapped_label};
 use crate::app::{App, Message};
@@ -324,7 +324,7 @@ fn picker<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     let current = app.health_target().and_then(|id| app.sessions().by_id(id)).map(|session| session.name.clone());
     pick_list(app.health_session_names(), current, Message::HealthSessionChosen)
         .text_size(13.0)
-        .padding([6.0, 8.0])
+        .padding([TIGHT, SM])
         .style(super::dropdown::style(palette))
         .menu_style(super::dropdown::menu_style(palette))
         .width(Length::Fixed(PICKER_WIDTH))

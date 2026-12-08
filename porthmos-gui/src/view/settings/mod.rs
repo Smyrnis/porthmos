@@ -5,7 +5,7 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, nav_item, nested_nav_item, text_button};
-use super::spacing::{LG, MD, SM, XL, XS};
+use super::spacing::{LG, MD, SM, XL, XS, XXS};
 use super::{bold_label, hairline_across, label, page_title, wrapped_label};
 use crate::app::{App, Message};
 use crate::refresh;
@@ -89,7 +89,7 @@ pub fn shortcut_text(shortcuts: &Shortcuts, action: Action) -> String {
 }
 
 fn section<'a>(title: &str, palette: &Palette) -> Element<'a, Message> {
-    column![bold_label(title.to_string(), palette.fg_bright), hairline_across(palette)].spacing(8).into()
+    column![bold_label(title.to_string(), palette.fg_bright), hairline_across(palette)].spacing(SM).into()
 }
 
 fn shortcut_row<'a>(app: &App, state: &SettingsState, action: Action) -> Element<'a, Message> {
@@ -123,7 +123,7 @@ fn shortcut_row<'a>(app: &App, state: &SettingsState, action: Action) -> Element
 fn update_choices<'a>(app: &App) -> Element<'a, Message> {
     let palette = app.palette();
     let current = app.gui_settings().update_mode;
-    let mut line = row![].spacing(8);
+    let mut line = row![].spacing(SM);
     for (mode, title) in App::update_mode_choices() {
         let look = if mode == current { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&title, Some(Message::SettingsUpdateModeChosen(mode)), look, palette));
@@ -134,7 +134,7 @@ fn update_choices<'a>(app: &App) -> Element<'a, Message> {
 fn reopen_choices<'a>(app: &App) -> Element<'a, Message> {
     let palette = app.palette();
     let current = app.gui_settings().reopen;
-    let mut line = row![].spacing(8);
+    let mut line = row![].spacing(SM);
     for (mode, title) in App::reopen_choices() {
         let look = if mode == current { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&title, Some(Message::SettingsReopenChosen(mode)), look, palette));
@@ -145,7 +145,7 @@ fn reopen_choices<'a>(app: &App) -> Element<'a, Message> {
 fn theme_choices<'a>(app: &App) -> Element<'a, Message> {
     let palette = app.palette();
     let current = app.gui_settings().theme_base;
-    let mut line = row![].spacing(8);
+    let mut line = row![].spacing(SM);
     for (base, title) in App::theme_choices() {
         let look = if base == current { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&title, Some(Message::SettingsThemeChosen(base)), look, palette));
@@ -161,14 +161,14 @@ fn appearance_section<'a>(app: &'a App) -> Element<'a, Message> {
         theme_choices(app),
         wrapped_label(theme_help(), palette.fg_dim),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
 fn language_choices<'a>(app: &App) -> Element<'a, Message> {
     let palette = app.palette();
     let current = app.gui_settings().language.clone();
-    let mut line = row![].spacing(8);
+    let mut line = row![].spacing(SM);
     for (code, title) in App::language_choices() {
         let look = if code == current { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&title, Some(Message::SettingsLanguageChosen(code)), look, palette));
@@ -184,7 +184,7 @@ fn language_section<'a>(app: &'a App) -> Element<'a, Message> {
         language_choices(app),
         wrapped_label(tr("Applies at once. Automatic follows the language of the system."), palette.fg_dim),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
@@ -196,7 +196,7 @@ fn startup_section<'a>(app: &'a App) -> Element<'a, Message> {
         reopen_choices(app),
         wrapped_label(tr("Only saved connections are remembered, and only while this is on."), palette.fg_dim),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
@@ -215,7 +215,7 @@ fn connection_section<'a>(app: &'a App) -> Element<'a, Message> {
             palette.fg_dim
         ),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
@@ -257,16 +257,16 @@ fn refresh_row<'a>(app: &'a App, state: &'a SettingsState, tab: RefreshTab) -> E
             label(refresh_unit_label(), palette.fg_dim),
             text_button(&tr("Apply"), apply, Look::Normal, palette)
         ]
-        .spacing(8)
+        .spacing(SM)
         .align_y(Alignment::Center),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
 fn refresh_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
     let palette = app.palette();
-    let mut rows = column![section(&tr("Automatic refresh"), palette)].spacing(8);
+    let mut rows = column![section(&tr("Automatic refresh"), palette)].spacing(SM);
     for tab in refresh::ALL {
         rows = rows.push(refresh_row(app, state, tab));
     }
@@ -298,10 +298,10 @@ fn logs_row<'a>(app: &'a App, state: &'a SettingsState, field: LogsField) -> Ele
     column![
         wrapped_label(logs_field_label(field), palette.fg),
         row![input, text_button(&tr("Apply"), Some(Message::SettingsLogsApplied(field)), Look::Normal, palette)]
-            .spacing(8)
+            .spacing(SM)
             .align_y(Alignment::Center),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
@@ -312,7 +312,7 @@ fn logs_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Messa
         logs_row(app, state, LogsField::MaxLines),
         logs_row(app, state, LogsField::InitialLines),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
@@ -344,7 +344,7 @@ fn editing_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Me
     column![
         section(&tr("Editing"), palette),
         row![input, text_button(&tr("Apply"), Some(Message::SettingsEditorApplied), Look::Normal, palette)]
-            .spacing(8)
+            .spacing(SM)
             .align_y(Alignment::Center),
         wrapped_label(editor_help(), palette.fg_dim),
         auto_upload,
@@ -353,12 +353,12 @@ fn editing_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Me
             compare_limit,
             text_button(&tr("Apply"), Some(Message::SettingsCompareLimitApplied), Look::Normal, palette)
         ]
-        .spacing(8)
+        .spacing(SM)
         .align_y(Alignment::Center),
         wrapped_label(compare_limit_help(), palette.fg_dim),
         restart_line(palette),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
@@ -388,16 +388,16 @@ fn search_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Mes
         preview,
         wrapped_label(search_depth_label(), palette.fg),
         row![depth, text_button(&tr("Apply"), Some(Message::SettingsSearchDepthApplied), Look::Normal, palette)]
-            .spacing(8)
+            .spacing(SM)
             .align_y(Alignment::Center),
         wrapped_label(search_results_label(), palette.fg),
         row![results, text_button(&tr("Apply"), Some(Message::SettingsSearchResultsApplied), Look::Normal, palette)]
-            .spacing(8)
+            .spacing(SM)
             .align_y(Alignment::Center),
         wrapped_label(search_limits_help(), palette.fg_dim),
         restart_line(palette),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
@@ -419,11 +419,11 @@ fn terminal_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, M
         section(&tr("Terminal"), palette),
         embedded,
         row![input, text_button(&tr("Apply"), Some(Message::SettingsTerminalApplied), Look::Normal, palette)]
-            .spacing(8)
+            .spacing(SM)
             .align_y(Alignment::Center),
         wrapped_label(terminal_help(), palette.fg_dim),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
@@ -435,7 +435,7 @@ fn updates_section<'a>(app: &'a App) -> Element<'a, Message> {
         update_choices(app),
         restart_line(palette),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into()
 }
 
@@ -475,7 +475,7 @@ fn section_view<'a>(app: &'a App, state: &'a SettingsState, which: SettingsSecti
 pub fn side(app: &App) -> Option<Element<'_, Message>> {
     let state = app.settings_state()?;
     let palette = app.palette();
-    let mut entries = column![].spacing(2);
+    let mut entries = column![].spacing(XXS);
     for category in SettingsCategory::ALL {
         let nested = category == state.category && category == SettingsCategory::Agent;
         let selected = category == state.category && !(nested && state.agent_page != AgentPage::Model);
@@ -492,7 +492,7 @@ pub fn side(app: &App) -> Option<Element<'_, Message>> {
             }
         }
     }
-    Some(scrollable(container(entries).padding(8)).style(crate::view::scroll::style(palette)).into())
+    Some(scrollable(container(entries).padding(SM)).style(crate::view::scroll::style(palette)).into())
 }
 
 pub fn page(app: &App) -> Option<Element<'_, Message>> {

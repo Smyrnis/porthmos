@@ -1,3 +1,4 @@
+use crate::view::spacing::SM;
 use chrono::Local;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, svg};
 use iced::{Alignment, Color, Element, Length, Size, alignment};
@@ -156,7 +157,7 @@ fn row_view<'a>(
     let icon = svg(icons::handle(icon_of(row_data), palette.light)).width(ICON_SIZE).height(ICON_SIZE).opacity(opacity);
     let name = label(name, color);
     let name = if is_dir || state.cursor || state.drop { name.font(BOLD) } else { name };
-    let mut name_line = row![name].spacing(8);
+    let mut name_line = row![name].spacing(SM);
     if let Some(note) = entry.and_then(link_note) {
         name_line = name_line.push(label(note, palette.fg_dim));
     }

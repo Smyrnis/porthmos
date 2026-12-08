@@ -8,7 +8,7 @@ use porthmos_core::sync::{SyncAction, SyncReason};
 
 use super::button::{Look, text_button};
 use super::format::size;
-use super::spacing::{DIALOG_GAP, SM, XS};
+use super::spacing::{DIALOG_GAP, MD, SM, XS};
 use super::tools::{frame_size, sync_list_height};
 use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
@@ -194,7 +194,7 @@ fn rows_view<'a>(app: &'a App, view: &'a SyncView, times: bool, palette: &Palett
 
 fn hint<'a>(text: &str, height: f32, palette: &Palette) -> Element<'a, Message> {
     container(label(text.to_string(), palette.fg_dim))
-        .padding(12)
+        .padding(MD)
         .width(Length::Fill)
         .height(Length::Fixed(height))
         .into()

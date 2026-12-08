@@ -1,4 +1,5 @@
 use crate::view::radius;
+use crate::view::spacing::{MD, SNUG};
 use iced::widget::{column, container, mouse_area, row, scrollable, space, text_input};
 use iced::{Alignment, Border, Element, Font, Length, alignment};
 use porthmos_core::i18n;
@@ -61,10 +62,10 @@ pub fn body<'a>(app: &'a App, state: &'a PaletteState) -> Element<'a, Message> {
         rows = rows.push(entry_row(palette, index, entry, state.selected() == index));
     }
     if state.hit_count() == 0 {
-        rows = rows.push(container(label(no_matches(), palette.fg_dim)).padding(12));
+        rows = rows.push(container(label(no_matches(), palette.fg_dim)).padding(MD));
     }
     if let Some(hint) = more_hint(state.hit_count(), state.total_matches()) {
-        rows = rows.push(container(label(hint, palette.fg_dim)).padding(12));
+        rows = rows.push(container(label(hint, palette.fg_dim)).padding(MD));
     }
     let list = scrollable(rows)
         .style(crate::view::scroll::style(palette))
@@ -73,7 +74,7 @@ pub fn body<'a>(app: &'a App, state: &'a PaletteState) -> Element<'a, Message> {
         .height(Length::Fixed(palette_list_height(app.window_size())));
     let border = Border { color: palette.line, width: 1.0, radius: radius::CHIP.into() };
     let boxed = container(list).style(move |_| container::Style { border, ..container::Style::default() });
-    column![input, boxed].spacing(10).into()
+    column![input, boxed].spacing(SNUG).into()
 }
 
 #[cfg(test)]

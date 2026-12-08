@@ -1,3 +1,4 @@
+use crate::view::spacing::{SM, TIGHT};
 use iced::widget::{checkbox, column, pick_list, row, text_input};
 use iced::{Element, Font, Length, alignment};
 use porthmos_core::config::tunnels::spec_error_text;
@@ -68,7 +69,7 @@ fn connection_line<'a>(
             Message::TunnelDraftChanged(DraftChange::Connection(chosen))
         })
         .text_size(13.0)
-        .padding([6.0, 8.0])
+        .padding([TIGHT, SM])
         .style(crate::view::dropdown::style(palette))
         .menu_style(crate::view::dropdown::menu_style(palette))
         .width(Length::Fill)

@@ -1,4 +1,5 @@
 use crate::view::radius;
+use crate::view::spacing::{LG, SM, SNUG, TIGHT, XS};
 use std::time::Duration;
 
 use iced::widget::button::{self, Status};
@@ -10,6 +11,8 @@ use crate::icons::{self, Icon};
 use crate::shortcuts::{Action, Shortcuts};
 use crate::theme::{Palette, mix};
 
+const BUTTON_PADDING: f32 = 5.0;
+const COMPACT_PADDING: f32 = 1.0;
 const TOOLTIP_DELAY: Duration = Duration::from_millis(500);
 const ICON_SIZE: f32 = 16.0;
 const DISABLED_OPACITY: f32 = 0.4;
@@ -65,7 +68,7 @@ pub fn face(palette: &Palette, look: Look, status: Status) -> button::Style {
 }
 
 fn content<'a>(icon: Option<Icon>, title: &str, show_title: bool, look: Look, light: bool) -> Element<'a, Message> {
-    let mut line = row![].spacing(6).align_y(alignment::Vertical::Center);
+    let mut line = row![].spacing(TIGHT).align_y(alignment::Vertical::Center);
     if let Some(icon) = icon {
         let opacity = if look == Look::Disabled { DISABLED_OPACITY } else { 1.0 };
         line = line.push(svg(icons::handle(icon, light)).width(ICON_SIZE).height(ICON_SIZE).opacity(opacity));
@@ -171,7 +174,11 @@ pub fn tool_button<'a>(
     palette: &Palette,
 ) -> Element<'a, Message> {
     let look = if press.is_none() { Look::Disabled } else { look };
-    let padding = if show_title || icon.is_none() { Padding::from([5.0, 10.0]) } else { Padding::from([5.0, 8.0]) };
+    let padding = if show_title || icon.is_none() {
+        Padding::from([BUTTON_PADDING, SNUG])
+    } else {
+        Padding::from([BUTTON_PADDING, SM])
+    };
     let body = content(icon, title, show_title, look, palette.light);
     let button = pressable(body, padding, press, look, palette);
     hinted(button, hint, tooltip::Position::Bottom, palette)
@@ -182,7 +189,7 @@ pub fn hinted<'a>(
 ) -> Element<'a, Message> {
     let surface = palette.surface;
     let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CHIP.into() };
-    let tip = container(text(hint).size(12.0).color(palette.fg_bright)).padding([4.0, 8.0]).style(move |_| {
+    let tip = container(text(hint).size(12.0).color(palette.fg_bright)).padding([XS, SM]).style(move |_| {
         container::Style { background: Some(Background::Color(surface)), border, ..container::Style::default() }
     });
     tooltip(body, tip, position).delay(TOOLTIP_DELAY).into()
@@ -216,7 +223,7 @@ pub fn round_button<'a>(glyph: &'a str, press: Option<Message>, palette: &Palett
 pub fn text_button<'a>(title: &str, press: Option<Message>, look: Look, palette: &Palette) -> Element<'a, Message> {
     let look = if press.is_none() { Look::Disabled } else { look };
     let body = container(content(None, title, true, look, palette.light)).width(Length::Shrink);
-    pressable(body.into(), Padding::from([5.0, 16.0]), press, look, palette)
+    pressable(body.into(), Padding::from([BUTTON_PADDING, LG]), press, look, palette)
 }
 
 pub const SMALL_ICON: f32 = 12.0;
@@ -242,13 +249,13 @@ pub fn compact_toggle<'a>(title: &str, press: Option<Message>, on: bool, palette
         Some(_) => Look::Normal,
     };
     let body = content(None, title, true, look, palette.light);
-    pressable(body, Padding::from([1.0, 8.0]), press, look, palette)
+    pressable(body, Padding::from([COMPACT_PADDING, SM]), press, look, palette)
 }
 
 pub fn compact_button<'a>(title: &str, press: Option<Message>, palette: &Palette) -> Element<'a, Message> {
     let look = if press.is_none() { Look::Disabled } else { Look::Normal };
     let body = content(None, title, true, look, palette.light);
-    pressable(body, Padding::from([1.0, 8.0]), press, look, palette)
+    pressable(body, Padding::from([COMPACT_PADDING, SM]), press, look, palette)
 }
 
 #[cfg(test)]

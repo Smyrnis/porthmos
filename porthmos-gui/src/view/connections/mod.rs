@@ -1,3 +1,4 @@
+use crate::view::spacing::{MD, SM, SNUG, TIGHT, XXS};
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, svg, text_input, tooltip};
 use iced::{Alignment, Element, Font, Length};
 use porthmos_core::ConnectionState;
@@ -40,7 +41,7 @@ pub fn empty_hint(matches: usize, filtering: bool) -> Option<String> {
 
 pub fn button<'a>(palette: &Palette) -> Element<'a, Message> {
     let plus = iced::widget::button(label("＋", palette.fg_bright))
-        .padding([6.0, 12.0])
+        .padding([TIGHT, MD])
         .on_press(Message::ManagerToggled)
         .style(flat(palette, palette.fg_bright, true));
     hinted(plus.into(), tr("Connections"), tooltip::Position::Left, palette)
@@ -64,7 +65,7 @@ fn group_row<'a>(
     let line = container(line)
         .width(Length::Fill)
         .height(Length::Fixed(ROW_HEIGHT))
-        .padding([0.0, 8.0])
+        .padding([0.0, SM])
         .style(filled(background));
     mouse_area(line).on_press(Message::ManagerGroupToggled(path.to_string())).into()
 }
@@ -93,7 +94,7 @@ fn connection_row<'a>(app: &'a App, row_index: usize, entry_index: usize, depth:
     ]
     .align_y(Alignment::Center);
     if let Some(tier) = entry.tier() {
-        line = line.push(container(super::environment::badge(tier, palette)).padding([0.0, 6.0]));
+        line = line.push(container(super::environment::badge(tier, palette)).padding([0.0, TIGHT]));
     }
     let background = if selected { palette.row_focus } else { iced::Color::TRANSPARENT };
     let line =
@@ -117,13 +118,13 @@ fn tree<'a>(app: &'a App) -> Element<'a, Message> {
     let rows = manager.rows();
     let filtering = !manager.filter().trim().trim_start_matches('#').trim().is_empty();
     if let Some(hint) = empty_hint(manager.match_count(), filtering) {
-        return container(label(hint, palette.fg_dim)).padding(12).into();
+        return container(label(hint, palette.fg_dim)).padding(MD).into();
     }
     let mut lines = column![];
     for (index, tree_row) in rows.iter().enumerate() {
         if starts_ungrouped_section(&rows, index) {
-            lines =
-                lines.push(container(label(tr("Ungrouped"), palette.fg_dim)).padding([6.0, 10.0]).width(Length::Fill));
+            lines = lines
+                .push(container(label(tr("Ungrouped"), palette.fg_dim)).padding([TIGHT, SNUG]).width(Length::Fill));
         }
         lines = lines.push(match tree_row {
             TreeRow::Group { path, name, depth, count, expanded } => {
@@ -146,10 +147,10 @@ fn bookmark_row<'a>(app: &App, index: usize, name: &str, place: String) -> Eleme
         svg(icons::handle(Icon::Folder, palette.light)).width(ICON_SIZE).height(ICON_SIZE),
         label(fit(name, BOOKMARK_CELLS), palette.fg_muted),
     ]
-    .spacing(6)
+    .spacing(TIGHT)
     .align_y(Alignment::Center);
     let press = iced::widget::button(container(line).clip(true).center_y(Length::Fill))
-        .padding([0.0, 8.0])
+        .padding([0.0, SM])
         .width(Length::Fill)
         .height(Length::Fixed(ROW_HEIGHT))
         .on_press(Message::SideBookmarkChosen(index))
@@ -167,7 +168,7 @@ fn bookmarks<'a>(app: &App) -> Option<Element<'a, Message>> {
         bookmark_row(app, index, &name, place)
     }));
     let list = scrollable(rows).style(crate::view::scroll::style(app.palette())).height(Length::Shrink);
-    let title = container(bold_label(tr("Bookmarks"), app.palette().fg_muted)).padding([6.0, 10.0]);
+    let title = container(bold_label(tr("Bookmarks"), app.palette().fg_muted)).padding([TIGHT, SNUG]);
     Some(column![title, container(list).max_height(BOOKMARK_ROWS * ROW_HEIGHT)].into())
 }
 
@@ -178,7 +179,7 @@ pub fn side(app: &App) -> Element<'_, Message> {
         header_button(Icon::Add, tr("Add a connection"), Message::ManagerAddPressed, palette),
         header_button(Icon::Import, tr("Import\u{2026}"), Message::ImportPressed, palette),
     ]
-    .spacing(2)
+    .spacing(XXS)
     .align_y(Alignment::Center);
     let filter = text_input(&tr("Filter connections"), app.manager().filter())
         .style(crate::view::input::style(palette))
@@ -188,12 +189,12 @@ pub fn side(app: &App) -> Element<'_, Message> {
         .size(13.0)
         .font(Font::DEFAULT);
     let list: Element<'_, Message> = match super::side::empty_text(app.manager().entries().len()) {
-        Some(text) => container(label(text, palette.fg_dim)).padding([6.0, 10.0]).height(Length::Fill).into(),
+        Some(text) => container(label(text, palette.fg_dim)).padding([TIGHT, SNUG]).height(Length::Fill).into(),
         None => container(tree(app)).height(Length::Fill).into(),
     };
     let mut content = column![
-        container(header).padding([6.0, 10.0]),
-        container(filter).padding([0.0, 8.0]),
+        container(header).padding([TIGHT, SNUG]),
+        container(filter).padding([0.0, SM]),
         space().height(Length::Fixed(4.0)),
         list,
     ];
@@ -205,7 +206,7 @@ pub fn side(app: &App) -> Element<'_, Message> {
 
 fn details_body<'a>(app: &'a App, entry: &'a ConnectionEntry) -> Element<'a, Message> {
     let palette = app.palette();
-    let mut lines = column![].spacing(6);
+    let mut lines = column![].spacing(TIGHT);
     if entry.source == ConnectionSource::SshConfig {
         lines = lines.push(wrapped_label(tr("From ~/.ssh/config"), palette.fg_dim));
     }
@@ -216,7 +217,7 @@ fn details_body<'a>(app: &'a App, entry: &'a ConnectionEntry) -> Element<'a, Mes
         for (name, value) in details_lines(entry, &protocol, app.link_state(&entry.name)) {
             lines = lines.push(
                 row![label(name, palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), wrapped_label(value, palette.fg)]
-                    .spacing(6),
+                    .spacing(TIGHT),
             );
         }
     }
@@ -248,7 +249,7 @@ fn details_page(app: &App) -> Page<'_> {
         text_button(&tr("Edit"), buttons.edit.then_some(Message::ManagerEditPressed), Look::Normal, palette),
         text_button(&tr("Delete"), buttons.delete.then_some(Message::ManagerDeletePressed), Look::Normal, palette),
     ]
-    .spacing(8)
+    .spacing(SM)
     .wrap();
     Page {
         title: entry.name.clone(),
@@ -303,7 +304,7 @@ fn shown_page(app: &App) -> Page<'_> {
 pub fn page(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let shown = shown_page(app);
-    let mut header = row![page_title(shown.title, palette)].spacing(8).align_y(Alignment::Center);
+    let mut header = row![page_title(shown.title, palette)].spacing(SM).align_y(Alignment::Center);
     if let Some(tier) = shown.tier {
         header = header.push(super::environment::badge(tier, palette));
     }
@@ -312,7 +313,7 @@ pub fn page(app: &App) -> Element<'_, Message> {
         .style(crate::view::scroll::style(palette))
         .width(Length::Fill)
         .height(Length::Fill);
-    let mut content = column![container(header).clip(true), body].spacing(12);
+    let mut content = column![container(header).clip(true), body].spacing(MD);
     if let Some(footer) = shown.footer {
         content = content.push(hairline_across(palette)).push(footer);
     }

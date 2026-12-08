@@ -8,7 +8,7 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, text_button};
-use super::spacing::DIALOG_GAP;
+use super::spacing::{DIALOG_GAP, MD};
 use super::tools::preview_list_height;
 use super::{bold_label, hairline_across, label};
 use crate::app::{App, Message};
@@ -95,7 +95,7 @@ fn failure_text(message: &porthmos_core::Message) -> String {
 }
 
 fn notice<'a>(text: String, color: iced::Color, height: f32) -> Element<'a, Message> {
-    container(label(text, color)).padding(12).width(Length::Fill).height(Length::Fixed(height)).into()
+    container(label(text, color)).padding(MD).width(Length::Fill).height(Length::Fixed(height)).into()
 }
 
 pub fn pane<'a>(app: &'a App, state: &'a SearchPreview, height: f32) -> Element<'a, Message> {

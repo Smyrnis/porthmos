@@ -1,3 +1,4 @@
+use crate::view::spacing::{SM, XS};
 use chrono::Local;
 use iced::widget::{checkbox, column, row};
 use iced::{Element, Length, alignment};
@@ -86,7 +87,7 @@ pub fn body<'a>(view: &ConflictView, apply_to_rest: bool, palette: &Palette) -> 
         line(&tr("Size"), existing_size, new_size, palette),
         line(&tr("Modified"), existing_modified, new_modified, palette),
     ]
-    .spacing(4);
+    .spacing(XS);
     if let Some(partial) = partial_text(view) {
         content = content.push(label(partial, palette.fg_muted));
     }
@@ -95,7 +96,7 @@ pub fn body<'a>(view: &ConflictView, apply_to_rest: bool, palette: &Palette) -> 
         .on_toggle(|_| Message::ConflictApplyToRestToggled)
         .text_size(13.0)
         .style(crate::view::checkbox::style(palette));
-    content.push(toggle).spacing(8).into()
+    content.push(toggle).spacing(SM).into()
 }
 
 pub fn buttons<'a>(view: &ConflictView, palette: &Palette) -> Element<'a, Message> {
@@ -104,7 +105,7 @@ pub fn buttons<'a>(view: &ConflictView, palette: &Palette) -> Element<'a, Messag
         button(&tr("Skip"), Message::ConflictAnswered(Some(Resolution::Skip)), palette),
         button(&tr("Rename"), Message::ConflictAnswered(Some(Resolution::Rename)), palette),
     ]
-    .spacing(8)
+    .spacing(SM)
     .align_y(alignment::Vertical::Center);
     if view.can_resume() {
         line = line.push(button(&tr("Resume"), Message::ConflictAnswered(Some(Resolution::Resume)), palette));

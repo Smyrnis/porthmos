@@ -1,4 +1,5 @@
 use crate::view::radius;
+use crate::view::spacing::{SM, TIGHT, XS, XXS};
 use iced::widget::{button, container, mouse_area, row, space, text_input, tooltip};
 use iced::{Background, Border, Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
@@ -48,7 +49,7 @@ fn actions<'a>(app: &'a App, side: PanelSide) -> Element<'a, Message> {
         keyed(Icon::Search, "Filter", Action::StartFilter, true),
         button(icon, hint, enabled.then_some(Message::TerminalRequested(side))),
     ]
-    .spacing(2)
+    .spacing(XXS)
     .align_y(alignment::Vertical::Center)
     .into()
 }
@@ -73,7 +74,7 @@ fn crumb_strip<'a>(app: &'a App, side: PanelSide, panel: &Panel, width: f32) -> 
     let room = ((width - taken).max(0.0) / CHAR_WIDTH) as usize;
     let (clipped, shown) = visible_crumbs(&all, room);
     let last = shown.len().saturating_sub(1);
-    let mut strip = row![].spacing(2).align_y(alignment::Vertical::Center);
+    let mut strip = row![].spacing(XXS).align_y(alignment::Vertical::Center);
     if clipped {
         strip = strip.push(label("…", palette.fg_dim));
     }
@@ -86,7 +87,7 @@ fn crumb_strip<'a>(app: &'a App, side: PanelSide, panel: &Panel, width: f32) -> 
         };
         let target = crumb.path.clone();
         let item = button(title)
-            .padding([2.0, 4.0])
+            .padding([XXS, XS])
             .on_press(Message::CrumbPressed(side, target))
             .style(flat(&palette, palette.fg, true));
         strip = strip.push(item);
@@ -113,7 +114,7 @@ fn field_frame<'a>(
     let border = frame_border(editing, palette);
     let fill = palette.surface;
     container(content)
-        .padding([0.0, 6.0])
+        .padding([0.0, TIGHT])
         .width(Length::Fill)
         .height(Length::Fixed(PATH_BAR_HEIGHT - 12.0))
         .align_y(alignment::Vertical::Center)
@@ -148,13 +149,13 @@ pub fn bar<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, width: f32) -> E
         navigation(Icon::Up, &tr("Up"), app.can_go_up(side), Message::NavigateUp(side)),
         field,
     ]
-    .spacing(4)
+    .spacing(XS)
     .align_y(alignment::Vertical::Center);
     if shows_actions(width) {
         line = line.push(actions(app, side));
     }
     container(line)
-        .padding([0.0, 8.0])
+        .padding([0.0, SM])
         .width(Length::Fill)
         .height(Length::Fixed(PATH_BAR_HEIGHT))
         .align_y(alignment::Vertical::Center)
@@ -190,18 +191,18 @@ pub fn candidates(app: &App) -> Option<Element<'_, Message>> {
     for name in shown {
         let entry = button(label(name.clone(), palette.fg))
             .on_press(Message::PathCandidateChosen(name.clone()))
-            .padding([0.0, 8.0])
+            .padding([0.0, SM])
             .height(Length::Fixed(ROW_HEIGHT))
             .width(Length::Fill)
             .style(flat(palette, palette.fg, true));
         rows = rows.push(entry);
     }
     if let Some(text) = more_text(more) {
-        rows = rows.push(container(label(text, palette.fg_dim)).padding([0.0, 8.0]).height(Length::Fixed(ROW_HEIGHT)));
+        rows = rows.push(container(label(text, palette.fg_dim)).padding([0.0, SM]).height(Length::Fixed(ROW_HEIGHT)));
     }
     let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CHIP.into() };
     let surface = palette.surface;
-    let boxed = container(rows).width(Length::Fixed(width)).padding(2).style(move |_| container::Style {
+    let boxed = container(rows).width(Length::Fixed(width)).padding(XXS).style(move |_| container::Style {
         background: Some(Background::Color(surface)),
         border,
         ..container::Style::default()

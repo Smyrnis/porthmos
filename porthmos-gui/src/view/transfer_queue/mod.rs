@@ -119,7 +119,7 @@ fn row_view<'a>(row: &QueueRow, cells: usize, palette: &Palette) -> Element<'a, 
         label(format!("{}/{}", row.files_done, row.files_total), palette.fg_muted)
             .width(Length::Fixed(COUNT_WIDTH))
             .align_x(alignment::Horizontal::Right),
-        container(bar(row, palette)).padding([0.0, 8.0]),
+        container(bar(row, palette)).padding([0.0, SM]),
         label(percent_text(row), palette.fg_muted)
             .width(Length::Fixed(PERCENT_WIDTH))
             .align_x(alignment::Horizontal::Right),

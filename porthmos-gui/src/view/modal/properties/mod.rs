@@ -1,3 +1,4 @@
+use crate::view::spacing::{MD, SM, XS, XXS};
 use iced::widget::{column, container, row, scrollable, text, text_input};
 use iced::{Element, Font, Length, alignment};
 use porthmos_core::edit::printable;
@@ -70,11 +71,12 @@ pub fn close_label(pane: &PropertiesPane) -> String {
 }
 
 fn measure_view<'a>(pane: &PropertiesPane, palette: &Palette) -> Element<'a, Message> {
-    let mut rows = column![].spacing(4);
+    let mut rows = column![].spacing(XS);
     for (name, value) in measure_rows(pane) {
         let color = if name == error_label() { palette.err } else { palette.fg };
         rows = rows.push(
-            row![label(name, palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), wrapped_label(value, color)].spacing(8),
+            row![label(name, palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), wrapped_label(value, color)]
+                .spacing(SM),
         );
     }
     rows.into()
@@ -83,11 +85,11 @@ fn measure_view<'a>(pane: &PropertiesPane, palette: &Palette) -> Element<'a, Mes
 fn file_view<'a>(index: usize, file: &FileHash, pane: &PropertiesPane, palette: &Palette) -> Element<'a, Message> {
     let status = file_status(file);
     let status_color = if matches!(file.state, HashState::Failed(_)) { palette.err } else { palette.fg_dim };
-    let mut head = row![label(file_name(file), palette.fg)].spacing(8);
+    let mut head = row![label(file_name(file), palette.fg)].spacing(SM);
     if !status.is_empty() {
         head = head.push(label(status, status_color));
     }
-    let mut block = column![head].spacing(2);
+    let mut block = column![head].spacing(XXS);
     if let Some(hex) = pane.digest_text(index) {
         let digest = text(hex)
             .size(DIGEST_SIZE)
@@ -97,7 +99,7 @@ fn file_view<'a>(index: usize, file: &FileHash, pane: &PropertiesPane, palette: 
             .wrapping(text::Wrapping::WordOrGlyph);
         block = block.push(
             row![digest, button(&tr("Copy"), Message::PropertiesCopyDigest(index), palette)]
-                .spacing(8)
+                .spacing(SM)
                 .align_y(alignment::Vertical::Center),
         );
     }
@@ -110,7 +112,7 @@ fn expected_view<'a>(pane: &PropertiesPane, palette: &Palette) -> Element<'a, Me
         .on_input(Message::PropertiesExpectedTyped)
         .size(13.0)
         .font(Font::MONOSPACE);
-    let mut block = column![input].spacing(4);
+    let mut block = column![input].spacing(XS);
     if let Some((word, matched)) = verdict_line(pane) {
         block = block.push(label(word, if matched { palette.ok } else { palette.err }));
     }
@@ -118,13 +120,13 @@ fn expected_view<'a>(pane: &PropertiesPane, palette: &Palette) -> Element<'a, Me
 }
 
 pub fn body<'a>(pane: &PropertiesPane, palette: &Palette) -> Element<'a, Message> {
-    let mut content = column![measure_view(pane, palette)].spacing(12);
+    let mut content = column![measure_view(pane, palette)].spacing(MD);
     if pane.files.is_empty() {
         return content.into();
     }
     content = content.push(label(tr("SHA-256"), palette.fg_dim));
     let files = column(pane.files.iter().enumerate().map(|(index, file)| file_view(index, file, pane, palette)))
-        .spacing(8)
+        .spacing(SM)
         .width(Length::Fill);
     let scrolling = scrollable(files).style(crate::view::scroll::style(palette)).height(Length::Shrink);
     content = content.push(container(scrolling).max_height(FILES_HEIGHT));
@@ -143,7 +145,7 @@ pub fn buttons<'a>(pane: &PropertiesPane, palette: &Palette) -> Element<'a, Mess
         return close;
     }
     let press = pane.can_compute().then_some(Message::PropertiesCompute);
-    row![text_button(&tr("Calculate SHA-256"), press, Look::Normal, palette), close].spacing(8).into()
+    row![text_button(&tr("Calculate SHA-256"), press, Look::Normal, palette), close].spacing(SM).into()
 }
 
 #[cfg(test)]

@@ -56,7 +56,7 @@ use crate::panel::Panel;
 use crate::theme::Palette;
 use crate::workspace::{HealthSection, Workspace};
 use rail::Rail;
-use spacing::{MD, SM};
+use spacing::{MD, SM, TIGHT};
 
 #[cfg(test)]
 pub fn modal_overlay(app: &App) -> Option<Element<'_, Message>> {
@@ -249,7 +249,7 @@ fn populated<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, size: iced::Si
 
 fn no_connection<'a>(app: &App, side: PanelSide) -> Element<'a, Message> {
     let palette = app.palette();
-    let mut content = column![label(tr("No connection"), palette.fg_dim)].spacing(12).align_x(iced::Alignment::Center);
+    let mut content = column![label(tr("No connection"), palette.fg_dim)].spacing(MD).align_x(iced::Alignment::Center);
     let offered = side == PanelSide::Remote && !app.reopen_offer().is_empty();
     if offered {
         let offer = offer_label(app.reopen_offer());
@@ -277,11 +277,11 @@ fn saved_connections<'a>(app: &App, offered: bool) -> Element<'a, Message> {
                 palette
             ),
         ]
-        .spacing(8)
+        .spacing(SM)
         .align_x(iced::Alignment::Center)
         .into();
     }
-    let mut list = column![label(tr("Connect to"), palette.fg_dim)].spacing(6).align_x(iced::Alignment::Center);
+    let mut list = column![label(tr("Connect to"), palette.fg_dim)].spacing(TIGHT).align_x(iced::Alignment::Center);
     for (index, name) in names.into_iter().enumerate() {
         let press = Message::QuickConnectPressed(name.clone());
         list = list.push(button::text_button(&name, Some(press), quick_look(index, offered), palette));

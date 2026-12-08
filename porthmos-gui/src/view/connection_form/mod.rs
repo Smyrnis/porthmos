@@ -20,7 +20,7 @@ use crate::connections::trial::{TestPrompt, TestState, describe};
 use crate::connections::{LabelsState, MissingChoice, Screen};
 use crate::dialogs::Typed;
 use crate::theme::{Palette, server_color};
-use crate::view::spacing::SM;
+use crate::view::spacing::{LG, MD, SM, TIGHT};
 
 const SWATCH: f32 = 20.0;
 const CHOSEN_EDGE: f32 = 1.5;
@@ -76,7 +76,7 @@ fn control<'a>(state: &'a FormState, field: &FieldView, palette: &Palette) -> El
                 .secure(true)
                 .on_input(move |typed| Message::FormSecretTyped(secret_key.clone(), Typed::new(typed)))
                 .on_submit(Message::FormSavePressed);
-            let mut line = row![field_input].spacing(8).align_y(Alignment::Center);
+            let mut line = row![field_input].spacing(SM).align_y(Alignment::Center);
             if *saved && !*forgotten {
                 line = line.push(compact_button(&tr("Forget"), Some(Message::FormSecretForgotten(key)), palette));
             } else if *forgotten {
@@ -89,7 +89,7 @@ fn control<'a>(state: &'a FormState, field: &FieldView, palette: &Palette) -> El
                 Message::FormChoiceChanged(key.clone(), choice.value)
             })
             .text_size(13.0)
-            .padding([6.0, 8.0])
+            .padding([TIGHT, SM])
             .style(crate::view::dropdown::style(palette))
             .menu_style(crate::view::dropdown::menu_style(palette))
             .width(Length::Fill)
@@ -104,20 +104,20 @@ fn control<'a>(state: &'a FormState, field: &FieldView, palette: &Palette) -> El
 
 pub(super) fn form_body<'a>(app: &'a App, state: &'a FormState) -> (Element<'a, Message>, Element<'a, Message>) {
     let palette = app.palette();
-    let mut body = column![].spacing(8);
+    let mut body = column![].spacing(SM);
     for field in state.fields() {
         let line = row![
             wrapped_label(field_label(&field), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)),
             container(control(state, &field, palette)).width(Length::Fill),
         ]
         .align_y(Alignment::Center)
-        .spacing(8);
+        .spacing(SM);
         body = body.push(line);
     }
     if let Some(hint) = app.keyring_hint() {
         body = body.push(wrapped_label(hint, palette.fg_dim));
     }
-    let mut footer = column![].spacing(8);
+    let mut footer = column![].spacing(SM);
     if let Some(error) = &state.error {
         footer = footer.push(wrapped_label(error.clone(), palette.err));
     }
@@ -144,7 +144,7 @@ pub(super) fn form_body<'a>(app: &'a App, state: &'a FormState) -> (Element<'a, 
         text_button(&tr("Cancel"), Some(Message::ScreenCancelled), Look::Normal, palette),
         test_button,
     ]
-    .spacing(8)
+    .spacing(SM)
     .wrap();
     (body.into(), footer.push(buttons).into())
 }
@@ -157,7 +157,7 @@ fn test_line<'a>(app: &App, state: &FormState) -> Option<Element<'a, Message>> {
         Some(TestState::Finished(outcome)) => {
             let line = describe(outcome)?;
             let color = if line.good { palette.ok } else { palette.err };
-            Some(row![label("\u{25cf}", color), wrapped_label(line.text, palette.fg)].spacing(8).into())
+            Some(row![label("\u{25cf}", color), wrapped_label(line.text, palette.fg)].spacing(SM).into())
         }
     }
 }
@@ -174,13 +174,13 @@ fn prompt_dialog<'a>(app: &App, prompt: &TestPrompt) -> Element<'a, Message> {
         text_button(&tr("Cancel"), Some(Message::TestPasswordCancelled), Look::Normal, palette),
         text_button(&tr("OK"), Some(Message::TestPasswordSubmitted), Look::Primary, palette),
     ]
-    .spacing(8);
+    .spacing(SM);
     let content =
         column![bold_label(prompt.secret, palette.fg_bright), label(prompt.heading(), palette.fg), field, buttons]
-            .spacing(12);
+            .spacing(MD);
     let surface = palette.surface;
     let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
-    let boxed = container(content).padding(16).width(Length::Fixed(SMALL_WIDTH)).style(move |_| container::Style {
+    let boxed = container(content).padding(LG).width(Length::Fixed(SMALL_WIDTH)).style(move |_| container::Style {
         background: Some(iced::Background::Color(surface)),
         border,
         ..container::Style::default()
@@ -200,13 +200,13 @@ fn environment_line<'a>(selected: &str, palette: &Palette) -> Element<'a, Messag
         Message::LabelsEnvironmentChosen(choice.value)
     })
     .text_size(13.0)
-    .padding([6.0, 8.0])
+    .padding([TIGHT, SM])
     .style(crate::view::dropdown::style(palette))
     .menu_style(crate::view::dropdown::menu_style(palette))
     .width(Length::Fill);
     row![label(tr("Environment"), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), picker]
         .align_y(Alignment::Center)
-        .spacing(8)
+        .spacing(SM)
         .into()
 }
 
@@ -261,7 +261,7 @@ fn policy_line<'a>(names: &[String], assigned: &str, palette: &Palette) -> Optio
     }
     let picker = pick_list(choices, Some(selected), |choice: Choice| Message::LabelsPolicyChosen(choice.value))
         .text_size(13.0)
-        .padding([6.0, 8.0])
+        .padding([TIGHT, SM])
         .style(crate::view::dropdown::style(palette))
         .menu_style(crate::view::dropdown::menu_style(palette))
         .width(Length::Fill);
@@ -283,7 +283,7 @@ pub(super) fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element
                 .width(Length::Fill),
         ]
         .align_y(Alignment::Center)
-        .spacing(8)
+        .spacing(SM)
         .into()
     };
     let mut body = column![
@@ -298,7 +298,7 @@ pub(super) fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element
             .style(crate::view::checkbox::style(palette)),
         color_line(&labels.color, palette),
     ]
-    .spacing(8);
+    .spacing(SM);
     if let Some(line) = policy_line(&app.policy_names(), &labels.policy, palette) {
         body = body.push(line);
     }
@@ -318,7 +318,7 @@ pub(super) fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element
         text_button(&tr("Save"), Some(Message::LabelsSavePressed), Look::Primary, palette),
         text_button(&tr("Cancel"), Some(Message::ScreenCancelled), Look::Normal, palette),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into();
     (body.into(), footer)
 }
@@ -331,7 +331,7 @@ fn delete_body<'a>(app: &App, name: &str) -> (Element<'a, Message>, Element<'a, 
         text_button(&tr("Delete"), Some(Message::DeleteConfirmed), Look::Normal, palette),
         text_button(&tr("Cancel"), Some(Message::ScreenCancelled), Look::Primary, palette),
     ]
-    .spacing(8)
+    .spacing(SM)
     .into();
     (body, footer)
 }
@@ -339,7 +339,7 @@ fn delete_body<'a>(app: &App, name: &str) -> (Element<'a, Message>, Element<'a, 
 fn missing_body<'a>(app: &App, name: &str, shadowed: bool) -> (Element<'a, Message>, Element<'a, Message>) {
     let palette = app.palette();
     let candidates = app.manager().unlabelled_hosts();
-    let mut body = column![label(missing_title(name, shadowed), palette.fg)].spacing(8);
+    let mut body = column![label(missing_title(name, shadowed), palette.fg)].spacing(SM);
     if candidates.is_empty() {
         body = body.push(label(tr("No unlabelled ssh hosts to move the labels to"), palette.fg_dim));
     }
@@ -393,8 +393,8 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
         crate::view::hairline_across(palette),
         footer
     ]
-    .spacing(12);
-    let boxed = container(content).padding(16).width(Length::Fixed(width)).style(move |_| container::Style {
+    .spacing(MD);
+    let boxed = container(content).padding(LG).width(Length::Fixed(width)).style(move |_| container::Style {
         background: Some(iced::Background::Color(surface)),
         border,
         ..container::Style::default()

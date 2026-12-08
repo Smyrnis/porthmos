@@ -5,7 +5,7 @@ use iced::{Alignment, Element, Length};
 use porthmos_core::i18n;
 
 use super::button::{flat, hinted, icon_button, nav_face, with_keys};
-use super::spacing::SM;
+use super::spacing::{SM, TIGHT, XS};
 use super::{filled, label};
 use crate::app::{App, Message};
 use crate::geometry::{RAIL_WIDTH, rail_width};
@@ -150,7 +150,7 @@ fn logo<'a>(app: &'a App) -> Element<'a, Message> {
 }
 
 pub fn bar(app: &App) -> Element<'_, Message> {
-    let mut items = column![logo(app)].spacing(4).align_x(Alignment::Center);
+    let mut items = column![logo(app)].spacing(XS).align_x(Alignment::Center);
     for rail in Rail::ALL {
         if rail == Rail::Settings {
             items = items.push(space().height(Length::Fill));
@@ -160,7 +160,7 @@ pub fn bar(app: &App) -> Element<'_, Message> {
     let width = rail_width(app.window_size().width);
     let side = if width > RAIL_WIDTH { SM } else { 0.0 };
     container(items)
-        .padding([6.0, side])
+        .padding([TIGHT, side])
         .width(Length::Fixed(width))
         .height(Length::Fill)
         .align_x(Alignment::Center)

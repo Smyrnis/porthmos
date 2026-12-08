@@ -11,6 +11,7 @@ use crate::theme::Palette;
 
 const LABEL_WIDTH: f32 = 110.0;
 const GAP: f32 = 8.0;
+const HALF_GAP: f32 = GAP / 2.0;
 const PICKER_HEIGHT: f32 = 180.0;
 
 pub fn title(dialog: &RunDialog) -> String {
@@ -120,7 +121,7 @@ pub fn body<'a>(dialog: &RunDialog, palette: &Palette) -> Element<'a, Message> {
     let shown = dialog.command().unwrap_or_else(|_| dialog.snippet.command.clone());
     form = form.push(
         column![label(tr("Command"), palette.fg_dim), container(bold_label(shown, palette.fg_bright))]
-            .spacing(GAP / 2.0),
+            .spacing(HALF_GAP),
     );
     if let Some(blocked) = dialog.blocked() {
         form = form.push(wrapped_label(blocked.text(), palette.paused));

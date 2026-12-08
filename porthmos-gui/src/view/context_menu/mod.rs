@@ -1,3 +1,4 @@
+use crate::view::spacing::SNUG;
 use iced::widget::{button, column, container, mouse_area, row, space, stack};
 use iced::{Color, Element, Length, Padding, Point, Size, alignment};
 
@@ -28,7 +29,7 @@ fn item<'a>(app: &App, entry: (crate::menus::MenuItem, bool)) -> Element<'a, Mes
     let line = row![label(menu_item.title(), color).width(Length::Fill), label(keys, palette.fg_dim)]
         .align_y(alignment::Vertical::Center);
     button(line)
-        .padding([0.0, 10.0])
+        .padding([0.0, SNUG])
         .width(Length::Fixed(MENU_WIDTH - 2.0 * MENU_PADDING))
         .height(Length::Fixed(ITEM_HEIGHT))
         .on_press_maybe(enabled.then_some(Message::MenuItemChosen(menu_item)))
