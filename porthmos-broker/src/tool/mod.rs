@@ -7,11 +7,13 @@ use serde_json::Value;
 
 use crate::arguments::{ArgumentError, Arguments};
 use crate::caution::{Caution, caution, elevates};
+use crate::desk::Desk;
 use crate::policy::Risk;
 
 pub struct ToolContext<'a> {
     pub runner: &'a dyn CommandRunner,
     pub rules: &'a PathRules,
+    pub desk: Option<&'a dyn Desk>,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

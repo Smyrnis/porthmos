@@ -57,12 +57,14 @@ async fn run_command_is_not_listed_for_agents() {
         .collect();
     let changing = [
         "check_port",
+        "create_tunnel",
         "execute_container_command",
         "restart_container",
         "restart_service",
         "run_command",
         "start_service",
         "stop_service",
+        "transfer_file",
         "write_file",
     ];
     assert_eq!(executing, changing);

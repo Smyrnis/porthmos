@@ -46,7 +46,7 @@ fn every_standard_tool_is_read_risk_and_has_a_json_schema() {
 
     let mut names: Vec<&str> = described.iter().map(|info| info.name).collect();
     names.sort_unstable();
-    let mut expected: Vec<&str> = NAMES.into_iter().chain(PATH_TOOLS).collect();
+    let mut expected: Vec<&str> = NAMES.into_iter().chain(PATH_TOOLS).chain(["inspect_tunnel"]).collect();
     expected.sort_unstable();
     assert_eq!(names, expected);
     for name in expected {
@@ -68,7 +68,7 @@ fn standard_registers_the_read_tools_and_the_tools_that_change_things() {
     }
     assert_eq!(registry.get("run_command").unwrap().risk(), Risk::Execute);
     let owner = registry.describe(&Actor::User, &Policy::default(), None);
-    assert_eq!(owner.len(), NAMES.len() + PATH_TOOLS.len() + 8);
+    assert_eq!(owner.len(), NAMES.len() + PATH_TOOLS.len() + 11);
 }
 
 #[test]

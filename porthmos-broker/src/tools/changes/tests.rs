@@ -71,7 +71,7 @@ async fn a_file_is_written_through_sh_only_to_its_real_path() {
     runner.push(Ok(output(Some(0), b"/etc/app.conf\n", b"")));
     runner.push(Ok(output(Some(0), b"", b"")));
     let rules = PathRules::new(&[]);
-    let context = ToolContext { runner: runner.as_ref(), rules: &rules };
+    let context = ToolContext { runner: runner.as_ref(), rules: &rules, desk: None };
     let arguments = json!({"path": "/etc/app.conf", "content": "a = '$HOME'\n"});
 
     tool("write_file").call(&context, &arguments).await.unwrap();
@@ -83,7 +83,7 @@ async fn a_file_is_written_through_sh_only_to_its_real_path() {
     );
 
     let linked = answering_bytes(Some(0), b"/root/other\n", b"");
-    let context = ToolContext { runner: linked.as_ref(), rules: &rules };
+    let context = ToolContext { runner: linked.as_ref(), rules: &rules, desk: None };
     assert!(tool("write_file").call(&context, &arguments).await.is_err());
     assert_eq!(linked.commands().len(), 1);
 }
@@ -92,7 +92,7 @@ async fn a_file_is_written_through_sh_only_to_its_real_path() {
 async fn a_file_that_holds_secrets_is_never_written() {
     let runner = FakeRunner::new();
     let rules = PathRules::new(&[]);
-    let context = ToolContext { runner: runner.as_ref(), rules: &rules };
+    let context = ToolContext { runner: runner.as_ref(), rules: &rules, desk: None };
     let arguments = json!({"path": "/root/.ssh/id_ed25519", "content": "key"});
 
     let outcome = tool("write_file").call(&context, &arguments).await;

@@ -162,7 +162,7 @@ async fn the_log_script_runs_in_a_real_shell_and_reports_errors_from_docker() {
     let path = format!("{}:/usr/bin:/bin", folder.path().display());
     let shell = LocalShell { cwd: None, path: Some(path) };
     let rules = porthmos_redact::PathRules::new(&[]);
-    let context = ToolContext { runner: &shell, rules: &rules };
+    let context = ToolContext { runner: &shell, rules: &rules, desk: None };
 
     let output = ReadContainerLogs.call(&context, &json!({"container": "web"})).await.unwrap();
     assert_eq!(output.text, "out\nerr\n");

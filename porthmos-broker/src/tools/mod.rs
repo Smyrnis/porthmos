@@ -10,6 +10,7 @@ use crate::tool::{ToolContext, ToolError, ToolOutput};
 mod changes;
 mod command;
 mod containers;
+mod desk;
 mod files;
 mod logs;
 mod ports;
@@ -32,6 +33,7 @@ pub(crate) fn register(registry: &mut Registry) {
     containers::register(registry);
     command::register(registry);
     changes::register(registry);
+    desk::register(registry);
 }
 
 fn report(text: String, truncated: bool) -> ToolOutput {

@@ -160,6 +160,7 @@ async fn execute(target: Target, mut cancelled: oneshot::Receiver<()>) {
         arguments: json!({ "command": command }),
         runner: Some(&observed),
         rules: &rules,
+        desk: None,
         timeout: Some(SNIPPET_TIMEOUT),
         output_cap: None,
         mode: None,

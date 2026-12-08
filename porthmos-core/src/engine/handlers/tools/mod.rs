@@ -194,6 +194,7 @@ async fn execute(work: Work) {
             arguments,
             runner: runner.as_deref(),
             rules: &rules,
+            desk: None,
             timeout: owner.then_some(OWNER_TIMEOUT),
             output_cap: owner.then_some(OWNER_OUTPUT_CAP),
             mode: None,

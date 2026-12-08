@@ -16,6 +16,7 @@ use tokio::time::{Instant, timeout};
 use crate::arguments::ArgumentError;
 use crate::caution::Caution;
 use crate::caution::rules::{CommandRules, Ruling};
+use crate::desk::Desk;
 use crate::policy::{Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
 use crate::registry::{Registry, ToolInfo};
 use crate::sink::{AuditSink, SinkError};
@@ -96,6 +97,7 @@ pub struct Call<'a> {
     pub arguments: Value,
     pub runner: Option<&'a dyn CommandRunner>,
     pub rules: &'a PathRules,
+    pub desk: Option<&'a dyn Desk>,
     pub timeout: Option<Duration>,
     pub output_cap: Option<usize>,
     pub mode: Option<Mode>,
@@ -389,7 +391,7 @@ impl Broker {
             return Err(BrokerError::Denied(reason));
         }
         let runner = call.runner.ok_or(BrokerError::Unsupported)?;
-        let context = ToolContext { runner, rules: call.rules };
+        let context = ToolContext { runner, rules: call.rules, desk: call.desk };
         let mut output = tokio::select! {
             biased;
             () = cancelled(call.cancel) => return Err(BrokerError::Cancelled),
@@ -484,7 +486,7 @@ impl Broker {
         if (executes || decision == Decision::NeedsConsent) && trail.write(Outcome::Approved, 0, 0).is_err() {
             return Err(trail.finish(Outcome::Failed, BrokerError::AuditUnavailable));
         }
-        let context = ToolContext { runner, rules: call.rules };
+        let context = ToolContext { runner, rules: call.rules, desk: call.desk };
         let slot = self.slot(call.connection);
         let requested = call.timeout.or(executes.then_some(self.policy.max_timeout));
         let work = async {

@@ -35,6 +35,8 @@ pub enum Caution {
     Wide,
     Unreadable,
     Overwrites,
+    Sends,
+    Opens,
 }
 
 struct Prefix {

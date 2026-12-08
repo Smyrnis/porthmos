@@ -1,6 +1,7 @@
 mod arguments;
 mod broker;
 mod caution;
+mod desk;
 mod policy;
 mod quote;
 mod registry;
@@ -14,6 +15,7 @@ pub use broker::{
 };
 pub use caution::rules::{CommandRules, Ruling};
 pub use caution::{Caution, caution};
+pub use desk::{Desk, DeskRequest, TunnelRequest, TunnelWay};
 pub use policy::{ConnectionRule, Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
 pub use quote::shell_quote;
 pub use registry::{Registry, ToolInfo};

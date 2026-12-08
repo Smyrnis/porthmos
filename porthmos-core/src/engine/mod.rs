@@ -155,6 +155,7 @@ pub(crate) enum Internal {
         agent: AgentId,
         card: CardId,
     },
+    Desk(handlers::DeskAction),
     Monitor {
         session: SessionId,
         generation: u64,
@@ -763,6 +764,7 @@ impl Engine {
             Internal::AuditRead { records, status } => self.emit(Event::AuditRead { records, status }),
             Internal::TunnelStarted { key, session, start, result } => self.tunnel_started(key, session, start, result),
             Internal::TunnelTick => self.tunnel_tick(),
+            Internal::Desk(action) => self.desk_action(action),
             Internal::SnippetRan { run, connection, outcome } => self.snippet_ran(run, connection, outcome),
             Internal::ToolFinished { call, generation, outcome } => self.tool_finished(call, generation, outcome),
             Internal::AgentReady { agent, generation, provider } => self.agent_ready(agent, generation, provider),

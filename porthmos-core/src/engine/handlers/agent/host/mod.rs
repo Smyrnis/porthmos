@@ -4,7 +4,9 @@ use std::{
 };
 
 use porthmos_agent::{Approval, CancelToken, FailureKind, ToolFailure, ToolHost, ToolText};
-use porthmos_broker::{ApprovedBy, Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, Mode, Tier};
+use porthmos_broker::{
+    ApprovedBy, Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, Desk, Mode, Tier,
+};
 use porthmos_provider::ToolDef;
 use porthmos_redact::PathRules;
 use porthmos_vfs::{CommandRunner, async_trait};
@@ -21,6 +23,7 @@ pub(crate) struct CoreToolHost {
     runner: Arc<dyn CommandRunner>,
     rules: PathRules,
     consent: Arc<dyn Consent>,
+    desk: Option<Arc<dyn Desk>>,
 }
 
 impl CoreToolHost {
@@ -28,7 +31,12 @@ impl CoreToolHost {
         broker: Arc<Broker>, connection: String, tier: Option<Tier>, mode: Mode, runner: Arc<dyn CommandRunner>,
         rules: PathRules, consent: Arc<dyn Consent>,
     ) -> Self {
-        Self { broker, connection, tier, mode, runner, rules, consent }
+        Self { broker, connection, tier, mode, runner, rules, consent, desk: None }
+    }
+
+    pub(crate) fn with_desk(mut self, desk: Option<Arc<dyn Desk>>) -> Self {
+        self.desk = desk;
+        self
     }
 }
 
@@ -111,6 +119,7 @@ impl ToolHost for CoreToolHost {
             arguments,
             runner: Some(self.runner.as_ref()),
             rules: &self.rules,
+            desk: self.desk.as_deref(),
             timeout: None,
             output_cap: None,
             mode: Some(self.mode),

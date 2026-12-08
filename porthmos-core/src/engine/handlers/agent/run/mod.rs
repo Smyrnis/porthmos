@@ -6,7 +6,7 @@ use std::{
 };
 
 use porthmos_agent::{Agent, AgentConfig, AgentEvent, FinishReason, RunHandle};
-use porthmos_broker::{ConsentAnswer, Mode, Tier};
+use porthmos_broker::{ConsentAnswer, Desk, Mode, Tier};
 use porthmos_provider::{
     ChatGptAccount, ChatGptEndpoints, Endpoint, ErrorKind, Locality, ProviderError, ProviderId, ProviderKind,
     Registration, RegistrationStore, SignInError,
@@ -25,6 +25,7 @@ use super::providers::{
 };
 use super::{
     audited::{AuditedProvider, NOT_RECORDED},
+    desk::CoreDesk,
     gate::CoreResultGate,
     host::CoreToolHost,
 };
@@ -472,15 +473,27 @@ impl Engine {
             plan.connection.clone(),
             environment.clone(),
         ));
-        let tools = Arc::new(CoreToolHost::new(
-            self.tool_run.broker(),
-            plan.connection.clone(),
-            plan.tier,
-            plan.mode,
-            plan.runner,
-            plan.rules,
-            Arc::new(approver.clone()),
-        ));
+        let desk = self.book.sessions.get(&bound.session).map(|live| {
+            Arc::new(CoreDesk {
+                internal: self.internal.clone(),
+                connection: plan.connection.clone(),
+                session: bound.session,
+                local: self.host.local_fs.clone(),
+                remote: live.fs.clone(),
+            }) as Arc<dyn Desk>
+        });
+        let tools = Arc::new(
+            CoreToolHost::new(
+                self.tool_run.broker(),
+                plan.connection.clone(),
+                plan.tier,
+                plan.mode,
+                plan.runner,
+                plan.rules,
+                Arc::new(approver.clone()),
+            )
+            .with_desk(desk),
+        );
         let gate = Arc::new(CoreResultGate::new(plan.tier, plan.mode, sink, plan.connection, environment, approver));
         let provider_epoch = plan.provider_epoch;
         let unmoved = bound.provider_epoch == provider_epoch && bound.destination.as_ref() == Some(&destination);
