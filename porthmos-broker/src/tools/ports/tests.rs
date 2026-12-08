@@ -53,3 +53,14 @@ async fn a_socket_without_a_visible_owner_is_listed_with_an_unknown_owner() {
 
     assert_eq!(lines(&all.text), ["protocol=tcp local=0.0.0.0:22 owner=unknown"]);
 }
+
+#[tokio::test]
+async fn a_port_check_needs_approval_and_refuses_a_host_that_could_carry_a_command() {
+    assert_eq!(CheckPort.risk(), Risk::Execute);
+    assert_eq!(CheckPort.caution(&serde_json::json!({"host": "db", "port": 5432})), None);
+    for host in ["db'; reboot #", "-oops", "a b", "$(id)"] {
+        assert!(CheckPort.preview(&serde_json::json!({"host": host, "port": 80})).is_err(), "{host}");
+    }
+    assert!(CheckPort.preview(&serde_json::json!({"host": "db"})).is_err());
+    assert!(CheckPort.preview(&serde_json::json!({"host": "db", "kind": "lookup"})).is_ok());
+}

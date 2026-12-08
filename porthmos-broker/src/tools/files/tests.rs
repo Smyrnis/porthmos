@@ -473,3 +473,14 @@ async fn the_owner_gets_the_same_cut_at_max_bytes() {
 
     assert_eq!((result.text.as_str(), result.truncated, result.redactions), ("a", true, 0));
 }
+
+#[tokio::test]
+async fn comparing_never_reads_a_file_that_holds_secrets() {
+    let runner = porthmos_vfs::testing::FakeRunner::new();
+    let rules = porthmos_redact::PathRules::new(&[]);
+    let context = ToolContext { runner: runner.as_ref(), rules: &rules };
+    let arguments = serde_json::json!({"first": "/etc/hosts", "second": "/root/.ssh/id_ed25519"});
+
+    assert_eq!(CompareFiles.call(&context, &arguments).await.unwrap_err(), ToolError::Withheld);
+    assert!(runner.commands().is_empty());
+}

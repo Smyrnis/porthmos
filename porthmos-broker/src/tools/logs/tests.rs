@@ -413,3 +413,18 @@ mod real_shell {
         }
     }
 }
+
+#[tokio::test]
+async fn following_a_log_is_bounded_in_time_and_withholds_secret_files() {
+    let shown = FollowLogs.preview(&serde_json::json!({"unit": "nginx.service"})).unwrap();
+    assert!(shown.contains("timeout 10 journalctl -f"), "{shown}");
+    assert!(FollowLogs.preview(&serde_json::json!({"unit": "nginx.service", "seconds": 600})).is_err());
+    assert!(FollowLogs.preview(&serde_json::json!({"unit": "a.service", "path": "/var/log/a"})).is_err());
+
+    let runner = porthmos_vfs::testing::FakeRunner::new();
+    let rules = porthmos_redact::PathRules::new(&[]);
+    let context = ToolContext { runner: runner.as_ref(), rules: &rules };
+    let secret = serde_json::json!({"path": "/srv/app/.env"});
+    assert_eq!(FollowLogs.call(&context, &secret).await.unwrap_err(), ToolError::Withheld);
+    assert!(runner.commands().is_empty());
+}

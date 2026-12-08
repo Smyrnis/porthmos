@@ -102,5 +102,5 @@ fn registering_a_tool_name_twice_is_a_bug() {
 #[test]
 fn the_standard_registry_registers_every_name_once() {
     let registry = Registry::standard();
-    assert_eq!(registry.describe(&Actor::User, &Policy::default(), None).len(), 20);
+    assert_eq!(registry.describe(&Actor::User, &Policy::default(), None).len(), 24);
 }

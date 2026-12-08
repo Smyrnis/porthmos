@@ -56,6 +56,7 @@ async fn run_command_is_not_listed_for_agents() {
         .map(|info| info.name)
         .collect();
     let changing = [
+        "check_port",
         "execute_container_command",
         "restart_container",
         "restart_service",

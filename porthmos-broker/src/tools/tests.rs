@@ -7,8 +7,10 @@ use crate::policy::{Policy, Risk};
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolError};
 
-const PATH_TOOLS: [&str; 4] = ["list_directory", "read_file", "read_logs", "search_logs"];
-const NAMES: [&str; 9] = [
+const PATH_TOOLS: [&str; 6] =
+    ["list_directory", "read_file", "read_logs", "search_logs", "compare_files", "follow_logs"];
+const NAMES: [&str; 10] = [
+    "inspect_network",
     "inspect_container",
     "list_containers",
     "read_container_logs",
@@ -66,7 +68,7 @@ fn standard_registers_the_read_tools_and_the_tools_that_change_things() {
     }
     assert_eq!(registry.get("run_command").unwrap().risk(), Risk::Execute);
     let owner = registry.describe(&Actor::User, &Policy::default(), None);
-    assert_eq!(owner.len(), NAMES.len() + PATH_TOOLS.len() + 7);
+    assert_eq!(owner.len(), NAMES.len() + PATH_TOOLS.len() + 8);
 }
 
 #[test]

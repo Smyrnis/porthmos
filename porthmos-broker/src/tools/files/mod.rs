@@ -3,10 +3,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::Value;
 
-use super::resolve::{preview, read_resolved};
-use super::{PATH_CHARS, bad_arguments, exited_cleanly, lines, plain_text, report};
+use super::resolve::{preview, read_resolved, resolved_path};
+use super::{PATH_CHARS, bad_arguments, exited_cleanly, failed, lines, plain_text, report, run};
 use crate::arguments::{ArgumentError, Arguments};
 use crate::policy::Risk;
+use crate::quote::shell_quote;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
 
@@ -22,6 +23,7 @@ const ENTRY_KINDS: [&str; 4] = ["file", "dir", "link", "other"];
 pub(super) fn register(registry: &mut Registry) {
     registry.register(Arc::new(ReadFile));
     registry.register(Arc::new(ListDirectory));
+    registry.register(Arc::new(CompareFiles));
 }
 
 fn path_argument(arguments: &Value) -> Result<&str, ArgumentError> {
@@ -148,6 +150,73 @@ impl Tool for ListDirectory {
             shown.push(format!("{kind}\t{size}\t{name}{mark}"));
         }
         Ok(report(lines(shown), truncated))
+    }
+}
+
+const COMPARE_SCHEMA: &str = r#"{"type":"object","properties":{"first":{"type":"string","maxLength":4096},"second":{"type":"string","maxLength":4096}},"required":["first","second"],"additionalProperties":false}"#;
+const COMPARE_BYTES: usize = 262144;
+const NO_DIFF: u32 = 3;
+
+fn compare_arguments(arguments: &Value) -> Result<(String, String), ArgumentError> {
+    let parsed = Arguments::new(arguments)?;
+    parsed.reject_unknown(&["first", "second"])?;
+    let first = parsed.text("first", PATH_CHARS)?.to_string();
+    Ok((first, parsed.text("second", PATH_CHARS)?.to_string()))
+}
+
+fn compare_script(first: &str, second: &str) -> String {
+    format!(
+        "command -v diff >/dev/null 2>&1 || exit {NO_DIFF}; for f in {first} {second}; do [ -f \"$f\" ] && [ -r \"$f\" ] || exit 1; done; {{ diff -u -- {first} {second}; [ $? -le 1 ] || echo 'diff could not compare the files'; }} | head -c {}",
+        COMPARE_BYTES + 1
+    )
+}
+
+pub(crate) struct CompareFiles;
+
+#[async_trait]
+impl Tool for CompareFiles {
+    fn name(&self) -> &'static str {
+        "compare_files"
+    }
+
+    fn description(&self) -> &'static str {
+        "Show the differences between two text files on the connected server as a unified diff. Files that commonly hold secrets are withheld."
+    }
+
+    fn risk(&self) -> Risk {
+        Risk::Read
+    }
+
+    fn schema(&self) -> &'static str {
+        COMPARE_SCHEMA
+    }
+
+    fn preview(&self, arguments: &Value) -> Result<String, ArgumentError> {
+        let (first, second) = compare_arguments(arguments)?;
+        Ok(compare_script(&shell_quote(&first), &shell_quote(&second)))
+    }
+
+    async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError> {
+        let (first, second) = compare_arguments(arguments).map_err(bad_arguments)?;
+        if context.rules.withheld(&first) || context.rules.withheld(&second) {
+            return Err(ToolError::Withheld);
+        }
+        let first = shell_quote(&resolved_path(context, &first).await?);
+        let second = shell_quote(&resolved_path(context, &second).await?);
+        let output = run(context, &compare_script(&first, &second)).await?;
+        if output.status == Some(NO_DIFF) {
+            return Err(failed("the server has no diff command"));
+        }
+        exited_cleanly(output.status)?;
+        let mut bytes = output.stdout;
+        let truncated = bytes.len() > COMPARE_BYTES;
+        bytes.truncate(COMPARE_BYTES);
+        let text = String::from_utf8_lossy(&bytes);
+        if text.contains('\0') {
+            return Err(ToolError::Withheld);
+        }
+        let text = if text.is_empty() { "the files are the same\n".to_string() } else { text.into_owned() };
+        Ok(report(text, truncated))
     }
 }
 
