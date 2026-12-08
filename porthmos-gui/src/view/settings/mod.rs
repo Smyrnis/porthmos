@@ -249,19 +249,9 @@ fn refresh_row<'a>(app: &'a App, state: &'a SettingsState, tab: RefreshTab) -> E
             .on_input(move |text| Message::SettingsRefreshTyped(tab, text))
             .on_submit(Message::SettingsRefreshApplied(tab));
     }
-    let apply = enabled.then_some(Message::SettingsRefreshApplied(tab));
-    column![
-        toggle,
-        row![
-            seconds,
-            label(refresh_unit_label(), palette.fg_dim),
-            text_button(&tr("Apply"), apply, Look::Normal, palette)
-        ]
+    column![toggle, row![seconds, label(refresh_unit_label(), palette.fg_dim)].spacing(SM).align_y(Alignment::Center),]
         .spacing(SM)
-        .align_y(Alignment::Center),
-    ]
-    .spacing(SM)
-    .into()
+        .into()
 }
 
 fn refresh_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
@@ -295,14 +285,7 @@ fn logs_row<'a>(app: &'a App, state: &'a SettingsState, field: LogsField) -> Ele
         .font(Font::DEFAULT)
         .on_input(move |text| Message::SettingsLogsTyped(field, text))
         .on_submit(Message::SettingsLogsApplied(field));
-    column![
-        wrapped_label(logs_field_label(field), palette.fg),
-        row![input, text_button(&tr("Apply"), Some(Message::SettingsLogsApplied(field)), Look::Normal, palette)]
-            .spacing(SM)
-            .align_y(Alignment::Center),
-    ]
-    .spacing(SM)
-    .into()
+    column![wrapped_label(logs_field_label(field), palette.fg), input,].spacing(SM).into()
 }
 
 fn logs_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
@@ -343,18 +326,11 @@ fn editing_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Me
         .font(Font::DEFAULT);
     column![
         section(&tr("Editing"), palette),
-        row![input, text_button(&tr("Apply"), Some(Message::SettingsEditorApplied), Look::Normal, palette)]
-            .spacing(SM)
-            .align_y(Alignment::Center),
+        input,
         wrapped_label(editor_help(), palette.fg_dim),
         auto_upload,
         wrapped_label(compare_limit_label(), palette.fg),
-        row![
-            compare_limit,
-            text_button(&tr("Apply"), Some(Message::SettingsCompareLimitApplied), Look::Normal, palette)
-        ]
-        .spacing(SM)
-        .align_y(Alignment::Center),
+        compare_limit,
         wrapped_label(compare_limit_help(), palette.fg_dim),
         restart_line(palette),
     ]
@@ -387,13 +363,9 @@ fn search_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Mes
         section(&tr("Search"), palette),
         preview,
         wrapped_label(search_depth_label(), palette.fg),
-        row![depth, text_button(&tr("Apply"), Some(Message::SettingsSearchDepthApplied), Look::Normal, palette)]
-            .spacing(SM)
-            .align_y(Alignment::Center),
+        depth,
         wrapped_label(search_results_label(), palette.fg),
-        row![results, text_button(&tr("Apply"), Some(Message::SettingsSearchResultsApplied), Look::Normal, palette)]
-            .spacing(SM)
-            .align_y(Alignment::Center),
+        results,
         wrapped_label(search_limits_help(), palette.fg_dim),
         restart_line(palette),
     ]
@@ -415,16 +387,9 @@ fn terminal_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, M
         .text_size(13.0)
         .on_toggle(Message::SettingsEmbeddedTerminalToggled)
         .style(crate::view::checkbox::style(palette));
-    column![
-        section(&tr("Terminal"), palette),
-        embedded,
-        row![input, text_button(&tr("Apply"), Some(Message::SettingsTerminalApplied), Look::Normal, palette)]
-            .spacing(SM)
-            .align_y(Alignment::Center),
-        wrapped_label(terminal_help(), palette.fg_dim),
-    ]
-    .spacing(SM)
-    .into()
+    column![section(&tr("Terminal"), palette), embedded, input, wrapped_label(terminal_help(), palette.fg_dim),]
+        .spacing(SM)
+        .into()
 }
 
 fn updates_section<'a>(app: &'a App) -> Element<'a, Message> {

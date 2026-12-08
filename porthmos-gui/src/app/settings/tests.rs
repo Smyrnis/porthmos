@@ -1939,3 +1939,34 @@ fn the_agent_pages_are_chosen_from_the_side_menu() {
         let _ = crate::view::settings::side(&harness.app);
     }
 }
+
+#[test]
+fn a_typed_field_is_saved_when_you_move_on() {
+    use crate::settings_view::SettingsCategory;
+
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    harness.press(Message::SettingsEditorTyped("vi".into()));
+    assert!(!config_text(&harness).contains("editor = \"vi\""));
+    harness.press(Message::SettingsCategoryChosen(SettingsCategory::Appearance));
+    assert!(config_text(&harness).contains("editor = \"vi\""));
+
+    harness.press(Message::SettingsTerminalTyped("kitty".into()));
+    harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
+    assert!(config_text(&harness).contains("command = \"kitty\""));
+}
+
+#[test]
+fn a_value_that_cannot_be_saved_is_still_reported_after_moving_on() {
+    use crate::settings_view::{SettingsCategory, SettingsMessage};
+
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    harness.press(Message::SettingsSearchDepthTyped("lots".into()));
+    harness.press(Message::SettingsCategoryChosen(SettingsCategory::Appearance));
+
+    let message = &harness.app.settings_state().unwrap().message;
+    assert!(matches!(message, Some(SettingsMessage::Error(_))), "{message:?}");
+}

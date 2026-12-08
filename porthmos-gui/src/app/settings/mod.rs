@@ -20,7 +20,7 @@ use crate::dialogs::Typed;
 use crate::refresh;
 use crate::settings_view::RuleList;
 use crate::settings_view::{
-    ChatGptSignIn, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage, SettingsState,
+    ChatGptSignIn, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage, SettingsState, TypedField,
     compare_limit_from_text, editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text,
     refresh_seconds_from_text, search_depth_from_text, search_results_from_text,
 };
@@ -65,6 +65,32 @@ fn rules_in(rules: &mut CommandRules, list: RuleList) -> &mut Vec<String> {
         RuleList::Allow | RuleList::PolicyAllow => &mut rules.allow,
         RuleList::Deny | RuleList::PolicyDeny | RuleList::NeverSend => &mut rules.deny,
     }
+}
+
+fn typed_field(message: &Message) -> Option<TypedField> {
+    Some(match message {
+        Message::SettingsEditorTyped(_) => TypedField::Editor,
+        Message::SettingsCompareLimitTyped(_) => TypedField::CompareLimit,
+        Message::SettingsSearchDepthTyped(_) => TypedField::SearchDepth,
+        Message::SettingsSearchResultsTyped(_) => TypedField::SearchResults,
+        Message::SettingsTerminalTyped(_) => TypedField::Terminal,
+        Message::SettingsRefreshTyped(tab, _) => TypedField::Refresh(*tab),
+        Message::SettingsLogsTyped(field, _) => TypedField::Logs(*field),
+        _ => return None,
+    })
+}
+
+fn applied_field(message: &Message) -> Option<TypedField> {
+    Some(match message {
+        Message::SettingsEditorApplied => TypedField::Editor,
+        Message::SettingsCompareLimitApplied => TypedField::CompareLimit,
+        Message::SettingsSearchDepthApplied => TypedField::SearchDepth,
+        Message::SettingsSearchResultsApplied => TypedField::SearchResults,
+        Message::SettingsTerminalApplied => TypedField::Terminal,
+        Message::SettingsRefreshApplied(tab) => TypedField::Refresh(*tab),
+        Message::SettingsLogsApplied(field) => TypedField::Logs(*field),
+        _ => return None,
+    })
 }
 
 impl App {
@@ -127,6 +153,12 @@ impl App {
         let (key, modifiers) = effective(press);
         let closes = press.key == Key::Named(Named::Escape)
             || self.shortcuts.action_for(&key, modifiers) == Some(Action::Settings);
+        if press.key == Key::Named(Named::Escape)
+            && !self.recording_shortcut()
+            && let Some(state) = self.settings_state_mut()
+        {
+            state.unsaved = None;
+        }
         if closes || self.recording_shortcut() { self.settings_key(press) } else { self.global_shortcut(press) }
     }
 
@@ -629,6 +661,52 @@ impl App {
     }
 
     pub(in crate::app) fn settings_message(&mut self, message: Message) -> Task<Message> {
+        let typed = typed_field(&message);
+        let unsaved = self.settings_state.as_ref().and_then(|state| state.unsaved);
+        let mut refused = None;
+        if let Some(field) = unsaved.filter(|field| typed != Some(*field) && applied_field(&message) != Some(*field)) {
+            self.save_unsaved(field);
+            refused = self.settings_state.as_ref().and_then(|state| state.message.clone());
+        }
+        if let Some(state) = self.settings_state_mut() {
+            state.unsaved = typed;
+        }
+        let task = self.handle_settings_message(message);
+        if let Some(refused @ SettingsMessage::Error(_)) = refused {
+            self.show_settings_message(Some(refused));
+        }
+        task
+    }
+
+    fn save_unsaved(&mut self, field: TypedField) {
+        if let Some(state) = self.settings_state_mut() {
+            state.unsaved = None;
+        }
+        let message = match field {
+            TypedField::Editor => Message::SettingsEditorApplied,
+            TypedField::CompareLimit => Message::SettingsCompareLimitApplied,
+            TypedField::SearchDepth => Message::SettingsSearchDepthApplied,
+            TypedField::SearchResults => Message::SettingsSearchResultsApplied,
+            TypedField::Terminal => Message::SettingsTerminalApplied,
+            TypedField::Refresh(tab) => Message::SettingsRefreshApplied(tab),
+            TypedField::Logs(field) => Message::SettingsLogsApplied(field),
+        };
+        let _ = self.handle_settings_message(message);
+    }
+
+    pub(in crate::app) fn leave_settings(&mut self) {
+        if let Some(field) = self.settings_state.as_ref().and_then(|state| state.unsaved) {
+            self.save_unsaved(field);
+            let refused = self.settings_state.as_ref().and_then(|state| state.message.clone());
+            self.settings_state = None;
+            if let Some(refused @ SettingsMessage::Error(_)) = refused {
+                self.show_settings_message(Some(refused));
+            }
+        }
+        self.settings_state = None;
+    }
+
+    fn handle_settings_message(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::SettingsChangePressed(action) => {
                 if let Some(state) = self.settings_state_mut() {

@@ -31,7 +31,7 @@ impl App {
         self.dismiss_inline_editors();
         self.cancel_drag();
         match self.workspace {
-            Workspace::Settings => self.settings_state = None,
+            Workspace::Settings => self.leave_settings(),
             Workspace::Search => self.drop_search(),
             _ => {}
         }

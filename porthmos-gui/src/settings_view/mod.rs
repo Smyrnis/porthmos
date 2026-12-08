@@ -167,6 +167,17 @@ impl SettingsCategory {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypedField {
+    Editor,
+    CompareLimit,
+    SearchDepth,
+    SearchResults,
+    Terminal,
+    Refresh(porthmos_core::RefreshTab),
+    Logs(LogsField),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsMessage {
     Error(String),
@@ -177,6 +188,7 @@ pub enum SettingsMessage {
 pub struct SettingsState {
     pub category: SettingsCategory,
     pub capturing: Option<Action>,
+    pub unsaved: Option<TypedField>,
     pub editor_text: String,
     pub compare_limit_text: String,
     pub search_depth_text: String,
@@ -210,6 +222,7 @@ impl SettingsState {
         let mut state = Self {
             category: SettingsCategory::default(),
             capturing: None,
+            unsaved: None,
             editor_text: settings.editor.clone().unwrap_or_default(),
             compare_limit_text: settings.compare_limit_mib.to_string(),
             search_depth_text: settings.search_max_depth.to_string(),
