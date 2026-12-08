@@ -2,6 +2,8 @@
 
 ## Commit messages
 
+Never add a `Co-Authored-By: Claude` line or any other AI signature or attribution to commit messages or pull request descriptions.
+
 Follow Conventional Commits for the subject line:
 
 ```
