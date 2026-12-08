@@ -93,10 +93,9 @@ reopen = "off"
 # The window app also has this in Settings.
 reconnect = false
 
-# The Health, Services and Ports tabs of the window app's server drawer each
-# refresh by hand (the refresh button). With auto = true a tab also refreshes
-# by itself while it is open. The interval is in seconds, from 5 to 300. The
-# window app also has these in Settings.
+# The Health, Services and Ports views refresh by hand (the Refresh button).
+# With auto = true a view also refreshes by itself while it is open. The interval
+# is in seconds, from 5 to 300. Settings has these too.
 [refresh.health]
 auto = false
 interval_seconds = 10
@@ -109,10 +108,10 @@ interval_seconds = 10
 auto = false
 interval_seconds = 10
 
-# The log viewer of the window app. max_lines is how many lines it keeps in
+# The log viewer. max_lines is how many lines it keeps in
 # memory per log, from 1000 to 200000; the oldest lines are dropped first.
 # initial_lines is how many of the latest lines it loads when a log is opened,
-# from 0 to 5000. The window app also has these in Settings.
+# from 0 to 5000. Settings has these too.
 [logs]
 max_lines = 20000
 initial_lines = 500
@@ -133,7 +132,7 @@ initial_lines = 500
 #   [redaction.hosts.prod-web-1]
 #   never_send_paths = ["/srv/customers/**"]
 
-# The AI agent that investigates a server through read-only tools. The API key
+# The AI agent that looks into a server through its tools. The API key
 # is never written here; it is kept in the operating system keyring. "provider"
 # is "anthropic", "openai", "chatgpt" or one of the servers below. An empty "model" means the provider's default
 # ("claude-sonnet-5-5" for anthropic; openai has none, so name one). A limit
@@ -147,6 +146,13 @@ initial_lines = 500
 #   output_budget = 50000
 #   run_timeout_secs = 600
 #   tool_result_bytes = 49152
+#
+# Commands that run without asking in Auto mode, and commands that are always
+# refused. "*" matches any text. Settings has these too.
+#
+#   [agent]
+#   allow_commands = ["systemctl status *", "df -h"]
+#   deny_commands = ["rm -rf *"]
 
 # Servers for the agent's "ollama", "lmstudio", "llamacpp" and
 # "compatible:<name>" providers. "http" is only for this computer; anything else
@@ -163,100 +169,20 @@ initial_lines = 500
 #   [providers.compatible.gateway]
 #   address = "https://llm.example/v1"
 
-# Key bindings. A key is written as a name ("f5", "tab", "enter", "esc",
-# "space", "up", "down", "left", "right", "home", "end", "backspace",
-# "delete" or a single character such as "c" or "?"), optionally prefixed with
-# "ctrl+", "alt+" or "shift+". An action takes one key or a list of keys; an
-# empty list unbinds it. Leave an action out to keep its default. Windows
-# Terminal keeps "ctrl+shift+" keys, "alt+enter", "f11" and "alt+f4" for
-# itself, so binding them has no effect there.
+# Key bindings, named after the action. A value is one chord or a list of
+# chords; an empty list unbinds it. Settings has these too. The defaults are
+# listed in documentation/general/keybindings.md.
 #
-# Keys belong to a screen. A key is looked up in the table of the current
-# screen first, then in [keys.global]. The same key may mean different things
-# on different screens. Every table below lists the defaults for its screen.
+#   [gui.keys]
+#   copy = "F5"
+#   palette = ["Ctrl+P"]
 #
-# Older files used one flat entry per action directly under [keys], for
-# example `copy = "f5"`. Those still work: a flat entry sets the action's keys
-# on every screen that uses it, so it also removes the letter alternates shown
-# here. Write `copy = ["c", "f5"]`, or use the tables below, to keep both.
-[keys.global]
-quit = ["q", "f10"]
-help = ["?", "f1"]
-back = "esc"
-up = ["up", "k"]
-down = ["down", "j"]
-open = "enter"
-toggle_select = "space"
-filter = "/"
-open_connections = "f9"
-open_terminal = "f4"
-add_connection = "f6"
-refresh = "ctrl+r"
-cancel_transfer = "ctrl+c"
-toggle_hidden = "ctrl+h"
-cycle_sort = "ctrl+s"
-bookmark_here = "ctrl+d"
-open_bookmarks = "ctrl+b"
-open_search = "ctrl+f"
-open_transfers = "ctrl+t"
-open_history = "ctrl+y"
-open_sync = "ctrl+u"
-open_palette = "ctrl+p"
-cycle_session = "ctrl+n"
-page_up = "pageup"
-page_down = "pagedown"
-first = "home"
-last = "end"
+# The accent colour used for focus and progress, as "#rrggbb".
+#
+#   [gui.theme]
+#   accent = "#9fb3c8"
 
-[keys.files]
-switch_panel = "tab"
-copy = ["c", "f5"]
-move = ["m", "f6"]
-mkdir = ["n", "f7"]
-delete = ["d", "f8"]
-rename = ["r", "f2"]
-permissions = "P"
-edit = ["e", "f3"]
-preview = "p"
-open_transfers = "t"
-parent = "backspace"
-# Needs a terminal that reports Ctrl+' (kitty keyboard protocol); elsewhere use "Go to folder path" in the command palette (Ctrl+P).
-go_to_path = "ctrl+'"
-session_1 = "1"
-session_2 = "2"
-session_3 = "3"
-session_4 = "4"
-session_5 = "5"
-session_6 = "6"
-session_7 = "7"
-session_8 = "8"
-session_9 = "9"
-
-[keys.connections]
-rename = ["e", "f2"]
-add_connection = "n"
-disconnect = ["x", "f8"]
-delete_connection = "delete"
-
-[keys.transfers]
-pause = "p"
-open = "r"
-delete = ["x", "f8"]
-refresh = "c"
-speed_limit = "ctrl+l"
-row_up = "K"
-row_down = "J"
-
-[keys.history]
-delete = ["c", "f8"]
-
-[theme]
-# Accent colour used for focus and progress, as "#rrggbb".
-accent = "#9fb3c8"
-# "black" paints the whole screen #000000. "terminal" keeps your terminal's own background.
-background = "black"
-
-# Colours for both apps live in their own file next to this one, theme.toml.
+# Colours live in their own file next to this one, theme.toml.
 # It is optional: leave a colour out to keep its default. Colours are written
 # as "#rrggbb". An accent set in theme.toml wins over the accent above and
 # over [gui.theme]. Changes are read when the app starts.

@@ -5,13 +5,16 @@ Settings, saved connections, and bookmarks live under
 macOS, and under `%APPDATA%\porthmos` on Windows:
 
 - `config.toml` — panel, transfer, edit, terminal, update, search, startup,
-  connection, key-binding and theme settings. See
+  connection, refresh, log viewer, agent, model server, redaction, key-binding
+  and theme settings. See
   [`config/config.example.toml`](../../config/config.example.toml) for every
   option with its default.
 - `connections.toml` — saved connection profiles.
 - `bookmarks.toml` — saved bookmarks.
+- `snippets.toml` — saved snippets, as plain text.
+- `tunnels.toml` — saved tunnels.
 - `known_certificates.toml` — TLS certificates you chose to trust.
-- `theme.toml` — optional colours for both apps (a base of `dark`,
+- `theme.toml` — optional colours (a base of `dark`,
   `high-contrast` or `light`, and any colour you want to change). See the end
   of [`config/config.example.toml`](../../config/config.example.toml). Changes
   are read when the app starts.
@@ -21,7 +24,8 @@ Transfer history and other state live under `$XDG_STATE_HOME/porthmos`
 `%LOCALAPPDATA%\porthmos` on Windows. That folder holds `state.toml`,
 `last_used.toml`, `history.toml`, `unfinished-transfers.toml` (transfers that
 were not finished when you quit), `gui-windows.toml` (the window app's window
-sizes and positions) and the log.
+sizes and positions), `audit.jsonl` (the audit log, with older files numbered
+`.1` to `.5`), `conversations/` (saved agent conversations) and the log.
 
 If you used this app under its old name, TermConnect, your old
 `termconnect` config folder is moved to the new location on first start,
@@ -30,10 +34,13 @@ unless a `porthmos` folder already exists (Linux and macOS only).
 Logs go to `porthmos.log` in that state folder; set `RUST_LOG` to control
 verbosity.
 
-## Terminal for the window app
+## Terminals
 
-`[terminal] command` in `config.toml` chooses the terminal program the window
-app opens for `F4` and for editors that run in a terminal. Empty means
+`[terminal] embedded` (default `true`) opens terminals inside the window. Set it
+to `false` to use your own terminal program instead.
+
+`[terminal] command` chooses that program, used for "Open external terminal
+here" and for editors that run in a terminal. Empty means
 `$TERMINAL`, then `x-terminal-emulator`, then a list of common terminals. Write
 the program with any arguments (`kitty --single-instance`). Put `{command}`
 where the command to run belongs when the program needs it somewhere other
@@ -54,7 +61,7 @@ Between runs Porthmos keeps, in the state folder:
   in the interface wins over `[panel]` in `config.toml` for that panel. To go
   back to the configured values, delete that table from `state.toml`.
 
-- the size and position of the window app's window (`gui-windows.toml`),
+- the size and position of the window (`gui-windows.toml`),
   written when the app quits normally, and whether it was maximized (a
   maximized window keeps its normal size for when you restore it). On Wayland
   only the size is restored, because the compositor does not tell the app where
@@ -133,7 +140,7 @@ choose in the interface is remembered for that panel and wins over the setting.
 
 ## Language
 
-The text of both apps comes from one language file per language inside
+The text of the app comes from one language file per language inside
 `porthmos-core`. English (`en`) and Greek (`el`) exist today.
 
 `[general] language` is `"auto"` (the default), `"en"` or `"el"`. With `"auto"`
@@ -142,12 +149,76 @@ the language comes from the `PORTHMOS_LANG` environment variable, then
 understood); a language that has no file falls back to English. An unknown
 value in `config.toml` is reported as a warning and treated as `"auto"`.
 
-The window app has a Language section in Settings > General (Automatic,
-English, Ελληνικά) that applies at once and writes the setting. The terminal
-app reads the setting when it starts, so a change needs a restart.
+Settings > General has a Language section (Automatic, English, Ελληνικά) that
+applies at once and writes the setting.
 
 Config and theme warnings, error causes from the operating system and key
 names stay in English.
+
+## Agent
+
+The model service and model are chosen in Settings, and kept in `[agent]` as
+`provider` (`"anthropic"`, `"openai"`, `"chatgpt"`, `"ollama"`, `"lmstudio"`,
+`"llamacpp"` or `"compatible:<name>"`) and `model`. API keys go to the system
+keyring, never to `config.toml`.
+
+| Key in `[agent]` | Default | What it limits |
+| --- | --- | --- |
+| `max_turns` | 20 | How many times the model is called for one message |
+| `context_limit` | 150000 | The size of the conversation, in tokens |
+| `output_budget` | 50000 | The tokens the model may write for one message |
+| `run_timeout_secs` | 600 | How long one message may take |
+| `tool_result_bytes` | 49152 | How much of one tool result is sent |
+| `allow_commands` | `[]` | Commands that run without asking in Auto mode |
+| `deny_commands` | `[]` | Commands that are always refused |
+
+In the two lists `*` matches any text, and a pattern ending in ` *` also matches
+the command with nothing after it. A command joined from several (`a && b`) runs
+without asking only when every part is listed. A refused command is refused even
+when it is also listed as allowed. Treat the refused list as a guard against
+mistakes, not as a security boundary: there are many ways to write a command.
+
+A server of your own is set in `[providers.ollama]`, `[providers.lmstudio]`,
+`[providers.llamacpp]` or `[providers.compatible.<name>]` with `address`,
+`runs_here` and `context_window`. Plain `http` is accepted for this computer
+only. Tick "Models run on this computer" (`runs_here`) only when it is true:
+connections marked "Never send to a cloud model" rely on it.
+
+## Files the agent never sends
+
+Porthmos withholds `.env` files, private keys, credential files and most of
+`~/.ssh`. Add your own patterns in `config.toml`; they add to the built-in ones
+and never remove from them:
+
+```toml
+[redaction]
+never_send_paths = ["*.vault", "/etc/myapp/secrets/**"]
+
+[redaction.hosts.prod-web-1]
+never_send_paths = ["/srv/customers/**"]
+```
+
+A pattern without `/` matches a file name anywhere; one with `/` matches the
+whole path. `*` stays inside one folder and `**` crosses folders. These rules
+cover the agent's file tools. They do not stop a shell command from reading a
+file, so check each command before you approve it.
+
+## Server views and logs
+
+Health, Services and Ports refresh when you press Refresh. Set `auto = true` in
+`[refresh.health]`, `[refresh.services]` or `[refresh.ports]` to refresh while
+the view is open, every `interval_seconds` (5 to 300).
+
+`[logs] max_lines` (1000 to 200000, default 20000) is how many lines the log
+viewer keeps, and `initial_lines` (0 to 5000, default 500) how many it loads
+when a log is opened.
+
+## Connection labels
+
+A saved connection keeps `environment` (`"dev"`, `"staging"` or `"prod"`) and
+`color` (`"red"`, `"orange"`, `"yellow"`, `"green"`, `"blue"` or `"purple"`) in
+`connections.toml`. Both can be set in the connection form, also for
+`~/.ssh/config` hosts, whose file is not changed.
 
 ## Notices
 
