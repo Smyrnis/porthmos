@@ -1,11 +1,12 @@
 use crate::view::spacing::{MD, SM, XS, XXS};
 use iced::widget::{column, container, row, scrollable, text, text_input};
-use iced::{Element, Font, Length, alignment};
+use iced::{Element, Length, alignment};
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::properties::text::{contents_line, progress_line, size_line, skipped_line};
 use porthmos_core::size_text;
+use porthmos_ui::MONO;
 
 use super::{body_text, button, primary_button};
 use crate::app::Message;
@@ -93,7 +94,7 @@ fn file_view<'a>(index: usize, file: &FileHash, pane: &PropertiesPane, palette: 
     if let Some(hex) = pane.digest_text(index) {
         let digest = text(hex)
             .size(DIGEST_SIZE)
-            .font(Font::MONOSPACE)
+            .font(MONO)
             .color(palette.fg_bright)
             .width(Length::Fill)
             .wrapping(text::Wrapping::WordOrGlyph);
@@ -110,8 +111,8 @@ fn expected_view<'a>(pane: &PropertiesPane, palette: &Palette) -> Element<'a, Me
     let input = text_input(&tr("Paste the expected SHA-256 to compare"), &pane.expected)
         .style(crate::view::input::style(palette))
         .on_input(Message::PropertiesExpectedTyped)
-        .size(13.0)
-        .font(Font::MONOSPACE);
+        .size(porthmos_ui::text::BODY)
+        .font(MONO);
     let mut block = column![input].spacing(XS);
     if let Some((word, matched)) = verdict_line(pane) {
         block = block.push(label(word, if matched { palette.ok } else { palette.err }));

@@ -12,6 +12,7 @@ use iced::{
     font::{Style as FontStyle, Weight},
 };
 use porthmos_term::{Cell, CellWidth, CursorShape, MouseButton, Side, Snapshot, Style, TermSize, ViewPoint};
+use porthmos_ui::MONO;
 
 use crate::drawer::pointer::{PointerKind, cell_at, wheel_lines};
 
@@ -355,9 +356,9 @@ impl<'a, Message> TerminalGrid<'a, Message> {
 
 fn monospace(bold: bool, italic: bool) -> Font {
     Font {
-        weight: if bold { Weight::Bold } else { Weight::Normal },
+        weight: if bold { Weight::Medium } else { Weight::Normal },
         style: if italic { FontStyle::Italic } else { FontStyle::Normal },
-        ..Font::MONOSPACE
+        ..MONO
     }
 }
 
@@ -370,7 +371,7 @@ where
         bounds: Size::INFINITE,
         size: Pixels(TEXT_SIZE),
         line_height: text::LineHeight::Absolute(Pixels(LINE_HEIGHT)),
-        font: Font::MONOSPACE,
+        font: MONO,
         align_x: text::Alignment::Default,
         align_y: Vertical::Top,
         shaping: text::Shaping::Basic,

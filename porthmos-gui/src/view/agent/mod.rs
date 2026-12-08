@@ -1,5 +1,6 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use porthmos_ui::{MONO, SANS};
 use std::ops::Range;
 
 use chrono::Local;
@@ -412,14 +413,12 @@ fn stream<'a>(palette: &Palette, conversation: Option<&'a Conversation>, asks: b
 
 fn message<'a>(palette: &Palette, index: usize, entry: &'a Entry) -> Element<'a, Message> {
     match entry {
-        Entry::User(text) => container(block(text, palette.fg_bright, Font::DEFAULT))
+        Entry::User(text) => container(block(text, palette.fg_bright, SANS))
             .padding(SM)
             .width(Length::Fill)
             .style(boxed(palette.surface, palette.surface))
             .into(),
-        Entry::Answer(text) => {
-            column![block(text, palette.fg, Font::DEFAULT), copy_button(index, palette)].spacing(XS).into()
-        }
+        Entry::Answer(text) => column![block(text, palette.fg, SANS), copy_button(index, palette)].spacing(XS).into(),
         Entry::Tool(row) => tool(palette, index, row, row.status),
         Entry::Notice(notice) => notice_line(palette, notice),
         Entry::Divider => {
@@ -507,7 +506,7 @@ fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow, status: ToolStatus
         .on_press(Message::AgentRowToggled(entry.id.clone()));
     let mut shown = column![head].spacing(XS);
     if let Some(command) = &command {
-        shown = shown.push(block(command, palette.fg, Font::MONOSPACE));
+        shown = shown.push(block(command, palette.fg, MONO));
         if let Some(detail) = command_detail(entry) {
             shown = shown.push(label(detail, palette.fg_muted));
         }
@@ -515,10 +514,10 @@ fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow, status: ToolStatus
     if entry.expanded {
         if command.is_none() {
             let arguments = format!("{} {}", entry.name, entry.arguments);
-            shown = shown.push(block(&arguments, palette.fg_muted, Font::MONOSPACE));
+            shown = shown.push(block(&arguments, palette.fg_muted, MONO));
         }
         if let Some(output) = &entry.output {
-            let output = container(block(output.as_str(), palette.fg, Font::MONOSPACE))
+            let output = container(block(output.as_str(), palette.fg, MONO))
                 .padding(SM)
                 .width(Length::Fill)
                 .style(filled(palette.surface));
@@ -530,7 +529,7 @@ fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow, status: ToolStatus
 
 fn notice_line<'a>(palette: &Palette, notice: &Notice) -> Element<'a, Message> {
     let color = if notice.is_error { palette.err } else { palette.fg_muted };
-    let mut shown = column![block(&notice.text, color, Font::DEFAULT)].spacing(XS);
+    let mut shown = column![block(&notice.text, color, SANS)].spacing(XS);
     if notice.open_settings {
         shown = shown.push(text_button(&tr("Open Settings"), Some(Message::AgentOpenSettings), Look::Primary, palette));
     }
@@ -550,7 +549,7 @@ fn composer(app: &App, asks: bool, running: bool) -> Element<'_, Message> {
             .on_action(Message::AgentComposer)
             .key_binding(composer_binding)
             .size(TEXT_SIZE)
-            .font(Font::DEFAULT)
+            .font(SANS)
             .min_height(COMPOSER_MIN_HEIGHT)
             .max_height(COMPOSER_MAX_HEIGHT)
             .style(move |_, status| {

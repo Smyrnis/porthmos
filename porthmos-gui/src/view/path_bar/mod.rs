@@ -137,7 +137,7 @@ pub fn bar<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, width: f32) -> E
                 .id(side.path_input_id())
                 .on_input(Message::PathTyped)
                 .on_submit(Message::PathSubmitted)
-                .size(13.0)
+                .size(porthmos_ui::text::BODY)
                 .style(super::input::bare_style(palette));
             field_frame(input.into(), palette, true)
         }

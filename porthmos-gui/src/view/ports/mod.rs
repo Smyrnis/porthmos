@@ -1,10 +1,11 @@
 use iced::widget::{column, container, pick_list, row, scrollable, text_input};
-use iced::{Alignment, Color, Element, Font, Length, alignment};
+use iced::{Alignment, Color, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
     CheckKind, NetInterface, PortsSnapshot, PortsState as PortsEvent, Socket, arranged_sockets, size_text,
 };
+use porthmos_ui::SANS;
 
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM, TIGHT};
@@ -247,8 +248,8 @@ fn check_input<'a>(
         .style(super::input::style(palette))
         .on_input(changed)
         .on_submit(Message::CheckRequested)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fixed(width))
         .into()
 }
@@ -347,8 +348,8 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
             text_input(&tr("Filter sockets"), &state.filter)
                 .style(super::input::style(palette))
                 .on_input(Message::PortsFilterChanged)
-                .size(13.0)
-                .font(Font::DEFAULT)
+                .size(porthmos_ui::text::BODY)
+                .font(SANS)
                 .width(Length::Fill),
         );
     } else {

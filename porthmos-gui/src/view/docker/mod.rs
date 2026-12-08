@@ -1,9 +1,10 @@
 use iced::widget::{column, container, mouse_area, row, scrollable};
-use iced::{Alignment, Color, Element, Font, Length, alignment};
+use iced::{Alignment, Color, Element, Length, alignment};
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Privilege, Resource, ResourceKind, ResourceList, ResourceVerb};
+use porthmos_ui::MONO;
 
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM};
@@ -160,7 +161,7 @@ fn detail<'a>(pane: &DockerPane, kind: ResourceKind, palette: &Palette) -> Optio
                 container(label(name, palette.fg_dim)).width(LABEL_WIDTH),
                 wrapped_label(printable(&value), palette.fg)
                     .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                    .font(Font::MONOSPACE)
+                    .font(MONO)
                     .width(Length::Fill),
             ]
             .spacing(SM)

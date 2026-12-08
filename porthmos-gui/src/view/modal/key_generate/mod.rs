@@ -1,8 +1,9 @@
 use iced::widget::{column, row, text_input};
-use iced::{Element, Font, Length, alignment};
+use iced::{Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{KeyKind, Passphrase};
+use porthmos_ui::SANS;
 
 use super::super::button::{Look, text_button};
 use super::super::{label, wrapped_label};
@@ -40,8 +41,8 @@ fn input<'a>(
         .style(crate::view::input::style(palette))
         .on_input(move |typed| Message::KeyDraftChanged(change(typed)))
         .on_submit(Message::ModalAccepted)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fill)
 }
 

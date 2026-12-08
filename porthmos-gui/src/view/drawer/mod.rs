@@ -3,6 +3,7 @@ use iced::{Color, Element, Length, alignment, mouse};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{EnvironmentTier, TerminalId};
+use porthmos_ui::SANS;
 
 use super::button::{close_button, compact_button, hinted};
 use super::terminal_grid::terminal_grid;
@@ -44,8 +45,8 @@ pub fn search_bar(app: &App) -> Element<'_, Message> {
         .on_input(Message::TerminalSearchTyped)
         .on_submit(Message::TerminalSearchSubmitted)
         .style(crate::view::input::style(palette))
-        .size(13.0)
-        .font(iced::Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fixed(SEARCH_INPUT_WIDTH));
     let status =
         search_status(search.missed, &search.query).map(|text| label(fit(&text, SEARCH_STATUS_CELLS), palette.err));

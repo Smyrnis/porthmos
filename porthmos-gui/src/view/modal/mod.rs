@@ -1,5 +1,6 @@
 use crate::view::spacing::{LG, MD, SM, SNUG, TIGHT};
 use porthmos_core::Caution;
+use porthmos_ui::SANS;
 mod conflict;
 mod edit_diff;
 mod health;
@@ -16,7 +17,7 @@ mod tunnel_form;
 
 use crate::view::radius;
 use iced::widget::{checkbox, column, container, row, stack, text, text_input};
-use iced::{Border, Element, Font, Length, alignment};
+use iced::{Border, Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, text_button};
@@ -63,7 +64,7 @@ fn disconnect_text(name: &str, tunnels: usize, terminals: usize, transfers: usiz
 }
 
 pub(super) fn body_text<'a>(content: String, palette: &Palette) -> Element<'a, Message> {
-    text(content).size(13.0).font(Font::DEFAULT).color(palette.fg).into()
+    text(content).size(porthmos_ui::text::BODY).font(SANS).color(palette.fg).into()
 }
 
 fn name_input<'a>(value: &str, palette: &Palette) -> Element<'a, Message> {
@@ -72,8 +73,8 @@ fn name_input<'a>(value: &str, palette: &Palette) -> Element<'a, Message> {
         .id(App::dialog_input_id())
         .on_input(Message::ModalTyped)
         .on_submit(Message::ModalAccepted)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .into()
 }
 
@@ -229,8 +230,8 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
                 .secure(true)
                 .on_input(|value| Message::DialogTyped(Typed::new(value)))
                 .on_submit(Message::ModalAccepted)
-                .size(13.0)
-                .font(Font::DEFAULT);
+                .size(porthmos_ui::text::BODY)
+                .font(SANS);
             let mut content = column![body_text(prompt.clone(), palette), input].spacing(SM);
             if let Some(save) = save {
                 content = content.push(

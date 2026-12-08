@@ -129,7 +129,7 @@ fn run_window() -> Result<()> {
     let mut app = app.with_main_window(main_id);
     app.set_window_memory(remembered.memory, memory_file);
     let slot = Mutex::new(Some((app, open_main)));
-    let result = iced::daemon(
+    let mut daemon = iced::daemon(
         move || {
             let (app, open_main) = slot.lock().unwrap().take().expect("the application boots once");
             (app, open_main.map(|_| app::Message::MainWindowOpened))
@@ -140,7 +140,11 @@ fn run_window() -> Result<()> {
     .subscription(app::App::subscription)
     .theme(|app: &app::App, _window| app.palette().iced_theme())
     .title(app::App::title_of)
-    .run();
+    .default_font(porthmos_ui::SANS);
+    for font in porthmos_ui::fonts() {
+        daemon = daemon.font(font);
+    }
+    let result = daemon.run();
     drop(guard);
     runtime.shutdown_timeout(RUNTIME_GRACE);
     install_update(&exit_paths, runtime::update_mode_on_exit(&exit_paths, update_mode));

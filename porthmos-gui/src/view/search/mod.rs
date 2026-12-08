@@ -1,7 +1,8 @@
 use iced::widget::{column, container, mouse_area, row, scrollable, space, svg, text_input};
-use iced::{Alignment, Element, Font, Length, Size};
+use iced::{Alignment, Element, Length, Size};
 use porthmos_core::Entry;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::SANS;
 
 use super::button::{Look, text_button};
 use super::spacing::{DIALOG_GAP, DIALOG_PADDING, SM};
@@ -77,8 +78,8 @@ fn body<'a>(app: &'a App, state: &'a SearchState) -> Element<'a, Message> {
         .style(crate::view::input::style(palette))
         .id(App::search_input_id())
         .on_input(Message::SearchTyped)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let mut rows = column![];
     for (index, entry) in state.results().iter().enumerate() {
         rows = rows.push(result_row(app, state, index, entry, state.selected_row() == Some(index)));

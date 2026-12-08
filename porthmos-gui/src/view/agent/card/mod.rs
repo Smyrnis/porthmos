@@ -1,8 +1,9 @@
 use iced::widget::text::Wrapping;
 use iced::widget::{column, container, row, scrollable, space};
-use iced::{Element, Font, Length, Padding};
+use iced::{Element, Length, Padding};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{ApprovalAsk, ApprovalCard, CardAnswer, Caution, RunsAs, i18n, size_text};
+use porthmos_ui::{MONO, SANS_SEMIBOLD};
 use unicode_width::UnicodeWidthChar;
 
 use super::provider_label;
@@ -12,7 +13,7 @@ use crate::theme::Palette;
 use crate::view::button::{Look, compact_button, text_button};
 use crate::view::spacing::{SM, XS};
 use crate::view::text_fit::{fit, multiline};
-use crate::view::{BOLD, filled, label, wrapped_label};
+use crate::view::{filled, label, wrapped_label};
 
 const PREVIEW_LINES: usize = 6;
 const PREVIEW_CHARS: usize = 600;
@@ -194,15 +195,14 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
     let heading = lines.next().unwrap_or_default();
     let position = lines.next().unwrap_or_default();
     let question = lines.next().unwrap_or_default();
-    let heading = wrapped_label(heading, palette.fg_bright).font(BOLD).wrapping(Wrapping::WordOrGlyph);
+    let heading = wrapped_label(heading, palette.fg_bright).font(SANS_SEMIBOLD).wrapping(Wrapping::WordOrGlyph);
     let top = row![container(heading).width(Length::Fill), label(position, palette.fg_muted)].spacing(SM);
     let mut content = column![top, wrapped_label(question, palette.fg_bright)].spacing(XS);
     for line in lines {
         content = content.push(wrapped_label(line, palette.fg_muted));
     }
-    let text = wrapped_label(body(&shown.approval, shown.opened), palette.fg)
-        .font(Font::MONOSPACE)
-        .wrapping(Wrapping::WordOrGlyph);
+    let text =
+        wrapped_label(body(&shown.approval, shown.opened), palette.fg).font(MONO).wrapping(Wrapping::WordOrGlyph);
     content = content.push(container(text).padding(SM).width(Length::Fill).style(filled(palette.bg)));
     for (title, claim) in claims(&shown.approval.ask) {
         content = content.push(wrapped_label(title, palette.fg_muted));

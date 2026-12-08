@@ -1,8 +1,9 @@
 use iced::widget::{checkbox, column, container, row, scrollable, text_input};
-use iced::{Alignment, Element, Font, Length};
+use iced::{Alignment, Element, Length};
 use porthmos_core::RefreshTab;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::SANS;
 
 use super::button::{Look, nav_item, nested_nav_item, text_button};
 use super::spacing::{LG, MD, SM, XL, XS, XXS};
@@ -241,9 +242,9 @@ fn refresh_row<'a>(app: &'a App, state: &'a SettingsState, tab: RefreshTab) -> E
         .style(crate::view::checkbox::style(palette));
     let mut seconds = text_input(REFRESH_PLACEHOLDER, &state.refresh_text[refresh::index(tab)])
         .style(crate::view::input::style(palette))
-        .size(13.0)
+        .size(porthmos_ui::text::BODY)
         .width(Length::Fixed(COMPARE_LIMIT_FIELD_WIDTH))
-        .font(Font::DEFAULT);
+        .font(SANS);
     if enabled {
         seconds = seconds
             .on_input(move |text| Message::SettingsRefreshTyped(tab, text))
@@ -280,9 +281,9 @@ fn logs_row<'a>(app: &'a App, state: &'a SettingsState, field: LogsField) -> Ele
     };
     let input = text_input(placeholder, shown)
         .style(crate::view::input::style(palette))
-        .size(13.0)
+        .size(porthmos_ui::text::BODY)
         .width(Length::Fixed(LOGS_FIELD_WIDTH))
-        .font(Font::DEFAULT)
+        .font(SANS)
         .on_input(move |text| Message::SettingsLogsTyped(field, text))
         .on_submit(Message::SettingsLogsApplied(field));
     column![wrapped_label(logs_field_label(field), palette.fg), input,].spacing(SM).into()
@@ -310,8 +311,8 @@ fn editing_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Me
         .id(App::settings_editor_id())
         .on_input(Message::SettingsEditorTyped)
         .on_submit(Message::SettingsEditorApplied)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let auto_upload = checkbox(app.gui_settings().auto_upload)
         .label(tr("Upload edited files without asking"))
         .text_size(13.0)
@@ -321,9 +322,9 @@ fn editing_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Me
         .style(crate::view::input::style(palette))
         .on_input(Message::SettingsCompareLimitTyped)
         .on_submit(Message::SettingsCompareLimitApplied)
-        .size(13.0)
+        .size(porthmos_ui::text::BODY)
         .width(Length::Fixed(COMPARE_LIMIT_FIELD_WIDTH))
-        .font(Font::DEFAULT);
+        .font(SANS);
     column![
         section(&tr("Editing"), palette),
         input,
@@ -349,16 +350,16 @@ fn search_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Mes
         .style(crate::view::input::style(palette))
         .on_input(Message::SettingsSearchDepthTyped)
         .on_submit(Message::SettingsSearchDepthApplied)
-        .size(13.0)
+        .size(porthmos_ui::text::BODY)
         .width(Length::Fixed(COMPARE_LIMIT_FIELD_WIDTH))
-        .font(Font::DEFAULT);
+        .font(SANS);
     let results = text_input(SEARCH_RESULTS_PLACEHOLDER, &state.search_results_text)
         .style(crate::view::input::style(palette))
         .on_input(Message::SettingsSearchResultsTyped)
         .on_submit(Message::SettingsSearchResultsApplied)
-        .size(13.0)
+        .size(porthmos_ui::text::BODY)
         .width(Length::Fixed(COMPARE_LIMIT_FIELD_WIDTH))
-        .font(Font::DEFAULT);
+        .font(SANS);
     column![
         section(&tr("Search"), palette),
         preview,
@@ -380,8 +381,8 @@ fn terminal_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, M
         .id(App::settings_terminal_id())
         .on_input(Message::SettingsTerminalTyped)
         .on_submit(Message::SettingsTerminalApplied)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let embedded = checkbox(app.gui_settings().embedded_terminal)
         .label(tr("Open terminals inside the window"))
         .text_size(13.0)

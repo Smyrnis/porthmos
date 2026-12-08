@@ -1,7 +1,8 @@
 use iced::widget::{checkbox, column, container, row, scrollable, text_input};
-use iced::{Element, Font, Length, alignment};
+use iced::{Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::SANS;
 
 use super::super::button::{Look, text_button};
 use super::super::{bold_label, label, wrapped_label};
@@ -62,8 +63,8 @@ fn variable_line<'a>(dialog: &RunDialog, name: &str, first: bool, palette: &Pale
         .style(crate::view::input::style(palette))
         .on_input(move |typed| Message::SnippetValueChanged(owned.clone(), typed))
         .on_submit(Message::ModalAccepted)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fill);
     if first {
         input = input.id(App::dialog_input_id());

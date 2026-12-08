@@ -1,9 +1,10 @@
 use crate::view::spacing::TIGHT;
+use iced::Element;
 use iced::widget::{column, text_input};
-use iced::{Element, Font};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{ProcessSignal, edit::printable};
+use porthmos_ui::SANS;
 
 use super::super::{label, wrapped_label};
 use super::NAME_CELLS;
@@ -47,8 +48,8 @@ pub fn renice_body<'a>(
         .id(App::dialog_input_id())
         .on_input(Message::HealthReniceChanged)
         .on_submit(Message::ModalAccepted)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let mut content = column![wrapped_label(question, palette.fg), input].spacing(TIGHT);
     if let Some(error) = error {
         content = content.push(label(error.clone(), palette.err));

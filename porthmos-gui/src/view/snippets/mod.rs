@@ -1,8 +1,9 @@
 use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
-use iced::{Alignment, Color, Element, Font, Length, alignment};
+use iced::{Alignment, Color, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Snippet, SnippetResult};
+use porthmos_ui::{MONO, SANS};
 
 use super::button::{Look, compact_button, compact_toggle, flat, text_button};
 use super::text_fit::fit;
@@ -143,8 +144,8 @@ fn output_block<'a>(
     let mut block = column![label(title, palette.fg_dim)].spacing(XS);
     block = block.push(
         text(content.to_string())
-            .size(13.0)
-            .font(Font::MONOSPACE)
+            .size(porthmos_ui::text::BODY)
+            .font(MONO)
             .color(color)
             .wrapping(iced::widget::text::Wrapping::None),
     );
@@ -231,8 +232,8 @@ fn group_block<'a>(group: &OutputGroup<'_>, base: Option<&SnippetResult>, palett
                 let color = if mark == LineMark::Same { palette.fg_dim } else { palette.fg_bright };
                 block = block.push(
                     text(marked_line(mark, line))
-                        .size(13.0)
-                        .font(Font::MONOSPACE)
+                        .size(porthmos_ui::text::BODY)
+                        .font(MONO)
                         .color(color)
                         .wrapping(iced::widget::text::Wrapping::None),
                 );
@@ -307,8 +308,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let search = text_input(&tr("Search snippets"), &state.search)
         .style(crate::view::input::style(palette))
         .on_input(Message::SnippetSearchChanged)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fill);
     let new =
         text_button(&tr("New snippet\u{2026}"), Some(Message::SnippetFormRequested(None)), Look::Primary, palette);

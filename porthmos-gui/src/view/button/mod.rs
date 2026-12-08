@@ -1,10 +1,11 @@
 use crate::view::radius;
 use crate::view::spacing::{LG, SM, SNUG, TIGHT, XS};
+use porthmos_ui::SANS;
 use std::time::Duration;
 
 use iced::widget::button::{self, Status};
 use iced::widget::{button as button_widget, container, row, svg, text, tooltip};
-use iced::{Background, Border, Color, Element, Font, Length, Padding, alignment};
+use iced::{Background, Border, Color, Element, Length, Padding, alignment};
 
 use crate::app::Message;
 use crate::icons::{self, Icon};
@@ -74,7 +75,7 @@ fn content<'a>(icon: Option<Icon>, title: &str, show_title: bool, look: Look, li
         line = line.push(svg(icons::handle(icon, light)).width(ICON_SIZE).height(ICON_SIZE).opacity(opacity));
     }
     if show_title || icon.is_none() {
-        line = line.push(text(title.to_string()).size(13.0).font(Font::DEFAULT));
+        line = line.push(text(title.to_string()).size(porthmos_ui::text::BODY).font(SANS));
     }
     line.into()
 }
@@ -114,7 +115,7 @@ pub fn nested_nav_item<'a>(title: &str, selected: bool, press: Message, palette:
 
 fn nav_row<'a>(title: &str, selected: bool, press: Message, indent: f32, palette: &Palette) -> Element<'a, Message> {
     let palette = *palette;
-    let caption = container(text(title.to_string()).size(13.0).font(Font::DEFAULT)).center_y(Length::Fill);
+    let caption = container(text(title.to_string()).size(porthmos_ui::text::BODY).font(SANS)).center_y(Length::Fill);
     button_widget(caption)
         .padding(Padding { left: indent, right: NAV_PADDING, ..Padding::ZERO })
         .width(Length::Fill)
@@ -189,9 +190,13 @@ pub fn hinted<'a>(
 ) -> Element<'a, Message> {
     let surface = palette.surface;
     let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CHIP.into() };
-    let tip = container(text(hint).size(12.0).color(palette.fg_bright)).padding([XS, SM]).style(move |_| {
-        container::Style { background: Some(Background::Color(surface)), border, ..container::Style::default() }
-    });
+    let tip = container(text(hint).size(porthmos_ui::text::SMALL).color(palette.fg_bright)).padding([XS, SM]).style(
+        move |_| container::Style {
+            background: Some(Background::Color(surface)),
+            border,
+            ..container::Style::default()
+        },
+    );
     tooltip(body, tip, position).delay(TOOLTIP_DELAY).into()
 }
 
@@ -213,7 +218,7 @@ pub fn round_face(palette: &Palette, enabled: bool, status: Status) -> button::S
 pub fn round_button<'a>(glyph: &'a str, press: Option<Message>, palette: &Palette) -> Element<'a, Message> {
     let palette = *palette;
     let enabled = press.is_some();
-    button_widget(container(text(glyph).size(15.0).font(Font::DEFAULT)).center(Length::Fixed(ROUND_SIZE)))
+    button_widget(container(text(glyph).size(15.0).font(SANS)).center(Length::Fixed(ROUND_SIZE)))
         .padding(0)
         .on_press_maybe(press)
         .style(move |_, status| round_face(&palette, enabled, status))

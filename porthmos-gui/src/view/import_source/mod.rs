@@ -1,8 +1,9 @@
 use crate::view::spacing::{SM, TIGHT};
 use iced::widget::{column, row, text_input};
-use iced::{Alignment, Element, Font, Length};
+use iced::{Alignment, Element, Length};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::import::ImportSource;
+use porthmos_ui::SANS;
 
 use crate::app::{App, Message};
 use crate::theme::Palette;
@@ -54,8 +55,8 @@ pub fn body<'a>(
     let mut input = text_input(&tr("Path of the file or folder"), path)
         .style(crate::view::input::style(palette))
         .id(App::import_input_id())
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     if read_enabled(waiting) {
         input = input.on_input(Message::ImportPathTyped).on_submit(Message::ImportReadPressed);
     }

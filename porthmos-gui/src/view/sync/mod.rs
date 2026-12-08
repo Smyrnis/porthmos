@@ -1,10 +1,11 @@
 use crate::view::radius;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, text_input};
-use iced::{Alignment, Border, Color, Element, Font, Length};
+use iced::{Alignment, Border, Color, Element, Length};
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::sync::{SyncAction, SyncReason};
+use porthmos_ui::SANS;
 
 use super::button::{Look, text_button};
 use super::format::size;
@@ -207,8 +208,8 @@ pub fn body<'a>(app: &'a App, view: &'a SyncView) -> Element<'a, Message> {
         .style(crate::view::input::style(palette))
         .id(App::sync_filter_id())
         .on_input(Message::SyncFilterTyped)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let counts = match view.filter() {
         Some(_) => i18n::text_with(
             "list.matched",

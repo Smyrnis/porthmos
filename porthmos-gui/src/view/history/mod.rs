@@ -1,8 +1,9 @@
 use iced::widget::{column, container, mouse_area, row, scrollable, space, text_input};
-use iced::{Alignment, Element, Font, Length, alignment};
+use iced::{Alignment, Element, Length, alignment};
 use porthmos_core::history::HistoryEntry;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::SANS;
 
 use super::button::{Look, text_button};
 use super::spacing::{MD, SM};
@@ -64,8 +65,8 @@ fn bar<'a>(app: &'a App, state: &'a HistoryState) -> Element<'a, Message> {
         .style(crate::view::input::style(palette))
         .id(App::history_filter_id())
         .on_input(Message::HistoryFilterTyped)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let clear = (state.total() > 0).then_some(Message::HistoryClearPressed);
     let details = state.selected().is_some().then_some(Message::HistoryDetailsPressed);
     let line = row![

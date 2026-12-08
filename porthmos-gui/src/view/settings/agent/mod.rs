@@ -1,7 +1,8 @@
 use iced::widget::{checkbox, column, container, pick_list, row, text_input};
-use iced::{Alignment, Element, Font, Length};
+use iced::{Alignment, Element, Length};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{AgentMode, ModelInfo, ProviderId, ProviderKind, default_agent_model, i18n, policy_name};
+use porthmos_ui::SANS;
 
 use super::section;
 use crate::app::{App, Message};
@@ -107,8 +108,8 @@ fn key_rows<'a>(app: &'a App, state: &'a SettingsState, provider: &ProviderId) -
         .style(crate::view::input::style(palette))
         .on_input(move |text| Message::SettingsAgentKeyTyped(typing.clone(), Typed::new(text)))
         .on_submit(Message::SettingsAgentKeySaved(provider.clone()))
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let save = (!typed.trim().is_empty()).then(|| Message::SettingsAgentKeySaved(provider.clone()));
     let removable = matches!(key_state, KeyState::Saved | KeyState::SessionOnly);
     let remove = removable.then(|| Message::SettingsAgentKeyRemoved(provider.clone()));
@@ -135,8 +136,8 @@ fn endpoint_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Mess
             .style(crate::view::input::style(palette))
             .on_input(typed)
             .on_submit(Message::SettingsEndpointApplied)
-            .size(13.0)
-            .font(Font::DEFAULT)
+            .size(porthmos_ui::text::BODY)
+            .font(SANS)
     };
     let ticked = app.gui_settings().providers.get(&state.agent_viewed).is_some_and(|settings| settings.runs_here);
     let available = app.agent_tick_available();
@@ -172,8 +173,8 @@ fn add_server_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Me
             .style(crate::view::input::style(palette))
             .on_input(typed)
             .on_submit(Message::SettingsServerAdded)
-            .size(13.0)
-            .font(Font::DEFAULT)
+            .size(porthmos_ui::text::BODY)
+            .font(SANS)
     };
     let add = text_button(&tr("Add server"), Some(Message::SettingsServerAdded), Look::Normal, palette);
     column![
@@ -334,8 +335,8 @@ fn rule_rows<'a>(app: &'a App, state: &'a SettingsState, list: RuleList) -> Elem
         .style(crate::view::input::style(palette))
         .on_input(move |text| Message::SettingsRuleTyped(list, text))
         .on_submit(Message::SettingsRuleAdded(list))
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let add = (!typed.trim().is_empty()).then_some(Message::SettingsRuleAdded(list));
     let add = text_button(&tr("Add"), add, Look::Normal, palette);
     rows.push(row![input, add].spacing(SM).align_y(Alignment::Center)).into()
@@ -366,8 +367,8 @@ fn policy_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Messag
         .style(crate::view::input::style(palette))
         .on_input(Message::SettingsPolicyNameTyped)
         .on_submit(Message::SettingsPolicyAdded)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let add = policy_name(&state.policy_name_text).map(|_| Message::SettingsPolicyAdded);
     let add = text_button(&tr("Add policy"), add, Look::Normal, palette);
     rows = rows.push(row![input, add].spacing(SM).align_y(Alignment::Center));
@@ -447,8 +448,8 @@ pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Elemen
         .style(crate::view::input::style(palette))
         .on_input(Message::SettingsAgentModelTyped)
         .on_submit(Message::SettingsAgentModelApplied)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let apply = text_button(&tr("Use"), Some(Message::SettingsAgentModelApplied), Look::Normal, palette);
     let note = tr("Your messages and tool results are redacted, then sent to the provider you choose.");
     let body = match state.agent_page {

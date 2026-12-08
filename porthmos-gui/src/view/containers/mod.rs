@@ -1,11 +1,12 @@
 use iced::widget::{column, container, mouse_area, row, scrollable, text_input};
-use iced::{Alignment, Color, Element, Font, Length, alignment};
+use iced::{Alignment, Color, Element, Length, alignment};
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
     Container, ContainerFilter, ContainerVerb, ContainersSnapshot, ContainersState as ContainersEvent, Privilege,
 };
+use porthmos_ui::{MONO, SANS};
 
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::services::{picker, shows_session_picker};
@@ -193,7 +194,7 @@ fn detail_body<'a>(state: &ContainersState, palette: &Palette) -> Element<'a, Me
                     cell(name, LABEL_WIDTH, palette.fg_dim),
                     wrapped_label(printable(&value), palette.fg)
                         .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                        .font(Font::MONOSPACE)
+                        .font(MONO)
                         .width(Length::Fill),
                 ]
                 .spacing(SM)
@@ -308,8 +309,8 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
         text_input(&placeholder, &state.filter)
             .style(super::input::style(palette))
             .on_input(Message::ContainersFilterChanged)
-            .size(13.0)
-            .font(Font::DEFAULT)
+            .size(porthmos_ui::text::BODY)
+            .font(SANS)
             .width(Length::Fill),
     );
     let refresh = text_button(&tr("Refresh"), state.started.map(|_| Message::ContainersRefresh), Look::Normal, palette);

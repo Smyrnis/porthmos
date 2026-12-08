@@ -1,8 +1,9 @@
 use iced::widget::{column, container, responsive, row, scrollable, space, text_input, tooltip};
-use iced::{Alignment, Element, Font, Length, alignment};
+use iced::{Alignment, Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::transfer::Direction;
 use porthmos_core::transfer::rows::{QueueRow, RowState, percent_of};
+use porthmos_ui::SANS;
 
 use super::button::{compact_button, hinted};
 use super::file_list::{PADDING, line_cells};
@@ -147,8 +148,8 @@ fn header<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
         .style(crate::view::input::style(palette))
         .on_input(Message::SpeedLimitTyped)
         .on_submit(Message::SpeedLimitSubmitted)
-        .size(12.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::SMALL)
+        .font(SANS)
         .width(Length::Fixed(SPEED_FIELD_WIDTH));
     let mut line = row![
         label(app.transfer_summary().unwrap_or_default(), palette.accent),

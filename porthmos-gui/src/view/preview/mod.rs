@@ -6,6 +6,7 @@ use porthmos_core::TokenKind;
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::MONO;
 
 use super::button::{Look, text_button};
 use super::spacing::{DIALOG_GAP, MD};
@@ -44,18 +45,15 @@ pub fn single_plain(pieces: &[Piece]) -> Option<&str> {
 
 fn code_row<'a>(pieces: Vec<Piece>, palette: &Palette) -> Element<'a, Message> {
     let line: Element<'a, Message> = match single_plain(&pieces) {
-        Some(plain) => text(plain.to_string())
-            .size(FONT_SIZE)
-            .font(Font::MONOSPACE)
-            .color(palette.fg)
-            .wrapping(Wrapping::None)
-            .into(),
+        Some(plain) => {
+            text(plain.to_string()).size(FONT_SIZE).font(MONO).color(palette.fg).wrapping(Wrapping::None).into()
+        }
         None => {
             let spans: Vec<_> = pieces
                 .into_iter()
                 .map(|piece| span::<(), Font>(piece.text).color(kind_color(piece.kind, palette)))
                 .collect();
-            rich_text::<(), Message, _, _>(spans).size(FONT_SIZE).font(Font::MONOSPACE).wrapping(Wrapping::None).into()
+            rich_text::<(), Message, _, _>(spans).size(FONT_SIZE).font(MONO).wrapping(Wrapping::None).into()
         }
     };
     container(line).height(Length::Fixed(ROW_HEIGHT)).padding([0.0, SIDE_PADDING]).into()

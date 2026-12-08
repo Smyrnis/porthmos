@@ -6,8 +6,9 @@ use porthmos_core::Entry;
 use porthmos_core::folder_compare::Mark;
 use porthmos_core::i18n;
 use porthmos_core::listing::Row;
+use porthmos_ui::SANS_SEMIBOLD;
 
-use super::{BOLD, filled, format, label};
+use super::{filled, format, label};
 use crate::app::{App, Message, PanelSide};
 use crate::geometry::{ROW_HEIGHT, visible_range};
 use crate::icons::{self, Icon, icon_for_entry};
@@ -156,7 +157,7 @@ fn row_view<'a>(
     let opacity = if state.focused { 1.0 } else { INACTIVE_ICON_OPACITY };
     let icon = svg(icons::handle(icon_of(row_data), palette.light)).width(ICON_SIZE).height(ICON_SIZE).opacity(opacity);
     let name = label(name, color);
-    let name = if is_dir || state.cursor || state.drop { name.font(BOLD) } else { name };
+    let name = if is_dir || state.cursor || state.drop { name.font(SANS_SEMIBOLD) } else { name };
     let mut name_line = row![name].spacing(SM);
     if let Some(note) = entry.and_then(link_note) {
         name_line = name_line.push(label(note, palette.fg_dim));

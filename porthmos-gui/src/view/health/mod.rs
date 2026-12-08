@@ -1,7 +1,8 @@
+use porthmos_ui::SANS;
 use std::{collections::VecDeque, time::Instant};
 
 use iced::widget::{column, container, mouse_area, pick_list, responsive, row, scrollable, space, text_input};
-use iced::{Alignment, Element, Font, Length, alignment};
+use iced::{Alignment, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Cpu, HealthProcess, HealthSnapshot, Interface, MonitorState, ProcessSort, UNKNOWN_UID, arranged};
@@ -331,8 +332,8 @@ fn processes<'a>(app: &'a App, snapshot: &'a HealthSnapshot, dimmed: bool, palet
     let filter = text_input(&tr("Filter processes"), &state.filter)
         .style(super::input::style(palette))
         .on_input(Message::HealthFilterChanged)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fill);
     let bar = row![
         filter,

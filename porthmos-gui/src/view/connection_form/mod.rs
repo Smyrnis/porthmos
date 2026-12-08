@@ -4,10 +4,11 @@ use iced::widget::{
     button as button_widget, checkbox, column, container, mouse_area, pick_list, row, scrollable, space, stack,
     text_input, tooltip,
 };
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, alignment};
+use iced::{Alignment, Background, Border, Color, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{EnvironmentTier, ServerColor};
+use porthmos_ui::SANS;
 
 use super::button::{Look, compact_button, hinted, text_button};
 use super::{bold_label, label, wrapped_label};
@@ -58,7 +59,7 @@ pub fn secret_placeholder(saved: bool, forgotten: bool) -> String {
 }
 
 fn input<'a>(placeholder: &str, value: &str, palette: &Palette) -> text_input::TextInput<'a, Message> {
-    text_input(placeholder, value).size(13.0).font(Font::DEFAULT).style(crate::view::input::style(palette))
+    text_input(placeholder, value).size(porthmos_ui::text::BODY).font(SANS).style(crate::view::input::style(palette))
 }
 
 fn control<'a>(state: &'a FormState, field: &FieldView, palette: &Palette) -> Element<'a, Message> {

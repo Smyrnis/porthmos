@@ -1,4 +1,5 @@
 * text=auto
+*.ttf binary
 porthmos-monitor/tests/fixtures/*.txt text eol=lf
 porthmos-broker/src/tools/fixtures/*.txt text eol=lf
 porthmos-provider/src/**/fixtures/*.sse text eol=lf

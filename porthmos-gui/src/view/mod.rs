@@ -41,12 +41,13 @@ pub mod tools;
 mod transfer_queue;
 pub mod tunnel_list;
 
+use porthmos_ui::SANS_SEMIBOLD;
 use porthmos_ui::spacing;
 pub use porthmos_ui::{radius, text_fit};
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, mouse_area, opaque, responsive, row, space, stack, text};
-use iced::{Background, Color, Element, Font, Length, font};
+use iced::widget::{column, container, mouse_area, opaque, responsive, row, space, stack};
+use iced::{Background, Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
@@ -63,25 +64,20 @@ pub fn modal_overlay(app: &App) -> Option<Element<'_, Message>> {
     modal::overlay(app)
 }
 
-pub const BOLD: Font = Font { weight: font::Weight::Bold, ..Font::DEFAULT };
-
 pub fn label<'a>(content: impl Into<String>, color: Color) -> iced::widget::Text<'a> {
-    text(content.into()).size(file_list::TEXT_SIZE).font(Font::DEFAULT).color(color).wrapping(Wrapping::None)
+    porthmos_ui::text::body(content, color)
 }
 
 pub fn wrapped_label<'a>(content: impl Into<String>, color: Color) -> iced::widget::Text<'a> {
-    text(content.into()).size(file_list::TEXT_SIZE).font(Font::DEFAULT).color(color).width(Length::Fill)
+    label(content, color).wrapping(Wrapping::Word).width(Length::Fill)
 }
 
 pub fn bold_label<'a>(content: impl Into<String>, color: Color) -> iced::widget::Text<'a> {
-    label(content, color).font(BOLD)
+    label(content, color).font(SANS_SEMIBOLD)
 }
 
-const PAGE_TITLE_SIZE: f32 = 20.0;
-
 pub fn page_title<'a>(title: String, palette: &Palette) -> Element<'a, Message> {
-    let font = Font { weight: font::Weight::Semibold, ..Font::DEFAULT };
-    text(title).size(PAGE_TITLE_SIZE).font(font).color(palette.fg_bright).into()
+    porthmos_ui::text::title(title, palette.fg_bright).wrapping(Wrapping::Word).into()
 }
 
 pub fn filled<'a>(color: Color) -> impl Fn(&iced::Theme) -> container::Style + 'a {

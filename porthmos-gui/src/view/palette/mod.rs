@@ -1,9 +1,10 @@
 use crate::view::radius;
 use crate::view::spacing::{MD, SNUG};
 use iced::widget::{column, container, mouse_area, row, scrollable, space, text_input};
-use iced::{Alignment, Border, Element, Font, Length, alignment};
+use iced::{Alignment, Border, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::SANS;
 
 use super::tools::palette_list_height;
 use super::{filled, label};
@@ -55,8 +56,8 @@ pub fn body<'a>(app: &'a App, state: &'a PaletteState) -> Element<'a, Message> {
         .style(crate::view::input::style(palette))
         .id(App::palette_input_id())
         .on_input(Message::PaletteTyped)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let mut rows = column![];
     for (index, entry) in state.hits().into_iter().enumerate() {
         rows = rows.push(entry_row(palette, index, entry, state.selected() == index));

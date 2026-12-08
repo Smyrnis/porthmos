@@ -1,10 +1,11 @@
 use crate::view::spacing::{MD, SM, SNUG, TIGHT, XXS};
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, svg, text_input, tooltip};
-use iced::{Alignment, Element, Font, Length};
+use iced::{Alignment, Element, Length};
 use porthmos_core::ConnectionState;
 use porthmos_core::connections_tree::TreeRow;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::{ConnectionEntry, ConnectionSource};
+use porthmos_ui::SANS;
 
 use super::button::{Look, flat, hinted, icon_button, text_button};
 use super::text_fit::fit;
@@ -186,10 +187,10 @@ pub fn side(app: &App) -> Element<'_, Message> {
         .id(App::filter_input_id())
         .on_input(Message::ManagerFilterTyped)
         .on_submit(Message::ManagerConnect)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let list: Element<'_, Message> = match super::side::empty_text(app.manager().entries().len()) {
-        Some(text) => container(label(text, palette.fg_dim)).padding([TIGHT, SNUG]).height(Length::Fill).into(),
+        Some(text) => container(wrapped_label(text, palette.fg_dim)).padding([TIGHT, SNUG]).height(Length::Fill).into(),
         None => container(tree(app)).height(Length::Fill).into(),
     };
     let mut content = column![
