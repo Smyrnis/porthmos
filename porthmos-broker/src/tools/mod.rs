@@ -7,6 +7,7 @@ use crate::arguments::{ArgumentError, Arguments};
 use crate::registry::Registry;
 use crate::tool::{ToolContext, ToolError, ToolOutput};
 
+mod changes;
 mod command;
 mod containers;
 mod files;
@@ -30,6 +31,7 @@ pub(crate) fn register(registry: &mut Registry) {
     logs::register(registry);
     containers::register(registry);
     command::register(registry);
+    changes::register(registry);
 }
 
 fn report(text: String, truncated: bool) -> ToolOutput {

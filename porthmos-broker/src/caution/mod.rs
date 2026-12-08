@@ -34,6 +34,7 @@ pub enum Caution {
     Lockout,
     Wide,
     Unreadable,
+    Overwrites,
 }
 
 struct Prefix {

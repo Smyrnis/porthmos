@@ -510,6 +510,7 @@ pub fn production_paste_question(server: &str, why: Caution, text: &str) -> Stri
         Caution::Lockout => "gui.terminal.paste_why.lockout",
         Caution::Wide => "gui.terminal.paste_why.wide",
         Caution::Unreadable => "gui.terminal.paste_why.unreadable",
+        Caution::Overwrites => "gui.terminal.paste_why.overwrites",
     });
     let preview = crate::drawer::paste::paste_preview(text);
     porthmos_core::i18n::text_with(

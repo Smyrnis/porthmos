@@ -13,8 +13,6 @@ use tokio::sync::oneshot;
 use super::record::agent;
 
 const TOOL_FAILED: &str = "the tool failed";
-pub(super) const COMMAND_TOOL: &str = "run_command";
-
 pub(crate) struct CoreToolHost {
     broker: Arc<Broker>,
     connection: String,
@@ -82,7 +80,7 @@ fn failure_of(error: BrokerError) -> ToolFailure {
 #[async_trait]
 impl ToolHost for CoreToolHost {
     fn exclusive(&self, name: &str) -> bool {
-        name == COMMAND_TOOL
+        porthmos_broker::changes_server(name)
     }
 
     fn tools(&self) -> Vec<ToolDef> {

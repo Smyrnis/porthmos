@@ -5,7 +5,8 @@ use porthmos_redact::PathRules;
 use porthmos_vfs::CommandRunner;
 use serde_json::Value;
 
-use crate::arguments::ArgumentError;
+use crate::arguments::{ArgumentError, Arguments};
+use crate::caution::{Caution, caution, elevates};
 use crate::policy::Risk;
 
 pub struct ToolContext<'a> {
@@ -53,8 +54,18 @@ pub trait Tool: Send + Sync {
     fn risk(&self) -> Risk;
     fn schema(&self) -> &'static str;
     fn preview(&self, arguments: &Value) -> Result<String, ArgumentError>;
-    fn follow_up(&self, _arguments: &Value) -> FollowUp {
-        FollowUp::default()
+    fn follow_up(&self, arguments: &Value) -> FollowUp {
+        Arguments::new(arguments).and_then(|parsed| parsed.follow_up()).unwrap_or_default()
+    }
+    fn nested(&self, _arguments: &Value) -> Option<String> {
+        None
+    }
+    fn caution(&self, arguments: &Value) -> Option<Caution> {
+        let shown = self.preview(arguments).ok()?;
+        caution(&shown).or_else(|| self.nested(arguments).and_then(|inner| caution(&inner)))
+    }
+    fn elevated(&self, arguments: &Value) -> bool {
+        self.preview(arguments).is_ok_and(|shown| elevates(&shown))
     }
     async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError>;
 }

@@ -26,7 +26,7 @@ use super::providers::{
 use super::{
     audited::{AuditedProvider, NOT_RECORDED},
     gate::CoreResultGate,
-    host::{COMMAND_TOOL, CoreToolHost},
+    host::CoreToolHost,
 };
 use crate::{
     Location, Message, Severity,
@@ -521,7 +521,7 @@ impl Engine {
             discard_cards(&self.events, agent, bound);
         }
         let relist = match &event {
-            AgentEvent::ToolStarted { id, name, .. } if name == COMMAND_TOOL => {
+            AgentEvent::ToolStarted { id, name, .. } if porthmos_broker::changes_server(name) => {
                 bound.commands.insert(id.clone());
                 None
             }

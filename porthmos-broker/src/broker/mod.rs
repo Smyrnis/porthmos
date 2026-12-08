@@ -14,8 +14,8 @@ use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{Instant, timeout};
 
 use crate::arguments::ArgumentError;
+use crate::caution::Caution;
 use crate::caution::rules::{CommandRules, Ruling};
-use crate::caution::{Caution, caution, elevates};
 use crate::policy::{Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
 use crate::registry::{Registry, ToolInfo};
 use crate::sink::{AuditSink, SinkError};
@@ -430,10 +430,12 @@ impl Broker {
         }
         let executes = tool.risk() == Risk::Execute;
         let ruling = if executes { self.rule(call.connection, &command) } else { Ruling::Unlisted };
-        if ruling == Ruling::Denied {
+        let nested = executes.then(|| tool.nested(&call.arguments)).flatten();
+        if ruling == Ruling::Denied || nested.is_some_and(|inner| self.rule(call.connection, &inner) == Ruling::Denied)
+        {
             return Err(trail.denied(BrokerError::Denied(DenyReason::CommandDenied)));
         }
-        let caution = if executes { caution(&command) } else { None };
+        let caution = if executes { tool.caution(&call.arguments) } else { None };
         if caution.is_some() {
             decision = Decision::NeedsConsent;
         }
@@ -455,7 +457,7 @@ impl Broker {
         let mut approved = if by_rule { ApprovedBy::Rule } else { ApprovedBy::AllowMode };
         if decision == Decision::NeedsConsent {
             let request = ConsentRequest {
-                elevated: executes && elevates(&command),
+                elevated: executes && tool.elevated(&call.arguments),
                 follow_up: tool.follow_up(&call.arguments),
                 tool: tool.name().to_string(),
                 connection: call.connection.to_string(),

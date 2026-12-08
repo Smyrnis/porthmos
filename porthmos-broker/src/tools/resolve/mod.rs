@@ -29,6 +29,12 @@ pub(super) async fn read_resolved(
     if context.rules.withheld(path) {
         return Err(ToolError::Withheld);
     }
+    let resolved = resolved_path(context, path).await?;
+    let output = run(context, &read(&shell_quote(&resolved))).await?;
+    Ok(Resolved { path: resolved, output })
+}
+
+pub(super) async fn resolved_path(context: &ToolContext<'_>, path: &str) -> Result<String, ToolError> {
     let found = run(context, &resolve_script(path)).await?;
     if found.status != Some(0) {
         return Err(failed("the path could not be resolved"));
@@ -41,8 +47,7 @@ pub(super) async fn read_resolved(
     if context.rules.withheld(resolved) {
         return Err(ToolError::Withheld);
     }
-    let output = run(context, &read(&shell_quote(resolved))).await?;
-    Ok(Resolved { path: resolved.to_string(), output })
+    Ok(resolved.to_string())
 }
 
 #[cfg(test)]

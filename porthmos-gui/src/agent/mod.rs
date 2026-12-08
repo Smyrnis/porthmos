@@ -4,13 +4,12 @@ use std::time::{Duration, Instant};
 use porthmos_core::conversations::SavedStep;
 use porthmos_core::{
     AgentEvent, AgentId, AgentMode, Approval, ApprovalAsk, ApprovalCard, CardAnswer, CardId, FailureKind, FinishReason,
-    ReleasedText, SessionId, ToolOutcome, i18n,
+    ReleasedText, SessionId, ToolOutcome, change_preview, i18n,
 };
 
 use crate::view::agent::card::preview;
 
 pub const ARM_DELAY: Duration = Duration::from_millis(500);
-const COMMAND_TOOL: &str = "run_command";
 
 #[derive(Debug, Default)]
 pub struct Conversations {
@@ -122,9 +121,7 @@ fn restored(step: SavedStep) -> Entry {
                 None => ToolStatus::Stopped,
             };
             Entry::Tool(ToolRow {
-                command: (name == COMMAND_TOOL)
-                    .then(|| arguments.get("command")?.as_str().map(str::to_string))
-                    .flatten(),
+                command: change_preview(&name, &arguments),
                 arguments: arguments.to_string(),
                 id,
                 name,
@@ -139,7 +136,7 @@ fn restored(step: SavedStep) -> Entry {
 }
 
 fn asks_to_run(approval: &ApprovalCard) -> bool {
-    approval.tool == COMMAND_TOOL && matches!(approval.ask, ApprovalAsk::Run { .. })
+    porthmos_core::changes_server(&approval.tool) && matches!(approval.ask, ApprovalAsk::Run { .. })
 }
 
 fn finish_key(reason: FinishReason) -> Option<&'static str> {
@@ -212,8 +209,7 @@ impl Conversation {
                 _ => self.entries.push(Entry::Answer(delta)),
             },
             AgentEvent::ToolStarted { id, name, arguments } => {
-                let command =
-                    (name == COMMAND_TOOL).then(|| arguments.get("command")?.as_str().map(str::to_string)).flatten();
+                let command = change_preview(&name, &arguments);
                 self.entries.push(Entry::Tool(ToolRow {
                     id,
                     name,

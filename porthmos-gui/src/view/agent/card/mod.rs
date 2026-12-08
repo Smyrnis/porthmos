@@ -108,6 +108,7 @@ fn why(caution: Caution) -> String {
         Caution::Lockout => "gui.agent.card.why.lockout",
         Caution::Wide => "gui.agent.card.why.wide",
         Caution::Unreadable => "gui.agent.card.why.unreadable",
+        Caution::Overwrites => "gui.agent.card.why.overwrites",
     })
 }
 

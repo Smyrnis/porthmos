@@ -73,6 +73,7 @@ pub use porthmos_agent::{AgentEvent, Approval, FailureKind, FinishReason, Releas
 pub use porthmos_audit::{Actor as AuditActor, Outcome as AuditOutcome, Record as AuditRecord};
 pub use porthmos_broker::CommandRules;
 pub use porthmos_broker::{Caution, Mode as AgentMode, caution};
+pub use porthmos_broker::{change_preview, changes_server};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
 pub use porthmos_keys::name_problem as key_name_problem;
 pub use porthmos_keys::{
