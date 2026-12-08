@@ -4,7 +4,7 @@ use porthmos_core::config::ProviderSettings;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::theme::ThemeBase;
-use porthmos_core::{AgentPolicies, CommandRules};
+use porthmos_core::{AgentPolicies, CommandRules, RedactionSettings};
 use porthmos_core::{LogsSettings, ModelInfo, ProviderId, ProviderKind, RefreshSettings, ReopenMode, UpdateMode};
 
 use crate::dialogs::Typed;
@@ -16,6 +16,7 @@ pub enum RuleList {
     Deny,
     PolicyAllow,
     PolicyDeny,
+    NeverSend,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +39,7 @@ pub struct GuiSettings {
     pub agent_provider: ProviderId,
     pub agent_model: String,
     pub command_rules: CommandRules,
+    pub redaction: RedactionSettings,
     pub policies: AgentPolicies,
     pub providers: ProviderSettings,
 }
@@ -63,6 +65,7 @@ impl Default for GuiSettings {
             agent_provider: ProviderKind::Anthropic.into(),
             agent_model: String::new(),
             command_rules: CommandRules::default(),
+            redaction: RedactionSettings::default(),
             policies: AgentPolicies::new(),
             providers: ProviderSettings::default(),
         }
@@ -164,6 +167,8 @@ pub struct SettingsState {
     pub allow_text: String,
     pub deny_text: String,
     pub policy_viewed: Option<String>,
+    pub never_send_host: Option<String>,
+    pub never_send_text: String,
     pub policy_name_text: String,
     pub policy_allow_text: String,
     pub policy_deny_text: String,
@@ -195,6 +200,8 @@ impl SettingsState {
             allow_text: String::new(),
             deny_text: String::new(),
             policy_viewed: None,
+            never_send_host: None,
+            never_send_text: String::new(),
             policy_name_text: String::new(),
             policy_allow_text: String::new(),
             policy_deny_text: String::new(),
@@ -291,6 +298,7 @@ impl SettingsState {
             RuleList::Deny => &self.deny_text,
             RuleList::PolicyAllow => &self.policy_allow_text,
             RuleList::PolicyDeny => &self.policy_deny_text,
+            RuleList::NeverSend => &self.never_send_text,
         }
     }
 
@@ -300,6 +308,7 @@ impl SettingsState {
             RuleList::Deny => &mut self.deny_text,
             RuleList::PolicyAllow => &mut self.policy_allow_text,
             RuleList::PolicyDeny => &mut self.policy_deny_text,
+            RuleList::NeverSend => &mut self.never_send_text,
         }
     }
 }

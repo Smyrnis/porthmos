@@ -7,6 +7,7 @@ use crate::theme::ThemeBase;
 use porthmos_broker::CommandRules;
 
 use crate::agent_policy::{AgentPolicies, mode_word};
+use crate::config::RedactionSettings;
 use porthmos_provider::{ProviderId, ProviderKind};
 use toml_edit::{Array, DocumentMut, Item, Table, TableLike, Value};
 
@@ -39,6 +40,7 @@ pub enum Edit {
     SetAgentModel(Option<String>),
     SetCommandRules(CommandRules),
     SetAgentPolicies(AgentPolicies),
+    SetRedaction(RedactionSettings),
     SetEndpoint { provider: ProviderId, address: String, runs_here: bool, context_window: u64 },
     RemoveProvider(ProviderId),
 }
@@ -220,6 +222,21 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
                         let list = list.iter().map(String::as_str).collect::<Array>();
                         set_in(&mut document, &path, key, Value::Array(list))?;
                     }
+                }
+            }
+        }
+        Edit::SetRedaction(redaction) => {
+            remove_in(&mut document, &["redaction"], "never_send_paths")?;
+            remove_in(&mut document, &["redaction"], "hosts")?;
+            let hosts = redaction.hosts.iter().map(|(name, paths)| (Some(name.as_str()), paths));
+            for (name, paths) in std::iter::once((None, &redaction.never_send_paths)).chain(hosts) {
+                if paths.is_empty() {
+                    continue;
+                }
+                let list = Value::Array(paths.iter().map(String::as_str).collect::<Array>());
+                match name {
+                    None => set_in(&mut document, &["redaction"], "never_send_paths", list)?,
+                    Some(name) => set_in(&mut document, &["redaction", "hosts", name], "never_send_paths", list)?,
                 }
             }
         }

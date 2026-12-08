@@ -687,6 +687,7 @@ impl Engine {
             Command::VerifyAudit => self.verify_audit(),
             Command::ReadAudit => self.read_audit(),
             Command::SetCommandRules { rules } => self.set_command_rules(rules),
+            Command::SetRedaction { redaction } => self.redaction = redaction,
             Command::SetAgentPolicies { policies } => self.agent_settings.policies = policies,
             Command::SaveProfile { original, draft } => self.save_profile(original, *draft),
             Command::DeleteProfile { name } => self.delete_profile(&name),

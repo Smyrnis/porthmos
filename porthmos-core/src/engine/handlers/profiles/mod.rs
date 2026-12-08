@@ -98,6 +98,7 @@ impl Engine {
         if let Some(old) = &renamed_from {
             self.tunnels_connection_renamed(old, &profile.name);
             self.conversations_renamed(old, &profile.name);
+            self.redaction_renamed(old, &profile.name);
         }
         let saved_before = preserve_from.map(|entry| entry.in_keyring).unwrap_or_default();
         let secret_keys: Vec<&str> =

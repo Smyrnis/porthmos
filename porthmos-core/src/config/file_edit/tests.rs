@@ -598,3 +598,20 @@ fn agent_policies_are_rewritten_whole_and_leave_the_other_agent_settings() {
     let cleared = apply(&after, &Edit::SetAgentPolicies(Default::default())).unwrap();
     assert!(!cleared.contains("policies") && cleared.contains("model"), "{cleared}");
 }
+
+#[test]
+fn never_send_paths_round_trip_and_leave_other_settings() {
+    let before = "[redaction]\nnever_send_paths = [\"old\"]\n\n[panel]\nshow_hidden = true\n";
+    let redaction = crate::RedactionSettings {
+        never_send_paths: vec!["*.vault".to_string()],
+        hosts: [("my box".to_string(), vec!["/srv/**".to_string()])].into(),
+    };
+
+    let after = apply(before, &Edit::SetRedaction(redaction.clone())).unwrap();
+    let (settings, warnings) = crate::config::settings::settings_from_file(toml::from_str(&after).unwrap());
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.redaction, redaction);
+    let cleared = apply(&after, &Edit::SetRedaction(Default::default())).unwrap();
+    assert!(!cleared.contains("never_send") && cleared.contains("show_hidden"), "{cleared}");
+}

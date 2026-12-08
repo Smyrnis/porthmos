@@ -204,6 +204,7 @@ pub enum Event {
     Profiles(Vec<ConnectionEntry>),
     LastUsed(BTreeMap<String, DateTime<Utc>>),
     ProfileSaved,
+    RedactionChanged(crate::config::RedactionSettings),
     ProfileRejected { field: Option<&'static str>, message: String },
     Bookmarks(Vec<Bookmark>),
     TransfersChanged(TransferSnapshot),

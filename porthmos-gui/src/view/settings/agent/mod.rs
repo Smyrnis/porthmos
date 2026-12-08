@@ -318,19 +318,16 @@ fn model_list<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message
 
 fn rule_rows<'a>(app: &'a App, state: &'a SettingsState, list: RuleList) -> Element<'a, Message> {
     let palette = app.palette();
-    let rules = match list {
-        RuleList::Allow | RuleList::Deny => Some(&app.gui_settings().command_rules),
-        RuleList::PolicyAllow | RuleList::PolicyDeny => app.viewed_policy().map(|(_, policy)| &policy.rules),
-    };
-    let (listed, example) = match list {
-        RuleList::Allow | RuleList::PolicyAllow => (rules.map(|rules| &rules.allow), "systemctl status *"),
-        RuleList::Deny | RuleList::PolicyDeny => (rules.map(|rules| &rules.deny), "reboot"),
+    let example = match list {
+        RuleList::Allow | RuleList::PolicyAllow => "systemctl status *",
+        RuleList::Deny | RuleList::PolicyDeny => "reboot",
+        RuleList::NeverSend => "*.vault",
     };
     let typed = state.rule_text(list);
     let mut rows = column![].spacing(XS);
-    for (index, rule) in listed.into_iter().flatten().enumerate() {
+    for (index, rule) in app.listed(list).into_iter().flatten().enumerate() {
         let remove = compact_button("\u{d7}", Some(Message::SettingsRuleRemoved(list, index)), palette);
-        let shown = container(label(fit(rule, RULE_CELLS), palette.fg_bright)).width(Length::Fill).clip(true);
+        let shown = container(label(fit(&rule, RULE_CELLS), palette.fg_bright)).width(Length::Fill).clip(true);
         rows = rows.push(row![shown, remove].spacing(SM).align_y(Alignment::Center));
     }
     let input = text_input(example, typed)
@@ -394,6 +391,41 @@ fn policy_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Messag
         .into()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Scope(Option<String>);
+
+impl std::fmt::Display for Scope {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            Some(name) => formatter.write_str(&fit(name, SERVER_CELLS)),
+            None => formatter.write_str(&tr("All connections")),
+        }
+    }
+}
+
+fn never_send_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
+    let palette = app.palette();
+    let mut names: Vec<String> = app.manager().entries().iter().map(|entry| entry.name.clone()).collect();
+    names.extend(app.gui_settings().redaction.hosts.keys().cloned());
+    names.sort();
+    names.dedup();
+    let scopes: Vec<Scope> =
+        std::iter::once(Scope(None)).chain(names.into_iter().map(|name| Scope(Some(name)))).collect();
+    let chosen = Scope(state.never_send_host.clone());
+    let picker = pick_list(scopes, Some(chosen), |picked: Scope| Message::SettingsNeverSendHost(picked.0))
+        .text_size(13.0)
+        .style(crate::view::dropdown::style(palette))
+        .menu_style(crate::view::dropdown::menu_style(palette));
+    column![
+        label(tr("Files the agent never reads or sends"), palette.fg),
+        wrapped_label(i18n::text("gui.settings.never_send_help"), palette.fg_dim),
+        picker,
+        rule_rows(app, state, RuleList::NeverSend),
+    ]
+    .spacing(SM)
+    .into()
+}
+
 pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
     let palette = app.palette();
     let viewed = &state.agent_viewed;
@@ -434,6 +466,7 @@ pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Elemen
         label(tr("Commands that are always refused"), palette.fg),
         wrapped_label(i18n::text("gui.settings.rules_deny_help"), palette.fg_dim),
         rule_rows(app, state, RuleList::Deny),
+        never_send_rows(app, state),
         policy_rows(app, state),
     ]
     .spacing(SM)

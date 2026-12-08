@@ -91,6 +91,7 @@ fn settings_is_ignored_behind_a_modal() {
 fn opening_shows_the_saved_editor() {
     let settings = GuiSettings {
         command_rules: Default::default(),
+        redaction: Default::default(),
         editor: Some("vi".to_string()),
         terminal: None,
         embedded_terminal: true,
@@ -1878,4 +1879,31 @@ fn command_rules_are_added_saved_sent_and_removed() {
     harness.press(Message::SettingsRuleRemoved(RuleList::Deny, 0));
     assert!(!config_text(&harness).contains("deny_commands"));
     assert!(matches!(harness.sent().as_slice(), [Command::SetCommandRules { rules }] if rules.deny.is_empty()));
+}
+
+#[test]
+fn never_send_paths_are_kept_per_connection_and_for_all() {
+    use crate::settings_view::RuleList;
+
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    harness.press(Message::SettingsRuleTyped(RuleList::NeverSend, "*.vault".into()));
+    harness.press(Message::SettingsRuleAdded(RuleList::NeverSend));
+    harness.press(Message::SettingsNeverSendHost(Some("prod web".into())));
+    harness.press(Message::SettingsRuleTyped(RuleList::NeverSend, "/srv/customers/**".into()));
+    harness.press(Message::SettingsRuleAdded(RuleList::NeverSend));
+
+    let saved = config_text(&harness);
+    assert!(saved.contains("never_send_paths = [\"*.vault\"]"), "{saved}");
+    assert!(saved.contains("[redaction.hosts.\"prod web\"]"), "{saved}");
+    let sent = harness.sent();
+    assert!(
+        matches!(sent.last(), Some(Command::SetRedaction { redaction }) if redaction.hosts["prod web"] == ["/srv/customers/**"]),
+        "{sent:?}"
+    );
+
+    harness.press(Message::SettingsRuleRemoved(RuleList::NeverSend, 0));
+    let saved = config_text(&harness);
+    assert!(!saved.contains("prod web") && saved.contains("*.vault"), "{saved}");
 }

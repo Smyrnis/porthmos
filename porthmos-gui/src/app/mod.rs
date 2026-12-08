@@ -270,6 +270,7 @@ pub enum Message {
     SettingsPolicyChosen(String),
     SettingsPolicyModeChosen(porthmos_core::AgentMode),
     SettingsPolicyRemoved,
+    SettingsNeverSendHost(Option<String>),
     SettingsAgentKeyTyped(porthmos_core::ProviderId, Typed),
     SettingsAgentKeySaved(porthmos_core::ProviderId),
     SettingsAgentKeyRemoved(porthmos_core::ProviderId),
@@ -1127,6 +1128,7 @@ impl App {
             Event::Profiles(entries) => self.profiles_arrived(entries),
             Event::LastUsed(times) => self.last_used = times,
             Event::ProfileSaved => self.profile_saved(),
+            Event::RedactionChanged(redaction) => self.redaction_changed(redaction),
             Event::KeyringStatus { available } => self.keyring_available = available,
             Event::AuditVerified(_) => {}
             Event::AuditRead { records, status } => self.audit_arrived(records, status),
@@ -1634,6 +1636,7 @@ impl App {
             | Message::SettingsPolicyChosen(_)
             | Message::SettingsPolicyModeChosen(_)
             | Message::SettingsPolicyRemoved
+            | Message::SettingsNeverSendHost(_)
             | Message::SettingsAgentKeyTyped(..)
             | Message::SettingsAgentKeySaved(_)
             | Message::SettingsAgentKeyRemoved(_)

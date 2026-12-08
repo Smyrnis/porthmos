@@ -89,6 +89,7 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
         agent_provider: settings.agent.provider.clone(),
         agent_model: settings.agent.model.clone(),
         command_rules: settings.agent.commands.clone(),
+        redaction: settings.redaction.clone(),
         policies: settings.agent.policies.clone(),
         providers: settings.providers.clone(),
     };

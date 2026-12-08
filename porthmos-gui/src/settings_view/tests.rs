@@ -8,6 +8,7 @@ use super::{
 fn settings(editor: Option<&str>) -> GuiSettings {
     GuiSettings {
         command_rules: Default::default(),
+        redaction: Default::default(),
         editor: editor.map(str::to_string),
         terminal: None,
         embedded_terminal: true,

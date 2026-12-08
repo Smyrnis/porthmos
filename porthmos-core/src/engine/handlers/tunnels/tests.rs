@@ -755,3 +755,16 @@ async fn a_non_loopback_remote_bind_without_the_opt_in_is_refused_when_saving() 
     save(&mut t, open);
     assert_eq!(t.engine.tunnels.iter().count(), 1);
 }
+
+#[tokio::test]
+async fn renaming_a_connection_keeps_the_files_it_never_sends() {
+    let mut t = engine_with_profiles();
+    t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(draft("old")) });
+    t.engine.redaction.hosts.insert("old".to_string(), vec!["/srv/**".to_string()]);
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("old".to_string()), draft: Box::new(draft("new")) });
+
+    assert!(t.engine.path_rules_for("new").withheld("/srv/a"));
+    let saved = std::fs::read_to_string(t.engine.host.paths.config_file()).unwrap();
+    assert!(saved.contains("[redaction.hosts.new]"), "{saved}");
+}

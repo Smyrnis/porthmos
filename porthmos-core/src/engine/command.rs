@@ -312,6 +312,9 @@ pub enum Command {
     SetAgentPolicies {
         policies: crate::AgentPolicies,
     },
+    SetRedaction {
+        redaction: crate::config::RedactionSettings,
+    },
     SetCommandRules {
         rules: porthmos_broker::CommandRules,
     },

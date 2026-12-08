@@ -11,7 +11,9 @@ use porthmos_core::config::{
     DEFAULT_CONTEXT_WINDOW, EndpointSettings, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW, address_problem, is_this_computer,
 };
 use porthmos_core::theme::{self, ThemeBase};
-use porthmos_core::{Command, ProviderId, ProviderKey, ProviderKind, ProviderStatus, ReopenMode, Severity, UpdateMode};
+use porthmos_core::{
+    Command, ProviderId, ProviderKey, ProviderKind, ProviderStatus, RedactionSettings, ReopenMode, Severity, UpdateMode,
+};
 
 use super::{App, Message};
 use crate::dialogs::Typed;
@@ -61,7 +63,7 @@ fn plain_title(action: Action) -> String {
 fn rules_in(rules: &mut CommandRules, list: RuleList) -> &mut Vec<String> {
     match list {
         RuleList::Allow | RuleList::PolicyAllow => &mut rules.allow,
-        RuleList::Deny | RuleList::PolicyDeny => &mut rules.deny,
+        RuleList::Deny | RuleList::PolicyDeny | RuleList::NeverSend => &mut rules.deny,
     }
 }
 
@@ -329,13 +331,19 @@ impl App {
         self.use_agent_model(provider, model.trim().to_string());
     }
 
-    fn rules_of(&self, list: RuleList) -> Option<CommandRules> {
-        match list {
-            RuleList::Allow | RuleList::Deny => Some(self.gui_settings.command_rules.clone()),
-            RuleList::PolicyAllow | RuleList::PolicyDeny => {
-                self.viewed_policy().map(|(_, policy)| policy.rules.clone())
+    pub fn listed(&self, list: RuleList) -> Option<Vec<String>> {
+        let mut rules = match list {
+            RuleList::Allow | RuleList::Deny => self.gui_settings.command_rules.clone(),
+            RuleList::PolicyAllow | RuleList::PolicyDeny => self.viewed_policy()?.1.rules.clone(),
+            RuleList::NeverSend => {
+                let redaction = &self.gui_settings.redaction;
+                return Some(match &self.settings_state.as_ref()?.never_send_host {
+                    Some(host) => redaction.hosts.get(host).cloned().unwrap_or_default(),
+                    None => redaction.never_send_paths.clone(),
+                });
             }
-        }
+        };
+        Some(std::mem::take(rules_in(&mut rules, list)))
     }
 
     pub fn viewed_policy(&self) -> Option<(&String, &AgentPolicy)> {
@@ -347,33 +355,61 @@ impl App {
         self.gui_settings.policies.keys().cloned().collect()
     }
 
-    fn use_rules_of(&mut self, list: RuleList, rules: CommandRules) -> bool {
+    fn use_listed(&mut self, list: RuleList, listed: Vec<String>) -> bool {
         match list {
-            RuleList::Allow | RuleList::Deny => self.use_command_rules(rules),
+            RuleList::Allow | RuleList::Deny => {
+                let mut rules = self.gui_settings.command_rules.clone();
+                *rules_in(&mut rules, list) = listed;
+                self.use_command_rules(rules)
+            }
             RuleList::PolicyAllow | RuleList::PolicyDeny => {
                 let Some((name, policy)) = self.viewed_policy() else {
                     return false;
                 };
-                let (name, mode) = (name.clone(), policy.mode);
+                let (name, mut policy) = (name.clone(), policy.clone());
+                *rules_in(&mut policy.rules, list) = listed;
                 let mut policies = self.gui_settings.policies.clone();
-                policies.insert(name, AgentPolicy { mode, rules });
+                policies.insert(name, policy);
                 self.use_policies(policies)
             }
+            RuleList::NeverSend => self.use_never_send(listed),
         }
+    }
+
+    fn use_never_send(&mut self, listed: Vec<String>) -> bool {
+        let mut redaction = self.gui_settings.redaction.clone();
+        match self.settings_state.as_ref().and_then(|state| state.never_send_host.clone()) {
+            Some(host) if listed.is_empty() => {
+                redaction.hosts.remove(&host);
+            }
+            Some(host) => {
+                redaction.hosts.insert(host, listed);
+            }
+            None => redaction.never_send_paths = listed,
+        }
+        if !self.save_setting(Edit::SetRedaction(redaction.clone())) {
+            return false;
+        }
+        self.gui_settings.redaction = redaction.clone();
+        self.core.send(Command::SetRedaction { redaction });
+        true
+    }
+
+    pub(crate) fn redaction_changed(&mut self, redaction: RedactionSettings) {
+        self.gui_settings.redaction = redaction;
     }
 
     fn add_command_rule(&mut self, list: RuleList) {
         let Some(typed) = self.settings_state.as_ref().map(|state| state.rule_text(list).trim().to_string()) else {
             return;
         };
-        let Some(mut rules) = self.rules_of(list).filter(|_| !typed.is_empty()) else {
+        let Some(mut listed) = self.listed(list).filter(|_| !typed.is_empty()) else {
             return;
         };
-        let listed = rules_in(&mut rules, list);
         if !listed.contains(&typed) {
             listed.push(typed);
         }
-        if self.use_rules_of(list, rules)
+        if self.use_listed(list, listed)
             && let Some(state) = self.settings_state_mut()
         {
             state.rule_text_mut(list).clear();
@@ -381,13 +417,12 @@ impl App {
     }
 
     fn remove_command_rule(&mut self, list: RuleList, index: usize) {
-        let Some(mut rules) = self.rules_of(list) else {
+        let Some(mut listed) = self.listed(list) else {
             return;
         };
-        let listed = rules_in(&mut rules, list);
         if index < listed.len() {
             listed.remove(index);
-            self.use_rules_of(list, rules);
+            self.use_listed(list, listed);
         }
     }
 
@@ -838,6 +873,11 @@ impl App {
             Message::SettingsPolicyAdded => self.add_policy(),
             Message::SettingsPolicyModeChosen(mode) => self.change_policy(Some(mode)),
             Message::SettingsPolicyRemoved => self.change_policy(None),
+            Message::SettingsNeverSendHost(host) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.never_send_host = host;
+                }
+            }
             Message::SettingsRuleAdded(list) => self.add_command_rule(list),
             Message::SettingsRuleRemoved(list, index) => self.remove_command_rule(list, index),
             Message::SettingsAgentModelTyped(text) => {
