@@ -1457,6 +1457,7 @@ gui:
     detail_env_names: "Μεταβλητές (ονόματα)"
   tunnels:
     via: "μέσω %{connection}"
+    via_jump: "μέσω %{jump} → %{connection}"
     counts: "%{connections} συνδέσεις · %{errors} απέτυχαν · %{refused} απορρίφθηκαν"
     traffic: "↑ %{up} · ↓ %{down} · %{total_up} αποστολή · %{total_down} λήψη"
     empty: "Δεν υπάρχουν σήραγγες ακόμα. Δημιουργήστε μία για να προωθήσετε μια θύρα μέσω μιας σύνδεσης."

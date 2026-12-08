@@ -4,12 +4,12 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{TunnelInfo, TunnelStatus};
 
-use super::button::{Look, compact_button, hinted, text_button};
+use super::button::{Look, compact_button, hinted, hinted_if, text_button};
 use super::text_fit::fit;
 use super::{bold_label, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::theme::Palette;
-use crate::tunnels_view::{rate_text, row_path_text, total_text};
+use crate::tunnels_view::{rate_text, row_path_text, total_text, via_text};
 use crate::view::spacing::{MD, SM};
 
 const ROW_HEIGHT: f32 = 32.0;
@@ -18,7 +18,7 @@ const NAME_WIDTH: f32 = 140.0;
 const NAME_CELLS: usize = 18;
 const BADGE_WIDTH: f32 = 28.0;
 const PATH_CELLS: usize = 44;
-const VIA_CELLS: usize = 24;
+const VIA_CELLS: usize = 36;
 const STATE_CELLS: usize = 28;
 const TRAFFIC_WIDTH: f32 = 230.0;
 
@@ -109,13 +109,17 @@ fn tunnel_row<'a>(app: &'a App, info: &'a TunnelInfo, palette: &Palette) -> Elem
     );
     let state = status_text(&info.status);
     let state_color = if matches!(info.status, TunnelStatus::Failed(_)) { palette.err } else { palette.fg_dim };
-    let via = i18n::text_with("gui.tunnels.via", &[("connection", &fit(&info.spec.connection, VIA_CELLS))]);
+    let hops = app.tunnels().jumps.get(&info.spec.connection).map_or(&[][..], Vec::as_slice);
+    let full = via_text(&info.spec.connection, hops);
+    let short = fit(&full, VIA_CELLS);
+    let hint = (short != full).then_some(full);
+    let via = hinted_if(label(short, palette.fg_dim).into(), hint, tooltip::Position::Top, palette);
     let described = row![
         dot,
         container(bold_label(fit(&info.spec.name, NAME_CELLS), palette.fg_bright)).width(Length::Fixed(NAME_WIDTH)),
         label(info.spec.kind.label(), palette.fg_muted).width(Length::Fixed(BADGE_WIDTH)),
         label(fit(&row_path_text(info), PATH_CELLS), palette.fg),
-        label(via, palette.fg_dim),
+        via,
         label(fit(&state, STATE_CELLS), state_color),
     ]
     .spacing(SM)

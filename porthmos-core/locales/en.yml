@@ -1457,6 +1457,7 @@ gui:
     detail_env_names: "Variables (names)"
   tunnels:
     via: "via %{connection}"
+    via_jump: "via %{jump} → %{connection}"
     counts: "%{connections} connections · %{errors} failed · %{refused} refused"
     traffic: "↑ %{up} · ↓ %{down} · %{total_up} sent · %{total_down} received"
     empty: "No tunnels yet. Create one to forward a port through a connection."
