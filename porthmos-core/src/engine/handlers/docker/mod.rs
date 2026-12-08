@@ -218,8 +218,12 @@ impl Engine {
         let success = i18n::text_with(key, &[("name", &name)]);
         let reporter = self.reporter.clone();
         let internal = self.internal.clone();
+        let trail = self.trail_of(session);
+        let summary = command.clone();
         self.tasks.spawn("docker-action", Scope::Background, move |_| async move {
-            let (severity, text) = match run_change_within(runner, command, limit).await {
+            let ran = run_change_within(runner, command, limit).await;
+            trail.command("docker", &summary, &ran);
+            let (severity, text) = match ran {
                 Ok(output) if output.status == Some(0) => match reclaimed(&output.stdout) {
                     Some(space) => (Severity::Info, format!("{success}. {space}")),
                     None => (Severity::Info, success),

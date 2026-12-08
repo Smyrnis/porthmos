@@ -616,6 +616,7 @@ names:
   reserved: "That name is reserved on Windows"
   exists: "\"%{name}\" already exists"
 audit:
+  owner_write_failed: "The audit log could not be written, so this action is not in it"
   open_failed: "The audit log can't be opened: %{error}"
   unavailable: "The audit log isn't available, so nothing was run"
   write_failed: "The audit log couldn't record the result, so it was discarded"

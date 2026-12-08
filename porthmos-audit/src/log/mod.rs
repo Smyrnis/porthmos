@@ -6,11 +6,13 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 
 use crate::record::{Actor, Entry, EntryError, GENESIS, Outcome, Record, seal};
-use crate::verify::{Verdict, read_record, scan, verify};
+use crate::verify::{ROTATE, Verdict, read_record, scan, verify};
 
 const BLOCK_BYTES: u64 = 4096;
 const MAX_LINE_BYTES: usize = 64 * 1024;
 const CHAIN_BREAK: &str = "chain_break";
+const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
+pub(crate) const KEPT_FILES: usize = 5;
 
 #[derive(Debug)]
 pub enum AuditError {
@@ -44,6 +46,30 @@ impl From<std::io::Error> for AuditError {
 struct Inner {
     path: PathBuf,
     clock: fn() -> DateTime<Utc>,
+    max_bytes: u64,
+}
+
+pub(crate) fn numbered(path: &Path, number: usize) -> PathBuf {
+    suffixed(path, &number.to_string())
+}
+
+fn suffixed(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".");
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+fn open_private(path: &Path) -> std::io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).append(true).create(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
+
+pub(crate) fn lock_path(path: &Path) -> PathBuf {
+    suffixed(path, "lock")
 }
 
 #[derive(Clone)]
@@ -71,6 +97,20 @@ fn chain_break_entry(first_broken_line: u64) -> Entry {
         environment: String::new(),
         outcome: Outcome::Failed,
         summary: format!("first broken line: {first_broken_line}"),
+        duration_ms: 0,
+        output_bytes: 0,
+        redactions: 0,
+    }
+}
+
+fn rotation_entry() -> Entry {
+    Entry {
+        actor: Actor::System,
+        action: ROTATE.to_string(),
+        connection: String::new(),
+        environment: String::new(),
+        outcome: Outcome::Ok,
+        summary: "continues from the previous log file".to_string(),
         duration_ms: 0,
         output_bytes: 0,
         redactions: 0,
@@ -114,7 +154,13 @@ fn read_tail(file: &mut File) -> std::io::Result<Tail> {
 
 impl AuditLog {
     pub fn open(path: &Path, clock: fn() -> DateTime<Utc>) -> std::io::Result<AuditLog> {
-        let log = AuditLog { inner: Arc::new(Inner { path: path.to_path_buf(), clock }) };
+        Self::open_with_limit(path, clock, MAX_FILE_BYTES)
+    }
+
+    pub(crate) fn open_with_limit(
+        path: &Path, clock: fn() -> DateTime<Utc>, max_bytes: u64,
+    ) -> std::io::Result<AuditLog> {
+        let log = AuditLog { inner: Arc::new(Inner { path: path.to_path_buf(), clock, max_bytes }) };
         if let Verdict::Broken { .. } = verify(path)? {
             log.locked(|file| {
                 let next = log.break_chain(file)?;
@@ -139,6 +185,9 @@ impl AuditLog {
     pub fn append(&self, entry: Entry) -> Result<Record, AuditError> {
         seal(entry.clone(), 0, (self.inner.clock)(), GENESIS)?;
         self.locked(|file| {
+            if file.metadata()?.len() >= self.inner.max_bytes {
+                self.rotate(file)?;
+            }
             let mut next = match read_tail(file)? {
                 Tail::Empty => Next { text: String::new(), seq: 0, prev: GENESIS.to_string() },
                 Tail::Record { record, terminated } => Next {
@@ -157,6 +206,30 @@ impl AuditLog {
             file.sync_data()?;
             Ok(record)
         })
+    }
+
+    fn rotate(&self, file: &mut File) -> Result<(), AuditError> {
+        if matches!(read_tail(file)?, Tail::Damaged)
+            && let Some(next) = self.break_chain(file)?
+        {
+            file.write_all(next.text.as_bytes())?;
+        }
+        let Tail::Record { record, .. } = read_tail(file)? else {
+            return Ok(());
+        };
+        let marker = seal(rotation_entry(), record.seq + 1, (self.inner.clock)(), &record.hash)?;
+        let path = &self.inner.path;
+        for number in (1..KEPT_FILES).rev() {
+            let from = numbered(path, number);
+            if from.exists() {
+                fs::rename(from, numbered(path, number + 1))?;
+            }
+        }
+        fs::rename(path, numbered(path, 1))?;
+        *file = open_private(path)?;
+        file.write_all(format!("{}\n", marker.to_line()).as_bytes())?;
+        file.sync_data()?;
+        Ok(())
     }
 
     fn break_chain(&self, file: &mut File) -> Result<Option<Next>, AuditError> {
@@ -182,14 +255,10 @@ impl AuditLog {
         if let Some(parent) = self.inner.path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let mut options = OpenOptions::new();
-        options.read(true).append(true).create(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&self.inner.path)?;
-        file.lock()?;
-        let result = work(&mut file);
-        let _ = file.unlock();
+        let guard = open_private(&lock_path(&self.inner.path))?;
+        guard.lock()?;
+        let result = open_private(&self.inner.path).map_err(AuditError::from).and_then(|mut file| work(&mut file));
+        let _ = guard.unlock();
         result
     }
 }

@@ -2,9 +2,11 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Read};
 use std::path::Path;
 
+use crate::log::{KEPT_FILES, lock_path, numbered};
 use crate::record::{Actor, GENESIS, Record, record_hash};
 
 const CHAIN_BREAK: &str = "chain_break";
+pub(crate) const ROTATE: &str = "rotate";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -52,6 +54,12 @@ pub(crate) fn scan(bytes: &[u8]) -> Scan {
             last_valid = Some((record.seq, record.hash.clone()));
         }
         let problem = match parsed {
+            Ok(record) if number == 1 && record.action == ROTATE && record.actor == Actor::System => {
+                expected_seq = record.seq + 1;
+                expected_prev = record.hash;
+                records += 1;
+                None
+            }
             Ok(record) if is_chain_break(&record) => {
                 if let Some((first, _)) = open_fault.take() {
                     faults.push(first);
@@ -91,20 +99,56 @@ pub fn verify(path: &Path) -> std::io::Result<Verdict> {
     }
 }
 
-pub fn read(path: &Path, limit: usize) -> std::io::Result<(Vec<Record>, Verdict)> {
+fn contents(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     let mut bytes = Vec::new();
     match File::open(path) {
         Ok(mut file) => {
-            file.lock_shared()?;
-            let outcome = file.read_to_end(&mut bytes);
-            let _ = file.unlock();
-            outcome?;
+            file.read_to_end(&mut bytes)?;
+            Ok(Some(bytes))
         }
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
-    let newest = bytes.split(|byte| *byte == b'\n').rev().filter_map(|line| read_record(line).ok());
-    Ok((newest.take(limit).collect(), scan(&bytes).verdict))
+}
+
+fn follows(newer: &[u8], older: &[u8]) -> bool {
+    let first = newer.split(|byte| *byte == b'\n').next().and_then(|line| read_record(line).ok());
+    match first {
+        Some(first) if first.action == ROTATE && first.actor == Actor::System => {
+            scan(older).last_valid.is_some_and(|(_, hash)| hash == first.prev)
+        }
+        _ => true,
+    }
+}
+
+pub fn read(path: &Path, limit: usize) -> std::io::Result<(Vec<Record>, Verdict)> {
+    let guard = File::open(lock_path(path)).ok();
+    if let Some(guard) = &guard {
+        guard.lock_shared()?;
+    }
+    let mut current = contents(path)?.unwrap_or_default();
+    let mut verdict = scan(&current).verdict;
+    let mut records = Vec::new();
+    for older in 1..=KEPT_FILES + 1 {
+        let newest = current.split(|byte| *byte == b'\n').rev().filter_map(|line| read_record(line).ok());
+        records.extend(newest.take(limit - records.len()));
+        if older > KEPT_FILES {
+            break;
+        }
+        let Some(previous) = contents(&numbered(path, older))? else {
+            break;
+        };
+        if !matches!(verdict, Verdict::Broken { .. }) {
+            if !follows(&current, &previous) {
+                let reason = "a log file does not follow the one before it".to_string();
+                verdict = Verdict::Broken { at_line: 1, reason };
+            } else if let broken @ Verdict::Broken { .. } = scan(&previous).verdict {
+                verdict = broken;
+            }
+        }
+        current = previous;
+    }
+    Ok((records, verdict))
 }
 
 #[cfg(test)]

@@ -265,8 +265,12 @@ impl Engine {
         };
         let gone = i18n::text_with("monitor.already_gone", &values);
         let reporter = self.reporter.clone();
+        let trail = self.trail_of(session);
+        let summary = command.clone();
         self.tasks.spawn("monitor-change", Scope::Background, move |_| async move {
-            let (severity, text) = match run_change(runner, command).await {
+            let ran = run_change(runner, command).await;
+            trail.command("process", &summary, &ran);
+            let (severity, text) = match ran {
                 Ok(output) if output.status == Some(0) => (Severity::Info, success),
                 Ok(output) if String::from_utf8_lossy(&output.stderr).to_lowercase().contains("no such process") => {
                     (Severity::Info, gone)

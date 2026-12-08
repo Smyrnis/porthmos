@@ -144,3 +144,17 @@ fn the_audit_status_and_event_debug_output_hold_counts_and_reasons_only() {
     assert!(text.contains("records: 4"));
     assert!(text.contains("faults"));
 }
+
+#[tokio::test]
+async fn an_owners_action_is_recorded_on_one_line_with_secrets_removed() {
+    let mut t = test_engine();
+    t.engine.open_audit();
+
+    let trail = t.engine.trail("web-1".to_string());
+    trail.record("snippet", Outcome::Ok, "export API_TOKEN=sk-abcdefghijklmnopqrstuvwxyz123456\nuptime");
+
+    let text = std::fs::read_to_string(t.engine.host.paths.audit_file()).unwrap();
+    assert!(text.contains("\"actor\":\"user\"") && text.contains("uptime"), "{text}");
+    assert!(!text.contains("abcdefghijklmnopqrstuvwxyz"), "{text}");
+    assert_eq!(verify(&mut t).await, AuditStatus::Intact { records: 1 });
+}

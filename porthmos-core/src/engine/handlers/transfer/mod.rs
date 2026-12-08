@@ -149,7 +149,9 @@ impl Engine {
         let (source_path, destination_path) = job.source_and_destination();
         let resume = job.resume && !job.remove_source;
         let keep_modified = job.modified;
+        let uploads = job.direction == Direction::Upload;
         drop(job);
+        let trail = uploads.then(|| self.trail_of(session_id));
 
         let internal = self.internal.clone();
         let limit = self.work.speed_limit.clone();
@@ -169,6 +171,13 @@ impl Engine {
                 },
             )
             .await;
+            if let Some(trail) = &trail {
+                let summary = destination_path.to_string();
+                match &result {
+                    Ok(executed) if executed.outcome == TransferOutcome::Cancelled => {}
+                    other => trail.result("upload", &summary, other),
+                }
+            }
 
             let event = match result {
                 Ok(executed) => {

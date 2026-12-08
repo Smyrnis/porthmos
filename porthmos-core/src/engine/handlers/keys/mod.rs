@@ -280,6 +280,7 @@ impl Engine {
         };
         let (events, reporter) = (self.events.clone(), self.reporter.clone());
         let fingerprint = porthmos_keys::describe(&key).fingerprint;
+        let trail = self.trail(connection.clone());
         self.tasks.spawn("install-key", Scope::Background, move |_| async move {
             let result = async {
                 let text = read_authorized(&runner).await?;
@@ -292,6 +293,9 @@ impl Engine {
                 Ok::<_, Message>((true, next))
             }
             .await;
+            if !matches!(result, Ok((false, _))) {
+                trail.result("install_key", &fingerprint, &result);
+            }
             match result {
                 Ok((added, text)) => {
                     let _ = events.send(Event::KeyInstalled { connection: connection.clone(), fingerprint, added });
@@ -307,6 +311,7 @@ impl Engine {
             return;
         };
         let (events, reporter) = (self.events.clone(), self.reporter.clone());
+        let trail = self.trail(connection.clone());
         self.tasks.spawn("remove-key", Scope::Background, move |_| async move {
             let result = async {
                 let text = read_authorized(&runner).await?;
@@ -317,6 +322,9 @@ impl Engine {
                 Ok::<_, Message>((next, removed))
             }
             .await;
+            if !matches!(result, Ok((_, 0))) {
+                trail.result("remove_key", &fingerprint, &result);
+            }
             match result {
                 Ok((text, removed)) => {
                     if removed > 0 {

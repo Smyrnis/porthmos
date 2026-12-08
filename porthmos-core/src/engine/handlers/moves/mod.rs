@@ -165,6 +165,7 @@ impl Engine {
             return self.source_removal_failed(id, Message::new(i18n::text("moves.session_gone")));
         };
         self.work.source_removals.insert(id);
+        let trail = (direction == Direction::Download).then(|| self.trail_of(session_id));
         let internal = self.internal.clone();
         self.tasks.spawn("remove-source", Scope::Transfer(id), move |cancel| async move {
             let event = if cancel.load(Ordering::Relaxed) {
@@ -172,6 +173,9 @@ impl Engine {
             } else {
                 let outcome =
                     remove_copied_source(source.as_ref(), &source_path, destination.as_ref(), &destination_path).await;
+                if let Some(trail) = &trail {
+                    trail.result("delete_after_move", &source_path.to_string(), &outcome);
+                }
                 match outcome {
                     Ok(()) => TransferEvent::SourceRemoved { id },
                     Err(message) => TransferEvent::SourceRemovalFailed { id, message },

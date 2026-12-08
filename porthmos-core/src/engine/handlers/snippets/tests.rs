@@ -701,7 +701,9 @@ async fn snippet_run_goes_through_the_broker_not_the_runner_directly() {
     let events = seen(&pump(&mut t, |events| finals(events) == 1).await);
     assert_eq!(runner.commands(), ["echo 'a b' ; true"]);
     assert_eq!(finished(&events, "one").stdout, "out");
-    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 0 });
+    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 1 });
+    let log = std::fs::read_to_string(t.engine.host.paths.audit_file()).unwrap();
+    assert!(log.contains("\"action\":\"snippet\"") && log.contains("echo 'a b' ; true"), "{log}");
 
     let long = "z".repeat(100_000);
     run(&mut t, 2, &long, &["one"]);
@@ -716,7 +718,7 @@ async fn snippet_run_goes_through_the_broker_not_the_runner_directly() {
         other => panic!("{other:?}"),
     }
     assert_eq!(runner.commands().len(), 2);
-    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 0 });
+    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 3 });
 }
 
 #[test]

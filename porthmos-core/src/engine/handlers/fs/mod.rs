@@ -1,6 +1,7 @@
 use crate::i18n;
 use std::{sync::Arc, time::Duration};
 
+use porthmos_audit::Outcome;
 use porthmos_vfs::{FileSystem, ProtocolError, VfsPath};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -328,8 +329,13 @@ impl Engine {
         };
         let events = self.events.clone();
         let reporter = self.reporter.clone();
+        let trail = self.trail_at(location);
         self.tasks.spawn("create-dir", scope_for(location), move |_| async move {
-            match fs.create_dir(&path).await {
+            let created = fs.create_dir(&path).await;
+            if let Some(trail) = &trail {
+                trail.result("create_folder", &path.to_string(), &created);
+            }
+            match created {
                 Ok(()) => {
                     let _ = events.send(Event::LocationChanged { location });
                 }
@@ -355,13 +361,18 @@ impl Engine {
         };
         let events = self.events.clone();
         let reporter = self.reporter.clone();
+        let trail = self.trail_at(location);
         self.tasks.spawn("rename", scope_for(location), move |_| async move {
             if from != to && !differs_only_in_case(&from, &to) && fs.stat(&to).await.is_ok() {
                 let err = anyhow::anyhow!(i18n::text_with("folders.already_exists", &[("name", &quoted_name(&to))]));
                 send_failure(&reporter, failure_message(location, i18n::text("folders.unable_rename"), &err), &err);
                 return;
             }
-            match fs.rename(&from, &to).await {
+            let renamed = fs.rename(&from, &to).await;
+            if let Some(trail) = &trail {
+                trail.result("rename", &format!("{from} -> {to}"), &renamed);
+            }
+            match renamed {
                 Ok(()) => {
                     let _ = events.send(Event::LocationChanged { location });
                 }
@@ -378,9 +389,14 @@ impl Engine {
         };
         let events = self.events.clone();
         let reporter = self.reporter.clone();
+        let trail = self.trail_at(location);
         self.tasks.spawn("delete", scope_for(location), move |_| async move {
             for path in paths {
-                if let Err(err) = fs.delete(&path).await {
+                let deleted = fs.delete(&path).await;
+                if let Some(trail) = &trail {
+                    trail.result("delete", &path.to_string(), &deleted);
+                }
+                if let Err(err) = deleted {
                     send_failure(&reporter, failure_message(location, i18n::text("folders.unable_delete"), &err), &err);
                     return;
                 }
@@ -403,7 +419,9 @@ impl Engine {
         }
         let events = self.events.clone();
         let reporter = self.reporter.clone();
+        let trail = self.trail_at(location);
         self.tasks.spawn("set-permissions", scope_for(location), move |_| async move {
+            let named: Vec<String> = paths.iter().map(ToString::to_string).collect();
             let mut changed = false;
             let mut refused: Option<(VfsPath, ProtocolError)> = None;
             let paths = if recursive {
@@ -419,6 +437,15 @@ impl Engine {
                     Err(err) if refused.is_none() => refused = Some((path, err)),
                     Err(_) => {}
                 }
+            }
+            if let Some(trail) = &trail {
+                let how = if recursive { " recursively" } else { "" };
+                let summary = format!("{:o}{how} {}", mode & PERMISSION_BITS, named.join(" "));
+                trail.record(
+                    "set_permissions",
+                    if refused.is_none() { Outcome::Ok } else { Outcome::Failed },
+                    &summary,
+                );
             }
             if let Some((path, err)) = refused {
                 let context = i18n::text_with("permissions.unable", &[("name", &quoted_name(&path))]);

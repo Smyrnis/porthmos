@@ -530,6 +530,11 @@ impl Engine {
         let Some(location) = self.edit.sessions.get(&edit_id).map(|session| session.location) else {
             return;
         };
+        if let Some(trail) = self.trail_at(location) {
+            let remote =
+                self.edit.sessions.get(&edit_id).map(|session| session.remote_path.to_string()).unwrap_or_default();
+            trail.result("save_edit", &remote, &result);
+        }
         match result {
             Ok(name) => {
                 self.drop_edit(edit_id);

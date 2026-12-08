@@ -1,3 +1,5 @@
+use super::audit::OwnerTrail;
+use porthmos_audit::Outcome;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::Path,
@@ -130,10 +132,11 @@ struct Target {
     broker: Arc<Broker>,
     permits: Arc<Semaphore>,
     internal: UnboundedSender<Internal>,
+    trail: OwnerTrail,
 }
 
 async fn execute(target: Target, mut cancelled: oneshot::Receiver<()>) {
-    let Target { run, connection, command, runner, broker, permits, internal } = target;
+    let Target { run, connection, command, runner, broker, permits, internal, trail } = target;
     let notify = |outcome| {
         let _ = internal.send(Internal::SnippetRan { run, connection: connection.clone(), outcome });
     };
@@ -163,9 +166,11 @@ async fn execute(target: Target, mut cancelled: oneshot::Receiver<()>) {
         cancel: never,
     };
     let ran = tokio::select! {
-        _ = &mut cancelled => return,
+        _ = &mut cancelled => return trail.record("snippet", Outcome::Cancelled, &command),
         ran = broker.run(call) => ran,
     };
+    let succeeded = matches!(&ran, Ok(output) if output.status == Some(0));
+    trail.record("snippet", if succeeded { Outcome::Ok } else { Outcome::Failed }, &command);
     notify(judge(ran, &observed, started.elapsed()));
 }
 
@@ -339,6 +344,7 @@ impl Engine {
         let (cancel, cancelled) = oneshot::channel();
         self.snippet_run.live.insert((run, name.clone()), LiveTarget { session, _cancel: cancel });
         let target = Target {
+            trail: self.trail(name.clone()),
             run,
             connection: name,
             command: command.to_string(),

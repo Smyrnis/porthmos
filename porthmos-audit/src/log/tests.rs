@@ -262,3 +262,59 @@ fn the_file_is_not_world_readable() {
     AuditLog::open(&path, fixed_clock).unwrap().append(entry(0)).unwrap();
     assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
 }
+
+#[test]
+fn a_full_log_is_rotated_with_the_chain_carried_across_and_old_files_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = file_in(&dir);
+    let log = AuditLog::open_with_limit(&path, fixed_clock, 600).unwrap();
+
+    for number in 0..30 {
+        log.append(entry(number)).unwrap();
+    }
+
+    assert!(numbered(&path, 5).exists());
+    assert!(!numbered(&path, 6).exists());
+    for file in [path.clone(), numbered(&path, 1), numbered(&path, 5)] {
+        assert!(matches!(verify(&file).unwrap(), Verdict::Intact { .. }), "{file:?}");
+    }
+    let marker: crate::Record = serde_json::from_str(&lines_of(&path)[0]).unwrap();
+    let last: crate::Record = serde_json::from_str(lines_of(&numbered(&path, 1)).last().unwrap()).unwrap();
+    assert_eq!((marker.action.as_str(), marker.prev, marker.seq), ("rotate", last.hash, last.seq + 1));
+}
+
+#[test]
+fn reading_continues_into_older_files_newest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = file_in(&dir);
+    let log = AuditLog::open_with_limit(&path, fixed_clock, 600).unwrap();
+    for number in 0..6 {
+        log.append(entry(number)).unwrap();
+    }
+
+    let (records, verdict) = crate::read(&path, 100).unwrap();
+
+    let calls: Vec<&str> =
+        records.iter().filter(|record| record.action != "rotate").map(|record| record.summary.as_str()).collect();
+    assert_eq!(calls, ["call 5", "call 4", "call 3", "call 2", "call 1", "call 0"]);
+    assert!(matches!(verdict, Verdict::Intact { .. }), "{verdict:?}");
+    assert_eq!(crate::read(&path, 2).unwrap().0.len(), 2);
+}
+
+#[test]
+fn records_cut_from_the_end_of_an_older_file_are_noticed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = file_in(&dir);
+    let log = AuditLog::open_with_limit(&path, fixed_clock, 600).unwrap();
+    for number in 0..6 {
+        log.append(entry(number)).unwrap();
+    }
+    let older = numbered(&path, 1);
+    let mut lines = lines_of(&older);
+    lines.pop();
+    fs::write(&older, format!("{}\n", lines.join("\n"))).unwrap();
+
+    let (_, verdict) = crate::read(&path, 0).unwrap();
+
+    assert!(matches!(verdict, Verdict::Broken { .. }), "{verdict:?}");
+}

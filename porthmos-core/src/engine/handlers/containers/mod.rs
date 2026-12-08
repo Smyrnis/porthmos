@@ -262,8 +262,12 @@ impl Engine {
         let success = i18n::text_with(success_key, &[("name", &name)]);
         let reporter = self.reporter.clone();
         let internal = self.internal.clone();
+        let trail = self.trail_of(session);
+        let summary = command.clone();
         self.tasks.spawn("container-action", Scope::Background, move |_| async move {
-            let (severity, text) = match run_change_within(runner, command, ACTION_TIMEOUT).await {
+            let ran = run_change_within(runner, command, ACTION_TIMEOUT).await;
+            trail.command("container", &summary, &ran);
+            let (severity, text) = match ran {
                 Ok(output) if output.status == Some(0) => (Severity::Info, success),
                 Ok(output) => (Severity::Error, action_failure(&name, privilege, &output)),
                 Err(reason) => {

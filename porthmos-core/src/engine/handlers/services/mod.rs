@@ -221,8 +221,12 @@ impl Engine {
         let success = i18n::text_with(success_key, &[("name", &name)]);
         let reporter = self.reporter.clone();
         let internal = self.internal.clone();
+        let trail = self.trail_of(session);
+        let summary = command.clone();
         self.tasks.spawn("service-action", Scope::Background, move |_| async move {
-            let (severity, text) = match run_change(runner, command).await {
+            let ran = run_change(runner, command).await;
+            trail.command("service", &summary, &ran);
+            let (severity, text) = match ran {
                 Ok(output) if output.status == Some(0) => (Severity::Info, success),
                 Ok(output) => (Severity::Error, action_failure(&name, privilege, &output)),
                 Err(reason) => {

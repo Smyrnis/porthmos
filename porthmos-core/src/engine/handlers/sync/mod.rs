@@ -7,6 +7,7 @@ use std::{
     },
 };
 
+use porthmos_audit::Outcome;
 use porthmos_vfs::{ErrorKind, FileKind, FileSystem, ProtocolError, VfsPath};
 
 use super::super::{Engine, Event, Internal, PlanningScan, TransferEvent};
@@ -463,12 +464,18 @@ impl Engine {
     fn run_deletions(&mut self, pending: PendingDeletion) {
         let events = self.events.clone();
         let reporter = self.reporter.clone();
+        let trail = self.trail_at(pending.location);
         let scope = match pending.location {
             Location::Session(id) => Scope::Session(id),
             Location::Local => Scope::Background,
         };
         self.tasks.spawn("sync-delete", scope, move |_| async move {
             let report = delete_mirrored(&pending).await;
+            if let Some(trail) = &trail {
+                let outcome = if report.failure.is_none() { Outcome::Ok } else { Outcome::Failed };
+                let (files, folders, root) = (report.files, report.folders, &pending.target_root);
+                trail.record("sync_delete", outcome, &format!("{files} files and {folders} folders under {root}"));
+            }
             match &report.failure {
                 Some((path, err)) => {
                     let message = match pending.location {
