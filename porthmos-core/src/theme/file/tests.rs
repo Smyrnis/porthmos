@@ -55,7 +55,7 @@ fn the_roles_are_the_fields_of_the_scheme() {
         assert!(scheme.role_mut(name).is_some(), "{name}");
     }
     assert!(scheme.role_mut("nonsense").is_none());
-    assert_eq!(ColorScheme::ROLES.len(), 26);
+    assert_eq!(ColorScheme::ROLES.len(), 29);
 }
 
 #[test]

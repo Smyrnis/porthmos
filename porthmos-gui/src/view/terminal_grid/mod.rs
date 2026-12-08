@@ -106,7 +106,7 @@ pub fn row_backgrounds(cells: &[Cell], palette: &Palette) -> Vec<BackgroundSpan>
     let mut spans: Vec<BackgroundSpan> = Vec::new();
     for (index, cell) in cells.iter().enumerate() {
         let (_, background) = cell_colours(cell, palette);
-        if background == palette.bg {
+        if background == palette.terminal {
             continue;
         }
         let column = index as u16;
@@ -543,7 +543,7 @@ where
             Point::new(bounds.x + f32::from(column) * metrics.width, bounds.y + f32::from(row) * metrics.height)
         };
         renderer.with_layer(bounds, |renderer| {
-            renderer.fill_quad(quad(bounds), self.palette.bg);
+            renderer.fill_quad(quad(bounds), self.palette.terminal);
             let rows = self.snapshot.cells.chunks(columns).take(usize::from(self.snapshot.size.rows));
             for (row, cells) in rows.clone().enumerate() {
                 for span in row_backgrounds(cells, &self.palette) {

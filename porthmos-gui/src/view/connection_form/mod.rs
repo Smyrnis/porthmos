@@ -9,6 +9,7 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{EnvironmentTier, ServerColor};
 use porthmos_ui::SANS;
+use porthmos_ui::elevation::{Level, floating};
 
 use super::button::{Look, compact_button, hinted, text_button};
 use super::{bold_label, label, wrapped_label};
@@ -179,13 +180,8 @@ fn prompt_dialog<'a>(app: &App, prompt: &TestPrompt) -> Element<'a, Message> {
     let content =
         column![bold_label(prompt.secret, palette.fg_bright), label(prompt.heading(), palette.fg), field, buttons]
             .spacing(MD);
-    let surface = palette.surface;
-    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
-    let boxed = container(content).padding(LG).width(Length::Fixed(SMALL_WIDTH)).style(move |_| container::Style {
-        background: Some(iced::Background::Color(surface)),
-        border,
-        ..container::Style::default()
-    });
+    let frame = floating(Level::Modal, radius::CONTROL, palette);
+    let boxed = container(content).padding(LG).width(Length::Fixed(SMALL_WIDTH)).style(move |_| frame);
     let blocked = mouse_area(boxed).on_press(Message::ManagerIgnored);
     let backdrop = mouse_area(crate::view::scrim(palette)).on_press(Message::ManagerIgnored);
     let placed = container(blocked)
@@ -384,8 +380,7 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
     let window = app.window_size();
     let width = SMALL_WIDTH.min((window.width - 2.0 * MARGIN).max(0.0));
     let height = (window.height - DIALOG_CHROME).max(0.0);
-    let surface = palette.surface;
-    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
+    let frame = floating(Level::Modal, radius::CONTROL, palette);
     let scrolled = scrollable(body).style(crate::view::scroll::style(palette)).height(Length::Shrink);
     let content = column![
         bold_label(title, palette.fg_bright),
@@ -395,11 +390,7 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
         footer
     ]
     .spacing(MD);
-    let boxed = container(content).padding(LG).width(Length::Fixed(width)).style(move |_| container::Style {
-        background: Some(iced::Background::Color(surface)),
-        border,
-        ..container::Style::default()
-    });
+    let boxed = container(content).padding(LG).width(Length::Fixed(width)).style(move |_| frame);
     let blocked = mouse_area(boxed).on_press(Message::ManagerIgnored);
     let backdrop = mouse_area(crate::view::scrim(palette)).on_press(Message::ManagerIgnored);
     let placed = container(blocked)

@@ -3,6 +3,7 @@ use crate::view::spacing::{SM, TIGHT, XS, XXS};
 use iced::widget::{button, container, mouse_area, row, space, text_input, tooltip};
 use iced::{Background, Border, Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::elevation::{Level, floating};
 
 use super::button::{Look, flat, hinted, icon_button, tool_button, with_keys};
 use super::{bold_label, filled, label};
@@ -200,13 +201,8 @@ pub fn candidates(app: &App) -> Option<Element<'_, Message>> {
     if let Some(text) = more_text(more) {
         rows = rows.push(container(label(text, palette.fg_dim)).padding([0.0, SM]).height(Length::Fixed(ROW_HEIGHT)));
     }
-    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CHIP.into() };
-    let surface = palette.surface;
-    let boxed = container(rows).width(Length::Fixed(width)).padding(XXS).style(move |_| container::Style {
-        background: Some(Background::Color(surface)),
-        border,
-        ..container::Style::default()
-    });
+    let frame = floating(Level::Elevated, radius::CHIP, palette);
+    let boxed = container(rows).width(Length::Fixed(width)).padding(XXS).style(move |_| frame);
     let top = app.frame().workspace.y + TAB_HEIGHT + HAIRLINE + PATH_BAR_HEIGHT + HAIRLINE;
     let left = panel_left(app, edit.side) + CANDIDATE_INSET;
     Some(

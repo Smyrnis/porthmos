@@ -152,7 +152,7 @@ fn tab_button<'a>(entry: TabEntry, focused: bool, palette: &Palette) -> Element<
     let color = tab_title_color(entry.active, focused, palette);
     let title = fit(&entry.label, TITLE_CELLS);
     let text = if entry.active { bold_label(title, color) } else { label(title, color) };
-    let underline = if entry.active { edge_color(focused, palette) } else { palette.bg };
+    let underline = if entry.active { edge_color(focused, palette) } else { palette.terminal };
     let close = hinted(
         close_button(Message::TerminalTabClosed(entry.id), tr("Close terminal tab"), palette),
         tr("Close terminal tab"),
@@ -179,7 +179,7 @@ fn view_entry<'a>(title: String, active: bool, press: Message, palette: &Palette
     let color = tab_title_color(active, true, palette);
     let title = fit(&title, TITLE_CELLS);
     let text = if active { bold_label(title, color) } else { label(title, color) };
-    let underline = if active { palette.accent } else { palette.bg };
+    let underline = if active { palette.accent } else { palette.terminal };
     let tab = column![
         container(container(text).padding([0.0, MD])).height(Length::Fill).align_y(alignment::Vertical::Center),
         container(space()).width(Length::Fill).height(EDGE_WIDTH).style(filled(underline)),
@@ -377,7 +377,7 @@ pub fn view(app: &App) -> Option<Element<'_, Message>> {
         container(page)
             .width(Length::Fill)
             .height(Length::Fixed(drawer_height(app.window_size().height)))
-            .style(filled(palette.bg))
+            .style(filled(palette.terminal))
             .into(),
     )
 }

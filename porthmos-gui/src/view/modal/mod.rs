@@ -1,6 +1,7 @@
 use crate::view::spacing::{LG, MD, SM, SNUG, TIGHT};
 use porthmos_core::Caution;
 use porthmos_ui::SANS;
+use porthmos_ui::elevation::{Level, floating};
 mod conflict;
 mod edit_diff;
 mod health;
@@ -17,7 +18,7 @@ mod tunnel_form;
 
 use crate::view::radius;
 use iced::widget::{checkbox, column, container, row, stack, text, text_input};
-use iced::{Border, Element, Length, alignment};
+use iced::{Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, text_button};
@@ -492,14 +493,9 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         }
         _ => DIALOG_WIDTH,
     };
-    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
-    let surface = palette.surface;
+    let frame = floating(Level::Modal, radius::CONTROL, palette);
     let body = column![bold_label(title, palette.fg_bright), content, buttons].spacing(MD);
-    let boxed = container(body).padding(LG).width(Length::Fill).max_width(width).style(move |_| container::Style {
-        background: Some(iced::Background::Color(surface)),
-        border,
-        ..container::Style::default()
-    });
+    let boxed = container(body).padding(LG).width(Length::Fill).max_width(width).style(move |_| frame);
     let backdrop = crate::view::scrim(palette);
     let placed = container(boxed)
         .padding(LG)

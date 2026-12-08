@@ -42,7 +42,7 @@ mod transfer_queue;
 pub mod tunnel_list;
 
 use porthmos_ui::SANS_SEMIBOLD;
-use porthmos_ui::spacing;
+use porthmos_ui::{elevation, spacing};
 pub use porthmos_ui::{radius, text_fit};
 
 use iced::widget::text::Wrapping;
@@ -85,9 +85,8 @@ pub fn filled<'a>(color: Color) -> impl Fn(&iced::Theme) -> container::Style + '
 }
 
 pub fn floating<'a>(palette: &Palette) -> impl Fn(&iced::Theme) -> container::Style + 'a {
-    let border = iced::Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
-    let surface = palette.surface;
-    move |_| container::Style { background: Some(Background::Color(surface)), border, ..container::Style::default() }
+    let style = elevation::floating(elevation::Level::Elevated, radius::CONTROL, palette);
+    move |_| style
 }
 
 pub const SCRIM_ALPHA: f32 = 0.6;

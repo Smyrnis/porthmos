@@ -1,6 +1,7 @@
 use crate::view::radius;
 use crate::view::spacing::{LG, SM, SNUG, TIGHT, XS};
 use porthmos_ui::SANS;
+use porthmos_ui::elevation::{Level, floating};
 use std::time::Duration;
 
 use iced::widget::button::{self, Status};
@@ -188,15 +189,10 @@ pub fn tool_button<'a>(
 pub fn hinted<'a>(
     body: Element<'a, Message>, hint: String, position: tooltip::Position, palette: &Palette,
 ) -> Element<'a, Message> {
-    let surface = palette.surface;
-    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CHIP.into() };
-    let tip = container(text(hint).size(porthmos_ui::text::SMALL).color(palette.fg_bright)).padding([XS, SM]).style(
-        move |_| container::Style {
-            background: Some(Background::Color(surface)),
-            border,
-            ..container::Style::default()
-        },
-    );
+    let frame = floating(Level::Elevated, radius::CHIP, palette);
+    let tip = container(text(hint).size(porthmos_ui::text::SMALL).color(palette.fg_bright))
+        .padding([XS, SM])
+        .style(move |_| frame);
     tooltip(body, tip, position).delay(TOOLTIP_DELAY).into()
 }
 

@@ -1,8 +1,9 @@
 use crate::view::radius;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, svg};
-use iced::{Alignment, Border, Element, Length, Size, alignment, mouse};
+use iced::{Alignment, Element, Length, Size, alignment, mouse};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::elevation::{Level, floating};
 
 use super::button::{Look, text_button};
 use super::file_list::CELL_WIDTH;
@@ -155,17 +156,12 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Tool::Palette(state) => super::palette::body(app, state),
         Tool::Sync => super::sync::body(app, app.sync_view()),
     };
-    let surface = palette.surface;
-    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
+    let frame = floating(Level::Modal, radius::CONTROL, palette);
     let boxed = container(content)
         .padding(DIALOG_PADDING)
         .width(Length::Fixed(size.width))
         .height(Length::Fixed(size.height))
-        .style(move |_| container::Style {
-            background: Some(iced::Background::Color(surface)),
-            border,
-            ..container::Style::default()
-        });
+        .style(move |_| frame);
     let blocked = mouse_area(boxed).on_press(Message::ToolIgnored).interaction(mouse::Interaction::Idle);
     let backdrop =
         mouse_area(crate::view::scrim(palette)).on_press(Message::ToolIgnored).interaction(mouse::Interaction::Idle);

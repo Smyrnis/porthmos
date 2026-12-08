@@ -61,7 +61,7 @@ fn the_menu_is_a_raised_surface_with_a_strong_border_and_an_accent_free_selectio
 
     let menu = menu_face(&palette);
 
-    assert_eq!(menu.background, Background::Color(palette.surface));
+    assert_eq!(menu.background, Background::Color(palette.elevated));
     assert_eq!(menu.border.color, palette.line_strong);
     assert_eq!(menu.text_color, palette.fg);
     assert_eq!(menu.selected_text_color, palette.fg_focus);

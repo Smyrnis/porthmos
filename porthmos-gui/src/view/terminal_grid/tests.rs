@@ -100,7 +100,7 @@ fn inverse_swaps_the_foreground_and_background() {
     let runs = row_runs(first_row(&snapshot), &palette);
     let backgrounds = row_backgrounds(first_row(&snapshot), &palette);
 
-    assert_eq!(runs[0].color, palette.bg);
+    assert_eq!(runs[0].color, palette.terminal);
     assert_eq!(backgrounds[0].color, palette.fg);
 }
 
