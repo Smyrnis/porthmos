@@ -1,5 +1,6 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    path::Path,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -221,6 +222,56 @@ impl Engine {
         if self.snippets.remove(name).is_some() {
             self.save_snippets();
             self.publish_snippets();
+        }
+    }
+
+    pub(crate) fn import_snippets(&mut self, path: &Path) {
+        if self.refuse_protected_snippets() {
+            return;
+        }
+        let incoming = match snippets::read_import(path) {
+            Ok(incoming) => incoming,
+            Err(err) => {
+                let reason = format!("{err:#}");
+                self.report(Severity::Error, i18n::text_with("snippets.import_failed", &[("reason", &reason)]));
+                return;
+            }
+        };
+        let Ok(count) = self.snippets.import(incoming) else {
+            return;
+        };
+        if count.added > 0 {
+            self.save_snippets();
+            self.publish_snippets();
+        }
+        let values = [
+            ("added", count.added.to_string()),
+            ("taken", count.taken.to_string()),
+            ("invalid", count.invalid.to_string()),
+        ];
+        let values = values.each_ref().map(|(key, value)| (*key, value.as_str()));
+        self.report(Severity::Info, i18n::text_with("snippets.imported", &values));
+        if count.over_limit > 0 {
+            let max = snippets::MAX_SNIPPETS.to_string();
+            self.report(Severity::Error, i18n::text_with("snippets.full", &[("max", &max)]));
+        }
+    }
+
+    pub(crate) fn export_snippets(&self, path: &Path) {
+        if self.refuse_protected_snippets() {
+            return;
+        }
+        let file = path.display().to_string();
+        match snippets::export_to(path, &self.snippets) {
+            Ok(count) => {
+                let count = count.to_string();
+                let values = [("count", count.as_str()), ("path", file.as_str())];
+                self.report(Severity::Info, i18n::text_with("snippets.exported", &values));
+            }
+            Err(err) => {
+                let reason = format!("{err:#}");
+                self.report(Severity::Error, i18n::text_with("snippets.export_failed", &[("reason", &reason)]));
+            }
         }
     }
 

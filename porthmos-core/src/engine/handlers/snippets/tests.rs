@@ -727,3 +727,60 @@ fn the_named_limits_are_the_documented_ones() {
     assert_eq!(snippets::EXEC_PROTOCOLS, ["sftp", "scp"]);
     assert!(snippets::runs_commands("scp") && !snippets::runs_commands("ftp") && !snippets::runs_commands("s3"));
 }
+
+#[tokio::test]
+async fn export_then_import_brings_the_snippets_back() {
+    let mut source = test_engine();
+    let mut full = snip("df", "df -h");
+    full.folder = "disk".into();
+    full.tags = vec!["ops".into()];
+    full.defaults.insert("path".into(), "/".into());
+    source.engine.handle_command(Command::SaveSnippet { original: None, snippet: Box::new(full.clone()) });
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("out.toml");
+    source.engine.handle_command(Command::ExportSnippets { path: path.clone() });
+
+    let mut target = test_engine();
+    target.engine.handle_command(Command::ImportSnippets { path });
+
+    assert_eq!(target.engine.snippets.get("df"), Some(&full));
+    let (loaded, _) = snippets::load(&target.engine.host.paths).unwrap();
+    assert_eq!(loaded.get("df"), Some(&full));
+}
+
+#[tokio::test]
+async fn import_keeps_existing_snippets_and_skips_bad_ones() {
+    let mut t = test_engine();
+    t.engine.handle_command(Command::SaveSnippet { original: None, snippet: Box::new(snip("df", "df -h")) });
+    t.drain();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("in.toml");
+    let text = "[[snippet]]\nname = \"df\"\ncommand = \"rm -rf /\"\n[[snippet]]\nname = \"bad\"\n[[snippet]]\nname = \"up\"\ncommand = \"uptime\"\n";
+    std::fs::write(&path, text).unwrap();
+
+    t.engine.handle_command(Command::ImportSnippets { path });
+
+    assert_eq!(t.engine.snippets.get("df").unwrap().command, "df -h");
+    assert_eq!(t.engine.snippets.get("up").unwrap().command, "uptime");
+    assert_eq!(t.engine.snippets.iter().count(), 2);
+    let (severity, notice) = t.first_notice().expect("a summary");
+    assert_eq!(severity, Severity::Info);
+    assert!(notice.contains("1 added, 1 already there, 1 not valid"), "{notice}");
+}
+
+#[tokio::test]
+async fn import_of_an_unreadable_file_changes_nothing() {
+    let mut t = test_engine();
+    let folder = tempfile::tempdir().unwrap();
+    let broken = folder.path().join("broken.toml");
+    std::fs::write(&broken, "not toml [").unwrap();
+    let empty = folder.path().join("empty.toml");
+    std::fs::write(&empty, "").unwrap();
+
+    for path in [broken, empty, folder.path().to_path_buf(), folder.path().join("missing")] {
+        t.engine.handle_command(Command::ImportSnippets { path });
+        let (severity, _) = t.first_notice().expect("an error");
+        assert_eq!(severity, Severity::Error);
+    }
+    assert_eq!(t.engine.snippets.iter().count(), 0);
+}

@@ -71,6 +71,8 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::NewTunnel, |_| true),
     (Action::ShowSnippets, |_| true),
     (Action::NewSnippet, |_| true),
+    (Action::ImportSnippets, |_| true),
+    (Action::ExportSnippets, |app| !app.snippets().rows.is_empty()),
     (Action::ShowKeys, |_| true),
     (Action::GenerateKey, |_| true),
     (Action::ImportKey, |_| true),

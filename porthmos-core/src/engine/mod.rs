@@ -537,6 +537,8 @@ impl Engine {
             }
             Command::SaveSnippet { original, snippet } => self.save_snippet(original, *snippet),
             Command::DeleteSnippet { name } => self.delete_snippet(&name),
+            Command::ImportSnippets { path } => self.import_snippets(&path),
+            Command::ExportSnippets { path } => self.export_snippets(&path),
             Command::RunSnippet { run, command, connections } => self.run_snippet(run, command, connections),
             Command::CancelSnippetRun { run, connection } => self.cancel_snippet_run(run, connection),
             Command::RunTool { call, actor, connection, tool, arguments } => {

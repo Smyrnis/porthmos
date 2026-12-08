@@ -226,6 +226,8 @@ pub enum Command {
     RemoveAuthorizedKey { connection: String, fingerprint: String },
     SaveSnippet { original: Option<String>, snippet: Box<Snippet> },
     DeleteSnippet { name: String },
+    ImportSnippets { path: PathBuf },
+    ExportSnippets { path: PathBuf },
     RunSnippet { run: RunId, command: String, connections: Vec<String> },
     CancelSnippetRun { run: RunId, connection: Option<String> },
     RunTool { call: RunId, actor: ToolActor, connection: String, tool: String, arguments: ToolArguments },

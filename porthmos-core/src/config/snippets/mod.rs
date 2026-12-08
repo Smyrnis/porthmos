@@ -15,6 +15,7 @@ pub const MAX_DESCRIPTION_CHARS: usize = 500;
 pub const MAX_TAGS: usize = 20;
 pub const MAX_TAG_CHARS: usize = 40;
 pub const MAX_DEFAULT_BYTES: usize = 1024;
+pub const MAX_IMPORT_BYTES: u64 = 8 * 1024 * 1024;
 pub const EXEC_PROTOCOLS: [&str; 2] = ["sftp", "scp"];
 
 pub fn runs_commands(protocol: &str) -> bool {
@@ -59,6 +60,14 @@ pub enum SnippetsError {
     Duplicate,
     Full,
     Protected,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Imported {
+    pub added: usize,
+    pub taken: usize,
+    pub invalid: usize,
+    pub over_limit: usize,
 }
 
 fn hidden(character: char) -> bool {
@@ -155,6 +164,22 @@ impl Snippets {
         Ok(())
     }
 
+    pub fn import(&mut self, incoming: Vec<Snippet>) -> Result<Imported, SnippetsError> {
+        if self.protected {
+            return Err(SnippetsError::Protected);
+        }
+        let mut count = Imported::default();
+        for snippet in incoming {
+            match self.upsert(None, snippet) {
+                Ok(()) => count.added += 1,
+                Err(SnippetsError::Duplicate) => count.taken += 1,
+                Err(SnippetsError::Full) => count.over_limit += 1,
+                Err(SnippetsError::Invalid(_) | SnippetsError::Protected) => count.invalid += 1,
+            }
+        }
+        Ok(count)
+    }
+
     pub fn remove(&mut self, name: &str) -> Option<Snippet> {
         let position = self.items.iter().position(|snippet| snippet.name == name)?;
         Some(self.items.remove(position))
@@ -223,6 +248,22 @@ fn load_from(path: &Path) -> Result<(Snippets, Vec<super::StartupWarning>)> {
             }
         },
     )
+}
+
+pub fn read_import(path: &Path) -> Result<Vec<Snippet>> {
+    let metadata = std::fs::metadata(path)?;
+    anyhow::ensure!(metadata.is_file(), "not a file");
+    anyhow::ensure!(metadata.len() <= MAX_IMPORT_BYTES, "the file is larger than 8 MiB");
+    let text = std::fs::read_to_string(path)?;
+    let file = toml::from_str::<SnippetsFile>(&text).map_err(|err| anyhow::anyhow!(toml_problem(&text, &err)))?;
+    anyhow::ensure!(!file.snippet.is_empty(), "there are no snippets in it");
+    Ok(file.snippet)
+}
+
+pub fn export_to(path: &Path, snippets: &Snippets) -> Result<usize> {
+    let file = SnippetsFile { snippet: snippets.items.clone() };
+    write_atomic(path, toml::to_string_pretty(&file)?.as_bytes(), 0o600)?;
+    Ok(file.snippet.len())
 }
 
 pub fn save_to(path: &Path, snippets: &Snippets) -> Result<()> {

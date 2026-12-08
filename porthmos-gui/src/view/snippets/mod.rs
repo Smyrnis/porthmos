@@ -8,6 +8,7 @@ use super::button::{Look, compact_button, flat, text_button};
 use super::text_fit::fit;
 use super::{bold_label, hairline_across, label};
 use crate::app::{App, Message};
+use crate::shortcuts::Action;
 use crate::snippets_view::{RunPhase, RunSummary, RunView, TargetRow};
 use crate::theme::Palette;
 use crate::view::spacing::{MD, SM, XS};
@@ -240,7 +241,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .width(Length::Fill);
     let new =
         text_button(&tr("New snippet\u{2026}"), Some(Message::SnippetFormRequested(None)), Look::Primary, palette);
-    let top = container(row![search, new].spacing(SM).align_y(Alignment::Center)).padding([SM, MD]).width(Length::Fill);
+    let import = Message::ActionRequested(Action::ImportSnippets);
+    let import = text_button(&tr("Import\u{2026}"), Some(import), Look::Normal, palette);
+    let export = (!state.rows.is_empty()).then_some(Message::ActionRequested(Action::ExportSnippets));
+    let export = text_button(&tr("Export\u{2026}"), export, Look::Normal, palette);
+    let bar = row![search, import, export, new].spacing(SM).align_y(Alignment::Center);
+    let top = container(bar).padding([SM, MD]).width(Length::Fill);
     let mut page = column![top, container(list(app, palette)).height(Length::FillPortion(LIST_PORTION))];
     if let Some(run) = &state.run {
         page = page.push(container(result_panel(run, palette)).height(Length::FillPortion(RESULT_PORTION)));

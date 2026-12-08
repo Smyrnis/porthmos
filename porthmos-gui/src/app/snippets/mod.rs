@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use iced::Task;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Command, ConnectionState, RunId, SessionId, Severity, Snippet, SnippetOutcome};
@@ -8,6 +10,18 @@ use crate::modal::Modal;
 use crate::snippet_form::{DraftChange, SnippetDraft};
 use crate::snippets_view::{RunDialog, RunView, SnippetsState, TargetInfo, TargetMode};
 use crate::workspace::Workspace;
+
+const EXPORT_NAME: &str = "porthmos-snippets.toml";
+
+async fn pick_import_file() -> Option<PathBuf> {
+    let dialog = rfd::AsyncFileDialog::new().add_filter("TOML", &["toml"]).add_filter("All files", &["*"]);
+    dialog.pick_file().await.map(|handle| handle.path().to_path_buf())
+}
+
+async fn pick_export_file() -> Option<PathBuf> {
+    let dialog = rfd::AsyncFileDialog::new().set_file_name(EXPORT_NAME);
+    dialog.save_file().await.map(|handle| handle.path().to_path_buf())
+}
 
 #[derive(Default)]
 pub(in crate::app) struct SnippetFeed {
@@ -31,6 +45,31 @@ impl App {
 
     pub(in crate::app) fn show_snippets(&mut self) {
         self.show_view(Workspace::Snippets);
+    }
+
+    pub(in crate::app) fn snippet_import_requested(&mut self) -> Task<Message> {
+        self.show_snippets();
+        Task::perform(pick_import_file(), Message::SnippetImportPicked)
+    }
+
+    pub(in crate::app) fn snippet_export_requested(&mut self) -> Task<Message> {
+        self.show_snippets();
+        if self.snippet_feed.state.rows.is_empty() {
+            return Task::none();
+        }
+        Task::perform(pick_export_file(), Message::SnippetExportPicked)
+    }
+
+    pub(in crate::app) fn snippet_import_picked(&mut self, path: Option<PathBuf>) {
+        if let Some(path) = path {
+            self.core.send(Command::ImportSnippets { path });
+        }
+    }
+
+    pub(in crate::app) fn snippet_export_picked(&mut self, path: Option<PathBuf>) {
+        if let Some(path) = path {
+            self.core.send(Command::ExportSnippets { path });
+        }
     }
 
     pub(in crate::app) fn snippet_form_requested(&mut self, original: Option<String>) {

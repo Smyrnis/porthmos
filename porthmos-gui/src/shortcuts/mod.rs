@@ -56,6 +56,8 @@ pub enum Action {
     NewTunnel,
     ShowSnippets,
     NewSnippet,
+    ImportSnippets,
+    ExportSnippets,
     ShowKeys,
     GenerateKey,
     ImportKey,
@@ -80,7 +82,7 @@ pub enum Action {
     Quit,
 }
 
-const NAMES: [(Action, &str); 74] = [
+const NAMES: [(Action, &str); 76] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -133,6 +135,8 @@ const NAMES: [(Action, &str); 74] = [
     (Action::NewTunnel, "new_tunnel"),
     (Action::ShowSnippets, "show_snippets"),
     (Action::NewSnippet, "new_snippet"),
+    (Action::ImportSnippets, "import_snippets"),
+    (Action::ExportSnippets, "export_snippets"),
     (Action::ShowKeys, "show_keys"),
     (Action::GenerateKey, "generate_key"),
     (Action::ImportKey, "import_key"),
@@ -292,6 +296,8 @@ impl Action {
             Action::NewTunnel => tr("New tunnel\u{2026}"),
             Action::ShowSnippets => tr("Show snippets"),
             Action::NewSnippet => tr("New snippet\u{2026}"),
+            Action::ImportSnippets => tr("Import snippets\u{2026}"),
+            Action::ExportSnippets => tr("Export snippets\u{2026}"),
             Action::ShowKeys => tr("Show SSH keys"),
             Action::GenerateKey => tr("Generate SSH key\u{2026}"),
             Action::ImportKey => tr("Import SSH key\u{2026}"),
