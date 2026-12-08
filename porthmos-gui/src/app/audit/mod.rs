@@ -1,13 +1,29 @@
-use porthmos_core::{AuditRecord, AuditStatus, Command};
+use porthmos_core::{AuditActor, AuditRecord, AuditStatus, Command};
 
 use super::App;
 use crate::workspace::Workspace;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuditSide {
+    You,
+    Agent,
+}
+
+impl AuditSide {
+    pub fn did(self, actor: &AuditActor) -> bool {
+        match self {
+            AuditSide::You => matches!(actor, AuditActor::User),
+            AuditSide::Agent => matches!(actor, AuditActor::Agent(_)),
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct AuditState {
     pub status: Option<AuditStatus>,
     pub records: Vec<AuditRecord>,
     pub connection: Option<String>,
+    pub actor: Option<AuditSide>,
     pub loading: bool,
 }
 
@@ -22,7 +38,11 @@ impl AuditState {
 
     pub fn shown(&self) -> impl Iterator<Item = &AuditRecord> {
         let chosen = self.connection.as_deref();
-        self.records.iter().filter(move |record| chosen.is_none_or(|name| record.connection == name))
+        let actor = self.actor;
+        self.records
+            .iter()
+            .filter(move |record| chosen.is_none_or(|name| record.connection == name))
+            .filter(move |record| actor.is_none_or(|side| side.did(&record.actor)))
     }
 }
 
@@ -43,6 +63,10 @@ impl App {
 
     pub(in crate::app) fn choose_audit_connection(&mut self, connection: Option<String>) {
         self.audit_state.connection = connection;
+    }
+
+    pub(in crate::app) fn choose_audit_actor(&mut self, actor: Option<AuditSide>) {
+        self.audit_state.actor = actor;
     }
 
     pub(in crate::app) fn audit_arrived(&mut self, records: Vec<AuditRecord>, status: AuditStatus) {

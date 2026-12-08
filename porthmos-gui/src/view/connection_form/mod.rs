@@ -1,11 +1,15 @@
 use crate::view::radius;
-use iced::widget::{checkbox, column, container, mouse_area, pick_list, row, scrollable, space, stack, text_input};
-use iced::{Alignment, Border, Element, Font, Length, alignment};
-use porthmos_core::EnvironmentTier;
+use iced::widget::button::{self, Status};
+use iced::widget::{
+    button as button_widget, checkbox, column, container, mouse_area, pick_list, row, scrollable, space, stack,
+    text_input, tooltip,
+};
+use iced::{Alignment, Background, Border, Color, Element, Font, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_core::{EnvironmentTier, ServerColor};
 
-use super::button::{Look, compact_button, text_button};
+use super::button::{Look, compact_button, hinted, text_button};
 use super::{bold_label, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::connections::form::{
@@ -15,9 +19,11 @@ use crate::connections::form::{
 use crate::connections::trial::{TestPrompt, TestState, describe};
 use crate::connections::{LabelsState, MissingChoice, Screen};
 use crate::dialogs::Typed;
-use crate::theme::Palette;
+use crate::theme::{Palette, server_color};
 use crate::view::spacing::SM;
 
+const SWATCH: f32 = 20.0;
+const CHOSEN_EDGE: f32 = 1.5;
 const SMALL_WIDTH: f32 = 440.0;
 const MARGIN: f32 = 16.0;
 const LABEL_WIDTH: f32 = 130.0;
@@ -204,16 +210,44 @@ fn environment_line<'a>(selected: &str, palette: &Palette) -> Element<'a, Messag
         .into()
 }
 
+pub fn swatch_face(color: Color, chosen: bool, palette: &Palette, status: Status) -> button::Style {
+    let hovered = matches!(status, Status::Hovered | Status::Pressed);
+    let (edge, width) = match (chosen, hovered) {
+        (true, _) => (palette.accent, CHOSEN_EDGE),
+        (false, true) => (palette.fg_muted, 1.0),
+        (false, false) => (palette.line_strong, 1.0),
+    };
+    button::Style {
+        background: Some(Background::Color(color)),
+        border: Border { color: edge, width, radius: radius::CHIP.into() },
+        ..button::Style::default()
+    }
+}
+
+fn swatch<'a>(choice: Choice, color: ServerColor, chosen: bool, palette: &Palette) -> Element<'a, Message> {
+    let (look, face) = (*palette, server_color(color, palette));
+    let pick = button_widget(space())
+        .width(Length::Fixed(SWATCH))
+        .height(Length::Fixed(SWATCH))
+        .on_press(Message::LabelsColorChosen(choice.value))
+        .style(move |_, status| swatch_face(face, chosen, &look, status));
+    hinted(pick.into(), choice.label, tooltip::Position::Top, palette)
+}
+
 fn color_line<'a>(selected: &str, palette: &Palette) -> Element<'a, Message> {
-    let picker = pick_list(color_choices(), Some(color_choice(selected)), |choice: Choice| {
-        Message::LabelsColorChosen(choice.value)
-    })
-    .text_size(13.0)
-    .padding([6.0, 8.0])
-    .style(crate::view::dropdown::style(palette))
-    .menu_style(crate::view::dropdown::menu_style(palette))
-    .width(Length::Fill);
-    row![label(tr("Colour"), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), picker]
+    let current = color_choice(selected);
+    let mut swatches = row![].spacing(SM).align_y(Alignment::Center);
+    for choice in color_choices() {
+        let chosen = choice == current;
+        swatches = swatches.push(match ServerColor::parse(&choice.value) {
+            Some(color) => swatch(choice, color, chosen, palette),
+            None => {
+                let look = if chosen { Look::Chosen } else { Look::Normal };
+                text_button(&choice.label, Some(Message::LabelsColorChosen(choice.value)), look, palette)
+            }
+        });
+    }
+    row![label(tr("Colour"), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), swatches]
         .align_y(Alignment::Center)
         .spacing(SM)
         .into()

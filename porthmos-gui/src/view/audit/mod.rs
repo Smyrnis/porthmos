@@ -8,11 +8,16 @@ use porthmos_core::{AuditActor, AuditOutcome, AuditRecord, AuditStatus};
 use super::button::{Look, hinted, text_button};
 use super::text_fit::fit;
 use super::{bold_label, hairline_across, label, wrapped_label};
-use crate::app::{App, Message};
+use crate::app::{App, AuditSide, Message};
 use crate::theme::Palette;
 use crate::view::spacing::{MD, SM, XS};
 
-const HEAD_CELLS: usize = 90;
+const ACTION_CELLS: usize = 40;
+const TIME_WIDTH: f32 = 130.0;
+const ACTOR_WIDTH: f32 = 70.0;
+const CONNECTION_WIDTH: f32 = 180.0;
+const CONNECTION_CELLS: usize = 24;
+const ACTOR_FILTER_WIDTH: f32 = 120.0;
 const SUMMARY_CELLS: usize = 100;
 const FILTER_WIDTH: f32 = 220.0;
 
@@ -67,21 +72,43 @@ pub fn outcome_color(outcome: AuditOutcome, palette: &Palette) -> Color {
     }
 }
 
-pub fn head_text(record: &AuditRecord) -> String {
-    let when = record.time.with_timezone(&Local).format("%Y-%m-%d %H:%M:%S").to_string();
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Actor(Option<AuditSide>);
+
+impl std::fmt::Display for Actor {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&match self.0 {
+            Some(AuditSide::You) => tr("You"),
+            Some(AuditSide::Agent) => tr("Agent"),
+            None => tr("Everyone"),
+        })
+    }
+}
+
+pub fn columns(record: &AuditRecord) -> [String; 4] {
+    let when = record.time.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string();
     let who = match &record.actor {
         AuditActor::User => tr("You"),
         AuditActor::System => "Porthmos".to_string(),
         AuditActor::Agent(_) => tr("Agent"),
     };
-    let parts = [when, who, record.connection.clone(), record.environment.clone(), record.action.clone()];
-    parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
+    let place = [record.connection.as_str(), record.environment.as_str()];
+    let place = place.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
+    [when, who, place, record.action.clone()]
+}
+
+fn cell<'a>(text: String, width: Length, color: Color) -> Element<'a, Message> {
+    let shown = label(text, color).wrapping(iced::widget::text::Wrapping::None);
+    container(shown).width(width).clip(true).into()
 }
 
 fn entry<'a>(record: &AuditRecord, palette: &Palette) -> Element<'a, Message> {
+    let [when, who, place, action] = columns(record);
     let head = row![
-        label(fit(&head_text(record), HEAD_CELLS), palette.fg),
-        space().width(Length::Fill),
+        cell(when, Length::Fixed(TIME_WIDTH), palette.fg_muted),
+        cell(who, Length::Fixed(ACTOR_WIDTH), palette.fg),
+        cell(fit(&place, CONNECTION_CELLS), Length::Fixed(CONNECTION_WIDTH), palette.fg),
+        cell(fit(&action, ACTION_CELLS), Length::Fill, palette.fg_bright),
         label(outcome_text(record.outcome), outcome_color(record.outcome, palette)),
     ]
     .spacing(SM);
@@ -108,10 +135,17 @@ pub fn view(app: &App) -> Element<'_, Message> {
     .width(Length::Fixed(FILTER_WIDTH))
     .style(crate::view::dropdown::style(palette))
     .menu_style(crate::view::dropdown::menu_style(palette));
+    let actors = [None, Some(AuditSide::You), Some(AuditSide::Agent)].map(Actor);
+    let actor = pick_list(actors, Some(Actor(state.actor)), |chosen: Actor| Message::AuditActorChosen(chosen.0))
+        .text_size(13.0)
+        .width(Length::Fixed(ACTOR_FILTER_WIDTH))
+        .style(crate::view::dropdown::style(palette))
+        .menu_style(crate::view::dropdown::menu_style(palette));
     let refresh = (!state.loading).then_some(Message::AuditRefreshPressed);
-    let bar = row![filter, space().width(Length::Fill), text_button(&tr("Refresh"), refresh, Look::Normal, palette)]
-        .spacing(SM)
-        .align_y(Alignment::Center);
+    let bar =
+        row![filter, actor, space().width(Length::Fill), text_button(&tr("Refresh"), refresh, Look::Normal, palette)]
+            .spacing(SM)
+            .align_y(Alignment::Center);
     let mut top = column![bar].spacing(SM);
     if let Some(status) = &state.status {
         top = top.push(wrapped_label(status_text(status), status_color(status, palette)));

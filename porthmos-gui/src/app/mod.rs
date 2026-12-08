@@ -171,6 +171,7 @@ pub enum Message {
     AgentNewChatPressed,
     AuditRefreshPressed,
     AuditConnectionChosen(Option<String>),
+    AuditActorChosen(Option<AuditSide>),
     AgentSavedPressed,
     AgentSavedChosen(String),
     AgentSavedDeletePressed(String),
@@ -1893,6 +1894,7 @@ impl App {
             Message::SnippetSearchChanged(text) => self.snippet_feed.state.search = text,
             Message::AuditRefreshPressed => self.read_audit(),
             Message::AuditConnectionChosen(connection) => self.choose_audit_connection(connection),
+            Message::AuditActorChosen(actor) => self.choose_audit_actor(actor),
             Message::SnippetFormRequested(original) => self.snippet_form_requested(original),
             Message::SnippetDraftChanged(change) => self.snippet_draft_changed(change),
             Message::SnippetRunRequested(name) => self.snippet_run_requested(&name),
@@ -3018,6 +3020,9 @@ impl App {
 mod agent;
 pub use agent::{PanelModel, SavedList};
 mod audit;
+pub use audit::AuditSide;
+#[cfg(test)]
+pub(crate) use audit::AuditState;
 mod compare;
 mod connections;
 mod containers;

@@ -1693,6 +1693,7 @@ mark:
   size_differs: "διαφορετικό μέγεθος"
   kind_differs: "αρχείο έναντι φακέλου"
 label:
+  Everyone: "Όλοι"
   Saved_conversations: "Αποθηκευμένες συνομιλίες"
   Privacy: "Απόρρητο"
   Policies: "Πολιτικές"

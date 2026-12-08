@@ -1693,6 +1693,7 @@ mark:
   size_differs: "size differs"
   kind_differs: "file vs folder"
 label:
+  Everyone: "Everyone"
   Saved_conversations: "Saved conversations"
   Privacy: "Privacy"
   Policies: "Policies"
