@@ -9,7 +9,7 @@ use crate::geometry::TAB_HEIGHT;
 use crate::icons::{self, Icon};
 use crate::menus::{MoreItem, MoreState, more_items};
 use crate::shortcuts::Shortcuts;
-use crate::theme::Palette;
+use crate::theme::{Palette, server_color};
 
 const TAB_INSET: f32 = 3.0;
 const MORE_MENU_WIDTH: f32 = 260.0;
@@ -40,7 +40,9 @@ pub fn strip(app: &App) -> Element<'_, Message> {
     let local_color = if local_active { palette.fg_bright } else { palette.fg_muted };
     let mut tabs = row![container(label(tr("Local"), local_color)).padding([6.0, 14.0])].align_y(Alignment::Center);
     for (index, tab) in app.sessions().names().into_iter().enumerate() {
-        let tier = app.manager().entries().iter().find(|entry| entry.name == tab.name).and_then(|entry| entry.tier());
+        let entry = app.manager().entries().iter().find(|entry| entry.name == tab.name);
+        let tier = entry.and_then(|entry| entry.tier());
+        let mark = entry.and_then(|entry| entry.server_color());
         let (title, color) = match (tab.healthy, tab.active) {
             (false, _) => (format!("! {}", tab.name), palette.err),
             (true, true) => (tab.name, palette.fg_bright),
@@ -51,6 +53,9 @@ pub fn strip(app: &App) -> Element<'_, Message> {
             .spacing(2)
             .height(Length::Fill)
             .align_y(Alignment::Center);
+        if let Some(mark) = mark {
+            body = body.push(label("\u{25cf}", server_color(mark, palette.light)));
+        }
         if let Some(tier) = tier {
             body = body.push(super::environment::badge(tier, palette));
         }

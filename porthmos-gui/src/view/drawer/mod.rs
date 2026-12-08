@@ -1,8 +1,8 @@
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, text_input};
 use iced::{Color, Element, Length, alignment, mouse};
-use porthmos_core::TerminalId;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_core::{EnvironmentTier, TerminalId};
 
 use super::button::{compact_button, hinted};
 use super::terminal_grid::terminal_grid;
@@ -12,10 +12,10 @@ use crate::app::{App, Message};
 use crate::drawer::layout::{Direction, Layout};
 use crate::drawer::links::Link;
 use crate::drawer::search::search_status;
-use crate::drawer::{Drawer, DrawerView, TerminalPane, TerminalTab};
-use crate::geometry::{DRAWER_HEADER_HEIGHT, drawer_height};
+use crate::drawer::{Drawer, DrawerView, ServerMark, TerminalPane, TerminalTab};
+use crate::geometry::{DRAWER_HEADER_HEIGHT, ROW_HEIGHT, drawer_height};
 use crate::shortcuts::Action;
-use crate::theme::Palette;
+use crate::theme::{Palette, server_color};
 use crate::view::spacing::{MD, SM};
 
 const EDGE_WIDTH: f32 = 2.0;
@@ -27,6 +27,10 @@ const SEARCH_WIDTH: f32 = 320.0;
 const SEARCH_HEIGHT: f32 = 32.0;
 const SEARCH_INPUT_WIDTH: f32 = 160.0;
 const SEARCH_STATUS_CELLS: usize = 12;
+
+const BANNER_TINT: f32 = 0.14;
+const BANNER_EDGE: f32 = 2.0;
+const BANNER_NAME_CELLS: usize = 40;
 
 pub fn tab_title(title: &str) -> String {
     if title.is_empty() { tr("Terminal") } else { title.to_string() }
@@ -255,6 +259,32 @@ pub fn pane_has_focus(drawer: &Drawer, tab: &TerminalTab, id: TerminalId) -> boo
     drawer.open && drawer.focused && tab.focus == id
 }
 
+pub fn banner_face(production: bool, palette: &Palette) -> Color {
+    if production { palette.warn.scale_alpha(BANNER_TINT) } else { palette.surface }
+}
+
+fn banner<'a>(mark: ServerMark, palette: &Palette) -> Element<'a, Message> {
+    let color = mark.color.map(|color| server_color(color, palette.light));
+    let mut line = row![].spacing(SM).align_y(alignment::Vertical::Center);
+    if let Some(color) = color {
+        line = line.push(label("\u{25cf}", color));
+    }
+    line = line.push(label(fit(&mark.name, BANNER_NAME_CELLS), palette.fg_bright));
+    if mark.production {
+        line = line.push(super::environment::badge(EnvironmentTier::Prod, palette));
+    }
+    let face = banner_face(mark.production, palette);
+    let text = container(line)
+        .padding([0.0, SM])
+        .width(Length::Fill)
+        .height(ROW_HEIGHT)
+        .align_y(alignment::Vertical::Center)
+        .clip(true)
+        .style(filled(face));
+    let edge = color.unwrap_or(palette.warn);
+    column![text, container(space()).width(Length::Fill).height(BANNER_EDGE).style(filled(edge))].into()
+}
+
 fn layout_view<'a>(app: &'a App, tab: &'a TerminalTab, layout: &'a Layout, count: usize) -> Element<'a, Message> {
     let drawer = app.drawer();
     let palette = app.palette();
@@ -276,6 +306,10 @@ fn layout_view<'a>(app: &'a App, tab: &'a TerminalTab, layout: &'a Layout, count
                 .link(pane.hover.as_ref().map_or_else(Vec::new, |link| link.segments.clone()))
                 .into(),
                 None => container(space()).into(),
+            };
+            let body: Element<Message> = match app.server_mark(pane.source) {
+                Some(mark) => column![banner(mark, palette), body].into(),
+                None => body,
             };
             let width = ring_width(count);
             if width == 0.0 {

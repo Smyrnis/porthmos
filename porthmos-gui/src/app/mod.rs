@@ -159,6 +159,7 @@ pub enum Message {
     LabelsGroupTyped(String),
     LabelsTagsTyped(String),
     LabelsEnvironmentChosen(String),
+    LabelsColorChosen(String),
     AgentToggled,
     AgentComposer(iced::widget::text_editor::Action),
     AgentComposerKey(KeyPress),
@@ -1722,6 +1723,7 @@ impl App {
             | Message::LabelsGroupTyped(_)
             | Message::LabelsTagsTyped(_)
             | Message::LabelsEnvironmentChosen(_)
+            | Message::LabelsColorChosen(_)
             | Message::LabelsForgetToggled(_)
             | Message::LabelsLocalModelOnlyToggled(_)
             | Message::LabelsSavePressed
@@ -2384,7 +2386,7 @@ impl App {
             }
             (true, Modal::ConfirmDisconnect { session, .. }) => self.core.send(Command::Disconnect { session }),
             (true, Modal::OpenLink { target }) => self.open_link(target),
-            (true, Modal::ConfirmPaste { terminal, text }) => self.write_paste(terminal, text),
+            (true, Modal::ConfirmPaste { terminal, text, .. }) => self.write_paste(terminal, text),
             (true, Modal::SyncOptions { session, direction, by, subfolders, mirror, .. }) => {
                 self.start_sync(session, SyncOptions { direction, by, subfolders, mirror })
             }
@@ -2572,7 +2574,7 @@ impl App {
                     | Modal::EditQuestion { .. }
                     | Modal::EditWaiting { .. }
                     | Modal::SyncOptions { .. }
-                    | Modal::ConfirmPaste { .. }
+                    | Modal::ConfirmPaste { production: None, .. }
                     | Modal::ConfirmRestartTunnel { .. }
             );
             let enter_declines = modal.is_risky_to_accept();

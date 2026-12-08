@@ -84,6 +84,7 @@ fn seed(t: &TestEngine, name: &str, environment: Option<&str>, local_model_only:
             group: None,
             tags: Vec::new(),
             in_keyring: Vec::new(),
+            color: None,
         },
     )
     .unwrap();

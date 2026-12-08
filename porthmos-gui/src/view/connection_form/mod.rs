@@ -8,11 +8,14 @@ use porthmos_core::i18n::label as tr;
 use super::button::{Look, compact_button, text_button};
 use super::{bold_label, label, wrapped_label};
 use crate::app::{App, Message};
-use crate::connections::form::{Choice, FieldKind, FieldView, FormState, environment_choice, environment_choices};
+use crate::connections::form::{
+    Choice, FieldKind, FieldView, FormState, color_choice, color_choices, environment_choice, environment_choices,
+};
 use crate::connections::trial::{TestPrompt, TestState, describe};
 use crate::connections::{LabelsState, MissingChoice, Screen};
 use crate::dialogs::Typed;
 use crate::theme::Palette;
+use crate::view::spacing::SM;
 
 const SMALL_WIDTH: f32 = 440.0;
 const MARGIN: f32 = 16.0;
@@ -200,6 +203,21 @@ fn environment_line<'a>(selected: &str, palette: &Palette) -> Element<'a, Messag
         .into()
 }
 
+fn color_line<'a>(selected: &str, palette: &Palette) -> Element<'a, Message> {
+    let picker = pick_list(color_choices(), Some(color_choice(selected)), |choice: Choice| {
+        Message::LabelsColorChosen(choice.value)
+    })
+    .text_size(13.0)
+    .padding([6.0, 8.0])
+    .style(crate::view::dropdown::style(palette))
+    .menu_style(crate::view::dropdown::menu_style(palette))
+    .width(Length::Fill);
+    row![label(tr("Colour"), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), picker]
+        .align_y(Alignment::Center)
+        .spacing(SM)
+        .into()
+}
+
 pub(super) fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element<'a, Message>, Element<'a, Message>) {
     let palette = app.palette();
     let line = |name: &str, value: &str, message: fn(String) -> Message, id: &str| -> Element<'a, Message> {
@@ -225,6 +243,7 @@ pub(super) fn labels_body<'a>(app: &'a App, labels: &'a LabelsState) -> (Element
             .text_size(13.0)
             .on_toggle(Message::LabelsLocalModelOnlyToggled)
             .style(crate::view::checkbox::style(palette)),
+        color_line(&labels.color, palette),
     ]
     .spacing(8);
     if labels.saved_password {

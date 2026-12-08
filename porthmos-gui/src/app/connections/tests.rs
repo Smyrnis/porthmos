@@ -28,6 +28,7 @@ pub(super) fn profile(name: &str, source: ConnectionSource) -> ConnectionEntry {
         saved_password: false,
         in_keyring: Vec::new(),
         source,
+        color: None,
     }
 }
 

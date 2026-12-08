@@ -3,7 +3,11 @@ use std::collections::BTreeMap;
 use porthmos_vfs::Target;
 use serde::{Deserialize, Serialize};
 
-use super::{PASSWORD_MARKER, environment::EnvironmentTier, labels::Labels};
+use super::{
+    PASSWORD_MARKER,
+    environment::{EnvironmentTier, ServerColor},
+    labels::Labels,
+};
 
 pub const DEFAULT_PROTOCOL: &str = "sftp";
 
@@ -36,6 +40,8 @@ pub struct ConnectionProfile {
     pub environment: Option<String>,
     #[serde(default, skip_serializing_if = "super::environment::is_false")]
     pub local_model_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     #[serde(flatten)]
     pub options: BTreeMap<String, String>,
 }
@@ -58,6 +64,8 @@ struct StoredProfile {
     environment: Option<String>,
     #[serde(default, deserialize_with = "super::environment::lenient_flag")]
     local_model_only: bool,
+    #[serde(default, deserialize_with = "super::environment::lenient_text")]
+    color: Option<String>,
     #[serde(flatten)]
     options: BTreeMap<String, String>,
 }
@@ -76,6 +84,7 @@ impl From<StoredProfile> for ConnectionProfile {
             in_keyring: stored.in_keyring,
             environment: stored.environment,
             local_model_only: stored.local_model_only,
+            color: stored.color,
             options: stored.options,
         }
     }
@@ -94,6 +103,7 @@ impl std::fmt::Debug for ConnectionProfile {
             .field("in_keyring", &self.in_keyring)
             .field("environment", &self.environment)
             .field("local_model_only", &self.local_model_only)
+            .field("color", &self.color)
             .field("options", &self.options.keys().collect::<Vec<_>>())
             .finish()
     }
@@ -128,6 +138,7 @@ pub struct ConnectionEntry {
     pub in_keyring: Vec<String>,
     pub environment: Option<String>,
     pub local_model_only: bool,
+    pub color: Option<String>,
     pub source: ConnectionSource,
 }
 
@@ -147,6 +158,7 @@ impl std::fmt::Debug for ConnectionEntry {
             .field("in_keyring", &self.in_keyring)
             .field("environment", &self.environment)
             .field("local_model_only", &self.local_model_only)
+            .field("color", &self.color)
             .field("source", &self.source)
             .finish()
     }
@@ -172,6 +184,7 @@ impl ConnectionEntry {
             in_keyring: profile.in_keyring,
             environment: profile.environment,
             local_model_only: profile.local_model_only,
+            color: profile.color,
             source: ConnectionSource::Profile,
         }
     }
@@ -191,6 +204,7 @@ impl ConnectionEntry {
             in_keyring: Vec::new(),
             environment: None,
             local_model_only: false,
+            color: None,
             source: ConnectionSource::SshConfig,
         }
     }
@@ -210,12 +224,17 @@ impl ConnectionEntry {
             in_keyring: Vec::new(),
             environment: labels.environment,
             local_model_only: labels.local_model_only,
+            color: labels.color,
             source,
         }
     }
 
     pub fn tier(&self) -> Option<EnvironmentTier> {
         self.environment.as_deref().and_then(EnvironmentTier::parse)
+    }
+
+    pub fn server_color(&self) -> Option<ServerColor> {
+        self.color.as_deref().and_then(ServerColor::parse)
     }
 
     pub fn option(&self, key: &str) -> Option<&str> {

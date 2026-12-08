@@ -31,7 +31,8 @@ fn labels_are_empty_without_group_and_tags() {
             local_model_only: false,
             group: Some("a".into()),
             tags: Vec::new(),
-            in_keyring: Vec::new()
+            in_keyring: Vec::new(),
+            color: None,
         }
         .is_empty()
     );
@@ -45,7 +46,8 @@ fn labels_with_only_a_marker_are_not_empty() {
             local_model_only: false,
             group: None,
             tags: Vec::new(),
-            in_keyring: vec!["password".into()]
+            in_keyring: vec!["password".into()],
+            color: None,
         }
         .is_empty()
     );
@@ -59,6 +61,7 @@ fn label_markers_are_omitted_when_empty() {
         group: Some("A".into()),
         tags: Vec::new(),
         in_keyring: Vec::new(),
+        color: None,
     })
     .unwrap();
     assert!(!written.contains("in_keyring"), "{written}");
@@ -86,4 +89,14 @@ fn a_non_bool_value_reads_as_true() {
     }
     assert!(!toml::from_str::<Labels>("local_model_only = false\n").unwrap().local_model_only);
     assert!(!toml::from_str::<Labels>("group = \"A\"\n").unwrap().local_model_only);
+}
+
+#[test]
+fn a_colour_alone_is_a_label_worth_keeping_and_is_read_leniently() {
+    let labels = Labels { color: Some("blue".to_string()), ..Labels::default() };
+
+    assert!(!labels.is_empty());
+    assert_eq!(crate::profiles::ServerColor::parse(" Blue "), Some(crate::profiles::ServerColor::Blue));
+    assert_eq!(crate::profiles::ServerColor::parse("chartreuse"), None);
+    assert_eq!(toml::from_str::<Labels>("color = 5").unwrap().color, None);
 }

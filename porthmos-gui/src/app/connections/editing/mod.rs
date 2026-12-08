@@ -139,6 +139,7 @@ impl App {
             return;
         };
         let local_model_only = labels.local_model_only;
+        let color = labels.color.clone();
         let (name, group, tags, environment, forget) = (
             labels.name.clone(),
             labels.group.clone(),
@@ -147,7 +148,14 @@ impl App {
             labels.forget_password,
         );
         self.reveal = Some(name.clone());
-        self.core.send(Command::SaveSshLabels { name: name.clone(), group, tags, environment, local_model_only });
+        self.core.send(Command::SaveSshLabels {
+            name: name.clone(),
+            group,
+            tags,
+            environment,
+            local_model_only,
+            color,
+        });
         if forget {
             self.core.send(Command::ForgetSshPassword { alias: name });
         }
@@ -235,6 +243,11 @@ impl App {
             Message::LabelsEnvironmentChosen(environment) => {
                 if let Some(labels) = self.labels_mut() {
                     labels.environment = environment;
+                }
+            }
+            Message::LabelsColorChosen(color) => {
+                if let Some(labels) = self.labels_mut() {
+                    labels.color = color;
                 }
             }
             Message::LabelsLocalModelOnlyToggled(on) => {

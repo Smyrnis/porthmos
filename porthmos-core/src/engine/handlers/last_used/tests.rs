@@ -203,6 +203,7 @@ fn profile(name: &str) -> ConnectionProfile {
         group: None,
         tags: Vec::new(),
         in_keyring: Vec::new(),
+        color: None,
     }
 }
 
@@ -297,6 +298,7 @@ fn group_only() -> Labels {
         group: Some("A".to_string()),
         tags: Vec::new(),
         in_keyring: Vec::new(),
+        color: None,
     }
 }
 

@@ -70,7 +70,7 @@ pub use paths::{ConfigMigration, Paths};
 pub use porthmos_agent::{AgentEvent, Approval, FailureKind, FinishReason, ReleasedText, ToolOutcome};
 pub use porthmos_audit::{Actor as AuditActor, Outcome as AuditOutcome, Record as AuditRecord};
 pub use porthmos_broker::CommandRules;
-pub use porthmos_broker::{Caution, Mode as AgentMode};
+pub use porthmos_broker::{Caution, Mode as AgentMode, caution};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
 pub use porthmos_keys::name_problem as key_name_problem;
 pub use porthmos_keys::{
@@ -104,7 +104,7 @@ pub use porthmos_vfs::{
     Metadata, OptionField, OptionKind, PortField, Protocol, ProtocolError, Question, SearchEvent, SearchQuery,
     ShellInvocation, ShellSize, ShellStream, Target, VfsPath, glob_match,
 };
-pub use profiles::EnvironmentTier;
+pub use profiles::{EnvironmentTier, ServerColor};
 pub use protocol_info::ProtocolInfo;
 pub use reopen::offer_summary;
 pub use size_text::size_text;

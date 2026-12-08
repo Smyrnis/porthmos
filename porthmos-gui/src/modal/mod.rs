@@ -84,6 +84,7 @@ pub enum Modal {
     ConfirmPaste {
         terminal: porthmos_core::TerminalId,
         text: String,
+        production: Option<(String, porthmos_core::Caution)>,
     },
     ConfirmDelete {
         side: PanelSide,
@@ -220,6 +221,7 @@ impl Modal {
                 | Modal::ConfirmClearHistory
                 | Modal::ConfirmDisconnect { .. }
                 | Modal::OpenLink { .. }
+                | Modal::ConfirmPaste { production: Some(_), .. }
                 | Modal::ConfirmQuit { .. }
                 | Modal::ConfirmDeleteTunnel { .. }
                 | Modal::ConfirmDeleteSnippet { .. }

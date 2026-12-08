@@ -16,6 +16,8 @@ pub struct Labels {
         deserialize_with = "super::environment::lenient_flag"
     )]
     pub local_model_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::environment::lenient_text")]
+    pub color: Option<String>,
 }
 
 impl Labels {
@@ -25,6 +27,7 @@ impl Labels {
             && self.in_keyring.is_empty()
             && self.environment.is_none()
             && !self.local_model_only
+            && self.color.is_none()
     }
 }
 

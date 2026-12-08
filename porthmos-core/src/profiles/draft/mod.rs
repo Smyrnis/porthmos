@@ -37,6 +37,7 @@ pub struct ProfileDraft {
     pub group: String,
     pub tags: String,
     pub environment: String,
+    pub color: String,
     pub local_model_only: bool,
     pub options: BTreeMap<String, String>,
     pub secret_options: BTreeMap<String, SecretEdit>,
@@ -55,6 +56,7 @@ impl fmt::Debug for ProfileDraft {
             .field("group", &self.group)
             .field("tags", &self.tags)
             .field("environment", &self.environment)
+            .field("color", &self.color)
             .field("local_model_only", &self.local_model_only)
             .field("options", &self.options.keys().collect::<Vec<_>>())
             .field("secret_options", &self.secret_options)
@@ -107,6 +109,11 @@ pub(crate) fn environment_word(text: &str) -> Result<Option<String>, DraftProble
     EnvironmentTier::parse(text)
         .map(|tier| Some(tier.as_str().to_string()))
         .ok_or_else(|| DraftProblem::new("environment", i18n::text("draft.environment")))
+}
+
+pub(crate) fn color_word(text: &str) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_string())
 }
 
 fn has_marker(original: Option<&ConnectionEntry>, marker: &str) -> bool {
@@ -208,6 +215,7 @@ impl ProfileDraft {
         Ok(ConnectionProfile {
             environment,
             local_model_only: self.local_model_only,
+            color: color_word(&self.color),
             name: name.to_string(),
             protocol: self.protocol.clone(),
             host: host.to_string(),

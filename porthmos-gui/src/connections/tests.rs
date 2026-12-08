@@ -21,6 +21,7 @@ fn entry(name: &str, group: Option<&str>, tags: &[&str]) -> ConnectionEntry {
         saved_password: false,
         in_keyring: Vec::new(),
         source: ConnectionSource::Profile,
+        color: None,
     }
 }
 

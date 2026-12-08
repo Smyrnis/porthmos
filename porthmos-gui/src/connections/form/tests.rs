@@ -46,6 +46,7 @@ fn entry(protocol: &str) -> ConnectionEntry {
         saved_password: true,
         in_keyring: vec!["password".to_string()],
         source: ConnectionSource::Profile,
+        color: None,
     }
 }
 

@@ -3,7 +3,7 @@ use std::time::Duration;
 use iced::keyboard::{Key, Modifiers, key::Named};
 use porthmos_core::{Command, Entry, Event, Handover, Location, Severity, ShellSize, VfsPath};
 use porthmos_term::{MouseButton, Side, TerminalEvent, ViewPoint};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::app::Message;
 use crate::drawer::layout::{Direction, Layout, Toward};
@@ -3165,4 +3165,79 @@ async fn tab_chords_leave_an_exited_terminal_alone_while_connections_is_shown() 
     tab_chord(&mut harness, Key::Character("w".into()));
 
     assert_eq!(tab_ids(&harness), vec![first, second]);
+}
+
+fn labelled(harness: &mut Harness, environment: Option<&str>, color: Option<&str>) {
+    let entry = porthmos_core::profiles::ConnectionEntry {
+        name: "alpha".to_string(),
+        protocol: "sftp".to_string(),
+        host: "alpha.example.com".to_string(),
+        port: 22,
+        username: "me".to_string(),
+        password: None,
+        options: Default::default(),
+        group: None,
+        tags: Vec::new(),
+        saved_password: false,
+        in_keyring: Vec::new(),
+        environment: environment.map(str::to_string),
+        local_model_only: false,
+        color: color.map(str::to_string),
+        source: porthmos_core::profiles::ConnectionSource::Profile,
+    };
+    harness.feed(Event::Profiles(vec![entry]));
+}
+
+#[tokio::test]
+async fn a_server_is_marked_only_when_it_is_production_or_has_a_colour() {
+    for (environment, color, marked) in
+        [(None, None, false), (Some("staging"), None, false), (Some("prod"), None, true), (None, Some("blue"), true)]
+    {
+        let mut harness = Harness::new();
+        labelled(&mut harness, environment, color);
+        opened_and_ready(&mut harness).await;
+
+        let mark = harness.app.server_mark(TerminalSource::Remote(3));
+
+        assert_eq!(mark.is_some(), marked, "{environment:?} {color:?}");
+        assert_eq!(harness.app.server_mark(TerminalSource::Local), None);
+    }
+}
+
+#[tokio::test]
+async fn a_destructive_paste_on_production_asks_even_in_bracketed_mode_and_enter_cancels() {
+    let mut harness = Harness::new();
+    labelled(&mut harness, Some("prod"), None);
+    let (id, mut end) = opened_and_ready(&mut harness).await;
+    let session = harness.app.drawer().pane(id).and_then(|pane| pane.session.clone()).unwrap();
+    end.to_client.write_all(b"\x1b[?2004h").await.unwrap();
+    while !session.with_terminal(|terminal| terminal.modes().bracketed_paste) {
+        tokio::task::yield_now().await;
+    }
+
+    paste_text(&mut harness, id, "rm -rf /var/lib/app\n");
+    assert!(matches!(
+        harness.app.modal(),
+        Some(crate::modal::Modal::ConfirmPaste { production: Some((server, _)), .. }) if server == "alpha"
+    ));
+    press_key(&mut harness, Key::Named(Named::Enter), Modifiers::empty());
+
+    assert!(harness.app.modal().is_none());
+    expect_silence(&mut end).await;
+}
+
+#[tokio::test]
+async fn harmless_pastes_and_pastes_off_production_are_not_held_back() {
+    for (environment, text) in [(Some("prod"), "ls\npwd\n"), (Some("prod"), "rm -rf x"), (Some("dev"), "rm -rf x\n")] {
+        let mut harness = Harness::new();
+        labelled(&mut harness, environment, None);
+        let (id, _end) = opened_and_ready(&mut harness).await;
+
+        paste_text(&mut harness, id, text);
+
+        assert!(
+            !matches!(harness.app.modal(), Some(crate::modal::Modal::ConfirmPaste { production: Some(_), .. })),
+            "{environment:?} {text:?}"
+        );
+    }
 }

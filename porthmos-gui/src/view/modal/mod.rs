@@ -1,3 +1,4 @@
+use porthmos_core::Caution;
 mod conflict;
 mod edit_diff;
 mod health;
@@ -264,6 +265,11 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             body_text(tr("Clear the whole transfer history?"), palette),
             cautious_buttons(&tr("Clear"), &tr("Cancel"), palette),
         ),
+        Modal::ConfirmPaste { text, production: Some((server, why)), .. } => (
+            tr("Paste on a Production server?"),
+            body_text(production_paste_question(server, *why, text), palette),
+            cautious_buttons(&tr("Paste"), &tr("Cancel"), palette),
+        ),
         Modal::ConfirmPaste { text, .. } => (
             tr("Paste several lines?"),
             body_text(
@@ -494,6 +500,22 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         .align_x(alignment::Horizontal::Center)
         .align_y(vertical_place(app.modal()));
     Some(stack![backdrop, placed].into())
+}
+
+pub fn production_paste_question(server: &str, why: Caution, text: &str) -> String {
+    let why = porthmos_core::i18n::text(match why {
+        Caution::Removes => "gui.terminal.paste_why.removes",
+        Caution::Disk => "gui.terminal.paste_why.disk",
+        Caution::Power => "gui.terminal.paste_why.power",
+        Caution::Lockout => "gui.terminal.paste_why.lockout",
+        Caution::Wide => "gui.terminal.paste_why.wide",
+        Caution::Unreadable => "gui.terminal.paste_why.unreadable",
+    });
+    let preview = crate::drawer::paste::paste_preview(text);
+    porthmos_core::i18n::text_with(
+        "gui.terminal.production_paste",
+        &[("server", server), ("why", &why), ("preview", &preview)],
+    )
 }
 
 #[cfg(test)]

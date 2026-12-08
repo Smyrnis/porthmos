@@ -37,6 +37,13 @@ pub enum TerminalSource {
     Local,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerMark {
+    pub name: String,
+    pub production: bool,
+    pub color: Option<porthmos_core::ServerColor>,
+}
+
 #[derive(Clone)]
 pub struct SharedSession(Arc<TerminalSession>);
 

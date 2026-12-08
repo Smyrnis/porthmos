@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use porthmos_core::profiles::{ConnectionEntry, ProfileDraft, SecretEdit};
-use porthmos_core::{ConnectionForm, OptionField, OptionKind, ProtocolInfo};
+use porthmos_core::{ConnectionForm, OptionField, OptionKind, ProtocolInfo, ServerColor};
 
 use super::trial::{TestPrompt, TestState};
 use crate::dialogs::Typed;
@@ -12,6 +12,7 @@ use crate::dialogs::Typed;
 const UNAVAILABLE_PORT: u16 = 22;
 const PASSWORD: &str = "password";
 const ENVIRONMENT: &str = "environment";
+const COLOR: &str = "color";
 const LOCAL_MODEL_ONLY: &str = "local_model_only";
 const COMMON_KEYS: [&str; 11] = [
     "protocol",
@@ -42,6 +43,30 @@ pub fn environment_choices() -> Vec<Choice> {
 
 pub fn environment_choice(value: &str) -> Choice {
     let choices = environment_choices();
+    choices.iter().find(|choice| choice.value == value).cloned().unwrap_or_else(|| choices[0].clone())
+}
+
+pub fn color_choices() -> Vec<Choice> {
+    let named = ServerColor::ALL.into_iter().map(|color| {
+        let label = match color {
+            ServerColor::Red => "Red",
+            ServerColor::Orange => "Orange",
+            ServerColor::Yellow => "Yellow",
+            ServerColor::Green => "Green",
+            ServerColor::Blue => "Blue",
+            ServerColor::Purple => "Purple",
+        };
+        (color.as_str(), label)
+    });
+    [("", "None")]
+        .into_iter()
+        .chain(named)
+        .map(|(value, label)| Choice { value: value.to_string(), label: tr(label) })
+        .collect()
+}
+
+pub fn color_choice(value: &str) -> Choice {
+    let choices = color_choices();
     choices.iter().find(|choice| choice.value == value).cloned().unwrap_or_else(|| choices[0].clone())
 }
 
@@ -135,6 +160,7 @@ impl FormState {
                 values.insert("group".to_string(), entry.group.clone().unwrap_or_default());
                 values.insert("tags".to_string(), entry.tags.join(", "));
                 values.insert(ENVIRONMENT.to_string(), saved_environment(entry));
+                values.insert(COLOR.to_string(), entry.color.clone().unwrap_or_default());
                 values.insert(LOCAL_MODEL_ONLY.to_string(), entry.local_model_only.to_string());
                 values.insert("host".to_string(), entry.host.clone());
                 values.insert("port".to_string(), entry.port.to_string());
@@ -323,6 +349,16 @@ impl FormState {
         }
     }
 
+    fn color_view(&self) -> FieldView {
+        let selected = color_choice(self.values.get(COLOR).map_or("", String::as_str));
+        FieldView {
+            key: COLOR.to_string(),
+            label: "Colour".to_string(),
+            required: false,
+            kind: FieldKind::Choice { choices: color_choices(), selected },
+        }
+    }
+
     pub fn fields(&self) -> Vec<FieldView> {
         let form = self.form();
         let choices = self.protocol_choices();
@@ -344,6 +380,7 @@ impl FormState {
                 required: false,
                 kind: FieldKind::Toggle(self.flag()),
             },
+            self.color_view(),
             self.text_view("host", form.host.label, form.host.required),
             self.text_view("port", form.port.label, false),
             self.text_view("username", form.username.label, form.username.required),
@@ -406,6 +443,7 @@ impl FormState {
             group: text("group"),
             tags: text("tags"),
             environment: text(ENVIRONMENT),
+            color: text(COLOR),
             local_model_only: self.flag(),
             ..ProfileDraft::default()
         };

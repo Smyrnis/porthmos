@@ -42,6 +42,36 @@ impl fmt::Display for EnvironmentTier {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ServerColor {
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
+}
+
+impl ServerColor {
+    pub const ALL: [Self; 6] = [Self::Red, Self::Orange, Self::Yellow, Self::Green, Self::Blue, Self::Purple];
+
+    pub fn parse(text: &str) -> Option<ServerColor> {
+        let text = text.trim().to_lowercase();
+        Self::ALL.into_iter().find(|color| color.as_str() == text)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ServerColor::Red => "red",
+            ServerColor::Orange => "orange",
+            ServerColor::Yellow => "yellow",
+            ServerColor::Green => "green",
+            ServerColor::Blue => "blue",
+            ServerColor::Purple => "purple",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Written {

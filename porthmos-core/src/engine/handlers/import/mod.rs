@@ -131,6 +131,7 @@ impl Engine {
         Ok(ConnectionProfile {
             environment: None,
             local_model_only: false,
+            color: None,
             name: candidate.name.clone(),
             protocol: candidate.protocol.clone(),
             host: candidate.host.clone(),

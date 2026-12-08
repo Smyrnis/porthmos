@@ -12,6 +12,7 @@ fn entry(name: &str, group: Option<&str>, tags: &[&str]) -> ConnectionEntry {
             group: group.map(str::to_string),
             tags: tags.iter().map(|tag| tag.to_string()).collect(),
             in_keyring: Vec::new(),
+            color: None,
         },
         ConnectionSource::MissingSshHost,
     );

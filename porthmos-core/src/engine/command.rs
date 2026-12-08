@@ -149,139 +149,499 @@ pub enum Location {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
-    Connect { profile: String },
+    Connect {
+        profile: String,
+    },
     ReopenConnections,
-    ActiveConnection { session: Option<SessionId> },
-    SetReopenMode { mode: ReopenMode },
-    SetReconnect { enabled: bool },
-    Disconnect { session: SessionId },
-    TestConnection { test_id: u64, original: Option<String>, draft: Box<ProfileDraft> },
+    ActiveConnection {
+        session: Option<SessionId>,
+    },
+    SetReopenMode {
+        mode: ReopenMode,
+    },
+    SetReconnect {
+        enabled: bool,
+    },
+    Disconnect {
+        session: SessionId,
+    },
+    TestConnection {
+        test_id: u64,
+        original: Option<String>,
+        draft: Box<ProfileDraft>,
+    },
     CancelTest,
-    Answer { request_id: RequestId, answer: Option<Answer>, save: bool },
-    PrepareShell { session: SessionId, directory: Option<VfsPath> },
-    PrepareLocalShell { directory: VfsPath },
-    OpenTerminal { id: TerminalId, session: SessionId, size: ShellSize },
-    OpenContainerShell { id: TerminalId, session: SessionId, container: ContainerRef, size: ShellSize },
-    RememberPanel { kind: PanelKind, settings: PanelSettings },
-    RememberOpenGroups { groups: Vec<String> },
-    List { location: Location, path: Option<VfsPath> },
-    Reveal { location: Location, path: VfsPath },
-    Navigate { location: Location, from: VfsPath, to: VfsPath },
-    GoToPath { location: Location, from: VfsPath, text: String },
-    CompletePath { location: Location, from: VfsPath, text: String },
-    CreateDir { location: Location, path: VfsPath },
-    Rename { location: Location, from: VfsPath, to: VfsPath },
-    Delete { location: Location, paths: Vec<VfsPath> },
-    SetPermissions { location: Location, paths: Vec<VfsPath>, mode: u32, recursive: bool },
-    CountContents { request_id: RequestId, location: Location, folders: Vec<VfsPath> },
+    Answer {
+        request_id: RequestId,
+        answer: Option<Answer>,
+        save: bool,
+    },
+    PrepareShell {
+        session: SessionId,
+        directory: Option<VfsPath>,
+    },
+    PrepareLocalShell {
+        directory: VfsPath,
+    },
+    OpenTerminal {
+        id: TerminalId,
+        session: SessionId,
+        size: ShellSize,
+    },
+    OpenContainerShell {
+        id: TerminalId,
+        session: SessionId,
+        container: ContainerRef,
+        size: ShellSize,
+    },
+    RememberPanel {
+        kind: PanelKind,
+        settings: PanelSettings,
+    },
+    RememberOpenGroups {
+        groups: Vec<String>,
+    },
+    List {
+        location: Location,
+        path: Option<VfsPath>,
+    },
+    Reveal {
+        location: Location,
+        path: VfsPath,
+    },
+    Navigate {
+        location: Location,
+        from: VfsPath,
+        to: VfsPath,
+    },
+    GoToPath {
+        location: Location,
+        from: VfsPath,
+        text: String,
+    },
+    CompletePath {
+        location: Location,
+        from: VfsPath,
+        text: String,
+    },
+    CreateDir {
+        location: Location,
+        path: VfsPath,
+    },
+    Rename {
+        location: Location,
+        from: VfsPath,
+        to: VfsPath,
+    },
+    Delete {
+        location: Location,
+        paths: Vec<VfsPath>,
+    },
+    SetPermissions {
+        location: Location,
+        paths: Vec<VfsPath>,
+        mode: u32,
+        recursive: bool,
+    },
+    CountContents {
+        request_id: RequestId,
+        location: Location,
+        folders: Vec<VfsPath>,
+    },
     CancelCount,
-    Measure { request_id: RequestId, location: Location, paths: Vec<VfsPath> },
-    Checksum { request_id: RequestId, location: Location, paths: Vec<VfsPath> },
-    CancelProperties { request_id: RequestId },
-    Copy { from: Location, entries: Vec<Entry>, to: Location, dest_dir: VfsPath },
-    Move { from: Location, entries: Vec<Entry>, to: Location, dest_dir: VfsPath },
-    ResolveConflicts { batch_id: u64, answers: Option<Vec<Resolution>> },
+    Measure {
+        request_id: RequestId,
+        location: Location,
+        paths: Vec<VfsPath>,
+    },
+    Checksum {
+        request_id: RequestId,
+        location: Location,
+        paths: Vec<VfsPath>,
+    },
+    CancelProperties {
+        request_id: RequestId,
+    },
+    Copy {
+        from: Location,
+        entries: Vec<Entry>,
+        to: Location,
+        dest_dir: VfsPath,
+    },
+    Move {
+        from: Location,
+        entries: Vec<Entry>,
+        to: Location,
+        dest_dir: VfsPath,
+    },
+    ResolveConflicts {
+        batch_id: u64,
+        answers: Option<Vec<Resolution>>,
+    },
     CancelAllTransfers,
-    SetSpeedLimit { bytes_per_second: Option<u64> },
-    CancelRow { kind: RowKind },
-    PauseRow { kind: RowKind },
-    ResumeRow { kind: RowKind },
-    ReorderRow { kind: RowKind, earlier: bool },
-    RetryRow { kind: RowKind },
+    SetSpeedLimit {
+        bytes_per_second: Option<u64>,
+    },
+    CancelRow {
+        kind: RowKind,
+    },
+    PauseRow {
+        kind: RowKind,
+    },
+    ResumeRow {
+        kind: RowKind,
+    },
+    ReorderRow {
+        kind: RowKind,
+        earlier: bool,
+    },
+    RetryRow {
+        kind: RowKind,
+    },
     ClearFinished,
-    Search { request_id: RequestId, location: Location, root: VfsPath, pattern: String },
+    Search {
+        request_id: RequestId,
+        location: Location,
+        root: VfsPath,
+        pattern: String,
+    },
     CancelSearch,
     ListProfiles,
     VerifyAudit,
     ReadAudit,
-    SetCommandRules { rules: porthmos_broker::CommandRules },
-    SaveProfile { original: Option<String>, draft: Box<ProfileDraft> },
-    DeleteProfile { name: String },
-    SaveSshLabels { name: String, group: String, tags: String, environment: String, local_model_only: bool },
-    MoveSshLabels { from: String, to: String },
-    ForgetSshLabels { name: String },
-    RememberSaveChoice { save: bool },
-    ForgetSshPassword { alias: String },
-    AddBookmark { label: String, location: Location, path: VfsPath },
-    RemoveBookmark { index: usize },
+    SetCommandRules {
+        rules: porthmos_broker::CommandRules,
+    },
+    SaveProfile {
+        original: Option<String>,
+        draft: Box<ProfileDraft>,
+    },
+    DeleteProfile {
+        name: String,
+    },
+    SaveSshLabels {
+        name: String,
+        group: String,
+        tags: String,
+        environment: String,
+        local_model_only: bool,
+        color: String,
+    },
+    MoveSshLabels {
+        from: String,
+        to: String,
+    },
+    ForgetSshLabels {
+        name: String,
+    },
+    RememberSaveChoice {
+        save: bool,
+    },
+    ForgetSshPassword {
+        alias: String,
+    },
+    AddBookmark {
+        label: String,
+        location: Location,
+        path: VfsPath,
+    },
+    RemoveBookmark {
+        index: usize,
+    },
     ListHistory,
     ClearHistory,
-    EditFile { location: Location, path: VfsPath },
-    Preview { request_id: RequestId, location: Location, path: VfsPath },
-    PreviewHint { request_id: RequestId, location: Location, path: VfsPath },
-    CancelPreview { slot: PreviewSlot },
-    FinishEdit { edit_id: u64, exit: EditorExit },
-    ResolveEdit { edit_id: u64, choice: EditChoice },
-    ShowEditDiff { edit_id: u64 },
-    StartSync { session: SessionId, local_dir: VfsPath, remote_dir: VfsPath, options: SyncOptions },
-    RunSync { sync_id: u64, choices: Vec<(u32, SyncAction)> },
-    CancelSync { sync_id: u64 },
-    ReadImport { import_id: u64, source: ImportSource, path: PathBuf },
-    RunImport { import_id: u64, rows: Vec<u32> },
-    CancelImport { import_id: u64 },
-    CheckForUpdate { manual: bool },
+    EditFile {
+        location: Location,
+        path: VfsPath,
+    },
+    Preview {
+        request_id: RequestId,
+        location: Location,
+        path: VfsPath,
+    },
+    PreviewHint {
+        request_id: RequestId,
+        location: Location,
+        path: VfsPath,
+    },
+    CancelPreview {
+        slot: PreviewSlot,
+    },
+    FinishEdit {
+        edit_id: u64,
+        exit: EditorExit,
+    },
+    ResolveEdit {
+        edit_id: u64,
+        choice: EditChoice,
+    },
+    ShowEditDiff {
+        edit_id: u64,
+    },
+    StartSync {
+        session: SessionId,
+        local_dir: VfsPath,
+        remote_dir: VfsPath,
+        options: SyncOptions,
+    },
+    RunSync {
+        sync_id: u64,
+        choices: Vec<(u32, SyncAction)>,
+    },
+    CancelSync {
+        sync_id: u64,
+    },
+    ReadImport {
+        import_id: u64,
+        source: ImportSource,
+        path: PathBuf,
+    },
+    RunImport {
+        import_id: u64,
+        rows: Vec<u32>,
+    },
+    CancelImport {
+        import_id: u64,
+    },
+    CheckForUpdate {
+        manual: bool,
+    },
     ListKeys,
-    GenerateKey { kind: KeyKind, name: String, comment: String, passphrase: Passphrase },
-    ImportKey { path: PathBuf, name: String, passphrase: Passphrase },
-    SetConnectionIdentity { connection: String, path: Option<String> },
-    InstallKey { connection: String, public_line: String },
-    ListAuthorizedKeys { connection: String },
-    RemoveAuthorizedKey { connection: String, fingerprint: String },
-    SaveSnippet { original: Option<String>, snippet: Box<Snippet> },
-    DeleteSnippet { name: String },
-    ImportSnippets { path: PathBuf },
-    ExportSnippets { path: PathBuf },
-    RunSnippet { run: RunId, command: String, connections: Vec<String> },
-    CancelSnippetRun { run: RunId, connection: Option<String> },
-    RunTool { call: RunId, actor: ToolActor, connection: String, tool: String, arguments: ToolArguments },
-    CancelTool { call: RunId },
-    ListTools { actor: ToolActor },
-    AgentSend { agent: AgentId, session: SessionId, text: String, mode: porthmos_broker::Mode },
-    AgentCancel { agent: AgentId },
-    AgentReset { agent: AgentId },
-    ListConversations { connection: String },
-    OpenConversation { agent: AgentId, session: SessionId, id: String },
-    DeleteConversation { connection: String, id: String },
-    AgentDecide { agent: AgentId, card: CardId, answer: CardAnswer },
-    SetProviderKey { provider: porthmos_provider::ProviderId, key: ProviderKey },
+    GenerateKey {
+        kind: KeyKind,
+        name: String,
+        comment: String,
+        passphrase: Passphrase,
+    },
+    ImportKey {
+        path: PathBuf,
+        name: String,
+        passphrase: Passphrase,
+    },
+    SetConnectionIdentity {
+        connection: String,
+        path: Option<String>,
+    },
+    InstallKey {
+        connection: String,
+        public_line: String,
+    },
+    ListAuthorizedKeys {
+        connection: String,
+    },
+    RemoveAuthorizedKey {
+        connection: String,
+        fingerprint: String,
+    },
+    SaveSnippet {
+        original: Option<String>,
+        snippet: Box<Snippet>,
+    },
+    DeleteSnippet {
+        name: String,
+    },
+    ImportSnippets {
+        path: PathBuf,
+    },
+    ExportSnippets {
+        path: PathBuf,
+    },
+    RunSnippet {
+        run: RunId,
+        command: String,
+        connections: Vec<String>,
+    },
+    CancelSnippetRun {
+        run: RunId,
+        connection: Option<String>,
+    },
+    RunTool {
+        call: RunId,
+        actor: ToolActor,
+        connection: String,
+        tool: String,
+        arguments: ToolArguments,
+    },
+    CancelTool {
+        call: RunId,
+    },
+    ListTools {
+        actor: ToolActor,
+    },
+    AgentSend {
+        agent: AgentId,
+        session: SessionId,
+        text: String,
+        mode: porthmos_broker::Mode,
+    },
+    AgentCancel {
+        agent: AgentId,
+    },
+    AgentReset {
+        agent: AgentId,
+    },
+    ListConversations {
+        connection: String,
+    },
+    OpenConversation {
+        agent: AgentId,
+        session: SessionId,
+        id: String,
+    },
+    DeleteConversation {
+        connection: String,
+        id: String,
+    },
+    AgentDecide {
+        agent: AgentId,
+        card: CardId,
+        answer: CardAnswer,
+    },
+    SetProviderKey {
+        provider: porthmos_provider::ProviderId,
+        key: ProviderKey,
+    },
     ListProviders,
-    ListModels { provider: porthmos_provider::ProviderId, request: RequestId },
+    ListModels {
+        provider: porthmos_provider::ProviderId,
+        request: RequestId,
+    },
     ChatGptSignIn,
     ChatGptSignOut,
-    SetAgentSettings { provider: porthmos_provider::ProviderId, model: String },
-    SetEndpoint { provider: porthmos_provider::ProviderId, address: String, runs_here: bool, context_window: u64 },
-    RemoveProvider { provider: porthmos_provider::ProviderId },
-    SaveTunnel { original: Option<TunnelKey>, spec: Box<TunnelSpec> },
-    DeleteTunnel { key: TunnelKey },
-    StartTunnel { key: TunnelKey },
-    StopTunnel { key: TunnelKey },
-    RestartTunnel { key: TunnelKey },
-    StartMonitor { session: SessionId },
-    RefreshMonitor { session: SessionId, pair: bool },
-    StopMonitor { session: SessionId },
-    StartPorts { session: SessionId },
-    RefreshPorts { session: SessionId },
-    StopPorts { session: SessionId },
-    CheckConnectivity { session: SessionId, check: porthmos_monitor::Check },
-    StartServices { session: SessionId },
-    RefreshServices { session: SessionId },
-    StopServices { session: SessionId },
-    StartContainers { session: SessionId },
-    RefreshContainers { session: SessionId },
-    StopContainers { session: SessionId },
-    ContainerAction { session: SessionId, container: ContainerRef, verb: ContainerVerb },
-    ContainerDetails { session: SessionId, container: ContainerRef },
-    ContainerStats { session: SessionId },
-    OpenContainerFiles { session: SessionId, container: ContainerRef },
-    ListDocker { session: SessionId, kind: ResourceKind },
-    DockerAction { session: SessionId, kind: ResourceKind, reference: ResourceRef, verb: ResourceVerb },
-    DockerTask { session: SessionId, task: porthmos_monitor::DockerTask },
-    DockerDetails { session: SessionId, kind: ResourceKind, reference: ResourceRef },
-    StartLog { id: LogId, session: SessionId, source: porthmos_monitor::LogSource, initial_lines: u32 },
-    StopLog { id: LogId },
-    ServiceAction { session: SessionId, unit: String, verb: porthmos_monitor::ServiceVerb },
-    ServiceStatus { session: SessionId, unit: String },
-    SignalProcess { session: SessionId, pid: u32, name: String, signal: crate::ProcessSignal },
-    ReniceProcess { session: SessionId, pid: u32, name: String, nice: crate::Nice },
+    SetAgentSettings {
+        provider: porthmos_provider::ProviderId,
+        model: String,
+    },
+    SetEndpoint {
+        provider: porthmos_provider::ProviderId,
+        address: String,
+        runs_here: bool,
+        context_window: u64,
+    },
+    RemoveProvider {
+        provider: porthmos_provider::ProviderId,
+    },
+    SaveTunnel {
+        original: Option<TunnelKey>,
+        spec: Box<TunnelSpec>,
+    },
+    DeleteTunnel {
+        key: TunnelKey,
+    },
+    StartTunnel {
+        key: TunnelKey,
+    },
+    StopTunnel {
+        key: TunnelKey,
+    },
+    RestartTunnel {
+        key: TunnelKey,
+    },
+    StartMonitor {
+        session: SessionId,
+    },
+    RefreshMonitor {
+        session: SessionId,
+        pair: bool,
+    },
+    StopMonitor {
+        session: SessionId,
+    },
+    StartPorts {
+        session: SessionId,
+    },
+    RefreshPorts {
+        session: SessionId,
+    },
+    StopPorts {
+        session: SessionId,
+    },
+    CheckConnectivity {
+        session: SessionId,
+        check: porthmos_monitor::Check,
+    },
+    StartServices {
+        session: SessionId,
+    },
+    RefreshServices {
+        session: SessionId,
+    },
+    StopServices {
+        session: SessionId,
+    },
+    StartContainers {
+        session: SessionId,
+    },
+    RefreshContainers {
+        session: SessionId,
+    },
+    StopContainers {
+        session: SessionId,
+    },
+    ContainerAction {
+        session: SessionId,
+        container: ContainerRef,
+        verb: ContainerVerb,
+    },
+    ContainerDetails {
+        session: SessionId,
+        container: ContainerRef,
+    },
+    ContainerStats {
+        session: SessionId,
+    },
+    OpenContainerFiles {
+        session: SessionId,
+        container: ContainerRef,
+    },
+    ListDocker {
+        session: SessionId,
+        kind: ResourceKind,
+    },
+    DockerAction {
+        session: SessionId,
+        kind: ResourceKind,
+        reference: ResourceRef,
+        verb: ResourceVerb,
+    },
+    DockerTask {
+        session: SessionId,
+        task: porthmos_monitor::DockerTask,
+    },
+    DockerDetails {
+        session: SessionId,
+        kind: ResourceKind,
+        reference: ResourceRef,
+    },
+    StartLog {
+        id: LogId,
+        session: SessionId,
+        source: porthmos_monitor::LogSource,
+        initial_lines: u32,
+    },
+    StopLog {
+        id: LogId,
+    },
+    ServiceAction {
+        session: SessionId,
+        unit: String,
+        verb: porthmos_monitor::ServiceVerb,
+    },
+    ServiceStatus {
+        session: SessionId,
+        unit: String,
+    },
+    SignalProcess {
+        session: SessionId,
+        pid: u32,
+        name: String,
+        signal: crate::ProcessSignal,
+    },
+    ReniceProcess {
+        session: SessionId,
+        pid: u32,
+        name: String,
+        nice: crate::Nice,
+    },
     Shutdown,
 }

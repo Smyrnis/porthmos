@@ -57,6 +57,7 @@ fn seed(t: &TestEngine, name: &str, host: &str, options: BTreeMap<String, String
             group: None,
             tags: Vec::new(),
             in_keyring: Vec::new(),
+            color: None,
         },
     )
     .unwrap();
@@ -262,6 +263,7 @@ fn editing_an_entry_of_a_protocol_missing_from_this_build_keeps_its_options() {
             group: None,
             tags: Vec::new(),
             in_keyring: Vec::new(),
+            color: None,
         },
     )
     .unwrap();
@@ -302,6 +304,7 @@ fn group_only(group: &str) -> Labels {
         group: Some(group.to_string()),
         tags: Vec::new(),
         in_keyring: Vec::new(),
+        color: None,
     }
 }
 
@@ -315,6 +318,7 @@ fn saving_ssh_labels_stores_them_normalized_and_relists() {
         name: "web1".into(),
         group: " Work / Web ".into(),
         tags: "prod, prod".into(),
+        color: String::new(),
     });
 
     let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
@@ -335,6 +339,7 @@ fn saving_ssh_labels_for_an_unknown_host_is_rejected() {
         name: "nope".into(),
         group: "A".into(),
         tags: String::new(),
+        color: String::new(),
     });
 
     assert!(
@@ -1140,6 +1145,7 @@ fn seed_with_environment(t: &TestEngine, name: &str, environment: Option<&str>) 
             group: Some("Work".to_string()),
             tags: vec!["web".to_string()],
             in_keyring: Vec::new(),
+            color: None,
         },
     )
     .unwrap();
@@ -1212,6 +1218,7 @@ fn saving_ssh_labels_with_an_environment_stores_it_for_the_host() {
         group: String::new(),
         tags: String::new(),
         environment: "staging".into(),
+        color: String::new(),
     });
 
     let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
@@ -1229,6 +1236,7 @@ fn saving_ssh_labels_with_an_unknown_environment_is_rejected_and_writes_nothing(
         group: "Work".into(),
         tags: String::new(),
         environment: "nonsense".into(),
+        color: String::new(),
     });
 
     assert!(matches!(t.drain().as_slice(), [Event::ProfileRejected { field: Some("environment"), .. }]));
@@ -1251,6 +1259,7 @@ fn clearing_the_environment_on_an_ssh_host_removes_it_but_keeps_the_other_labels
         group: "Work".into(),
         tags: String::new(),
         environment: String::new(),
+        color: String::new(),
     });
 
     let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
@@ -1310,6 +1319,7 @@ fn saving_ssh_labels_leaves_an_unrecognised_environment_as_written() {
         group: "Work".into(),
         tags: String::new(),
         environment: "qa-eu".into(),
+        color: String::new(),
     });
 
     let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
@@ -1327,6 +1337,7 @@ fn an_unrecognised_environment_is_refused_for_a_host_that_did_not_have_it() {
         group: String::new(),
         tags: String::new(),
         environment: "qa-eu".into(),
+        color: String::new(),
     });
 
     assert!(matches!(t.drain().as_slice(), [Event::ProfileRejected { field: Some("environment"), .. }]));
@@ -1347,6 +1358,7 @@ fn seed_local_model_only(t: &TestEngine, name: &str) {
             group: None,
             tags: Vec::new(),
             in_keyring: Vec::new(),
+            color: None,
         },
     )
     .unwrap();
@@ -1403,6 +1415,7 @@ fn saving_ssh_labels_writes_and_clears_the_flag() {
             tags: String::new(),
             environment: String::new(),
             local_model_only: flag,
+            color: String::new(),
         });
 
         let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();

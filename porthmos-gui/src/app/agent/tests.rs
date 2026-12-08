@@ -111,6 +111,7 @@ fn profile(name: &str, environment: Option<&str>, local_model_only: bool) -> Con
         environment: environment.map(str::to_string),
         local_model_only,
         source: ConnectionSource::Profile,
+        color: None,
     }
 }
 

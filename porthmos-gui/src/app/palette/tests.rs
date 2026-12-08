@@ -47,6 +47,7 @@ fn profile(name: &str) -> ConnectionEntry {
         saved_password: false,
         in_keyring: Vec::new(),
         source: ConnectionSource::Profile,
+        color: None,
     }
 }
 

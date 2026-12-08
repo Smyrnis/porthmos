@@ -9,7 +9,8 @@ use super::super::{Engine, Event};
 use crate::{
     Severity,
     profiles::{
-        self, ConnectionEntry, ConnectionSource, Labels, PASSWORD_MARKER, ProfileDraft, draft::environment_word,
+        self, ConnectionEntry, ConnectionSource, Labels, PASSWORD_MARKER, ProfileDraft,
+        draft::{color_word, environment_word},
         labels, store,
     },
     secrets::SecretKey,
@@ -113,7 +114,7 @@ impl Engine {
     }
 
     pub(crate) fn save_ssh_labels(
-        &mut self, name: &str, group: &str, tags: &str, environment: &str, local_model_only: bool,
+        &mut self, name: &str, group: &str, tags: &str, environment: &str, local_model_only: bool, color: &str,
     ) {
         match self.is_ssh_host(name) {
             Ok(true) => {}
@@ -133,6 +134,7 @@ impl Engine {
         let labels = Labels {
             environment,
             local_model_only,
+            color: color_word(color),
             group: labels::normalize_group(group),
             tags: labels::parse_tags(tags),
             in_keyring: Vec::new(),

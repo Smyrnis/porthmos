@@ -1,9 +1,9 @@
 use iced::{Subscription, Task};
 use porthmos_core::i18n::label as tr;
+use porthmos_core::{Caution, EnvironmentTier, Severity, caution, to_os_path};
 use porthmos_core::{
     Command, Handover, Location, Message as Notice, SessionId, ShellSize, ShellStream, TerminalId, VfsPath,
 };
-use porthmos_core::{Severity, to_os_path};
 use porthmos_term::{
     DirectoryOwner, DirectoryTracker, LocalShell, TermSize, TerminalConfig, TerminalEvent, TerminalSession, spawn_local,
 };
@@ -17,8 +17,8 @@ use crate::drawer::paste::needs_paste_confirmation;
 use crate::drawer::pointer::{PointerKind, Route, route, selection_kind};
 use crate::drawer::search::{SearchState, Viewport, resume_point};
 use crate::drawer::{
-    Drawer, DrawerView, Gesture, Placement, SharedSession, TerminalPane, TerminalSource, TerminalTab, Wanted,
-    dropped_text, into_transport, opening_size,
+    Drawer, DrawerView, Gesture, Placement, ServerMark, SharedSession, TerminalPane, TerminalSource, TerminalTab,
+    Wanted, dropped_text, into_transport, opening_size,
 };
 use crate::geometry::drawer_contains;
 use crate::modal::Modal;
@@ -574,21 +574,42 @@ impl App {
         let Some(text) = text.filter(|text| !text.is_empty()) else {
             return;
         };
-        let Some(session) = self
+        let Some((source, session)) = self
             .drawer
             .panes
             .iter()
             .find(|pane| pane.id == id && pane.exited.is_none())
-            .and_then(|pane| pane.session.clone())
+            .and_then(|pane| Some((pane.source, pane.session.clone()?)))
         else {
             return;
         };
         let bracketed = session.with_terminal(|terminal| terminal.modes().bracketed_paste);
-        if needs_paste_confirmation(&text, bracketed) {
-            self.modals.push(Modal::ConfirmPaste { terminal: id, text });
+        let production = self.destructive_on_production(source, &text);
+        if production.is_some() || needs_paste_confirmation(&text, bracketed) {
+            self.modals.push(Modal::ConfirmPaste { terminal: id, text, production });
         } else {
             self.write_paste(id, text);
         }
+    }
+
+    pub fn server_mark(&self, source: TerminalSource) -> Option<ServerMark> {
+        let TerminalSource::Remote(session) = source else {
+            return None;
+        };
+        let name = self.sessions.names().into_iter().find(|tab| tab.id == session)?.name;
+        let entry = self.manager().entries().iter().find(|entry| entry.name == name)?;
+        let production = entry.tier() == Some(EnvironmentTier::Prod);
+        let color = entry.server_color();
+        (production || color.is_some()).then_some(ServerMark { name, production, color })
+    }
+
+    fn destructive_on_production(&self, source: TerminalSource, text: &str) -> Option<(String, Caution)> {
+        if !text.contains(['\n', '\r']) {
+            return None;
+        }
+        let mark = self.server_mark(source).filter(|mark| mark.production)?;
+        let why = caution(&text.replace("\r\n", "\n").replace('\r', "\n"))?;
+        Some((mark.name, why))
     }
 
     pub(in crate::app) fn write_paste(&mut self, id: TerminalId, text: String) {

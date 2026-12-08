@@ -50,6 +50,7 @@ fn draft(port: &str) -> ProfileDraft {
         group: String::new(),
         tags: String::new(),
         secret_options: Default::default(),
+        color: String::new(),
     }
 }
 
@@ -69,6 +70,7 @@ fn entry(protocol: &str, options: &[(&str, &str)]) -> ConnectionEntry {
         tags: Vec::new(),
         saved_password: false,
         in_keyring: Vec::new(),
+        color: None,
     }
 }
 
@@ -480,6 +482,7 @@ fn saved_with_environment(text: &str) -> ConnectionEntry {
         saved_password: false,
         in_keyring: Vec::new(),
         source: ConnectionSource::Profile,
+        color: None,
     }
 }
 
