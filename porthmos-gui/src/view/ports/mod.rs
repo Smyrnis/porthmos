@@ -354,10 +354,8 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     } else {
         line = line.push(container(iced::widget::space()).width(Length::Fill));
     }
-    let refresh = text_button(&tr("Refresh"), state.started.map(|_| Message::PortsRefresh), Look::Normal, palette);
-    if state.pane != PortsPane::Checks {
-        line = line.push(refresh);
-    }
+    let refresh = state.started.filter(|_| state.pane != PortsPane::Checks).map(|_| Message::PortsRefresh);
+    let line = line.push(text_button(&tr("Refresh"), refresh, Look::Normal, palette));
     container(line).padding([SM, MD]).width(Length::Fill).into()
 }
 

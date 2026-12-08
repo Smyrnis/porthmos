@@ -14,7 +14,9 @@ use porthmos_core::{
     AgentMode, Approval, ApprovalAsk, EnvironmentTier, FailureKind, ProviderId, ProviderKind, i18n, stricter,
 };
 
-use super::button::{Look, close_button, compact_button, flat, hinted, remove_button, round_button, text_button};
+use super::button::{
+    Look, close_button, compact_button, compact_toggle, flat, hinted, remove_button, round_button, text_button,
+};
 use super::file_list::TEXT_SIZE;
 use super::format;
 use super::spacing::{MD, SM, XS};
@@ -22,7 +24,7 @@ use super::text_fit::{fit, multiline};
 use super::{bold_label, filled, hairline_across, label, radius, wrapped_label};
 use crate::agent::{Card, Conversation, Entry, Notice, ToolRow, ToolStatus};
 use crate::app::{App, Message, PanelModel, SavedList};
-use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE};
+use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE, ROW_HEIGHT};
 use crate::sessions::Session;
 use crate::shortcuts;
 use crate::theme::Palette;
@@ -332,10 +334,10 @@ fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'
     let can_reset = conversation.is_some_and(|conversation| !conversation.running);
     let new_chat = compact_button(&tr("New chat"), can_reset.then_some(Message::AgentNewChatPressed), palette);
     let listable = app.agent_name().is_some() && conversation.is_none_or(|conversation| !conversation.running);
-    let saved = compact_button(&tr("Saved"), listable.then_some(Message::AgentSavedPressed), palette);
+    let press = listable.then_some(Message::AgentSavedPressed);
+    let saved = compact_toggle(&tr("Saved"), press, app.agent_saved().is_some(), palette);
     let close = close_button(Message::AgentToggled, tr("Close the agent panel"), palette);
     let title = bold_label(tr("Agent"), palette.fg_bright);
-    let close = hinted(close, tr("Close"), tooltip::Position::Bottom, palette);
     let line = row![title, space().width(Length::Fill), saved, new_chat, close]
         .spacing(SM)
         .align_y(alignment::Vertical::Center);
@@ -350,26 +352,33 @@ fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'
 
 fn saved_list<'a>(palette: &Palette, saved: &SavedList) -> Element<'a, Message> {
     let room = Padding { right: MD, ..Padding::from(SM) };
-    let mut shown = column![wrapped_label(i18n::text("gui.agent.saved_note"), palette.fg_dim)]
+    let heading = bold_label(tr("Saved conversations"), palette.fg_bright);
+    let mut shown = column![heading, wrapped_label(i18n::text("gui.agent.saved_note"), palette.fg_dim)]
         .spacing(SM)
         .padding(room)
         .width(Length::Fill);
     if saved.list.as_ref().is_some_and(Vec::is_empty) {
-        shown = shown.push(wrapped_label(i18n::text("gui.agent.saved_empty"), palette.fg_muted));
+        let start = Some(Message::AgentNewChatPressed);
+        shown = shown.push(wrapped_label(i18n::text("gui.agent.saved_empty"), palette.fg_muted)).push(text_button(
+            &tr("New chat"),
+            start,
+            Look::Primary,
+            palette,
+        ));
     }
     for info in saved.list.iter().flatten() {
         let when = format::modified(u64::try_from(info.updated.timestamp()).ok(), &Local);
         let body = column![label(fit(&info.title, SAVED_TITLE_CELLS), palette.fg), label(when, palette.fg_dim)];
-        let open = button(body)
-            .padding(SM)
+        let open = button(container(body).center_y(Length::Fill).clip(true))
+            .padding([0.0, SM])
             .width(Length::Fill)
+            .height(Length::Fixed(ROW_HEIGHT * 2.0))
             .on_press(Message::AgentSavedChosen(info.id.clone()))
             .style(flat(palette, palette.fg, true));
         let delete =
             remove_button(Message::AgentSavedDeletePressed(info.id.clone()), tr("Delete conversation"), palette);
-        let delete = hinted(delete, tr("Delete"), tooltip::Position::Left, palette);
         let line = row![open, delete].spacing(XS).align_y(alignment::Vertical::Center);
-        shown = shown.push(container(line).width(Length::Fill).style(boxed(palette.bg, palette.line)));
+        shown = shown.push(line);
     }
     scrollable(shown).height(Length::Fill).style(crate::view::scroll::style(palette)).into()
 }

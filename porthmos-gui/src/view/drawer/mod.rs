@@ -12,7 +12,7 @@ use crate::app::{App, Message};
 use crate::drawer::layout::{Direction, Layout};
 use crate::drawer::links::Link;
 use crate::drawer::search::search_status;
-use crate::drawer::{Drawer, DrawerView, ServerMark, TerminalPane, TerminalTab};
+use crate::drawer::{Drawer, DrawerView, ServerMark, TerminalPane, TerminalSource, TerminalTab};
 use crate::geometry::{DRAWER_HEADER_HEIGHT, ROW_HEIGHT, drawer_height};
 use crate::shortcuts::Action;
 use crate::theme::{Palette, server_color};
@@ -259,6 +259,10 @@ pub fn pane_has_focus(drawer: &Drawer, tab: &TerminalTab, id: TerminalId) -> boo
     drawer.open && drawer.focused && tab.focus == id
 }
 
+pub fn shows_banner(production: bool, sources: &[TerminalSource]) -> bool {
+    production || sources.windows(2).any(|pair| pair[0] != pair[1])
+}
+
 pub fn banner_face(production: bool, palette: &Palette) -> Color {
     if production { palette.warn.scale_alpha(BANNER_TINT) } else { palette.surface }
 }
@@ -313,7 +317,10 @@ fn layout_view<'a>(app: &'a App, tab: &'a TerminalTab, layout: &'a Layout, count
                 }
                 None => container(space()).into(),
             };
-            let body: Element<Message> = match app.server_mark(pane.source) {
+            let leaves = tab.layout.leaves().into_iter();
+            let sources: Vec<TerminalSource> = leaves.filter_map(|leaf| Some(drawer.pane(leaf)?.source)).collect();
+            let mark = app.server_mark(pane.source).filter(|mark| shows_banner(mark.production, &sources));
+            let body: Element<Message> = match mark {
                 Some(mark) => column![banner(mark, palette), body].into(),
                 None => body,
             };

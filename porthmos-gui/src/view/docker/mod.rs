@@ -130,9 +130,6 @@ fn table<'a>(pane: &DockerPane, list: &ResourceList, filter: &str, palette: &Pal
 fn detail<'a>(pane: &DockerPane, kind: ResourceKind, palette: &Palette) -> Option<Element<'a, Message>> {
     let selected = pane.selected_resource()?;
     let mut buttons = row![].spacing(SM);
-    if kind == ResourceKind::Projects {
-        buttons = buttons.push(text_button(&tr("Logs"), Some(Message::DockerLogsRequested), Look::Normal, palette));
-    }
     for verb in verbs(kind) {
         let reason = pane.blocked(*verb);
         let press = reason.is_none().then_some(Message::DockerActionRequested(*verb));
@@ -143,8 +140,13 @@ fn detail<'a>(pane: &DockerPane, kind: ResourceKind, palette: &Palette) -> Optio
         });
     }
     let title =
-        column![container(bold_label(fit(&selected.name, CELL_CELLS), palette.fg_bright)).clip(true), buttons.wrap()]
-            .spacing(SM);
+        column![container(bold_label(fit(&selected.name, CELL_CELLS), palette.fg_bright)).clip(true)].spacing(SM);
+    let title = if kind == ResourceKind::Projects {
+        title.push(text_button(&tr("Logs"), Some(Message::DockerLogsRequested), Look::Normal, palette))
+    } else {
+        title
+    };
+    let title = title.push(buttons.wrap());
     let empty = Vec::new();
     let details = match (kind, pane.details()) {
         (ResourceKind::Projects, _) => Some(Ok(&empty)),

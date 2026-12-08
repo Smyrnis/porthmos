@@ -235,6 +235,16 @@ pub fn remove_button<'a>(press: Message, hint: String, palette: &Palette) -> Ele
     small_icon_button(Icon::Delete, press, hint, palette)
 }
 
+pub fn compact_toggle<'a>(title: &str, press: Option<Message>, on: bool, palette: &Palette) -> Element<'a, Message> {
+    let look = match press {
+        None => Look::Disabled,
+        Some(_) if on => Look::Chosen,
+        Some(_) => Look::Normal,
+    };
+    let body = content(None, title, true, look, palette.light);
+    pressable(body, Padding::from([1.0, 8.0]), press, look, palette)
+}
+
 pub fn compact_button<'a>(title: &str, press: Option<Message>, palette: &Palette) -> Element<'a, Message> {
     let look = if press.is_none() { Look::Disabled } else { Look::Normal };
     let body = content(None, title, true, look, palette.light);

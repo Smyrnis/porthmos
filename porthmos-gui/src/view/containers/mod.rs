@@ -207,18 +207,19 @@ fn detail_body<'a>(state: &ContainersState, palette: &Palette) -> Element<'a, Me
 
 fn detail<'a>(state: &ContainersState, palette: &Palette) -> Option<Element<'a, Message>> {
     let selected = state.selected_container()?;
-    let mut buttons = row![
+    let buttons = row![
         open_button(tr("Logs"), Message::ContainerLogsRequested, logs_blocked(state), palette),
         open_button(tr("Shell"), Message::ContainerShellRequested, shell_blocked(state), palette),
         open_button(tr("Files"), Message::ContainerFilesRequested, shell_blocked(state), palette),
     ]
     .spacing(SM);
-    for verb in ALL_VERBS {
-        buttons = buttons.push(verb_button(state, verb, palette));
-    }
-    let title =
-        column![container(bold_label(fit(&selected.name, NAME_CELLS), palette.fg_bright)).clip(true), buttons.wrap(),]
-            .spacing(SM);
+    let verbs = row(ALL_VERBS.map(|verb| verb_button(state, verb, palette))).spacing(SM);
+    let title = column![
+        container(bold_label(fit(&selected.name, NAME_CELLS), palette.fg_bright)).clip(true),
+        buttons.wrap(),
+        verbs.wrap()
+    ]
+    .spacing(SM);
     let shown = scrollable(container(detail_body(state, palette)).padding([SM, MD]).width(Length::Fill))
         .style(super::scroll::style(palette))
         .width(Length::Fill)

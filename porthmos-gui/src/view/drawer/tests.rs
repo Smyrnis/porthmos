@@ -282,3 +282,16 @@ fn a_plain_wheel_moves_the_tab_strip_sideways() {
     assert_eq!(strip_scroll(ScrollDelta::Lines { x: 0.0, y: 2.0 }), -120.0);
     assert_eq!(strip_scroll(ScrollDelta::Pixels { x: 0.0, y: -15.0 }), 15.0);
 }
+
+#[test]
+fn the_server_banner_is_kept_for_production_and_for_mixed_splits() {
+    use crate::drawer::TerminalSource;
+
+    let same = [TerminalSource::Remote(1), TerminalSource::Remote(1)];
+    let mixed = [TerminalSource::Remote(1), TerminalSource::Remote(2)];
+
+    assert!(!shows_banner(false, &same));
+    assert!(!shows_banner(false, &same[..1]));
+    assert!(shows_banner(false, &mixed));
+    assert!(shows_banner(true, &same[..1]));
+}
