@@ -32,5 +32,5 @@ fn a_chip_is_a_faint_tint_of_its_colour_without_a_border() {
 
     assert_eq!(style.background, Some(Background::Color(color.scale_alpha(0.14))));
     assert_eq!(style.border.width, 0.0);
-    assert_eq!(style.border.radius, radius::CHIP.into());
+    assert_eq!(style.border.radius, radius::CONTROL.into());
 }

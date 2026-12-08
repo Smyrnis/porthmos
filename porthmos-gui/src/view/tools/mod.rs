@@ -156,7 +156,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Tool::Palette(state) => super::palette::body(app, state),
         Tool::Sync => super::sync::body(app, app.sync_view()),
     };
-    let frame = floating(Level::Modal, radius::CONTROL, palette);
+    let frame = floating(Level::Modal, radius::FLOATING, palette);
     let boxed = container(content)
         .padding(DIALOG_PADDING)
         .width(Length::Fixed(size.width))

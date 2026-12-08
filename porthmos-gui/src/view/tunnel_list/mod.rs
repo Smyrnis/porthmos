@@ -102,7 +102,9 @@ fn tunnel_row<'a>(app: &'a App, info: &'a TunnelInfo, palette: &Palette) -> Elem
     let key = info.spec.key();
     let (up, down) = app.tunnels().rate(&key);
     let dot = hinted(
-        label(status_glyph(&info.status), status_color(&info.status, palette)).width(Length::Fixed(DOT_WIDTH)).into(),
+        container(super::dot(status_glyph(&info.status), status_color(&info.status, palette)))
+            .width(Length::Fixed(DOT_WIDTH))
+            .into(),
         counts_text(info),
         tooltip::Position::Top,
         palette,

@@ -73,7 +73,7 @@ pub fn body<'a>(app: &'a App, state: &'a PaletteState) -> Element<'a, Message> {
         .id(App::tool_list_id())
         .width(Length::Fill)
         .height(Length::Fixed(palette_list_height(app.window_size())));
-    let border = Border { color: palette.line, width: 1.0, radius: radius::CHIP.into() };
+    let border = Border { color: palette.line, width: 1.0, radius: radius::CONTROL.into() };
     let boxed = container(list).style(move |_| container::Style { border, ..container::Style::default() });
     column![input, boxed].spacing(SNUG).into()
 }

@@ -159,7 +159,7 @@ fn test_line<'a>(app: &App, state: &FormState) -> Option<Element<'a, Message>> {
         Some(TestState::Finished(outcome)) => {
             let line = describe(outcome)?;
             let color = if line.good { palette.ok } else { palette.err };
-            Some(row![label("\u{25cf}", color), wrapped_label(line.text, palette.fg)].spacing(SM).into())
+            Some(row![super::dot("\u{25cf}", color), wrapped_label(line.text, palette.fg)].spacing(SM).into())
         }
     }
 }
@@ -180,7 +180,7 @@ fn prompt_dialog<'a>(app: &App, prompt: &TestPrompt) -> Element<'a, Message> {
     let content =
         column![bold_label(prompt.secret, palette.fg_bright), label(prompt.heading(), palette.fg), field, buttons]
             .spacing(MD);
-    let frame = floating(Level::Modal, radius::CONTROL, palette);
+    let frame = floating(Level::Modal, radius::FLOATING, palette);
     let boxed = container(content).padding(LG).width(Length::Fixed(SMALL_WIDTH)).style(move |_| frame);
     let blocked = mouse_area(boxed).on_press(Message::ManagerIgnored);
     let backdrop = mouse_area(crate::view::scrim(palette)).on_press(Message::ManagerIgnored);
@@ -216,7 +216,7 @@ pub fn swatch_face(color: Color, chosen: bool, palette: &Palette, status: Status
     };
     button::Style {
         background: Some(Background::Color(color)),
-        border: Border { color: edge, width, radius: radius::CHIP.into() },
+        border: Border { color: edge, width, radius: radius::CONTROL.into() },
         ..button::Style::default()
     }
 }
@@ -380,7 +380,7 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
     let window = app.window_size();
     let width = SMALL_WIDTH.min((window.width - 2.0 * MARGIN).max(0.0));
     let height = (window.height - DIALOG_CHROME).max(0.0);
-    let frame = floating(Level::Modal, radius::CONTROL, palette);
+    let frame = floating(Level::Modal, radius::FLOATING, palette);
     let scrolled = scrollable(body).style(crate::view::scroll::style(palette)).height(Length::Shrink);
     let content = column![
         bold_label(title, palette.fg_bright),

@@ -136,7 +136,7 @@ pub fn flat(
         button::Style {
             background: Some(Background::Color(fill)),
             text_color,
-            border: Border { radius: radius::CHIP.into(), ..Border::default() },
+            border: Border { radius: radius::CONTROL.into(), ..Border::default() },
             ..button::Style::default()
         }
     }
@@ -189,7 +189,7 @@ pub fn tool_button<'a>(
 pub fn hinted<'a>(
     body: Element<'a, Message>, hint: String, position: tooltip::Position, palette: &Palette,
 ) -> Element<'a, Message> {
-    let frame = floating(Level::Elevated, radius::CHIP, palette);
+    let frame = floating(Level::Elevated, radius::FLOATING, palette);
     let tip = container(text(hint).size(porthmos_ui::text::SMALL).color(palette.fg_bright))
         .padding([XS, SM])
         .style(move |_| frame);
@@ -206,7 +206,7 @@ pub fn round_face(palette: &Palette, enabled: bool, status: Status) -> button::S
     button::Style {
         background: Some(Background::Color(fill)),
         text_color,
-        border: Border { color: edge, width: 1.0, radius: (ROUND_SIZE / 2.0).into() },
+        border: Border { color: edge, width: 1.0, radius: radius::CONTROL.into() },
         ..button::Style::default()
     }
 }

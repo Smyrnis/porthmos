@@ -1,3 +1,4 @@
+use crate::geometry::ROW_HEIGHT;
 use crate::theme::palette_for;
 use porthmos_core::theme::ColorScheme;
 use porthmos_core::{Command, Event, Location, LogLevel, LogLine, LogState};
@@ -52,7 +53,7 @@ fn a_window_never_covers_more_than_the_viewport_plus_overscan() {
 
 #[test]
 fn a_window_starts_at_the_row_under_the_offset_less_the_overscan() {
-    let range = window(1000, 22.0 * 100.0, 22.0 * 10.0, false);
+    let range = window(1000, ROW_HEIGHT * 100.0, ROW_HEIGHT * 10.0, false);
 
     assert_eq!(range, (100 - OVERSCAN)..(110 + OVERSCAN));
 }
@@ -205,7 +206,7 @@ fn a_zero_viewport_shows_only_the_overscan_rows() {
     let following = window(1000, 0.0, 0.0, true);
     assert!(following.len() <= 2 * OVERSCAN + 1, "{following:?}");
     assert_eq!(following.end, 1000);
-    let scrolled = window(1000, 22.0 * 100.0, 0.0, false);
+    let scrolled = window(1000, ROW_HEIGHT * 100.0, 0.0, false);
     assert!(scrolled.len() <= 2 * OVERSCAN + 1, "{scrolled:?}");
     assert!(scrolled.contains(&100), "{scrolled:?}");
     assert!(window(0, 0.0, 0.0, true).is_empty());

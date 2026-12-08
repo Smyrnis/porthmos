@@ -272,7 +272,7 @@ fn banner<'a>(mark: ServerMark, palette: &Palette) -> Element<'a, Message> {
     let color = mark.color.map(|color| server_color(color, palette));
     let mut line = row![].spacing(SM).align_y(alignment::Vertical::Center);
     if let Some(color) = color {
-        line = line.push(label("\u{25cf}", color));
+        line = line.push(super::dot("\u{25cf}", color));
     }
     line = line.push(label(fit(&mark.name, BANNER_NAME_CELLS), palette.fg_bright));
     if mark.production {

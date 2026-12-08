@@ -82,15 +82,15 @@ fn connection_row<'a>(app: &'a App, row_index: usize, entry_index: usize, depth:
         (false, false) => palette.fg,
     };
     let dot = match app.link_state(&entry.name) {
-        ConnectionState::Connected => label("●", palette.ok),
-        ConnectionState::Connecting => label("●", palette.accent),
-        ConnectionState::Lost => label("●", palette.err),
-        ConnectionState::Disconnected => label(" ", palette.fg_dim),
+        ConnectionState::Connected => super::dot("\u{25cf}", palette.ok),
+        ConnectionState::Connecting => super::dot("\u{25cf}", palette.accent),
+        ConnectionState::Lost => super::dot("\u{25cf}", palette.err),
+        ConnectionState::Disconnected => super::dot(" ", palette.fg_dim),
     };
     let name = if orphan { format!("⚠ {}", entry.name) } else { entry.name.clone() };
     let mut line = row![
         space().width(Length::Fixed(8.0 + depth as f32 * INDENT)),
-        dot.width(Length::Fixed(14.0)),
+        container(dot).width(Length::Fixed(14.0)),
         container(label(name, name_color)).width(Length::Fill).clip(true),
     ]
     .align_y(Alignment::Center);

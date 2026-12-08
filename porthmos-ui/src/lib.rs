@@ -8,4 +8,4 @@ mod widget;
 
 pub use font::{MONO, SANS, SANS_MEDIUM, SANS_SEMIBOLD, fonts};
 pub use palette::{Palette, mix};
-pub use widget::text_fit;
+pub use widget::{status, text_fit};

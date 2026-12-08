@@ -4,11 +4,11 @@ use iced::{Point, Rectangle, Size};
 
 use crate::app::PanelSide;
 
-pub const ROW_HEIGHT: f32 = 22.0;
+pub const ROW_HEIGHT: f32 = 24.0;
 pub const TAB_HEIGHT: f32 = 32.0;
 pub const PATH_BAR_HEIGHT: f32 = 36.0;
-pub const COLUMN_HEADER_HEIGHT: f32 = 24.0;
-pub const STATUS_HEIGHT: f32 = 24.0;
+pub const COLUMN_HEADER_HEIGHT: f32 = 26.0;
+pub const STATUS_HEIGHT: f32 = 26.0;
 pub const HAIRLINE: f32 = 1.0;
 pub const DRAWER_HEADER_HEIGHT: f32 = 28.0;
 pub const DRAWER_MIN_HEIGHT: f32 = 144.0;
@@ -23,7 +23,7 @@ pub const GAP: f32 = 8.0;
 pub const WORKSPACE_MIN_WIDTH: f32 = 440.0;
 pub const PANEL_AGENT_WIDTH: f32 = 372.0;
 pub const PANEL_AGENT_MIN_WIDTH: f32 = 300.0;
-pub const STATUS_BAR_HEIGHT: f32 = 30.0;
+pub const STATUS_BAR_HEIGHT: f32 = 26.0;
 pub const CHROME_HEIGHT: f32 = GAP + 2.0 * HAIRLINE + LIST_TOP_INNER + HAIRLINE + STATUS_HEIGHT + STATUS_BAR_HEIGHT;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

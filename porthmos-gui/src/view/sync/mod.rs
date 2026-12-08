@@ -85,7 +85,7 @@ fn tick_box<'a>(ticked: bool, palette: &Palette) -> Element<'a, Message> {
     let border = Border {
         color: if ticked { palette.accent } else { palette.line_strong },
         width: 1.0,
-        radius: radius::CHECK.into(),
+        radius: radius::CONTROL.into(),
     };
     container(space())
         .width(Length::Fixed(TICK_SIZE))

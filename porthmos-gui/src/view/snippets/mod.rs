@@ -176,7 +176,7 @@ fn expanded<'a>(row: &TargetRow, palette: &Palette) -> Option<Element<'a, Messag
 fn target_row<'a>(target: &'a TargetRow, palette: &Palette) -> Element<'a, Message> {
     let color = phase_color(&target.phase, palette);
     let mut line = row![
-        label(phase_glyph(&target.phase), color).width(Length::Fixed(GLYPH_WIDTH)),
+        container(super::dot(phase_glyph(&target.phase), color)).width(Length::Fixed(GLYPH_WIDTH)),
         container(bold_label(fit(&target.connection, CONNECTION_CELLS), palette.fg_bright))
             .width(Length::Fixed(CONNECTION_WIDTH)),
         container(label(fit(&target.phase.status_text(), STATUS_CELLS), color)).width(Length::Fill),

@@ -493,7 +493,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         }
         _ => DIALOG_WIDTH,
     };
-    let frame = floating(Level::Modal, radius::CONTROL, palette);
+    let frame = floating(Level::Modal, radius::FLOATING, palette);
     let body = column![bold_label(title, palette.fg_bright), content, buttons].spacing(MD);
     let boxed = container(body).padding(LG).width(Length::Fill).max_width(width).style(move |_| frame);
     let backdrop = crate::view::scrim(palette);

@@ -76,6 +76,14 @@ pub fn bold_label<'a>(content: impl Into<String>, color: Color) -> iced::widget:
     label(content, color).font(SANS_SEMIBOLD)
 }
 
+pub fn dot<'a>(glyph: &'static str, color: Color) -> Element<'a, Message> {
+    match glyph {
+        "\u{25cf}" => porthmos_ui::status::status_mark(color, true),
+        "\u{25cb}" => porthmos_ui::status::status_mark(color, false),
+        other => label(other, color).into(),
+    }
+}
+
 pub fn page_title<'a>(title: String, palette: &Palette) -> Element<'a, Message> {
     porthmos_ui::text::title(title, palette.fg_bright).wrapping(Wrapping::Word).into()
 }
@@ -85,7 +93,7 @@ pub fn filled<'a>(color: Color) -> impl Fn(&iced::Theme) -> container::Style + '
 }
 
 pub fn floating<'a>(palette: &Palette) -> impl Fn(&iced::Theme) -> container::Style + 'a {
-    let style = elevation::floating(elevation::Level::Elevated, radius::CONTROL, palette);
+    let style = elevation::floating(elevation::Level::Elevated, radius::FLOATING, palette);
     move |_| style
 }
 

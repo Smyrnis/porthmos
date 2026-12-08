@@ -78,7 +78,7 @@ fn wide() -> Frame {
     frame(Size::new(1280.0, 800.0), SideWish::Shown, true)
 }
 
-const LIST_TOP: f32 = 104.0;
+const LIST_TOP: f32 = 106.0;
 const LEFT: f32 = 300.0;
 const RIGHT: f32 = 700.0;
 
@@ -88,9 +88,9 @@ fn hit(x: f32, y: f32) -> Option<Hit> {
 
 #[test]
 fn the_chrome_is_the_sum_of_the_fixed_bars() {
-    assert_eq!(ROW_HEIGHT, 22.0);
+    assert_eq!(ROW_HEIGHT, 24.0);
     assert_eq!(LIST_TOP_INNER, TAB_HEIGHT + 1.0 + PATH_BAR_HEIGHT + 1.0 + COLUMN_HEADER_HEIGHT + 1.0);
-    assert_eq!(LIST_TOP_INNER, 95.0);
+    assert_eq!(LIST_TOP_INNER, 97.0);
     assert_eq!(CHROME_HEIGHT, 8.0 + 2.0 + LIST_TOP_INNER + 1.0 + STATUS_HEIGHT + STATUS_BAR_HEIGHT);
     assert_eq!(CHROME_HEIGHT, 160.0);
     assert_eq!(wide().workspace.y + LIST_TOP_INNER, LIST_TOP);
@@ -98,13 +98,13 @@ fn the_chrome_is_the_sum_of_the_fixed_bars() {
 
 #[test]
 fn the_first_row_of_each_panel_is_hit() {
-    assert_eq!(hit(286.0, 104.0), Some(Hit { side: PanelSide::Local, row: Some(0) }));
-    assert_eq!(hit(590.0, 104.0), Some(Hit { side: PanelSide::Remote, row: Some(0) }));
+    assert_eq!(hit(286.0, 106.0), Some(Hit { side: PanelSide::Local, row: Some(0) }));
+    assert_eq!(hit(590.0, 106.0), Some(Hit { side: PanelSide::Remote, row: Some(0) }));
 }
 
 #[test]
 fn the_rail_side_agent_and_header_are_not_drop_targets() {
-    for (x, y) in [(20.0, 200.0), (150.0, 200.0), (1000.0, 200.0), (300.0, 103.0), (f32::NAN, 200.0), (300.0, f32::NAN)]
+    for (x, y) in [(20.0, 200.0), (150.0, 200.0), (1000.0, 200.0), (300.0, 105.0), (f32::NAN, 200.0), (300.0, f32::NAN)]
     {
         assert_eq!(hit(x, y), None, "{x},{y}");
     }
@@ -177,11 +177,11 @@ fn the_drawer_always_leaves_room_for_the_chrome_and_one_file_row() {
 
 #[test]
 fn the_bottom_panel_starts_where_it_is_drawn() {
-    assert_eq!(drawer_top(&wide(), 800.0), 489.0);
-    assert!(drawer_contains(&wide(), 800.0, Point::new(LEFT, 489.0)));
-    assert!(drawer_contains(&wide(), 800.0, Point::new(LEFT, 768.5)));
-    assert!(!drawer_contains(&wide(), 800.0, Point::new(LEFT, 488.5)));
-    assert!(!drawer_contains(&wide(), 800.0, Point::new(LEFT, 769.0)));
+    assert_eq!(drawer_top(&wide(), 800.0), 493.0);
+    assert!(drawer_contains(&wide(), 800.0, Point::new(LEFT, 493.0)));
+    assert!(drawer_contains(&wide(), 800.0, Point::new(LEFT, 772.5)));
+    assert!(!drawer_contains(&wide(), 800.0, Point::new(LEFT, 492.5)));
+    assert!(!drawer_contains(&wide(), 800.0, Point::new(LEFT, 773.0)));
 }
 
 #[test]
@@ -200,7 +200,7 @@ mod frames {
     fn a_wide_window_has_side_and_agent() {
         let f = frame(Size::new(1280.0, 800.0), SideWish::Shown, true);
         assert_eq!((f.side, f.agent), (236.0, 372.0));
-        assert_eq!(f.workspace, Rectangle { x: 285.0, y: 9.0, width: 606.0, height: 760.0 });
+        assert_eq!(f.workspace, Rectangle { x: 285.0, y: 9.0, width: 606.0, height: 764.0 });
     }
 
     #[test]

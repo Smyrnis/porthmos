@@ -81,7 +81,7 @@ fn a_floating_surface_is_elevated_bordered_and_casts_a_shadow() {
     assert_eq!(style.background, Some(iced::Background::Color(palette.elevated)));
     assert_eq!(style.border.color, palette.line_strong);
     assert_eq!(style.border.width, 1.0);
-    assert_eq!(style.border.radius, 6.0.into());
+    assert_eq!(style.border.radius, crate::view::radius::FLOATING.into());
     assert!(style.shadow.color.a > 0.0 && style.shadow.blur_radius > 0.0);
 }
 

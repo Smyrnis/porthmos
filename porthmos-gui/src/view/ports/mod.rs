@@ -266,7 +266,7 @@ fn check_result<'a>(form: &CheckForm, palette: &Palette) -> Element<'a, Message>
     };
     let (glyph, color) = if succeeded(outcome) { ("\u{25cf}", palette.ok) } else { ("!", palette.err) };
     row![
-        label(glyph, color),
+        super::dot(glyph, color),
         label(check.target(), palette.fg_bright),
         container(wrapped_label(outcome_text(outcome), palette.fg)).width(Length::Fill),
     ]

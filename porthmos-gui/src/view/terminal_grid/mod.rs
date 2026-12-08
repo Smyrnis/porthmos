@@ -632,8 +632,7 @@ where
                     Point::new(bounds.x + bounds.width - SCROLL_THUMB_WIDTH, bounds.y + top),
                     Size::new(SCROLL_THUMB_WIDTH, height),
                 );
-                let mut thumb_quad = quad(thumb_bounds);
-                thumb_quad.border = Border { radius: (SCROLL_THUMB_WIDTH / 2.0).into(), ..Border::default() };
+                let thumb_quad = quad(thumb_bounds);
                 renderer.fill_quad(thumb_quad, self.palette.line_strong);
             }
         });

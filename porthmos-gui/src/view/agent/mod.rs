@@ -263,7 +263,7 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
 }
 
 fn boxed<'a>(fill: iced::Color, edge: iced::Color) -> impl Fn(&iced::Theme) -> container::Style + 'a {
-    let border = Border { color: edge, width: HAIRLINE, radius: radius::CARD.into() };
+    let border = Border { color: edge, width: HAIRLINE, radius: radius::CONTROL.into() };
     move |_| container::Style { background: Some(fill.into()), border, ..container::Style::default() }
 }
 

@@ -190,9 +190,9 @@ fn toggle<'a>(
 pub fn bar(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let (connected, text) = connection_text(app);
-    let (dot, color) = if connected { ("●", palette.ok) } else { ("○", palette.fg_dim) };
+    let (dot, color) = if connected { ("\u{25cf}", palette.ok) } else { ("\u{25cb}", palette.fg_dim) };
     let mut left =
-        row![label(dot, color), label(text, palette.fg_muted)].spacing(TIGHT).align_y(alignment::Vertical::Center);
+        row![super::dot(dot, color), label(text, palette.fg_muted)].spacing(TIGHT).align_y(alignment::Vertical::Center);
     if let Some(protocol) = protocol_text(app) {
         left = left.push(label(protocol, palette.fg_dim));
     }

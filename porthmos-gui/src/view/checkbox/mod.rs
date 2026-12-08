@@ -19,7 +19,7 @@ pub fn face(palette: &Palette, status: Status) -> checkbox::Style {
     checkbox::Style {
         background: Background::Color(dim(fill)),
         icon_color: dim(palette.bg),
-        border: Border { color: dim(edge), width: EDGE_WIDTH, radius: radius::CHECK.into() },
+        border: Border { color: dim(edge), width: EDGE_WIDTH, radius: radius::CONTROL.into() },
         text_color: Some(dim(palette.fg)),
     }
 }

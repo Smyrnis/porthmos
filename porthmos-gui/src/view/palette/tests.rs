@@ -19,7 +19,7 @@ fn the_palette_keeps_its_size_in_a_large_window() {
     let window = Size::new(1100.0, 700.0);
 
     assert_eq!(frame_size(&palette_tool(), window), Size::new(PALETTE_WIDTH, PALETTE_HEIGHT));
-    assert_eq!(list_height(&palette_tool(), window), 15.0 * ROW_HEIGHT);
+    assert_eq!(list_height(&palette_tool(), window), 14.0 * ROW_HEIGHT);
 }
 
 #[test]

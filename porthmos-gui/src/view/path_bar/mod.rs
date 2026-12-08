@@ -201,7 +201,7 @@ pub fn candidates(app: &App) -> Option<Element<'_, Message>> {
     if let Some(text) = more_text(more) {
         rows = rows.push(container(label(text, palette.fg_dim)).padding([0.0, SM]).height(Length::Fixed(ROW_HEIGHT)));
     }
-    let frame = floating(Level::Elevated, radius::CHIP, palette);
+    let frame = floating(Level::Elevated, radius::FLOATING, palette);
     let boxed = container(rows).width(Length::Fixed(width)).padding(XXS).style(move |_| frame);
     let top = app.frame().workspace.y + TAB_HEIGHT + HAIRLINE + PATH_BAR_HEIGHT + HAIRLINE;
     let left = panel_left(app, edit.side) + CANDIDATE_INSET;

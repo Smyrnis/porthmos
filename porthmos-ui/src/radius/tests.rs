@@ -1,6 +1,6 @@
 use super::*;
 
 #[test]
-fn the_radii_are_these() {
-    assert_eq!((CONTROL, CHIP, CHECK), (6.0, 4.0, 3.0));
+fn corners_are_square() {
+    assert_eq!((CONTROL, FLOATING), (0.0, 0.0));
 }
