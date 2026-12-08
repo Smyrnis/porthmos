@@ -461,22 +461,30 @@ impl App {
         }
     }
 
-    fn change_policy(&mut self, mode: Option<AgentMode>) {
+    fn change_policy(&mut self, mode: AgentMode) {
         let Some((name, _)) = self.viewed_policy() else {
             return;
         };
         let name = name.clone();
         let mut policies = self.gui_settings.policies.clone();
-        match mode {
-            Some(mode) => {
-                if let Some(policy) = policies.get_mut(&name) {
-                    policy.mode = mode;
-                }
-            }
-            None => {
-                policies.remove(&name);
-            }
+        if let Some(policy) = policies.get_mut(&name) {
+            policy.mode = mode;
         }
+        self.use_policies(policies);
+    }
+
+    fn ask_to_remove_policy(&mut self) {
+        let Some((name, _)) = self.viewed_policy() else {
+            return;
+        };
+        let name = name.clone();
+        let used_by = self.manager().entries().iter().filter(|entry| entry.policy.as_ref() == Some(&name)).count();
+        self.modals.push(crate::modal::Modal::ConfirmRemovePolicy { name, used_by });
+    }
+
+    pub(in crate::app) fn remove_policy(&mut self, name: &str) {
+        let mut policies = self.gui_settings.policies.clone();
+        policies.remove(name);
         self.use_policies(policies);
     }
 
@@ -871,8 +879,8 @@ impl App {
                 }
             }
             Message::SettingsPolicyAdded => self.add_policy(),
-            Message::SettingsPolicyModeChosen(mode) => self.change_policy(Some(mode)),
-            Message::SettingsPolicyRemoved => self.change_policy(None),
+            Message::SettingsPolicyModeChosen(mode) => self.change_policy(mode),
+            Message::SettingsPolicyRemoved => self.ask_to_remove_policy(),
             Message::SettingsNeverSendHost(host) => {
                 if let Some(state) = self.settings_state_mut() {
                     state.never_send_host = host;

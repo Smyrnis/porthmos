@@ -264,7 +264,7 @@ pub fn banner_face(production: bool, palette: &Palette) -> Color {
 }
 
 fn banner<'a>(mark: ServerMark, palette: &Palette) -> Element<'a, Message> {
-    let color = mark.color.map(|color| server_color(color, palette.light));
+    let color = mark.color.map(|color| server_color(color, palette));
     let mut line = row![].spacing(SM).align_y(alignment::Vertical::Center);
     if let Some(color) = color {
         line = line.push(label("\u{25cf}", color));

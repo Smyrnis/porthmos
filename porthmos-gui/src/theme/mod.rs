@@ -45,6 +45,7 @@ pub struct Palette {
     pub syntax_number: Color,
     pub syntax_type: Color,
     pub syntax_function: Color,
+    pub server: [Color; 6],
     pub light: bool,
 }
 
@@ -78,6 +79,7 @@ impl Palette {
             syntax_number: color_of(scheme.syntax_number),
             syntax_type: color_of(scheme.syntax_type),
             syntax_function: color_of(scheme.syntax_function),
+            server: scheme.server.map(color_of),
             light: scheme.is_light(),
         }
     }
@@ -142,22 +144,8 @@ impl ThemeSettings {
 
 pub mod ansi;
 
-pub fn server_color(color: ServerColor, light: bool) -> Color {
-    let (red, green, blue) = match (color, light) {
-        (ServerColor::Red, false) => (0xf2, 0x6d, 0x6d),
-        (ServerColor::Orange, false) => (0xf2, 0x9b, 0x54),
-        (ServerColor::Yellow, false) => (0xe6, 0xcc, 0x5c),
-        (ServerColor::Green, false) => (0x63, 0xc9, 0x86),
-        (ServerColor::Blue, false) => (0x66, 0xa8, 0xf2),
-        (ServerColor::Purple, false) => (0xb8, 0x8c, 0xf0),
-        (ServerColor::Red, true) => (0xbf, 0x2f, 0x2f),
-        (ServerColor::Orange, true) => (0xb3, 0x5a, 0x0a),
-        (ServerColor::Yellow, true) => (0x8a, 0x6d, 0x00),
-        (ServerColor::Green, true) => (0x1e, 0x7a, 0x42),
-        (ServerColor::Blue, true) => (0x1f, 0x63, 0xb8),
-        (ServerColor::Purple, true) => (0x72, 0x43, 0xb5),
-    };
-    Color::from_rgb8(red, green, blue)
+pub fn server_color(color: ServerColor, palette: &Palette) -> Color {
+    palette.server[color as usize]
 }
 
 #[cfg(test)]

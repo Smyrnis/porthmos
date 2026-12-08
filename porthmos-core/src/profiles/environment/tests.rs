@@ -45,3 +45,9 @@ fn the_badge_is_a_short_upper_case_word() {
     assert_eq!(EnvironmentTier::Staging.badge(), "STAGING");
     assert_eq!(EnvironmentTier::Prod.badge(), "PROD");
 }
+
+#[test]
+fn a_saved_red_server_is_now_pink() {
+    assert_eq!(ServerColor::parse("Red"), Some(ServerColor::Pink));
+    assert_eq!(ServerColor::parse("pink"), Some(ServerColor::Pink));
+}

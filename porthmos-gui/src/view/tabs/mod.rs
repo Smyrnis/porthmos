@@ -54,7 +54,7 @@ pub fn strip(app: &App) -> Element<'_, Message> {
             .height(Length::Fill)
             .align_y(Alignment::Center);
         if let Some(mark) = mark {
-            body = body.push(label("\u{25cf}", server_color(mark, palette.light)));
+            body = body.push(label("\u{25cf}", server_color(mark, palette)));
         }
         if let Some(tier) = tier {
             body = body.push(super::environment::badge(tier, palette));

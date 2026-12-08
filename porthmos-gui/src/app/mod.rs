@@ -2398,6 +2398,7 @@ impl App {
             (true, Modal::ConfirmDockerPrune { session, kind, .. }) => {
                 self.core.send(Command::DockerTask { session, task: porthmos_core::DockerTask::Prune(kind) })
             }
+            (true, Modal::ConfirmRemovePolicy { name, .. }) => self.remove_policy(&name),
             (true, Modal::ConfirmDeleteConversation { connection, id, .. }) => {
                 self.core.send(Command::DeleteConversation { connection, id })
             }

@@ -393,3 +393,14 @@ fn the_window_sits_behind_the_panels() {
     assert_eq!(ColorScheme::light().window, Rgb(0xef, 0xef, 0xf1));
     assert_eq!(ColorScheme::high_contrast().window, Rgb(0x00, 0x00, 0x00));
 }
+
+#[test]
+fn server_colours_read_on_every_scheme() {
+    for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
+        for color in scheme.server {
+            for behind in [scheme.bg, scheme.surface] {
+                assert!(color.contrast(behind) >= 4.5, "{color:?} on {behind:?}");
+            }
+        }
+    }
+}

@@ -87,6 +87,7 @@ pub struct ColorScheme {
     pub syntax_number: Rgb,
     pub syntax_type: Rgb,
     pub syntax_function: Rgb,
+    pub server: [Rgb; 6],
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -161,6 +162,14 @@ impl ColorScheme {
             syntax_number: Rgb(0xd9, 0xa0, 0x7c),
             syntax_type: Rgb(0x7f, 0xc4, 0xc4),
             syntax_function: Rgb(0x8f, 0xb4, 0xe8),
+            server: [
+                Rgb(0xe8, 0x8a, 0xc4),
+                Rgb(0xf2, 0x9b, 0x54),
+                Rgb(0xe6, 0xcc, 0x5c),
+                Rgb(0x63, 0xc9, 0x86),
+                Rgb(0x66, 0xa8, 0xf2),
+                Rgb(0xb8, 0x8c, 0xf0),
+            ],
         }
     }
 
@@ -192,6 +201,14 @@ impl ColorScheme {
             syntax_number: Rgb(0xff, 0xb9, 0x8a),
             syntax_type: Rgb(0x8e, 0xf0, 0xf0),
             syntax_function: Rgb(0xa8, 0xcc, 0xff),
+            server: [
+                Rgb(0xff, 0xa8, 0xde),
+                Rgb(0xff, 0xb3, 0x6b),
+                Rgb(0xff, 0xea, 0x70),
+                Rgb(0x7d, 0xf2, 0xa0),
+                Rgb(0x8c, 0xc4, 0xff),
+                Rgb(0xd4, 0xb0, 0xff),
+            ],
         }
     }
 
@@ -223,6 +240,14 @@ impl ColorScheme {
             syntax_number: Rgb(0x8a, 0x3a, 0x0a),
             syntax_type: Rgb(0x0e, 0x5a, 0x6a),
             syntax_function: Rgb(0x1a, 0x3f, 0x8a),
+            server: [
+                Rgb(0xa8, 0x24, 0x74),
+                Rgb(0x9c, 0x4c, 0x05),
+                Rgb(0x77, 0x5d, 0x00),
+                Rgb(0x1b, 0x6e, 0x3b),
+                Rgb(0x1c, 0x59, 0xa6),
+                Rgb(0x6b, 0x3d, 0xab),
+            ],
         }
     }
 

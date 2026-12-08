@@ -1278,6 +1278,10 @@ gui:
     no_tools: "This connection can't run commands, so the agent can't look into it"
     cloud_blocked: "This connection is never sent to a cloud model. Choose a local model in Settings, with \"Models run on this computer\" ticked"
     policy:
+      remove_unused: "Remove the policy \"%{name}\"? No connection uses it."
+      remove_used:
+        one: "Remove the policy \"%{name}\"? %{count} connection uses it. The agent will always ask there."
+        other: "Remove the policy \"%{name}\"? %{count} connections use it. The agent will always ask there."
       named: "Policy: %{name}"
       missing: "Policy %{name} no longer exists, so it always asks"
     production: "You approve every command and every result on this host"
@@ -1688,6 +1692,7 @@ mark:
   size_differs: "size differs"
   kind_differs: "file vs folder"
 label:
+  Pink: "Pink"
   Highest_mode_allowed: "Highest mode allowed"
   Remove_unused_networks: "Remove unused networks"
   Remove_unused_volumes: "Remove unused volumes"

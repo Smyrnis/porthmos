@@ -51,7 +51,7 @@ pub fn environment_choice(value: &str) -> Choice {
 pub fn color_choices() -> Vec<Choice> {
     let named = ServerColor::ALL.into_iter().map(|color| {
         let label = match color {
-            ServerColor::Red => "Red",
+            ServerColor::Pink => "Pink",
             ServerColor::Orange => "Orange",
             ServerColor::Yellow => "Yellow",
             ServerColor::Green => "Green",

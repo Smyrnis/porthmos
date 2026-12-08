@@ -1907,3 +1907,19 @@ fn never_send_paths_are_kept_per_connection_and_for_all() {
     let saved = config_text(&harness);
     assert!(!saved.contains("prod web") && saved.contains("*.vault"), "{saved}");
 }
+
+#[test]
+fn a_policy_is_only_removed_once_confirmed() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    harness.press(Message::SettingsPolicyNameTyped("careful".into()));
+    harness.press(Message::SettingsPolicyAdded);
+
+    harness.press(Message::SettingsPolicyRemoved);
+    harness.press(Message::ModalDeclined);
+    assert!(config_text(&harness).contains("careful"));
+
+    harness.press(Message::SettingsPolicyRemoved);
+    harness.press(Message::ModalAccepted);
+    assert!(!config_text(&harness).contains("careful"));
+}

@@ -386,6 +386,11 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             ),
             cautious_buttons(&tr("Remove"), &tr("Cancel"), palette),
         ),
+        Modal::ConfirmRemovePolicy { name, used_by } => (
+            tr("Remove policy"),
+            body_text(policy_removal_text(name, *used_by), palette),
+            cautious_buttons(&tr("Remove"), &tr("Cancel"), palette),
+        ),
         Modal::ConfirmDeleteConversation { title, .. } => (
             tr("Delete conversation"),
             body_text(
@@ -519,6 +524,15 @@ pub fn production_paste_question(server: &str, why: Caution, text: &str) -> Stri
         "gui.terminal.production_paste",
         &[("server", server), ("why", &why), ("preview", &preview)],
     )
+}
+
+pub fn policy_removal_text(name: &str, used_by: usize) -> String {
+    let name = crate::view::text_fit::fit(name, 60);
+    let values = [("name", name.as_str())];
+    match used_by {
+        0 => porthmos_core::i18n::text_with("gui.agent.policy.remove_unused", &values),
+        _ => porthmos_core::i18n::plural_with("gui.agent.policy.remove_used", used_by, &values),
+    }
 }
 
 #[cfg(test)]
