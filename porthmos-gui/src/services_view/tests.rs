@@ -30,6 +30,7 @@ pub(crate) fn snapshot() -> ServicesSnapshot {
             missing,
         ],
         uid: 1000,
+        init: Default::default(),
     }
 }
 

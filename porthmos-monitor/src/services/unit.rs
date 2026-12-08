@@ -1,3 +1,4 @@
+use super::init::InitSystem;
 use crate::ports::contains_ignoring_case;
 
 const MAX_NAME_CHARS: usize = 256;
@@ -8,9 +9,20 @@ pub struct UnitName(String);
 
 impl UnitName {
     pub fn new(text: &str) -> Option<Self> {
-        let valid = text.len() <= MAX_NAME_CHARS
-            && text.ends_with(SUFFIX)
-            && !text.starts_with('-')
+        Self::checked(text).filter(|name| name.0.ends_with(SUFFIX))
+    }
+
+    pub fn for_init(init: InitSystem, text: &str) -> Option<Self> {
+        match init {
+            InitSystem::Systemd => Self::new(text),
+            _ => Self::checked(text),
+        }
+    }
+
+    fn checked(text: &str) -> Option<Self> {
+        let valid = !text.is_empty()
+            && text.len() <= MAX_NAME_CHARS
+            && !text.starts_with(['-', '.'])
             && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || b":_.@-".contains(&byte));
         valid.then(|| Self(text.to_string()))
     }

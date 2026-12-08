@@ -219,7 +219,7 @@ ports:
   reason_failed: "the command failed"
 services:
   unavailable_not_linux: "Services are only available for Linux servers; this one runs %{os}"
-  unavailable_no_systemd: "Services need systemd, which this server doesn't run"
+  unavailable_no_init: "Porthmos doesn't recognise how this server manages services"
   unavailable_no_runner: "Services aren't available on this connection: it can't run commands on the server"
   failing: "Couldn't read the server's services: %{reason}"
   reason_timeout: "the server didn't answer in time"
@@ -234,7 +234,7 @@ services:
   enabled: "Enabled %{name} at boot"
   disabled: "Disabled %{name} at boot"
   failed: "Couldn't change %{name}: %{reason}"
-  needs_password: "Couldn't change %{name}: sudo asks for a password, and Porthmos can't enter one. Allow passwordless sudo for systemctl on this server."
+  needs_password: "Couldn't change %{name}: sudo asks for a password, and Porthmos can't enter one. Allow passwordless sudo for service commands on this server."
   sudo_not_allowed: "Couldn't change %{name}: this user isn't allowed to use sudo on the server"
   sudo_not_installed: "Couldn't change %{name}: sudo isn't installed on the server"
   status_failed: "Couldn't read the status of %{name}: %{reason}"
@@ -1381,6 +1381,7 @@ gui:
     up: "up"
     down: "down"
   services:
+    no_journal: "The journal needs systemd, which this server doesn't run"
     loading: "Reading the server's services…"
     nothing: "Nothing to show"
     updating_failed: "Updating failed"

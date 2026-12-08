@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use porthmos_monitor::{ContainerRef, SHELL_COMMAND, UnitName};
+use porthmos_monitor::{ContainerRef, Privilege, SHELL_COMMAND, ServiceVerb, service_line};
 use porthmos_vfs::CommandOutput;
 use serde_json::Value;
 
+use super::services::named_service;
 use super::{PATH_CHARS, bad_arguments, failed};
 use crate::arguments::{ArgumentError, Arguments};
 use crate::caution::{Caution, caution};
@@ -13,22 +14,21 @@ use crate::quote::shell_quote;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
 
-const UNIT_CHARS: usize = 256;
 const CONTAINER_CHARS: usize = 255;
 const EXEC_CHARS: usize = 16 * 1024;
 const CONTENT_CHARS: usize = 64 * 1024;
 const END: &str = "PORTHMOS_END_OF_FILE";
 
-const SERVICE_SCHEMA: &str = r#"{"type":"object","properties":{"unit":{"type":"string","maxLength":256},"sudo":{"type":"boolean","description":"Run with sudo -n. Needed when the connection is not root."},"verify":{"type":"string","maxLength":2000},"undo":{"type":"string","maxLength":2000}},"required":["unit"],"additionalProperties":false}"#;
+const SERVICE_SCHEMA: &str = r#"{"type":"object","properties":{"unit":{"type":"string","maxLength":256},"init":{"type":"string","enum":["systemd","openrc","runit","sysv","procd"],"description":"Only when list_services reported one."},"sudo":{"type":"boolean","description":"Run with sudo -n. Needed when the connection is not root."},"verify":{"type":"string","maxLength":2000},"undo":{"type":"string","maxLength":2000}},"required":["unit"],"additionalProperties":false}"#;
 const RESTART_SCHEMA: &str = r#"{"type":"object","properties":{"container":{"type":"string","maxLength":255},"sudo":{"type":"boolean","description":"Run with sudo -n, when Docker needs it."},"verify":{"type":"string","maxLength":2000},"undo":{"type":"string","maxLength":2000}},"required":["container"],"additionalProperties":false}"#;
 const EXEC_SCHEMA: &str = r#"{"type":"object","properties":{"container":{"type":"string","maxLength":255},"command":{"type":"string","maxLength":16384},"sudo":{"type":"boolean","description":"Run docker with sudo -n, when Docker needs it."},"verify":{"type":"string","maxLength":2000},"undo":{"type":"string","maxLength":2000}},"required":["container","command"],"additionalProperties":false}"#;
 const WRITE_SCHEMA: &str = r#"{"type":"object","properties":{"path":{"type":"string","maxLength":4096},"content":{"type":"string","maxLength":65536},"sudo":{"type":"boolean","description":"Write with sudo -n."},"verify":{"type":"string","maxLength":2000},"undo":{"type":"string","maxLength":2000}},"required":["path","content"],"additionalProperties":false}"#;
 
 pub(super) fn register(registry: &mut Registry) {
     for (name, verb, description) in [
-        ("start_service", "start", "Start one systemd service on the connected server."),
-        ("stop_service", "stop", "Stop one systemd service on the connected server."),
-        ("restart_service", "restart", "Restart one systemd service on the connected server."),
+        ("start_service", ServiceVerb::Start, "Start one service on the connected server."),
+        ("stop_service", ServiceVerb::Stop, "Stop one service on the connected server."),
+        ("restart_service", ServiceVerb::Restart, "Restart one service on the connected server."),
     ] {
         registry.register(Arc::new(ServiceChange { name, verb, description }));
     }
@@ -72,7 +72,7 @@ async fn execute(context: &ToolContext<'_>, command: &str) -> Result<ToolOutput,
 
 pub(crate) struct ServiceChange {
     name: &'static str,
-    verb: &'static str,
+    verb: ServiceVerb,
     description: &'static str,
 }
 
@@ -95,9 +95,10 @@ impl Tool for ServiceChange {
     }
 
     fn preview(&self, arguments: &Value) -> Result<String, ArgumentError> {
-        let parsed = parsed(arguments, &["unit"])?;
-        let unit = UnitName::new(parsed.text("unit", UNIT_CHARS)?).ok_or_else(|| invalid("unit"))?;
-        Ok(format!("{}systemctl {} {}", prefix(&parsed)?, self.verb, unit.as_str()))
+        let parsed = parsed(arguments, &["unit", "init"])?;
+        let (init, unit) = named_service(&parsed)?;
+        let privilege = if parsed.flag("sudo")? { Privilege::Sudo } else { Privilege::Direct };
+        Ok(service_line(init, self.verb, &unit, privilege))
     }
 
     async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError> {

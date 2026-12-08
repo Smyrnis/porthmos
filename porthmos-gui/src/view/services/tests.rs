@@ -43,7 +43,11 @@ fn the_tab_builds_in_every_state() {
     shown_in(&mut harness, Some(ServicesEvent::Snapshot(Box::new(snapshot()))));
     shown_in(
         &mut harness,
-        Some(ServicesEvent::Snapshot(Box::new(porthmos_core::ServicesSnapshot { units: vec![], uid: 0 }))),
+        Some(ServicesEvent::Snapshot(Box::new(porthmos_core::ServicesSnapshot {
+            units: vec![],
+            uid: 0,
+            init: Default::default(),
+        }))),
     );
     connect(&mut harness, 4, "beta");
     shown_in(&mut harness, None);

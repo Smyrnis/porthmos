@@ -84,9 +84,9 @@ pub use porthmos_keys::{
 pub use porthmos_lfs::{from_os_path, to_os_path};
 pub use porthmos_monitor::{
     ActiveState, BootState, Check, CheckKind, CheckOutcome, Container, ContainerDetails, ContainerFilter, ContainerRef,
-    ContainerStat, ContainerState, ContainerVerb, ContainersSnapshot, LogLevel, LogLine, LogSource, NetInterface,
-    PortsSection, PortsSnapshot, Privilege, ServiceVerb, ServicesSnapshot, Socket, SocketProtocol, SocketState,
-    StatusFilter, Unit, UnitName, arranged_containers, arranged_sockets, arranged_units, container_allows,
+    ContainerStat, ContainerState, ContainerVerb, ContainersSnapshot, InitSystem, LogLevel, LogLine, LogSource,
+    NetInterface, PortsSection, PortsSnapshot, Privilege, ServiceVerb, ServicesSnapshot, Socket, SocketProtocol,
+    SocketState, StatusFilter, Unit, UnitName, arranged_containers, arranged_sockets, arranged_units, container_allows,
     verb_allowed,
 };
 pub use porthmos_monitor::{

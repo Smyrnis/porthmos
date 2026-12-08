@@ -3,7 +3,7 @@ use iced::{Alignment, Color, Element, Font, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
-    ServiceVerb, ServicesSnapshot, ServicesState as ServicesEvent, SessionId, StatusFilter, Unit, UnitName,
+    InitSystem, ServiceVerb, ServicesSnapshot, ServicesState as ServicesEvent, SessionId, StatusFilter, Unit, UnitName,
 };
 
 use super::button::{Look, hinted, hinted_if, text_button};
@@ -144,6 +144,9 @@ pub fn logs_press(state: &ServicesState) -> (Option<Message>, Option<String>) {
     match state.selected.as_deref() {
         None => (None, Some(i18n::text("gui.services.select_first"))),
         Some(name) if UnitName::new(name).is_some() => (Some(Message::ServiceLogsRequested), None),
+        Some(name) if UnitName::for_init(InitSystem::OpenRc, name).is_some() => {
+            (None, Some(i18n::text("gui.services.no_journal")))
+        }
         Some(_) => (None, Some(i18n::text("gui.services.unsafe_name"))),
     }
 }

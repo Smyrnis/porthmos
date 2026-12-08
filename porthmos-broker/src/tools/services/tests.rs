@@ -84,7 +84,7 @@ async fn a_server_without_systemd_is_a_failed_result() {
 
     let reason = failure(run(&ListServices, &runner, json!({})).await);
 
-    assert_eq!(reason, "systemd is not available on the server");
+    assert_eq!(reason, "the server's service manager is not recognised");
 }
 
 #[tokio::test]
@@ -94,14 +94,17 @@ async fn get_service_status_runs_exactly_status_command_for_the_unit() {
 
     let output = run(&GetServiceStatus, &runner, json!({"unit": "nginx.service"})).await.unwrap();
 
-    assert_eq!(runner.commands(), [status_command(&unit)]);
+    assert_eq!(runner.commands(), [status_command(porthmos_monitor::InitSystem::Systemd, &unit)]);
     assert_eq!(runner.shells(), ["sh -s"]);
     assert_eq!(
         output.text,
         "nginx.service - A web server\n   Active: inactive (dead)\nstderr:\nnote\nexit status: 3\n"
     );
     assert_eq!((output.status, output.stderr.as_str(), output.truncated), (Some(3), "", false));
-    assert_eq!(GetServiceStatus.preview(&json!({"unit": "nginx.service"})).unwrap(), status_command(&unit));
+    assert_eq!(
+        GetServiceStatus.preview(&json!({"unit": "nginx.service"})).unwrap(),
+        status_command(porthmos_monitor::InitSystem::Systemd, &unit)
+    );
 }
 
 #[tokio::test]

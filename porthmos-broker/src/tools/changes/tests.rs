@@ -100,3 +100,16 @@ async fn a_file_that_holds_secrets_is_never_written() {
     assert_eq!(outcome.unwrap_err(), ToolError::Withheld);
     assert!(runner.commands().is_empty());
 }
+
+#[test]
+fn a_service_change_uses_the_servers_own_service_manager() {
+    let restart = |arguments| preview("restart_service", arguments);
+
+    assert_eq!(restart(json!({"unit": "nginx", "init": "openrc"})).unwrap(), "rc-service nginx restart");
+    assert_eq!(
+        restart(json!({"unit": "cron", "init": "procd", "sudo": true})).unwrap(),
+        "sudo -n /etc/init.d/cron restart"
+    );
+    assert!(restart(json!({"unit": "nginx"})).is_err());
+    assert!(restart(json!({"unit": "nginx", "init": "upstart"})).is_err());
+}

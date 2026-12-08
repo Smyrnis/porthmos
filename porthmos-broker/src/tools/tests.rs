@@ -84,7 +84,7 @@ fn schemas_name_exactly_the_arguments_each_tool_accepts() {
     assert!(properties("get_system_metrics").is_empty());
     assert_eq!(properties("list_processes"), ["limit"]);
     assert_eq!(properties("list_services"), ["filter", "status"]);
-    assert_eq!(properties("get_service_status"), ["unit"]);
+    assert_eq!(properties("get_service_status"), ["init", "unit"]);
     assert_eq!(properties("get_listening_ports"), ["filter"]);
     assert_eq!(properties("list_containers"), ["filter", "status"]);
     assert_eq!(properties("inspect_container"), ["container"]);
