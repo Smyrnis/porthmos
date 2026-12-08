@@ -3,6 +3,7 @@ use crate::{Privilege, SudoProblem, ports::contains_ignoring_case};
 mod parse;
 mod resources;
 mod script;
+mod stats;
 
 pub use parse::{parse_containers, parse_inspect};
 pub use resources::{
@@ -10,7 +11,8 @@ pub use resources::{
     ResourceVerb, compose_file, docker_task_command, parse_resource_inspect, parse_resources, resource_allows,
     resource_command, resource_inspect_command, resources_command,
 };
-pub use script::{SudoFallback, container_command, containers_command, inspect_command, shell_command};
+pub use script::{SudoFallback, container_command, containers_command, in_container, inspect_command, shell_command};
+pub use stats::{ContainerStat, parse_stats, stats_command};
 
 pub const MAX_CONTAINERS: usize = 1000;
 const MAX_REF_CHARS: usize = 255;

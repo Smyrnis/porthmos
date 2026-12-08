@@ -201,7 +201,9 @@ impl Engine {
             return;
         };
         let name = live.name.clone();
-        self.record_last_folder(&name, &path);
+        if !self.book.container_sessions.contains_key(&session) {
+            self.record_last_folder(&name, &path);
+        }
         self.book.session_folders.insert(session, path);
     }
 

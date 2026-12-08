@@ -1,14 +1,14 @@
-use porthmos_vfs::{FileKind, Metadata};
+use crate::{FileKind, Metadata};
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const SECONDS_PER_DAY: i64 = 86_400;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Line {
-    pub(crate) name: String,
-    pub(crate) metadata: Metadata,
-    pub(crate) owner: String,
-    pub(crate) group: String,
+pub struct Line {
+    pub name: String,
+    pub metadata: Metadata,
+    pub owner: String,
+    pub group: String,
 }
 
 fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
@@ -101,7 +101,7 @@ fn fields(line: &str) -> Vec<(usize, &str)> {
     found
 }
 
-pub(crate) fn parse_line(line: &str, now: u64) -> Option<Line> {
+pub fn parse_line(line: &str, now: u64) -> Option<Line> {
     let words = fields(line);
     let mode = words.first()?.1;
     let kind_letter = mode.chars().next()?;
@@ -125,7 +125,7 @@ pub(crate) fn parse_line(line: &str, now: u64) -> Option<Line> {
     Some(Line { name, metadata, owner: words.get(2)?.1.to_string(), group: words.get(3)?.1.to_string() })
 }
 
-pub(crate) fn parse_free_space(output: &str) -> Option<u64> {
+pub fn parse_free_space(output: &str) -> Option<u64> {
     output.lines().find_map(|line| {
         let words: Vec<&str> = line.split_whitespace().collect();
         (3..words.len()).find_map(|capacity| {
@@ -140,7 +140,7 @@ pub(crate) fn parse_free_space(output: &str) -> Option<u64> {
     })
 }
 
-pub(crate) fn parse(output: &str, now: u64) -> Vec<Line> {
+pub fn parse(output: &str, now: u64) -> Vec<Line> {
     output
         .lines()
         .filter(|line| !line.starts_with("total "))

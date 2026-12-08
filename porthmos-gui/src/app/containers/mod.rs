@@ -1,13 +1,18 @@
+use std::time::Duration;
+
+use iced::Subscription;
 use porthmos_core::{
-    Command, ContainerDetails, ContainerRef, ContainerVerb, ContainersState as ContainersEvent, Message as CoreMessage,
-    ResourceKind, ResourceList, ResourceRef, ResourceVerb, SessionId,
+    Command, ContainerDetails, ContainerRef, ContainerStat, ContainerVerb, ContainersState as ContainersEvent,
+    Message as CoreMessage, ResourceKind, ResourceList, ResourceRef, ResourceVerb, SessionId,
 };
 
-use super::App;
+use super::{App, Message};
 use crate::containers_view::{ContainersState, action_blocked, logs_blocked, shell_blocked};
 use crate::logs_view::{ContainerSource, SourceKind};
 use crate::modal::Modal;
 use crate::workspace::{HealthSection, Workspace};
+
+const STATS_TICK: Duration = Duration::from_secs(5);
 
 impl App {
     pub fn containers(&self) -> &ContainersState {
@@ -45,8 +50,12 @@ impl App {
     }
 
     pub(in crate::app) fn containers_arrived(&mut self, session: SessionId, state: ContainersEvent) {
+        let first = self.containers.snapshot().is_none();
         let again = self.containers.apply(session, state);
         self.read_details(again);
+        if first {
+            self.container_stats_tick();
+        }
     }
 
     pub(in crate::app) fn container_details_arrived(
@@ -199,6 +208,40 @@ impl App {
             return;
         };
         self.open_container_shell(session, source.container);
+    }
+
+    pub(in crate::app) fn container_files_requested(&mut self) {
+        let Some((session, source)) = self.selected_for(shell_blocked(&self.containers)) else {
+            return;
+        };
+        self.core.send(Command::OpenContainerFiles { session, container: source.container });
+    }
+
+    fn stats_session(&self) -> Option<SessionId> {
+        let shown = self.workspace == Workspace::Health(HealthSection::Containers)
+            && self.containers.docker.kind.is_none()
+            && !self.containers.failing()
+            && self.containers.snapshot().is_some();
+        self.containers.started.filter(|_| shown)
+    }
+
+    pub(in crate::app) fn container_stats_tick(&mut self) {
+        if let Some(session) = self.stats_session() {
+            self.core.send(Command::ContainerStats { session });
+        }
+    }
+
+    pub(in crate::app) fn container_stats_arrived(&mut self, session: SessionId, stats: Vec<ContainerStat>) {
+        if self.containers.session == Some(session) {
+            self.containers.stats = stats;
+        }
+    }
+
+    pub(in crate::app) fn containers_subscription(&self) -> Subscription<Message> {
+        match self.stats_session() {
+            Some(_) => iced::time::every(STATS_TICK).map(|_| Message::ContainerStatsTick),
+            None => Subscription::none(),
+        }
     }
 
     pub(in crate::app) fn container_action_requested(&mut self, verb: ContainerVerb) {

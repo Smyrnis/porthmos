@@ -334,3 +334,38 @@ fn prune_is_confirmed_and_a_typed_image_is_checked_before_it_is_pulled() {
         [Command::DockerTask { task: DockerTask::Pull(image), .. }] if image.as_str() == "nginx:latest"
     ));
 }
+
+#[test]
+fn files_are_asked_for_a_running_container_and_open_on_the_files_page() {
+    let mut harness = Harness::new();
+    watching(&mut harness, Privilege::Direct);
+    harness.press(Message::ContainerFilesRequested);
+    assert!(about_containers(harness.sent()).is_empty());
+
+    harness.press(Message::ContainerSelected(reference("aaa")));
+    harness.sent();
+    harness.press(Message::ContainerFilesRequested);
+    assert_eq!(about_containers(harness.sent()), ["OpenContainerFiles"]);
+
+    harness.feed(Event::Connected { session: 4, name: "web @ alpha".to_string(), shell_available: false });
+    harness.feed(Event::ContainerFilesOpened { session: 4 });
+    assert_eq!(harness.app.workspace(), Workspace::Files);
+}
+
+#[test]
+fn stats_are_polled_only_while_the_container_list_is_shown() {
+    let mut harness = Harness::new();
+    watching(&mut harness, Privilege::Direct);
+    harness.press(Message::ContainerStatsTick);
+    assert_eq!(about_containers(harness.sent()), ["ContainerStats"]);
+
+    harness.press(Message::DockerViewChosen(Some(porthmos_core::ResourceKind::Images)));
+    harness.sent();
+    harness.press(Message::ContainerStatsTick);
+    assert!(about_containers(harness.sent()).is_empty());
+
+    harness.press(Message::RailChosen(Rail::Files));
+    harness.sent();
+    harness.press(Message::ContainerStatsTick);
+    assert!(about_containers(harness.sent()).is_empty());
+}

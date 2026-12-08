@@ -252,5 +252,7 @@ pub enum Event {
     Containers { session: SessionId, state: ContainersState },
     ContainerDetails { session: SessionId, container: ContainerRef, details: Result<Box<ContainerDetails>, Message> },
     Docker { session: SessionId, kind: ResourceKind, list: Result<Box<ResourceList>, Message> },
+    ContainerStats { session: SessionId, stats: Vec<porthmos_monitor::ContainerStat> },
+    ContainerFilesOpened { session: SessionId },
     DockerDetails { session: SessionId, kind: ResourceKind, reference: ResourceRef, details: Details },
 }

@@ -479,3 +479,57 @@ async fn logs_are_followed_only_for_a_container_that_was_listed() {
     sleep(Duration::from_secs(1)).await;
     assert!(fake.runner.commands().iter().any(|command| command.contains("docker logs -f --tail 100 aaa")));
 }
+
+#[tokio::test(start_paused = true)]
+async fn stats_are_read_once_at_a_time_and_reach_the_panel() {
+    let (mut t, _, session) = with_snapshot("direct", |_| success("aaa\t1.5%\t2MiB / 4MiB\t50%\n".to_string())).await;
+
+    t.engine.handle_command(Command::ContainerStats { session });
+    t.engine.handle_command(Command::ContainerStats { session });
+    let stats = next_event(&mut t, |event| match event {
+        Event::ContainerStats { stats, .. } => Some(stats),
+        _ => None,
+    })
+    .await;
+
+    assert_eq!(stats.len(), 1);
+    assert_eq!((stats[0].cpu.as_str(), stats[0].memory.as_str()), ("1.5%", "2MiB"));
+    assert!(!t.drain().iter().any(|event| matches!(event, Event::ContainerStats { .. })));
+}
+
+async fn open_files(t: &mut TestEngine, session: SessionId) -> SessionId {
+    t.engine.handle_command(Command::OpenContainerFiles { session, container: reference("aaa") });
+    next_event(t, |event| match event {
+        Event::ContainerFilesOpened { session } => Some(session),
+        _ => None,
+    })
+    .await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_containers_files_open_once_as_their_own_tab_and_close_with_the_server() {
+    let (mut t, _, session) = with_snapshot("direct", |_| success(String::new())).await;
+
+    let child = open_files(&mut t, session).await;
+    assert_eq!(open_files(&mut t, session).await, child);
+
+    assert_ne!(child, session);
+    assert_eq!(t.engine.book.sessions[&child].name, "web @ prod");
+    assert!(t.engine.book.sessions[&child].fs.runner().is_none());
+    assert!(t.engine.shell_target(child).is_none(), "a terminal here would open on the server itself");
+    t.engine.remember_open_connections();
+    assert!(!t.engine.ui_state.reopen.contains(&"web @ prod".to_string()));
+
+    t.engine.handle_command(Command::Disconnect { session });
+    assert!(t.engine.book.sessions.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stopped_container_has_no_files_to_open() {
+    let (mut t, _, session) = with_snapshot("direct", |_| success(String::new())).await;
+
+    t.engine.handle_command(Command::OpenContainerFiles { session, container: reference("bbb") });
+
+    assert_eq!(next_notice(&mut t).await.0, Severity::Warning);
+    assert_eq!(t.engine.book.sessions.len(), 1);
+}

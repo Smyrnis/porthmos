@@ -32,8 +32,8 @@ impl ReopenState {
 impl Engine {
     fn open_connection_names(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
-        for live in self.book.sessions.values() {
-            if !names.contains(&live.name) {
+        for (id, live) in &self.book.sessions {
+            if !self.book.container_sessions.contains_key(id) && !names.contains(&live.name) {
                 names.push(live.name.clone());
             }
         }
@@ -51,6 +51,9 @@ impl Engine {
 
     pub(crate) fn remember_active_connection(&mut self, session: Option<SessionId>) {
         if self.reopen.mode == ReopenMode::Off || self.reopen.in_progress() {
+            return;
+        }
+        if session.is_some_and(|session| self.book.container_sessions.contains_key(&session)) {
             return;
         }
         let name = session.map(|session| self.book.sessions.get(&session).map(|live| live.name.clone()));

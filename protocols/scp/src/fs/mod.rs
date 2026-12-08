@@ -5,6 +5,7 @@ use std::{
 };
 
 use porthmos_ssh::{ExecChannel, Output, Session, exec, open_exec};
+use porthmos_vfs::posix::{self as listing, Line};
 use porthmos_vfs::{
     DirItem, Entry, ErrorKind, FileSystem, Metadata, ProtocolError, Reader, VfsPath, Writer, async_trait,
 };
@@ -12,7 +13,6 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::{
     commands::{self, failure},
-    listing::{self, Line},
     streams::{ChannelReader, ChannelWriter, Finisher, Pump, checked_exit, read_line, read_reply, within},
     wire::parse_header,
 };

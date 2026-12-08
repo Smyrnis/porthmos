@@ -11,6 +11,8 @@ pub(crate) struct SessionBook {
     pub(crate) session_folders: HashMap<SessionId, VfsPath>,
     pub(crate) resume_folders: HashMap<String, VfsPath>,
     pub(crate) connecting: HashSet<String>,
+    pub(crate) container_sessions: HashMap<SessionId, SessionId>,
+    pub(crate) container_names: HashSet<String>,
     next_session_id: SessionId,
 }
 

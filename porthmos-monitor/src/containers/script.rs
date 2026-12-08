@@ -1,5 +1,6 @@
 use super::{ContainerRef, ContainerVerb, MAX_CONTAINERS};
 use crate::Privilege;
+use crate::logs::script::quoted;
 use crate::probe::{PRELUDE, Token, with_token};
 
 const ACCESS: &str = r#"m access
@@ -68,6 +69,11 @@ pub fn containers_command(token: &Token, fallback: SudoFallback) -> String {
         "m containers\n{{ $D ps -a --no-trunc --format '{LIST_FORMAT}' </dev/null 2>/dev/null || echo '!failed'; }} | head -n {rows}\nm end\n"
     );
     with_token(&format!("{PRELUDE}{access}{list}"), token)
+}
+
+pub fn in_container(container: &ContainerRef, privilege: Privilege, input: bool, command: &str) -> String {
+    let flags = if input { "-i " } else { "" };
+    format!("{}docker exec {flags}{} sh -c {}", privilege.prefix(), container.as_str(), quoted(command))
 }
 
 pub fn inspect_command(token: &Token, container: &ContainerRef, privilege: Privilege) -> String {

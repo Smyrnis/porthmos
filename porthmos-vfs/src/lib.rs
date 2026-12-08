@@ -6,8 +6,10 @@ mod forward;
 mod fs;
 mod names;
 mod path;
+pub mod posix;
 mod prompt;
 mod protocol;
+mod quote;
 pub mod search;
 mod server_text;
 mod shell;
@@ -23,6 +25,7 @@ pub use names::{NameProblem, NameRules};
 pub use path::VfsPath;
 pub use prompt::{Answer, PASSWORD_LABEL, Prompter, Question};
 pub use protocol::{Environment, Protocol, ShellInvocation, Target};
+pub use quote::shell_quote;
 pub use search::{
     Glob, MAX_SEARCH_DEPTH, MAX_SEARCH_RESULTS, SearchEvent, SearchQuery, SearchSender, glob_match, walk_search,
 };

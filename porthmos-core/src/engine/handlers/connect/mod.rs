@@ -74,7 +74,12 @@ impl Engine {
     }
 
     pub(crate) fn connect(&mut self, profile: &str) {
-        if let Some((&session, live)) = self.book.sessions.iter().find(|(_, live)| live.name == profile) {
+        let open = self
+            .book
+            .sessions
+            .iter()
+            .find(|(id, live)| live.name == profile && !self.book.container_sessions.contains_key(id));
+        if let Some((&session, live)) = open {
             let name = live.name.clone();
             let shell_available = self.shell_target(session).is_some_and(|target| {
                 self.book.sessions[&session].protocol.shell_command(&target, &self.host.env).is_some()
@@ -183,6 +188,9 @@ impl Engine {
 
     pub(crate) fn shell_target(&self, session: SessionId) -> Option<Target> {
         let live = self.book.sessions.get(&session)?;
+        if self.book.container_sessions.contains_key(&session) {
+            return None;
+        }
         let secret_keys = secret_option_keys(live.protocol.as_ref(), &live.entry);
         let mut target = bare_target(&live.entry, &secret_keys);
         target.password = self.secrets.cached(&secret_account(&live.entry)).map(|secret| secret.to_string());
@@ -195,6 +203,7 @@ impl Engine {
     }
 
     pub(crate) fn disconnect(&mut self, session: SessionId) {
+        self.close_containers_of(session);
         let Some(live) = self.book.sessions.remove(&session) else {
             return;
         };
@@ -227,7 +236,9 @@ impl Engine {
 
         self.remember_open_connections();
         self.info(i18n::text_with("connection.disconnected", &[("name", &live.name)]));
-        self.publish_connection_state(&live.name, ConnectionState::Disconnected);
+        if !self.book.container_sessions.contains_key(&session) {
+            self.publish_connection_state(&live.name, ConnectionState::Disconnected);
+        }
         self.emit(Event::Disconnected { session, name: live.name });
     }
 

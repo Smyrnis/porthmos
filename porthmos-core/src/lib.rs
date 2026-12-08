@@ -1,6 +1,7 @@
 pub mod config;
 mod connection_state;
 pub mod connections_tree;
+mod containerfs;
 pub mod conversations;
 pub mod delete_prompt;
 pub mod diff;
@@ -80,9 +81,10 @@ pub use porthmos_keys::{
 pub use porthmos_lfs::{from_os_path, to_os_path};
 pub use porthmos_monitor::{
     ActiveState, BootState, Check, CheckKind, CheckOutcome, Container, ContainerDetails, ContainerFilter, ContainerRef,
-    ContainerState, ContainerVerb, ContainersSnapshot, LogLevel, LogLine, LogSource, NetInterface, PortsSection,
-    PortsSnapshot, Privilege, ServiceVerb, ServicesSnapshot, Socket, SocketProtocol, SocketState, StatusFilter, Unit,
-    UnitName, arranged_containers, arranged_sockets, arranged_units, container_allows, verb_allowed,
+    ContainerStat, ContainerState, ContainerVerb, ContainersSnapshot, LogLevel, LogLine, LogSource, NetInterface,
+    PortsSection, PortsSnapshot, Privilege, ServiceVerb, ServicesSnapshot, Socket, SocketProtocol, SocketState,
+    StatusFilter, Unit, UnitName, arranged_containers, arranged_sockets, arranged_units, container_allows,
+    verb_allowed,
 };
 pub use porthmos_monitor::{
     Cpu, Disk, Host, Interface, Load, Memory, Nice, PROCESS_ACTION_MAX_AGE, Process as HealthProcess,

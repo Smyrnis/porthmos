@@ -1,6 +1,5 @@
 mod commands;
 mod fs;
-mod listing;
 mod streams;
 mod wire;
 

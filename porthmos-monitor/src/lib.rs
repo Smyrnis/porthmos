@@ -25,6 +25,7 @@ pub use containers::{
     container_allows, container_command, containers_command, docker_problem, inspect_command, parse_containers,
     parse_inspect, shell_command,
 };
+pub use containers::{ContainerStat, in_container, parse_stats, stats_command};
 pub use containers::{
     DockerTask, MAX_RESOURCES, Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef,
     ResourceVerb, compose_file, docker_task_command, parse_resource_inspect, parse_resources, resource_allows,

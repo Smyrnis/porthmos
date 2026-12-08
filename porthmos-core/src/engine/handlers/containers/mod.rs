@@ -14,6 +14,8 @@ use super::{
 };
 use crate::{Message, Severity, i18n, tasks::Scope};
 
+mod files;
+
 pub(crate) const ACTION_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]
@@ -136,6 +138,7 @@ impl Engine {
     pub(crate) fn stop_containers(&mut self, session: SessionId) {
         self.containers_run.stop(session);
         self.details_waiting.remove(&session);
+        self.stats_waiting.remove(&session);
         self.stop_docker(session);
     }
 

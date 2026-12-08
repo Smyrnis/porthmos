@@ -271,6 +271,8 @@ pub enum Command {
     StopContainers { session: SessionId },
     ContainerAction { session: SessionId, container: ContainerRef, verb: ContainerVerb },
     ContainerDetails { session: SessionId, container: ContainerRef },
+    ContainerStats { session: SessionId },
+    OpenContainerFiles { session: SessionId, container: ContainerRef },
     ListDocker { session: SessionId, kind: ResourceKind },
     DockerAction { session: SessionId, kind: ResourceKind, reference: ResourceRef, verb: ResourceVerb },
     DockerTask { session: SessionId, task: porthmos_monitor::DockerTask },

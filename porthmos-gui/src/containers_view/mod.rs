@@ -1,8 +1,9 @@
 use iced::Color;
 use porthmos_core::i18n;
+use porthmos_core::i18n::label as tr;
 use porthmos_core::{
-    Container, ContainerDetails, ContainerFilter, ContainerRef, ContainerState, ContainerVerb, ContainersSnapshot,
-    ContainersState as ContainersEvent, SessionId, arranged_containers, container_allows,
+    Container, ContainerDetails, ContainerFilter, ContainerRef, ContainerStat, ContainerState, ContainerVerb,
+    ContainersSnapshot, ContainersState as ContainersEvent, SessionId, arranged_containers, container_allows,
 };
 
 use crate::docker_view::DockerPane;
@@ -25,6 +26,7 @@ pub struct ContainersState {
     pub status: ContainerFilter,
     pub selected: Option<ContainerRef>,
     pub docker: DockerPane,
+    pub stats: Vec<ContainerStat>,
     details: Option<Details>,
     kept: Option<Box<ContainersSnapshot>>,
 }
@@ -39,6 +41,7 @@ impl Default for ContainersState {
             status: ContainerFilter::All,
             selected: None,
             docker: DockerPane::default(),
+            stats: Vec::new(),
             details: None,
             kept: None,
         }
@@ -57,6 +60,7 @@ impl ContainersState {
         self.state = None;
         self.kept = None;
         self.docker.forget();
+        self.stats.clear();
         self.deselect();
     }
 
@@ -152,6 +156,19 @@ pub fn row_cells(container: &Container) -> [String; 5] {
         fit(&container.status, STATUS_CELLS),
         fit(&container.ports, PORTS_CELLS),
     ]
+}
+
+pub fn stat_of<'a>(state: &'a ContainersState, container: &Container) -> Option<&'a ContainerStat> {
+    state.stats.iter().find(|stat| stat.id == container.id).filter(|_| container.state.is_live())
+}
+
+pub fn stat_cells(state: &ContainersState, container: &Container) -> [String; 2] {
+    stat_of(state, container).map_or_else(Default::default, |stat| [stat.cpu.clone(), stat.memory.clone()])
+}
+
+pub fn stat_lines(stat: &ContainerStat) -> [(String, String); 2] {
+    let memory = format!("{} / {} ({})", stat.memory, stat.memory_limit, stat.memory_share);
+    [(tr("CPU"), stat.cpu.clone()), (tr("Memory"), memory)]
 }
 
 pub fn row_color(container: &Container, selected: bool, dimmed: bool, palette: &Palette) -> Color {

@@ -1,4 +1,4 @@
-use porthmos_vfs::FileKind;
+use crate::FileKind;
 
 use super::*;
 

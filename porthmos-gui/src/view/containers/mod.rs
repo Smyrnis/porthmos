@@ -16,12 +16,14 @@ use super::{bold_label, filled, hairline_across, hairline_down, label, wrapped_l
 use crate::app::{App, Message};
 use crate::containers_view::{
     ContainersState, IMAGE_CELLS, NAME_CELLS, action_blocked, detail_lines, detail_placeholder, logs_blocked,
-    row_cells, row_color, shell_blocked, shown_containers,
+    row_cells, row_color, shell_blocked, shown_containers, stat_cells, stat_lines, stat_of,
 };
 use crate::geometry::ROW_HEIGHT;
 use crate::theme::Palette;
 
 const STATE_WIDTH: f32 = 96.0;
+const CPU_WIDTH: f32 = 64.0;
+const MEMORY_WIDTH: f32 = 80.0;
 const WIDE: Length = Length::FillPortion(3);
 const TABLE_SHARE: Length = Length::FillPortion(3);
 const DETAIL_SHARE: Length = Length::FillPortion(2);
@@ -94,6 +96,8 @@ fn head<'a>(palette: &Palette) -> Element<'a, Message> {
             cell(tr("Name"), WIDE, dim),
             cell(tr("Image"), WIDE, dim),
             cell(tr("State"), STATE_WIDTH, dim),
+            cell(tr("CPU"), CPU_WIDTH, dim),
+            cell(tr("Memory"), MEMORY_WIDTH, dim),
             cell(i18n::text("gui.containers.column_status"), WIDE, dim),
             cell(tr("Ports"), WIDE, dim),
         ]
@@ -104,7 +108,11 @@ fn head<'a>(palette: &Palette) -> Element<'a, Message> {
     .into()
 }
 
-fn container_row<'a>(entry: &Container, selected: bool, dimmed: bool, palette: &Palette) -> Element<'a, Message> {
+fn container_row<'a>(
+    state_of: &ContainersState, entry: &Container, selected: bool, palette: &Palette,
+) -> Element<'a, Message> {
+    let dimmed = state_of.failing();
+    let [cpu, memory] = stat_cells(state_of, entry);
     let color = row_color(entry, selected, dimmed, palette);
     let background = if selected { palette.row_focus } else { palette.bg };
     let [name, image, state, status, ports] = row_cells(entry);
@@ -113,6 +121,8 @@ fn container_row<'a>(entry: &Container, selected: bool, dimmed: bool, palette: &
         hinted_if(cell(name, WIDE, color), full_text_hint(&entry.name, NAME_CELLS), top, palette),
         hinted_if(cell(image, WIDE, color), full_text_hint(&entry.image, IMAGE_CELLS), top, palette),
         cell(state, STATE_WIDTH, color),
+        cell(cpu, CPU_WIDTH, color),
+        cell(memory, MEMORY_WIDTH, color),
         cell(status, WIDE, color),
         cell(ports, WIDE, color),
     ]
@@ -137,7 +147,7 @@ fn table<'a>(state: &ContainersState, snapshot: &ContainersSnapshot, palette: &P
     } else {
         column(shown.into_iter().map(|entry| {
             let selected = state.selected.as_ref() == Some(&entry.id);
-            container_row(entry, selected, state.failing(), palette)
+            container_row(state, entry, selected, palette)
         }))
         .width(Length::Fill)
         .into()
@@ -176,19 +186,23 @@ fn detail_body<'a>(state: &ContainersState, palette: &Palette) -> Element<'a, Me
     match state.shown_details() {
         None => wrapped_label(detail_placeholder(state), palette.fg_dim).into(),
         Some(Err(reason)) => wrapped_label(reason.clone(), palette.err).into(),
-        Some(Ok(details)) => column(detail_lines(details).into_iter().map(|(name, value)| {
-            row![
-                cell(name, LABEL_WIDTH, palette.fg_dim),
-                wrapped_label(printable(&value), palette.fg)
-                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                    .font(Font::MONOSPACE)
-                    .width(Length::Fill),
-            ]
-            .spacing(SM)
+        Some(Ok(details)) => {
+            let live = state.selected_container().and_then(|selected| stat_of(state, selected));
+            let lines = live.into_iter().flat_map(stat_lines).chain(detail_lines(details));
+            column(lines.map(|(name, value)| {
+                row![
+                    cell(name, LABEL_WIDTH, palette.fg_dim),
+                    wrapped_label(printable(&value), palette.fg)
+                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                        .font(Font::MONOSPACE)
+                        .width(Length::Fill),
+                ]
+                .spacing(SM)
+                .into()
+            }))
+            .width(Length::Fill)
             .into()
-        }))
-        .width(Length::Fill)
-        .into(),
+        }
     }
 }
 
@@ -197,6 +211,7 @@ fn detail<'a>(state: &ContainersState, palette: &Palette) -> Option<Element<'a, 
     let mut buttons = row![
         open_button(tr("Logs"), Message::ContainerLogsRequested, logs_blocked(state), palette),
         open_button(tr("Shell"), Message::ContainerShellRequested, shell_blocked(state), palette),
+        open_button(tr("Files"), Message::ContainerFilesRequested, shell_blocked(state), palette),
     ]
     .spacing(SM);
     for verb in ALL_VERBS {

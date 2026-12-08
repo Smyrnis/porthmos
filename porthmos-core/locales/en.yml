@@ -272,6 +272,7 @@ containers:
   sudo_not_allowed: "Couldn't change %{name}: this user isn't allowed to use sudo on the server"
   sudo_not_installed: "Couldn't change %{name}: sudo isn't installed on the server"
   details_failed: "Couldn't read the details of %{name}: %{reason}"
+  files_failed: "Couldn't open the files of %{name}: %{reason}"
   reason_gone: "it is no longer on the server"
   reason_no_docker: "Docker isn't installed"
   reason_not_running: "Docker isn't running"
@@ -2267,3 +2268,4 @@ label:
   Restart_container: "Restart container"
   Remove_container: "Remove container"
   Shell: "Shell"
+  Files: "Files"

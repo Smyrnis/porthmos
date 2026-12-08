@@ -63,12 +63,18 @@ impl Engine {
         moves
     }
 
+    fn resumable_transfers(&self) -> Vec<SavedJob> {
+        let mut jobs = unfinished(&self.transfers, |session_id| self.session_name(session_id));
+        jobs.retain(|job| !self.book.container_names.contains(&job.connection));
+        jobs
+    }
+
     pub(crate) fn save_unfinished_transfers(&mut self) {
         if self.unfinished_saves.protected {
             return;
         }
         let path = self.host.paths.unfinished_transfers_file();
-        let jobs = unfinished(&self.transfers, |session_id| self.session_name(session_id));
+        let jobs = self.resumable_transfers();
         if jobs.is_empty() {
             if let Err(err) = std::fs::remove_file(&path)
                 && err.kind() != std::io::ErrorKind::NotFound
@@ -89,7 +95,7 @@ impl Engine {
         if !self.unfinished_saves.ready || self.unfinished_saves.protected {
             return;
         }
-        let jobs = unfinished(&self.transfers, |session_id| self.session_name(session_id));
+        let jobs = self.resumable_transfers();
         let transferred: u64 = jobs.iter().map(|job| job.transferred_bytes).sum();
         let shape: Vec<SavedJob> = jobs.iter().map(|job| SavedJob { transferred_bytes: 0, ..job.clone() }).collect();
         let moves = self.saved_moves(&jobs);

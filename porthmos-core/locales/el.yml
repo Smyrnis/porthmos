@@ -272,6 +272,7 @@ containers:
   sudo_not_allowed: "Δεν ήταν δυνατή η αλλαγή του %{name}: αυτός ο χρήστης δεν επιτρέπεται να χρησιμοποιεί sudo στον διακομιστή"
   sudo_not_installed: "Δεν ήταν δυνατή η αλλαγή του %{name}: το sudo δεν είναι εγκατεστημένο στον διακομιστή"
   details_failed: "Δεν διαβάστηκαν οι λεπτομέρειες του %{name}: %{reason}"
+  files_failed: "Δεν άνοιξαν τα αρχεία του %{name}: %{reason}"
   reason_gone: "δεν υπάρχει πια στον διακομιστή"
   reason_no_docker: "το Docker δεν είναι εγκατεστημένο"
   reason_not_running: "το Docker δεν εκτελείται"
@@ -2267,3 +2268,4 @@ label:
   Restart_container: "Επανεκκίνηση container"
   Remove_container: "Αφαίρεση container"
   Shell: "Κέλυφος"
+  Files: "Αρχεία"

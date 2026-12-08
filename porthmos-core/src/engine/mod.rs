@@ -203,6 +203,15 @@ pub(crate) enum Internal {
     ContainersChanged {
         session: SessionId,
     },
+    ContainerStats {
+        session: SessionId,
+        stats: Vec<porthmos_monitor::ContainerStat>,
+    },
+    ContainerFiles {
+        parent: SessionId,
+        name: String,
+        opened: Result<Arc<dyn FileSystem>, crate::Message>,
+    },
     ContainerDetails {
         session: SessionId,
         container: porthmos_monitor::ContainerRef,
@@ -341,6 +350,7 @@ pub(crate) struct Engine {
     containers_run: handlers::Fetches<porthmos_monitor::ContainersSnapshot>,
     listed_containers: std::collections::HashSet<(SessionId, porthmos_monitor::ContainerRef)>,
     details_waiting: std::collections::HashMap<SessionId, Option<porthmos_monitor::ContainerRef>>,
+    stats_waiting: std::collections::HashSet<SessionId>,
     docker_run: handlers::Fetches<porthmos_monitor::ResourceList>,
     docker_kind: std::collections::HashMap<SessionId, porthmos_monitor::ResourceKind>,
     listed_projects: std::collections::HashSet<(SessionId, porthmos_monitor::ContainerRef)>,
@@ -453,6 +463,7 @@ impl Engine {
             containers_run: handlers::Fetches::default(),
             listed_containers: std::collections::HashSet::new(),
             details_waiting: std::collections::HashMap::new(),
+            stats_waiting: std::collections::HashSet::new(),
             docker_run: handlers::Fetches::default(),
             docker_kind: std::collections::HashMap::new(),
             listed_projects: std::collections::HashSet::new(),
@@ -618,6 +629,8 @@ impl Engine {
             Command::StopContainers { session } => self.stop_containers(session),
             Command::ContainerAction { session, container, verb } => self.container_action(session, &container, verb),
             Command::ContainerDetails { session, container } => self.container_details(session, &container),
+            Command::ContainerStats { session } => self.container_stats(session),
+            Command::OpenContainerFiles { session, container } => self.open_container_files(session, &container),
             Command::ListDocker { session, kind } => self.list_docker(session, kind),
             Command::DockerTask { session, task } => self.docker_task(session, task),
             Command::DockerAction { session, kind, reference, verb } => {
@@ -775,6 +788,8 @@ impl Engine {
             Internal::ContainerDetails { session, container, details } => {
                 self.container_details_ready(session, container, details)
             }
+            Internal::ContainerStats { session, stats } => self.container_stats_ready(session, stats),
+            Internal::ContainerFiles { parent, name, opened } => self.container_files_ready(parent, name, opened),
             Internal::Log { id, run, state } => self.log_progressed(id, run, state),
             Internal::LogEnded { id, run, state } => self.log_ended(id, run, state),
             Internal::ServiceStatus { session, unit, text } => self.service_status_ready(session, unit, text),
