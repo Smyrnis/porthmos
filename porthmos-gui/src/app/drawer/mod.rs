@@ -270,7 +270,7 @@ impl App {
         self.drawer.wanted.retain(|wanted| wanted.source != TerminalSource::Remote(session));
     }
 
-    pub(in crate::app) fn terminal_has_keys(&self) -> bool {
+    pub(crate) fn terminal_has_keys(&self) -> bool {
         self.workspace.shows_tabs()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
@@ -385,6 +385,22 @@ impl App {
             session.write(bytes);
         }
         Task::none()
+    }
+
+    pub(in crate::app) fn terminal_composed(&mut self, id: porthmos_core::TerminalId, text: String) {
+        if !self.terminal_has_keys() {
+            return;
+        }
+        let Some(session) =
+            self.drawer.active_pane().filter(|pane| pane.id == id).and_then(|pane| pane.session.as_ref())
+        else {
+            return;
+        };
+        session.with_terminal(|terminal| {
+            terminal.scroll_to_bottom();
+            terminal.clear_selection();
+        });
+        session.write(text.into_bytes());
     }
 
     fn scroll_page(&mut self, up: bool) {

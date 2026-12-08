@@ -295,16 +295,22 @@ fn layout_view<'a>(app: &'a App, tab: &'a TerminalTab, layout: &'a Layout, count
                 return container(space()).into();
             };
             let body: Element<Message> = match pane.snapshot() {
-                Some(snapshot) => terminal_grid(
-                    id,
-                    snapshot,
-                    palette,
-                    drawer.shows_focus() && tab.focus == id,
-                    move |size| Message::TerminalResized(id, size),
-                    move |event| Message::TerminalPointer(id, event),
-                )
-                .link(pane.hover.as_ref().map_or_else(Vec::new, |link| link.segments.clone()))
-                .into(),
+                Some(snapshot) => {
+                    let grid = terminal_grid(
+                        id,
+                        snapshot,
+                        palette,
+                        drawer.shows_focus() && tab.focus == id,
+                        move |size| Message::TerminalResized(id, size),
+                        move |event| Message::TerminalPointer(id, event),
+                    )
+                    .link(pane.hover.as_ref().map_or_else(Vec::new, |link| link.segments.clone()));
+                    if app.terminal_has_keys() && tab.focus == id {
+                        grid.input_method(move |text| Message::TerminalComposed(id, text)).into()
+                    } else {
+                        grid.into()
+                    }
+                }
                 None => container(space()).into(),
             };
             let body: Element<Message> = match app.server_mark(pane.source) {

@@ -269,3 +269,18 @@ fn abandoning_a_grab_yields_a_release_once() {
     assert_eq!(grab.abandon(), Some((MouseButton::Right, ViewPoint { row: 1, column: 2 }, Side::Left)));
     assert_eq!(grab.abandon(), None);
 }
+
+#[test]
+fn only_committed_text_leaves_the_composition() {
+    use iced::advanced::input_method::Event;
+
+    let mut preedit = None;
+    assert_eq!(compose(&mut preedit, &Event::Opened), None);
+    assert_eq!(compose(&mut preedit, &Event::Preedit("にほ".to_string(), None)), None);
+    assert!(composing(&preedit));
+    assert_eq!(compose(&mut preedit, &Event::Commit("日本".to_string())), Some("日本".to_string()));
+    assert!(!composing(&preedit));
+    compose(&mut preedit, &Event::Preedit("a".to_string(), None));
+    compose(&mut preedit, &Event::Closed);
+    assert!(!composing(&preedit));
+}

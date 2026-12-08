@@ -3242,3 +3242,17 @@ async fn harmless_pastes_and_pastes_off_production_are_not_held_back() {
         );
     }
 }
+
+#[tokio::test]
+async fn composed_text_reaches_the_focused_terminal_only() {
+    let mut harness = Harness::new();
+    let (id, mut end) = opened_and_ready(&mut harness).await;
+
+    harness.press(Message::TerminalComposed(id + 1, "no".to_string()));
+    harness.press(Message::TerminalComposed(id, "日本".to_string()));
+
+    assert_eq!(read_text(&mut end, "日本".len()).await, "日本");
+    chord(&mut harness);
+    harness.press(Message::TerminalComposed(id, "no".to_string()));
+    expect_silence(&mut end).await;
+}
