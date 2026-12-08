@@ -118,11 +118,15 @@
   the tab that was active comes back active. See
   [Configuration](configuration.md#reopening-connections).
 - **One window** — a rail on the left switches between Files, Connections,
-  Terminal, Health, Logs, Tunnels, Keys, Snippets, Audit and Settings; the side
+  Terminal, Health, Logs, Tunnels, Keys, Snippets, Audit and Settings; in a
+  window 1400 pixels wide or more it shows their names beside the icons. The side
   panel, the bottom panel and the agent can each be hidden. The window comes
   back at the size and position it had when you last quit, maximized if it was
   (on Wayland, only the size). A new connection makes its remote panel the
   active one. Settings also lets you rebind the shortcuts.
+- **Settings** — a typed value is saved when you press `Enter`, do something
+  else in Settings or leave them; `Esc` leaves without saving it. The address
+  and context size of your own model server are saved with their Apply button.
 - **Language** — every menu, dialog and message is available in English and
   Greek (Ελληνικά). The language comes from `[general] language` in
   `config.toml`, or from `PORTHMOS_LANG`, `LC_ALL` or `LANG` when that is
@@ -144,47 +148,59 @@
   `ssh` asks for it.
 - **Safer pasting** — a paste with several lines is shown to you first when the
   shell would run it straight away.
-
-Input methods (IME), used to type Chinese, Japanese or Korean, are not
-supported in the terminal yet.
+- **Input methods** — the terminal accepts text from input methods (IME), used
+  to type languages such as Chinese, Japanese or Korean, and accented letters.
 
 ## Telling servers apart
 
 Give a connection an **environment** (Development, Staging or Production) and a
 **colour** in its form, or as labels for a `~/.ssh/config` host. A terminal on
-such a server shows a banner with its name, and its tab carries the colour. On a
-Production server, pasting several lines that can remove files, damage a disk,
-turn the server off or lock you out asks first, even in a shell that would not
-run them at once. This check covers pasting only, not what you type.
+such a server carries the colour on its tab. It also shows a banner with the
+server's name when the server is Production, or when one split holds terminals
+of different servers. On a Production server, pasting several lines that can
+remove files, damage a disk, turn the server off or lock you out asks first,
+even in a shell that would not run them at once. This check covers pasting
+only, not what you type.
 
 ## Working with servers
 
 These work over SFTP and SCP connections, which can run commands. Monitoring
-expects a Linux server, and the services list expects systemd.
+expects a Linux server. FreeBSD, macOS, OpenBSD, NetBSD and Windows servers are
+not supported yet.
 
 - **Health** — CPU, load, memory, swap, disks and network, with a process list
   you can filter. Terminate, force kill or change the priority of a process.
-- **Services** — list, start, stop, restart, enable and disable systemd units,
-  read their status and open their logs. Porthmos uses `sudo` without a password
-  when it is not root.
+  Small graphs show recent CPU, memory and network use. They appear from the
+  second reading and hold up to 60, taken since you opened the overview: each
+  Refresh adds one, and automatic refresh (in Settings) fills them by itself.
+- **Services** — list, start, stop, restart, enable and disable services, read
+  their status and open their logs. Porthmos works with systemd, OpenRC, runit,
+  SysV init and OpenWrt's procd. Without systemd there is no journal to follow,
+  with OpenRC enable and disable apply to the `default` runlevel, and with runit
+  a service's state can be unknown unless you are root. Porthmos uses `sudo`
+  without a password when it is not root; `doas` is not supported.
 - **Ports** — listening sockets, open connections and network interfaces. The
   Checks tab tests a port, pings a host or looks up a name from the server, not
   from your computer.
 - **Containers** — Docker containers with live CPU and memory use. Start, stop,
   restart or remove them, read their output, open a shell inside, or browse and
   change their files in a normal file panel. Images, volumes, networks and
-  Compose projects have their own tabs: pull an image, remove unused ones, bring
-  a project up (also from a Compose file on the server) or take it down.
+  Compose projects are listed under Containers in the side panel: pull an image,
+  remove unused images, volumes or networks, bring a project up (also from a
+  Compose file on the server) or take it down.
 - **Logs** — follow a file or the systemd journal, pause it, and filter by text
   or regular expression.
 - **Tunnels** — local, remote and dynamic (SOCKS) port forwarding over a saved
   connection. A tunnel listens on the loopback address only, unless you opt in
-  to other addresses.
+  to other addresses. Each row says which connection carries it, and through
+  which jump hosts.
 - **Snippets** — save commands you run often, in folders and with tags. Write
   `{{name}}` for a value that is asked for each time. Run one on several
   connections at once (eight at a time, each given 60 seconds) and see every
-  result, or send a one-line command to a terminal. Snippets can be imported and
-  exported. They are stored as plain text, so do not put passwords in them.
+  result, or send a one-line command to a terminal. "Compare output" groups the
+  servers that returned the same thing and marks how the others differ from the
+  largest group. Snippets can be imported and exported. They are stored as
+  plain text, so do not put passwords in them.
 - **SSH keys** — generate Ed25519 or RSA keys, import OpenSSH and PuTTY `.ppk`
   keys, install a public key on a server, choose the key a connection uses, and
   view or remove the keys a server accepts.
@@ -198,8 +214,17 @@ llama.cpp or any OpenAI-compatible address). Your messages and the results of
 its tools are redacted, then sent to that service. Redaction is pattern based,
 so it can miss a secret.
 
-It has reading tools (server details, metrics, processes, services, ports,
-logs, folders, files and containers) and one tool that runs a shell command.
+Its tools are of three kinds:
+
+- **Reading** — server details, metrics, processes, services, ports, network
+  interfaces and connections, logs (also following one for up to 15 seconds),
+  folders, files (also comparing two), containers and the tunnel list.
+- **Commands** — running a shell command; starting, stopping and restarting a
+  service; restarting a container or running a command inside it; writing a
+  file; and testing a port, pinging a host or looking up a name from the server.
+- **Through Porthmos** — copying a file between this computer and the server,
+  and creating a tunnel.
+
 Which of these ask you first depends on the mode:
 
 | Mode | Reading tools | Commands |
@@ -211,6 +236,11 @@ Which of these ask you first depends on the mode:
 - **Always asked, in every mode:** commands that can remove many files, destroy
   a disk, turn the server off, lock you out or change many things at once, and
   commands Porthmos cannot read in full.
+- **Also always asked:** writing a file, copying a file and creating a tunnel.
+  A copied file goes through your transfer queue and never replaces one that is
+  there; downloads go to your Downloads folder. A file whose name suggests it
+  holds secrets is not uploaded. A tunnel it creates is saved with your others,
+  where you can stop or delete it, and listens on this computer only.
 - **Production servers:** you approve every tool the agent uses, and also every
   result before it is sent to the model.
 - **The approval card** shows the exact command that will run and whether it
@@ -221,6 +251,10 @@ Which of these ask you first depends on the mode:
   and commands that run without asking in Auto mode. `*` matches any text. The
   second list never applies to a Production server or to a command from the
   "always asked" group.
+- **Policies** — in Settings under Agent, give a policy a name, the highest mode
+  it allows and its own two command lists, then choose it for a connection. Your
+  general lists still apply. A connection whose policy was removed or cannot be
+  read is held to Always ask. Removing a policy asks first.
 - **Cloud or local** — mark a connection "Never send to a cloud model" to limit
   it to a model on your own computer.
 - **Conversations** are saved on your computer, 50 per connection, and can be
@@ -228,13 +262,14 @@ Which of these ask you first depends on the mode:
 
 The agent's file tools refuse files that commonly hold secrets (`.env`, private
 keys, credential files and most of `~/.ssh`). A shell command is not limited by
-this, so read a command before you approve it. See
-[Configuration](configuration.md#files-the-agent-never-sends) to add your own
-patterns.
+this, so read a command before you approve it. Add your own patterns in
+Settings under Agent > Privacy, for all connections or for one; see
+[Configuration](configuration.md#files-the-agent-never-sends).
 
 ## Audit log
 
-The Audit view lists what the agent did, and what you changed on servers:
+The Audit view lists, in columns, what the agent did and what you changed on
+servers, and can be filtered by connection and by who did it. It records
 snippet runs, process, service, container and Docker actions, SSH key changes,
 and files you upload, edit, rename, delete or change permissions on. What you
 type in a terminal is not recorded. Each record is chained to the one before it,

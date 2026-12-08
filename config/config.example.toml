@@ -154,6 +154,15 @@ initial_lines = 500
 #   allow_commands = ["systemctl status *", "df -h"]
 #   deny_commands = ["rm -rf *"]
 
+# Named policies limit the agent on the connections that use them. "mode" is
+# the highest mode allowed: "ask", "auto" or "allow" (the default). Their lists
+# add to the ones above. Settings has these too.
+#
+#   [agent.policies.careful]
+#   mode = "ask"
+#   allow_commands = []
+#   deny_commands = ["reboot"]
+
 # Servers for the agent's "ollama", "lmstudio", "llamacpp" and
 # "compatible:<name>" providers. "http" is only for this computer; anything else
 # needs "https". "runs_here" is your word that the models run on this computer,

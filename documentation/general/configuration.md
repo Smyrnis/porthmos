@@ -178,6 +178,19 @@ without asking only when every part is listed. A refused command is refused even
 when it is also listed as allowed. Treat the refused list as a guard against
 mistakes, not as a security boundary: there are many ways to write a command.
 
+A policy is a table `[agent.policies.<name>]` with `mode` (`"ask"`, `"auto"` or
+`"allow"`, the highest mode the policy allows; `"allow"` when left out),
+`allow_commands` and `deny_commands`. A connection names its policy with
+`policy` in `connections.toml`, set in the connection's form. The policy's lists
+add to the two in `[agent]`. A policy with a value that cannot be read, or a
+connection that names a missing one, means Always ask.
+
+```toml
+[agent.policies.careful]
+mode = "ask"
+deny_commands = ["reboot"]
+```
+
 A server of your own is set in `[providers.ollama]`, `[providers.lmstudio]`,
 `[providers.llamacpp]` or `[providers.compatible.<name>]` with `address`,
 `runs_here` and `context_window`. Plain `http` is accepted for this computer
@@ -187,7 +200,8 @@ connections marked "Never send to a cloud model" rely on it.
 ## Files the agent never sends
 
 Porthmos withholds `.env` files, private keys, credential files and most of
-`~/.ssh`. Add your own patterns in `config.toml`; they add to the built-in ones
+`~/.ssh`. Add your own patterns in Settings under Agent > Privacy, or in
+`config.toml`; they add to the built-in ones
 and never remove from them:
 
 ```toml
@@ -216,8 +230,9 @@ when a log is opened.
 ## Connection labels
 
 A saved connection keeps `environment` (`"dev"`, `"staging"` or `"prod"`) and
-`color` (`"red"`, `"orange"`, `"yellow"`, `"green"`, `"blue"` or `"purple"`) in
-`connections.toml`. Both can be set in the connection form, also for
+`color` (`"pink"`, `"orange"`, `"yellow"`, `"green"`, `"blue"` or `"purple"`;
+`"red"` from older versions shows as pink) in `connections.toml`. Both can be
+set in the connection form, also for
 `~/.ssh/config` hosts, whose file is not changed.
 
 ## Notices
