@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::{collections::VecDeque, time::Instant};
 
 use iced::widget::{column, container, mouse_area, pick_list, responsive, row, scrollable, space, text_input};
 use iced::{Alignment, Element, Font, Length, alignment};
@@ -13,8 +13,8 @@ use super::{bold_label, filled, hairline_across, hairline_down, label};
 use crate::app::{App, Message};
 use crate::geometry::ROW_HEIGHT;
 use crate::health_view::{
-    ActionState, HealthState, action_state, disk_text, fraction, memory_text, memory_used, percent_text, swap_text,
-    swap_used, uptime_text,
+    ActionState, HISTORY, HealthState, Sample, action_state, disk_text, fraction, memory_text, memory_used,
+    percent_text, swap_text, swap_used, uptime_text,
 };
 use crate::theme::Palette;
 use crate::tunnels_view::rate_text;
@@ -23,6 +23,10 @@ const SUMMARY_WIDTH: f32 = 420.0;
 const NAME_WIDTH: f32 = 72.0;
 const METER_WIDTH: f32 = 96.0;
 const METER_HEIGHT: f32 = 6.0;
+const GRAPH_HEIGHT: f32 = 28.0;
+const BAR_WIDTH: f32 = 3.0;
+const BAR_GAP: f32 = 1.0;
+const GRAPH_WIDTH: f32 = HISTORY as f32 * (BAR_WIDTH + BAR_GAP);
 const ALERT_FRACTION: f32 = 0.9;
 const STACK_BELOW: f32 = SUMMARY_WIDTH + 340.0;
 const PICKER_WIDTH: f32 = 220.0;
@@ -90,6 +94,50 @@ fn stat_row<'a>(name: String, used: Option<(Gauge, f32)>, value: String, palette
     line.into()
 }
 
+pub fn bar_height(value: f32) -> f32 {
+    (value.clamp(0.0, 1.0) * GRAPH_HEIGHT).max(1.0)
+}
+
+pub fn of_peak(values: &[Option<u64>]) -> (u64, Vec<Option<f32>>) {
+    let peak = values.iter().flatten().copied().max().unwrap_or(0);
+    let scaled = values.iter().map(|value| value.map(|value| fraction(value, peak))).collect();
+    (peak, scaled)
+}
+
+pub fn span_text(history: &VecDeque<Sample>) -> Option<String> {
+    let (first, last) = (history.front()?, history.back()?);
+    let seconds = last.at.saturating_duration_since(first.at).as_secs();
+    let (key, count) = if seconds < 60 { ("seconds", seconds) } else { ("minutes", seconds / 60) };
+    (history.len() > 1).then(|| i18n::text_with(&format!("gui.health.history_{key}"), &[("count", &count.to_string())]))
+}
+
+fn graph<'a>(values: Vec<Option<f32>>, peak: String, palette: &Palette) -> Element<'a, Message> {
+    let empty = HISTORY.saturating_sub(values.len());
+    let mut bars = row![space().width(empty as f32 * (BAR_WIDTH + BAR_GAP))].align_y(Alignment::End);
+    for value in values {
+        let bar: Element<Message> = match value {
+            Some(value) => {
+                container(space()).width(BAR_WIDTH).height(bar_height(value)).style(filled(meter_color(palette))).into()
+            }
+            None => space().width(BAR_WIDTH).into(),
+        };
+        bars = bars.push(row![bar, space().width(BAR_GAP)].align_y(Alignment::End));
+    }
+    let area = container(bars)
+        .width(GRAPH_WIDTH)
+        .height(GRAPH_HEIGHT)
+        .align_y(alignment::Vertical::Bottom)
+        .style(filled(palette.surface));
+    let indent = space().width(NAME_WIDTH);
+    let peak = label(i18n::text_with("gui.health.peak", &[("value", &peak)]), palette.fg_dim);
+    row![indent, area, peak].spacing(SM).align_y(Alignment::Center).into()
+}
+
+fn share_graph<'a>(values: Vec<Option<f32>>, palette: &Palette) -> Element<'a, Message> {
+    let peak = values.iter().flatten().copied().reduce(f32::max);
+    graph(values, percent_text(peak.map(|peak| peak * 100.0)), palette)
+}
+
 fn cores_text(cores: Option<u32>) -> String {
     cores.map_or_else(|| UNKNOWN.to_string(), |cores| i18n::plural("gui.health.cores", cores as usize))
 }
@@ -104,7 +152,8 @@ pub fn rates_text(interface: &Interface) -> String {
     i18n::text_with("gui.health.rates", &[("down", &down), ("up", &up)])
 }
 
-fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Message> {
+fn summary<'a>(snapshot: &HealthSnapshot, history: &VecDeque<Sample>, palette: &Palette) -> Element<'a, Message> {
+    let graphed = history.len() > 1;
     let host = &snapshot.host;
     let name = host.hostname.clone().unwrap_or_else(|| UNKNOWN.to_string());
     let details: Vec<String> =
@@ -122,6 +171,9 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
         cpu_text(&snapshot.cpu),
         palette,
     ));
+    if graphed {
+        lines = lines.push(share_graph(history.iter().map(|sample| sample.cpu).collect(), palette));
+    }
     if let Some(load) = snapshot.load {
         let values = [
             ("one", format!("{:.2}", load.one)),
@@ -138,6 +190,9 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
             memory_text(&memory),
             palette,
         ));
+        if graphed {
+            lines = lines.push(share_graph(history.iter().map(|sample| sample.memory).collect(), palette));
+        }
         if let Some(text) = swap_text(&memory) {
             lines = lines.push(stat_row(
                 tr("Swap"),
@@ -160,6 +215,10 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
     }
     if !snapshot.interfaces.is_empty() {
         lines = lines.push(bold_label(tr("Network"), palette.fg));
+        if graphed {
+            let (peak, values) = of_peak(&history.iter().map(|sample| sample.network).collect::<Vec<_>>());
+            lines = lines.push(graph(values, rate_text(peak), palette));
+        }
         for interface in &snapshot.interfaces {
             lines = lines.push(stat_row(
                 fit(&interface.name, INTERFACE_CELLS).to_string(),
@@ -168,6 +227,9 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
                 palette,
             ));
         }
+    }
+    if let Some(span) = span_text(history) {
+        lines = lines.push(label(span, palette.fg_dim));
     }
     scrollable(container(lines).padding(MD))
         .style(super::scroll::style(palette))
@@ -340,7 +402,7 @@ fn snapshot_page<'a>(
     let palette = *palette;
     let failing = failure.is_some();
     let columns = responsive(move |size| {
-        let summary = summary(snapshot, &summary_palette);
+        let summary = summary(snapshot, &app.health().history, &summary_palette);
         let processes = processes(app, snapshot, failing, &palette);
         if stacks_summary(size.width) {
             column![summary, hairline_across(&palette), processes].into()

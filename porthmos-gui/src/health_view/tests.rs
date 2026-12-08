@@ -147,3 +147,27 @@ fn clear_and_begin_forget_the_kept_snapshot() {
     state.clear();
     assert!(state.state.is_none());
 }
+
+#[test]
+fn readings_are_kept_up_to_a_limit_and_forgotten_with_the_session() {
+    let mut state = HealthState::default();
+    state.begin(3);
+    for _ in 0..HISTORY + 5 {
+        state.apply(3, MonitorState::Snapshot(Box::new(snapshot(&[1]))));
+    }
+    assert_eq!(state.history.len(), HISTORY);
+
+    state.apply(3, MonitorState::Failing("no".into()));
+    assert_eq!(state.history.len(), HISTORY);
+
+    state.begin(4);
+    assert!(state.history.is_empty());
+}
+
+#[test]
+fn a_reading_without_network_rates_is_unknown_rather_than_zero() {
+    let mut taken = snapshot(&[]);
+    taken.interfaces.clear();
+
+    assert_eq!(sample(&taken, std::time::Instant::now()).network, None);
+}

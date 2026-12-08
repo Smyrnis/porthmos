@@ -311,3 +311,12 @@ fn the_overview_stacks_when_the_two_columns_do_not_fit() {
     assert!(stacks_summary(SUMMARY_WIDTH + 300.0));
     assert!(!stacks_summary(1000.0));
 }
+
+#[test]
+fn graph_bars_scale_to_the_peak_and_stay_visible() {
+    assert_eq!(bar_height(0.0), 1.0);
+    assert_eq!(bar_height(5.0), bar_height(1.0));
+    assert_eq!(of_peak(&[Some(50), None, Some(200)]), (200, vec![Some(0.25), None, Some(1.0)]));
+    assert_eq!(of_peak(&[Some(0), None]), (0, vec![Some(0.0), None]));
+    assert_eq!(span_text(&Default::default()), None);
+}
