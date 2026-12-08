@@ -1470,6 +1470,13 @@ gui:
     no_match: "Κανένα απόσπασμα δεν ταιριάζει με την αναζήτηση"
     run_title: "Εκτέλεση «%{name}»"
     result_title: "«%{name}»"
+    group:
+      one: "%{names}: %{status}"
+      other: "%{count} διακομιστές (%{names}): %{status}"
+    all_same: "Όλοι οι διακομιστές έδωσαν το ίδιο αποτέλεσμα."
+    differs: "Τα αποτελέσματα διαφέρουν. Κάτω από το πρώτο, το + δείχνει γραμμή που υπάρχει μόνο εκεί και το - γραμμή που λείπει."
+    compared_part: "Η μεγάλη έξοδος περικόπηκε, οπότε συγκρίνεται μόνο το εμφανιζόμενο μέρος."
+    not_compared: "Δεν συγκρίθηκαν, χωρίς αποτέλεσμα: %{names}"
     summary_ok: "%{count} επιτυχίες"
     summary_failed: "%{count} αποτυχίες"
     summary_skipped: "%{count} παραλείφθηκαν"
@@ -1693,6 +1700,7 @@ mark:
   size_differs: "διαφορετικό μέγεθος"
   kind_differs: "αρχείο έναντι φακέλου"
 label:
+  Compare_output: "Σύγκριση εξόδου"
   Everyone: "Όλοι"
   Saved_conversations: "Αποθηκευμένες συνομιλίες"
   Privacy: "Απόρρητο"

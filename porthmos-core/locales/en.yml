@@ -1470,6 +1470,13 @@ gui:
     no_match: "No snippet matches the search"
     run_title: "Run \"%{name}\""
     result_title: "\"%{name}\""
+    group:
+      one: "%{names}: %{status}"
+      other: "%{count} servers (%{names}): %{status}"
+    all_same: "Every server returned the same result."
+    differs: "The results differ. Below the first, + marks a line only there and - a line it lacks."
+    compared_part: "Long output was cut, so only the shown part is compared."
+    not_compared: "Not compared, no result: %{names}"
     summary_ok: "%{count} ok"
     summary_failed: "%{count} failed"
     summary_skipped: "%{count} skipped"
@@ -1693,6 +1700,7 @@ mark:
   size_differs: "size differs"
   kind_differs: "file vs folder"
 label:
+  Compare_output: "Compare output"
   Everyone: "Everyone"
   Saved_conversations: "Saved conversations"
   Privacy: "Privacy"

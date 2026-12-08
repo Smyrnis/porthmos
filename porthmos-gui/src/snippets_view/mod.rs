@@ -221,6 +221,59 @@ pub struct RunView {
     pub snippet: String,
     pub command: String,
     pub rows: Vec<TargetRow>,
+    pub comparing: bool,
+}
+
+pub const DIFF_LINES: usize = 500;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutputGroup<'a> {
+    pub connections: Vec<&'a str>,
+    pub result: &'a SnippetResult,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineMark {
+    Same,
+    OnlyHere,
+    Missing,
+}
+
+fn same_output(left: &SnippetResult, right: &SnippetResult) -> bool {
+    let shown = |result: &SnippetResult| {
+        let hidden = (result.stdout_hidden, result.stderr_hidden);
+        (result.status, result.stdout.trim_end().to_string(), result.stderr.trim_end().to_string(), hidden)
+    };
+    shown(left) == shown(right)
+}
+
+pub fn diff_lines<'a>(base: &'a str, other: &'a str) -> Option<Vec<(LineMark, &'a str)>> {
+    let base: Vec<&str> = base.trim_end().lines().collect();
+    let other: Vec<&str> = other.trim_end().lines().collect();
+    if base.len() > DIFF_LINES || other.len() > DIFF_LINES {
+        return None;
+    }
+    let mut common = vec![vec![0u16; other.len() + 1]; base.len() + 1];
+    for i in (0..base.len()).rev() {
+        for j in (0..other.len()).rev() {
+            common[i][j] =
+                if base[i] == other[j] { common[i + 1][j + 1] + 1 } else { common[i + 1][j].max(common[i][j + 1]) };
+        }
+    }
+    let (mut i, mut j, mut lines) = (0, 0, Vec::new());
+    while i < base.len() || j < other.len() {
+        if i < base.len() && j < other.len() && base[i] == other[j] {
+            lines.push((LineMark::Same, other[j]));
+            (i, j) = (i + 1, j + 1);
+        } else if i < base.len() && (j == other.len() || common[i + 1][j] >= common[i][j + 1]) {
+            lines.push((LineMark::Missing, base[i]));
+            i += 1;
+        } else {
+            lines.push((LineMark::OnlyHere, other[j]));
+            j += 1;
+        }
+    }
+    Some(lines)
 }
 
 impl RunView {
@@ -237,7 +290,32 @@ impl RunView {
                     expanded: false,
                 })
                 .collect(),
+            comparing: false,
         }
+    }
+
+    pub fn groups(&self) -> Vec<OutputGroup<'_>> {
+        let mut groups: Vec<OutputGroup<'_>> = Vec::new();
+        for row in &self.rows {
+            let RunPhase::Done(result) = &row.phase else {
+                continue;
+            };
+            match groups.iter_mut().find(|group| same_output(group.result, result)) {
+                Some(group) => group.connections.push(&row.connection),
+                None => groups.push(OutputGroup { connections: vec![&row.connection], result }),
+            }
+        }
+        groups.sort_by_key(|group| std::cmp::Reverse(group.connections.len()));
+        groups
+    }
+
+    pub fn comparable(&self) -> bool {
+        self.rows.iter().filter(|row| matches!(row.phase, RunPhase::Done(_))).count() > 1
+    }
+
+    pub fn without_output(&self) -> Vec<&str> {
+        let rows = self.rows.iter().filter(|row| !matches!(row.phase, RunPhase::Done(_)));
+        rows.map(|row| row.connection.as_str()).collect()
     }
 
     pub fn apply_outcome(&mut self, run: RunId, connection: &str, outcome: SnippetOutcome) {
