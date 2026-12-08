@@ -1923,3 +1923,19 @@ fn a_policy_is_only_removed_once_confirmed() {
     harness.press(Message::ModalAccepted);
     assert!(!config_text(&harness).contains("careful"));
 }
+
+#[test]
+fn the_agent_pages_are_chosen_from_the_side_menu() {
+    use crate::settings_view::{AgentPage, SettingsCategory};
+
+    let mut harness = Harness::new();
+    open(&mut harness);
+    harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
+
+    for page in AgentPage::NESTED.into_iter().chain([AgentPage::Model]) {
+        harness.press(Message::SettingsAgentPageChosen(page));
+        assert_eq!(harness.app.settings_state().unwrap().agent_page, page);
+        let _ = crate::view::settings::page(&harness.app);
+        let _ = crate::view::settings::side(&harness.app);
+    }
+}

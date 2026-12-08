@@ -1,13 +1,14 @@
 use std::sync::OnceLock;
 
-use iced::widget::{column, container, space, svg, tooltip};
+use iced::widget::{button as button_widget, column, container, row, space, svg, tooltip};
 use iced::{Alignment, Element, Length};
 use porthmos_core::i18n;
 
-use super::button::{flat, hinted, icon_button, with_keys};
-use super::filled;
+use super::button::{flat, hinted, icon_button, nav_face, with_keys};
+use super::spacing::SM;
+use super::{filled, label};
 use crate::app::{App, Message};
-use crate::geometry::RAIL_WIDTH;
+use crate::geometry::{RAIL_WIDTH, rail_width};
 use crate::icons::Icon;
 use crate::shortcuts::Action;
 use crate::workspace::{HealthSection, Workspace};
@@ -112,11 +113,28 @@ impl Rail {
     }
 }
 
+fn labeled<'a>(app: &'a App, rail: Rail, selected: bool) -> Element<'a, Message> {
+    let palette = *app.palette();
+    let mark = svg(crate::icons::handle(rail.icon(), palette.light)).width(ICON_SIZE).height(ICON_SIZE);
+    let body = row![mark, label(rail.title(), palette.fg_bright)].spacing(SM).align_y(Alignment::Center);
+    button_widget(container(body).center_y(Length::Fill).clip(true))
+        .padding([0.0, SM])
+        .width(Length::Fill)
+        .height(Length::Fixed(BUTTON_SIZE))
+        .on_press(Message::RailChosen(rail))
+        .style(move |_, status| nav_face(&palette, selected, status))
+        .into()
+}
+
 fn item<'a>(app: &'a App, rail: Rail) -> Element<'a, Message> {
     let palette = app.palette();
     let hint = with_keys(app.shortcuts(), rail.title(), rail.action().unwrap_or(Action::Terminal));
     let selected = rail.shows(app.workspace());
-    let button = icon_button(rail.icon(), ICON_SIZE, BUTTON_SIZE, selected, Some(Message::RailChosen(rail)), palette);
+    let button = if rail_width(app.window_size().width) > RAIL_WIDTH {
+        labeled(app, rail, selected)
+    } else {
+        icon_button(rail.icon(), ICON_SIZE, BUTTON_SIZE, selected, Some(Message::RailChosen(rail)), palette)
+    };
     hinted(button, hint, tooltip::Position::Right, palette)
 }
 
@@ -139,9 +157,11 @@ pub fn bar(app: &App) -> Element<'_, Message> {
         }
         items = items.push(item(app, rail));
     }
+    let width = rail_width(app.window_size().width);
+    let side = if width > RAIL_WIDTH { SM } else { 0.0 };
     container(items)
-        .padding([6.0, 0.0])
-        .width(Length::Fixed(RAIL_WIDTH))
+        .padding([6.0, side])
+        .width(Length::Fixed(width))
         .height(Length::Fill)
         .align_x(Alignment::Center)
         .style(filled(app.palette().window))

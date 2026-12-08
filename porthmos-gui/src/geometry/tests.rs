@@ -231,3 +231,16 @@ mod frames {
         assert_eq!(frame(Size::new(1039.0, 700.0), SideWish::Shown, true).agent, 0.0);
     }
 }
+
+#[test]
+fn a_wide_window_gives_the_rail_room_for_labels() {
+    use crate::geometry::{HAIRLINE, RAIL_LABELED_WIDTH, RAIL_LABELS_FROM, RAIL_WIDTH, SIDE_WIDTH, SideWish};
+    use crate::geometry::{agent_needs, frame, rail_width};
+
+    let narrow = Size::new(RAIL_LABELS_FROM - 1.0, 800.0);
+    let wide = Size::new(RAIL_LABELS_FROM, 800.0);
+
+    assert_eq!((rail_width(narrow.width), rail_width(wide.width)), (RAIL_WIDTH, RAIL_LABELED_WIDTH));
+    assert_eq!(frame(wide, SideWish::Hidden, false).workspace.x, RAIL_LABELED_WIDTH + HAIRLINE);
+    assert!(agent_needs(SIDE_WIDTH) - RAIL_WIDTH + RAIL_LABELED_WIDTH <= RAIL_LABELS_FROM);
+}

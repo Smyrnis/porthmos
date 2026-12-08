@@ -95,6 +95,28 @@ pub enum LogsField {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AgentPage {
+    #[default]
+    Model,
+    Rules,
+    Policies,
+    Privacy,
+}
+
+impl AgentPage {
+    pub const NESTED: [AgentPage; 3] = [AgentPage::Rules, AgentPage::Policies, AgentPage::Privacy];
+
+    pub fn title(self) -> String {
+        match self {
+            AgentPage::Model => tr("Model"),
+            AgentPage::Rules => tr("Rules"),
+            AgentPage::Policies => tr("Policies"),
+            AgentPage::Privacy => tr("Privacy"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SettingsCategory {
     #[default]
     General,
@@ -172,6 +194,7 @@ pub struct SettingsState {
     pub policy_name_text: String,
     pub policy_allow_text: String,
     pub policy_deny_text: String,
+    pub agent_page: AgentPage,
     pub agent_viewed: ProviderId,
     pub agent_key: Typed,
     pub agent_has_key: HashMap<ProviderId, bool>,
@@ -205,6 +228,7 @@ impl SettingsState {
             policy_name_text: String::new(),
             policy_allow_text: String::new(),
             policy_deny_text: String::new(),
+            agent_page: AgentPage::default(),
             agent_viewed: settings.agent_provider.clone(),
             agent_key: Typed::default(),
             agent_has_key: HashMap::new(),

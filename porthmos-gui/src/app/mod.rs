@@ -254,6 +254,7 @@ pub enum Message {
     RefreshTick(porthmos_core::RefreshTab),
     SettingsThemeChosen(porthmos_core::theme::ThemeBase),
     SettingsCategoryChosen(crate::settings_view::SettingsCategory),
+    SettingsAgentPageChosen(crate::settings_view::AgentPage),
     SettingsAgentProviderChosen(porthmos_core::ProviderId),
     SettingsAgentModelChosen(String),
     SettingsAgentModelsRefreshed,
@@ -1624,6 +1625,7 @@ impl App {
             | Message::SettingsLogsApplied(_)
             | Message::SettingsThemeChosen(_)
             | Message::SettingsCategoryChosen(_)
+            | Message::SettingsAgentPageChosen(_)
             | Message::SettingsAgentProviderChosen(_)
             | Message::SettingsAgentModelChosen(_)
             | Message::SettingsAgentModelsRefreshed

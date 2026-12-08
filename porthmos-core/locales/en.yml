@@ -1635,6 +1635,7 @@ gui:
     rules_allow_help: "One command per rule; * stands for any text. Used in Auto mode only. Production connections, risky commands, redirects and variables still ask."
     rules_deny_help: "The agent is never allowed to run these. This catches mistakes; it is not a sandbox, since a script can hide a command."
     never_send_help: "These add to the built-in list of .env files, private keys and credentials. *.vault matches that name anywhere and /srv/secret/** matches everything in that folder. A command the agent runs can still print such a file."
+    policy_heading: "Policy: %{name}"
     policies_help: "A policy limits the agent on the connections you give it to. Its command lists add to the two above."
     already_used: "Already used by %{name}"
     logs_range: "Enter a whole number from %{min} to %{max}."
@@ -1692,6 +1693,9 @@ mark:
   size_differs: "size differs"
   kind_differs: "file vs folder"
 label:
+  Privacy: "Privacy"
+  Policies: "Policies"
+  Rules: "Rules"
   Pink: "Pink"
   Highest_mode_allowed: "Highest mode allowed"
   Remove_unused_networks: "Remove unused networks"

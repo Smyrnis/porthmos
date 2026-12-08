@@ -6,12 +6,12 @@ use porthmos_core::{AgentMode, ModelInfo, ProviderId, ProviderKind, default_agen
 use super::section;
 use crate::app::{App, Message};
 use crate::dialogs::Typed;
-use crate::settings_view::{ModelList, RuleList, SettingsState};
+use crate::settings_view::{AgentPage, ModelList, RuleList, SettingsState};
 use crate::view::agent::mode_label;
-use crate::view::button::{Look, remove_button, text_button};
+use crate::view::button::{Look, nav_item, remove_button, text_button};
 use crate::view::spacing::{SM, XS};
 use crate::view::text_fit::fit;
-use crate::view::{label, wrapped_label};
+use crate::view::{bold_label, label, wrapped_label};
 
 const MODEL_CELLS: usize = 60;
 const SERVER_CELLS: usize = 40;
@@ -358,9 +358,9 @@ fn policy_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Messag
     ]
     .spacing(SM);
     for name in app.policy_names() {
-        let look = if state.policy_viewed.as_ref() == Some(&name) { Look::Chosen } else { Look::Normal };
-        let press = Some(Message::SettingsPolicyChosen(name.clone()));
-        rows = rows.push(text_button(&fit(&name, SERVER_CELLS), press, look, palette));
+        let selected = state.policy_viewed.as_ref() == Some(&name);
+        let press = Message::SettingsPolicyChosen(name.clone());
+        rows = rows.push(nav_item(&fit(&name, SERVER_CELLS), selected, press, palette));
     }
     let input = text_input(&tr("Name"), &state.policy_name_text)
         .style(crate::view::input::style(palette))
@@ -371,7 +371,7 @@ fn policy_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Messag
     let add = policy_name(&state.policy_name_text).map(|_| Message::SettingsPolicyAdded);
     let add = text_button(&tr("Add policy"), add, Look::Normal, palette);
     rows = rows.push(row![input, add].spacing(SM).align_y(Alignment::Center));
-    let Some((_, policy)) = app.viewed_policy() else {
+    let Some((name, policy)) = app.viewed_policy() else {
         return rows.into();
     };
     let modes = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].map(PolicyMode);
@@ -382,7 +382,9 @@ fn policy_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Messag
     .style(crate::view::dropdown::style(palette))
     .menu_style(crate::view::dropdown::menu_style(palette));
     let remove = text_button(&tr("Remove policy"), Some(Message::SettingsPolicyRemoved), Look::Normal, palette);
-    rows.push(label(tr("Highest mode allowed"), palette.fg))
+    let heading = i18n::text_with("gui.settings.policy_heading", &[("name", &fit(name, SERVER_CELLS))]);
+    rows.push(bold_label(heading, palette.fg_bright))
+        .push(label(tr("Highest mode allowed"), palette.fg))
         .push(row![picker, remove].spacing(SM).align_y(Alignment::Center))
         .push(label(tr("Commands that run without asking"), palette.fg))
         .push(rule_rows(app, state, RuleList::PolicyAllow))
@@ -449,28 +451,30 @@ pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Elemen
         .font(Font::DEFAULT);
     let apply = text_button(&tr("Use"), Some(Message::SettingsAgentModelApplied), Look::Normal, palette);
     let note = tr("Your messages and tool results are redacted, then sent to the provider you choose.");
-    column![
-        section(&tr("Agent"), palette),
-        label(tr("Provider"), palette.fg),
-        provider_list(app, state),
-        setup,
-        label(tr("Model"), palette.fg),
-        model_list(app, state),
-        label(tr("Or type a model name"), palette.fg),
-        row![typed, apply].spacing(SM).align_y(Alignment::Center),
-        add_server_rows(app, state),
-        wrapped_label(note, palette.fg_dim),
-        label(tr("Commands that run without asking"), palette.fg),
-        wrapped_label(i18n::text("gui.settings.rules_allow_help"), palette.fg_dim),
-        rule_rows(app, state, RuleList::Allow),
-        label(tr("Commands that are always refused"), palette.fg),
-        wrapped_label(i18n::text("gui.settings.rules_deny_help"), palette.fg_dim),
-        rule_rows(app, state, RuleList::Deny),
-        never_send_rows(app, state),
-        policy_rows(app, state),
-    ]
-    .spacing(SM)
-    .into()
+    let body = match state.agent_page {
+        AgentPage::Model => column![
+            label(tr("Provider"), palette.fg),
+            provider_list(app, state),
+            setup,
+            label(tr("Model"), palette.fg),
+            model_list(app, state),
+            label(tr("Or type a model name"), palette.fg),
+            row![typed, apply].spacing(SM).align_y(Alignment::Center),
+            add_server_rows(app, state),
+            wrapped_label(note, palette.fg_dim),
+        ],
+        AgentPage::Rules => column![
+            label(tr("Commands that run without asking"), palette.fg),
+            wrapped_label(i18n::text("gui.settings.rules_allow_help"), palette.fg_dim),
+            rule_rows(app, state, RuleList::Allow),
+            label(tr("Commands that are always refused"), palette.fg),
+            wrapped_label(i18n::text("gui.settings.rules_deny_help"), palette.fg_dim),
+            rule_rows(app, state, RuleList::Deny),
+        ],
+        AgentPage::Policies => column![policy_rows(app, state)],
+        AgentPage::Privacy => column![never_send_rows(app, state)],
+    };
+    column![section(&tr("Agent"), palette), body.spacing(SM)].spacing(SM).into()
 }
 
 #[cfg(test)]

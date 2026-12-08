@@ -30,6 +30,8 @@ const CHOSEN_TINT: f32 = 0.22;
 const CHOSEN_HOVER_TINT: f32 = 0.30;
 const CHOSEN_PRESS_TINT: f32 = 0.38;
 
+const NAV_PADDING: f32 = 12.0;
+
 fn lifted(palette: &Palette, amount: f32) -> Color {
     mix(palette.surface, palette.fg_bright, amount)
 }
@@ -100,10 +102,18 @@ pub fn nav_face(palette: &Palette, selected: bool, status: Status) -> button::St
 }
 
 pub fn nav_item<'a>(title: &str, selected: bool, press: Message, palette: &Palette) -> Element<'a, Message> {
+    nav_row(title, selected, press, NAV_PADDING, palette)
+}
+
+pub fn nested_nav_item<'a>(title: &str, selected: bool, press: Message, palette: &Palette) -> Element<'a, Message> {
+    nav_row(title, selected, press, NAV_PADDING + crate::view::spacing::LG, palette)
+}
+
+fn nav_row<'a>(title: &str, selected: bool, press: Message, indent: f32, palette: &Palette) -> Element<'a, Message> {
     let palette = *palette;
     let caption = container(text(title.to_string()).size(13.0).font(Font::DEFAULT)).center_y(Length::Fill);
     button_widget(caption)
-        .padding([0.0, 12.0])
+        .padding(Padding { left: indent, right: NAV_PADDING, ..Padding::ZERO })
         .width(Length::Fill)
         .height(Length::Fixed(NAV_ITEM_HEIGHT))
         .on_press(press)

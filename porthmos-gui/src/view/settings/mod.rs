@@ -4,12 +4,14 @@ use porthmos_core::RefreshTab;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
-use super::button::{Look, nav_item, text_button};
+use super::button::{Look, nav_item, nested_nav_item, text_button};
 use super::spacing::{LG, MD, SM, XL, XS};
 use super::{bold_label, hairline_across, label, page_title, wrapped_label};
 use crate::app::{App, Message};
 use crate::refresh;
-use crate::settings_view::{LogsField, SettingsCategory, SettingsMessage, SettingsSection, SettingsState, logs_bounds};
+use crate::settings_view::{
+    AgentPage, LogsField, SettingsCategory, SettingsMessage, SettingsSection, SettingsState, logs_bounds,
+};
 use crate::shortcuts::{Action, Shortcuts};
 use crate::theme::Palette;
 
@@ -475,9 +477,20 @@ pub fn side(app: &App) -> Option<Element<'_, Message>> {
     let palette = app.palette();
     let mut entries = column![].spacing(2);
     for category in SettingsCategory::ALL {
-        let selected = category == state.category;
-        entries =
-            entries.push(nav_item(&category.title(), selected, Message::SettingsCategoryChosen(category), palette));
+        let nested = category == state.category && category == SettingsCategory::Agent;
+        let selected = category == state.category && !(nested && state.agent_page != AgentPage::Model);
+        let press = if nested {
+            Message::SettingsAgentPageChosen(AgentPage::Model)
+        } else {
+            Message::SettingsCategoryChosen(category)
+        };
+        entries = entries.push(nav_item(&category.title(), selected, press, palette));
+        if nested {
+            for page in AgentPage::NESTED {
+                let press = Message::SettingsAgentPageChosen(page);
+                entries = entries.push(nested_nav_item(&page.title(), state.agent_page == page, press, palette));
+            }
+        }
     }
     Some(scrollable(container(entries).padding(8)).style(crate::view::scroll::style(palette)).into())
 }

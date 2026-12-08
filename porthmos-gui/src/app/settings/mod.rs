@@ -824,6 +824,12 @@ impl App {
                 }
             }
             Message::SettingsThemeChosen(base) => self.choose_theme(base),
+            Message::SettingsAgentPageChosen(page) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.agent_page = page;
+                    state.message = None;
+                }
+            }
             Message::SettingsCategoryChosen(category) => {
                 let Some(state) = self.settings_state_mut() else {
                     return Task::none();

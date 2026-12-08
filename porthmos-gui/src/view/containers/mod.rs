@@ -5,7 +5,6 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
     Container, ContainerFilter, ContainerVerb, ContainersSnapshot, ContainersState as ContainersEvent, Privilege,
-    ResourceKind,
 };
 
 use super::button::{Look, hinted, hinted_if, text_button};
@@ -290,26 +289,6 @@ fn filter_choice<'a>(
     text_button(&title, Some(Message::ContainersStatusFilterChanged(filter)), look, palette)
 }
 
-fn view_choice<'a>(
-    title: String, kind: Option<ResourceKind>, current: Option<ResourceKind>, palette: &Palette,
-) -> Element<'a, Message> {
-    let look = if kind == current { Look::Chosen } else { Look::Normal };
-    text_button(&title, Some(Message::DockerViewChosen(kind)), look, palette)
-}
-
-fn views<'a>(current: Option<ResourceKind>, palette: &Palette) -> Element<'a, Message> {
-    row![
-        view_choice(tr("Containers"), None, current, palette),
-        view_choice(tr("Images"), Some(ResourceKind::Images), current, palette),
-        view_choice(tr("Volumes"), Some(ResourceKind::Volumes), current, palette),
-        view_choice(tr("Networks"), Some(ResourceKind::Networks), current, palette),
-        view_choice(tr("Compose"), Some(ResourceKind::Projects), current, palette),
-    ]
-    .spacing(SM)
-    .wrap()
-    .into()
-}
-
 fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     let state = app.containers();
     let mut line = row![].spacing(SM).align_y(Alignment::Center);
@@ -333,7 +312,7 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
             .width(Length::Fill),
     );
     let refresh = text_button(&tr("Refresh"), state.started.map(|_| Message::ContainersRefresh), Look::Normal, palette);
-    let mut page = column![views(state.docker.kind, palette), line.push(refresh)].spacing(SM);
+    let mut page = column![line.push(refresh)].spacing(SM);
     if containers && let Some(note) = sudo_line(app) {
         page = page.push(wrapped_label(note, palette.fg_dim));
     }
