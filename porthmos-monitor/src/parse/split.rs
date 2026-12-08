@@ -36,6 +36,8 @@ pub(crate) enum Name {
     Access,
     Containers,
     Inspect,
+    Resources,
+    Used,
     End,
 }
 
@@ -72,6 +74,8 @@ impl Name {
             b"access" => Self::Access,
             b"containers" => Self::Containers,
             b"inspect" => Self::Inspect,
+            b"resources" => Self::Resources,
+            b"used" => Self::Used,
             b"end" => Self::End,
             _ => return None,
         })

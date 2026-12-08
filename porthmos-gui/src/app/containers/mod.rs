@@ -1,6 +1,6 @@
 use porthmos_core::{
     Command, ContainerDetails, ContainerRef, ContainerVerb, ContainersState as ContainersEvent, Message as CoreMessage,
-    SessionId,
+    ResourceKind, ResourceList, ResourceRef, ResourceVerb, SessionId,
 };
 
 use super::App;
@@ -32,6 +32,7 @@ impl App {
                 self.containers.begin(session);
                 self.core.send(Command::StartContainers { session });
                 self.containers.started = Some(session);
+                self.list_docker();
             }
             None => self.containers.clear(),
         }
@@ -56,9 +57,84 @@ impl App {
     }
 
     pub(in crate::app) fn containers_refresh(&mut self) {
-        if let Some(session) = self.containers.started {
+        if self.containers.docker.kind.is_some() {
+            self.list_docker();
+        } else if let Some(session) = self.containers.started {
             self.core.send(Command::RefreshContainers { session });
         }
+    }
+
+    fn list_docker(&mut self) {
+        if let (Some(session), Some(kind)) = (self.containers.started, self.containers.docker.kind) {
+            self.core.send(Command::ListDocker { session, kind });
+        }
+    }
+
+    fn read_docker_details(&mut self, reference: Option<ResourceRef>) {
+        if let (Some(session), Some(kind), Some(reference)) =
+            (self.containers.started, self.containers.docker.kind, reference)
+            && kind != ResourceKind::Projects
+        {
+            self.core.send(Command::DockerDetails { session, kind, reference });
+        }
+    }
+
+    pub(in crate::app) fn docker_view_chosen(&mut self, kind: Option<ResourceKind>) {
+        if self.containers.docker.kind == kind {
+            return;
+        }
+        self.containers.docker.choose(kind);
+        self.containers.filter.clear();
+        match kind {
+            Some(_) => self.list_docker(),
+            None => self.containers_refresh(),
+        }
+    }
+
+    pub(in crate::app) fn docker_arrived(
+        &mut self, session: SessionId, kind: ResourceKind, list: Result<Box<ResourceList>, CoreMessage>,
+    ) {
+        let list = list.map_err(|message| message.to_string());
+        let again = self.containers.docker.apply(session, kind, list);
+        self.read_docker_details(again);
+    }
+
+    pub(in crate::app) fn docker_selected(&mut self, reference: ResourceRef) {
+        let wanted = self.containers.docker.select(reference);
+        self.read_docker_details(wanted);
+    }
+
+    pub(in crate::app) fn docker_action_requested(&mut self, verb: ResourceVerb) {
+        let pane = &self.containers.docker;
+        if pane.blocked(verb).is_some() {
+            return;
+        }
+        let (Some(session), Some(kind), Some(resource), Some(Ok(list))) =
+            (self.containers.started, pane.kind, pane.selected_resource(), pane.list())
+        else {
+            return;
+        };
+        let (reference, name, privilege) = (resource.reference.clone(), resource.name.clone(), list.privilege);
+        self.modals.push(Modal::ConfirmDockerAction { session, kind, reference, name, verb, privilege });
+    }
+
+    pub(in crate::app) fn docker_logs_requested(&mut self) {
+        let pane = &self.containers.docker;
+        let (Some(session), Some(resource), Some(Ok(list))) =
+            (self.containers.started, pane.selected_resource(), pane.list())
+        else {
+            return;
+        };
+        let Some(project) = ContainerRef::new(resource.reference.as_str()) else {
+            return;
+        };
+        let source = ContainerSource {
+            container: project,
+            privilege: list.privilege,
+            name: resource.name.clone(),
+            compose: true,
+        };
+        self.follow_container(session, source);
     }
 
     pub(in crate::app) fn container_selected(&mut self, container: ContainerRef) {
@@ -75,14 +151,20 @@ impl App {
         let session = self.containers.started?;
         let privilege = self.containers.snapshot()?.privilege;
         let selected = self.containers.selected_container()?;
-        Some((session, ContainerSource { container: selected.id.clone(), privilege, name: selected.name.clone() }))
+        let source =
+            ContainerSource { container: selected.id.clone(), privilege, name: selected.name.clone(), compose: false };
+        Some((session, source))
     }
 
     pub(in crate::app) fn container_logs_requested(&mut self) {
         let Some((session, source)) = self.selected_for(logs_blocked(&self.containers)) else {
             return;
         };
-        if let Some(index) = self.logs.following_container(&source.container, session) {
+        self.follow_container(session, source);
+    }
+
+    fn follow_container(&mut self, session: SessionId, source: ContainerSource) {
+        if let Some(index) = self.logs.following_container(&source, session) {
             self.logs.select(index);
             self.show_logs();
             return;

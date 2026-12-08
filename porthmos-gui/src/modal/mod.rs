@@ -170,6 +170,14 @@ pub enum Modal {
         verb: porthmos_core::ServiceVerb,
         privilege: porthmos_core::Privilege,
     },
+    ConfirmDockerAction {
+        session: porthmos_core::SessionId,
+        kind: porthmos_core::ResourceKind,
+        reference: porthmos_core::ResourceRef,
+        name: String,
+        verb: porthmos_core::ResourceVerb,
+        privilege: porthmos_core::Privilege,
+    },
     ConfirmContainerAction {
         session: porthmos_core::SessionId,
         container: porthmos_core::ContainerRef,
@@ -203,6 +211,7 @@ impl Modal {
                 | Modal::ConfirmSignal { .. }
                 | Modal::ConfirmServiceAction { .. }
                 | Modal::ConfirmContainerAction { .. }
+                | Modal::ConfirmDockerAction { .. }
         )
     }
 }

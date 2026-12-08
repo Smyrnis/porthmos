@@ -373,6 +373,10 @@ pub enum Message {
     ContainerActionRequested(porthmos_core::ContainerVerb),
     ContainerLogsRequested,
     ContainerShellRequested,
+    DockerViewChosen(Option<porthmos_core::ResourceKind>),
+    DockerSelected(porthmos_core::ResourceRef),
+    DockerActionRequested(porthmos_core::ResourceVerb),
+    DockerLogsRequested,
     ServicesRefresh,
     ServicesRetry,
     ServicesFilterChanged(String),
@@ -1173,6 +1177,11 @@ impl App {
             Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),
             Event::Monitor { session, state } => self.health_arrived(session, state),
             Event::Ports { session, state } => self.ports_arrived(session, state),
+            Event::Docker { session, kind, list } => self.docker_arrived(session, kind, list),
+            Event::DockerDetails { session, kind, reference, details } => {
+                let details = details.map_err(|message| message.to_string());
+                self.containers.docker.details_arrived(session, kind, &reference, details)
+            }
             Event::Connectivity { session, check, outcome } => self.ports.checks.arrived(session, check, outcome),
             Event::Services { session, state } => self.services_arrived(session, state),
             Event::Containers { session, state } => self.containers_arrived(session, state),
@@ -1868,6 +1877,10 @@ impl App {
             Message::ContainerActionRequested(verb) => self.container_action_requested(verb),
             Message::ContainerLogsRequested => self.container_logs_requested(),
             Message::ContainerShellRequested => self.container_shell_requested(),
+            Message::DockerViewChosen(kind) => self.docker_view_chosen(kind),
+            Message::DockerSelected(reference) => self.docker_selected(reference),
+            Message::DockerActionRequested(verb) => self.docker_action_requested(verb),
+            Message::DockerLogsRequested => self.docker_logs_requested(),
             Message::ServicesRefresh | Message::ServicesRetry => self.services_refresh(),
             Message::ServicesFilterChanged(text) => self.services.filter = text,
             Message::ServicesStatusFilterChanged(status) => self.services.status = status,
@@ -2342,6 +2355,9 @@ impl App {
             }
             (true, Modal::ConfirmServiceAction { session, unit, verb, .. }) => {
                 self.core.send(Command::ServiceAction { session, unit, verb })
+            }
+            (true, Modal::ConfirmDockerAction { session, kind, reference, verb, .. }) => {
+                self.core.send(Command::DockerAction { session, kind, reference, verb })
             }
             (true, Modal::ConfirmContainerAction { session, container, verb, .. }) => {
                 self.core.send(Command::ContainerAction { session, container, verb })

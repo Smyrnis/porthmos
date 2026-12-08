@@ -99,10 +99,13 @@ impl LogTabs {
         })
     }
 
-    pub fn following_container(&self, container: &porthmos_core::ContainerRef, session: SessionId) -> Option<usize> {
+    pub fn following_container(&self, wanted: &super::ContainerSource, session: SessionId) -> Option<usize> {
         self.tabs.iter().position(|tab| {
             tab.kind == SourceKind::Container
-                && tab.container.as_ref().is_some_and(|source| &source.container == container)
+                && tab
+                    .container
+                    .as_ref()
+                    .is_some_and(|source| source.container == wanted.container && source.compose == wanted.compose)
                 && tab.running.is_some_and(|(_, running)| running == session)
         })
     }

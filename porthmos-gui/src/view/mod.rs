@@ -5,6 +5,7 @@ pub mod connection_form;
 pub mod connections;
 pub mod containers;
 mod context_menu;
+pub mod docker;
 mod drag_overlay;
 pub mod drawer;
 mod dropdown;

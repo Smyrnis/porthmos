@@ -5,6 +5,7 @@ use porthmos_core::{
     ContainersState as ContainersEvent, SessionId, arranged_containers, container_allows,
 };
 
+use crate::docker_view::DockerPane;
 use crate::theme::Palette;
 use crate::view::text_fit::fit;
 
@@ -23,6 +24,7 @@ pub struct ContainersState {
     pub filter: String,
     pub status: ContainerFilter,
     pub selected: Option<ContainerRef>,
+    pub docker: DockerPane,
     details: Option<Details>,
     kept: Option<Box<ContainersSnapshot>>,
 }
@@ -36,6 +38,7 @@ impl Default for ContainersState {
             filter: String::new(),
             status: ContainerFilter::All,
             selected: None,
+            docker: DockerPane::default(),
             details: None,
             kept: None,
         }
@@ -46,12 +49,14 @@ impl ContainersState {
     pub fn begin(&mut self, session: SessionId) {
         self.clear();
         self.session = Some(session);
+        self.docker.begin(session);
     }
 
     pub fn clear(&mut self) {
         self.session = None;
         self.state = None;
         self.kept = None;
+        self.docker.forget();
         self.deselect();
     }
 

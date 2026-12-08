@@ -19,15 +19,15 @@ const COMMAND_LIMIT: usize = 4096;
 const ROW_FIELDS: usize = 7;
 const FAILED_LISTING: &[u8] = b"!failed";
 
-fn filled<'a>(lines: &'a [&'a [u8]]) -> impl Iterator<Item = &'a [u8]> {
+pub(super) fn filled<'a>(lines: &'a [&'a [u8]]) -> impl Iterator<Item = &'a [u8]> {
     lines.iter().copied().filter(|line| !line.iter().all(u8::is_ascii_whitespace))
 }
 
-fn text(bytes: &[u8]) -> String {
+pub(super) fn text(bytes: &[u8]) -> String {
     sections::text(bytes, TEXT_LIMIT).unwrap_or_default()
 }
 
-fn unquoted(bytes: &[u8]) -> String {
+pub(super) fn unquoted(bytes: &[u8]) -> String {
     let cleaned = sections::text(bytes, COMMAND_LIMIT).unwrap_or_default();
     let inner = cleaned.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')).unwrap_or(&cleaned);
     let mut plain = String::with_capacity(inner.len());
@@ -75,17 +75,16 @@ fn listed(split: &Split<'_>, privilege: Privilege) -> ParsedContainers {
     ParsedContainers::Linux(Box::new(ContainersSnapshot { containers, privilege }))
 }
 
-pub fn parse_containers(output: &[u8], token: &Token) -> ParsedContainers {
-    let split = split::split(output, token);
-    match operating_system(&split) {
+pub(super) fn access(split: &Split<'_>) -> Result<Privilege, ParsedContainers> {
+    match operating_system(split) {
         Ok(()) => {}
-        Err(Some(os)) => return ParsedContainers::Unsupported { os },
-        Err(None) => return ParsedContainers::Garbled,
+        Err(Some(os)) => return Err(ParsedContainers::Unsupported { os }),
+        Err(None) => return Err(ParsedContainers::Garbled),
     }
     let mut access = filled(split.lines(Name::Access).unwrap_or_default());
-    match access.next() {
-        Some(b"direct") => listed(&split, Privilege::Direct),
-        Some(b"sudo") => listed(&split, Privilege::Sudo),
+    Err(match access.next() {
+        Some(b"direct") => return Ok(Privilege::Direct),
+        Some(b"sudo") => return Ok(Privilege::Sudo),
         Some(b"missing") => ParsedContainers::NoDocker,
         Some(b"down") => ParsedContainers::NotRunning,
         Some(b"refused") => ParsedContainers::NoAccess(None),
@@ -98,6 +97,14 @@ pub fn parse_containers(output: &[u8], token: &Token) -> ParsedContainers {
             }
         }
         _ => ParsedContainers::Garbled,
+    })
+}
+
+pub fn parse_containers(output: &[u8], token: &Token) -> ParsedContainers {
+    let split = split::split(output, token);
+    match access(&split) {
+        Ok(privilege) => listed(&split, privilege),
+        Err(problem) => problem,
     }
 }
 

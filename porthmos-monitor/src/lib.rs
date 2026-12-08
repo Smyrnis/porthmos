@@ -25,6 +25,11 @@ pub use containers::{
     container_allows, container_command, containers_command, docker_problem, inspect_command, parse_containers,
     parse_inspect, shell_command,
 };
+pub use containers::{
+    MAX_RESOURCES, Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef, ResourceVerb,
+    parse_resource_inspect, parse_resources, resource_allows, resource_command, resource_inspect_command,
+    resources_command,
+};
 pub use logs::{
     LineSplitter, LogLevel, LogLine, LogSource, LogSourceError, MAX_INITIAL_LINES, MAX_LOG_LINE_BYTES, detect_level,
     log_script,

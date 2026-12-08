@@ -5,6 +5,7 @@ mod checks;
 mod connect;
 mod containers;
 mod count;
+mod docker;
 mod edit;
 mod fetch;
 mod fs;

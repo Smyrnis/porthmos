@@ -3,7 +3,9 @@ use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::Arc};
 use chrono::{DateTime, Utc};
 
 use porthmos_keys::{authorized::Entry as AuthorizedEntry, local::LocalKey};
-use porthmos_monitor::{ContainerDetails, ContainerRef, ContainersSnapshot};
+use porthmos_monitor::{
+    ContainerDetails, ContainerRef, ContainersSnapshot, ResourceDetails, ResourceKind, ResourceList, ResourceRef,
+};
 use porthmos_tunnel::{StatsSnapshot, TunnelKey, TunnelSpec};
 use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 
@@ -27,6 +29,8 @@ use crate::{
     transfer::{TransferSnapshot, conflicts::ConflictInfo},
     update::UpdateState,
 };
+
+type Details = Result<ResourceDetails, Message>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TunnelStatus {
@@ -240,4 +244,6 @@ pub enum Event {
     ServiceStatus { session: SessionId, unit: String, text: String },
     Containers { session: SessionId, state: ContainersState },
     ContainerDetails { session: SessionId, container: ContainerRef, details: Result<Box<ContainerDetails>, Message> },
+    Docker { session: SessionId, kind: ResourceKind, list: Result<Box<ResourceList>, Message> },
+    DockerDetails { session: SessionId, kind: ResourceKind, reference: ResourceRef, details: Details },
 }

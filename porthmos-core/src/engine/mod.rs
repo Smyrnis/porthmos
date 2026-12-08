@@ -180,6 +180,22 @@ pub(crate) enum Internal {
         generation: u64,
         update: handlers::ContainersUpdate,
     },
+    Docker {
+        session: SessionId,
+        generation: u64,
+        kind: porthmos_monitor::ResourceKind,
+        list: Result<Box<porthmos_monitor::ResourceList>, crate::Message>,
+    },
+    DockerChanged {
+        session: SessionId,
+        kind: porthmos_monitor::ResourceKind,
+    },
+    DockerDetails {
+        session: SessionId,
+        kind: porthmos_monitor::ResourceKind,
+        reference: porthmos_monitor::ResourceRef,
+        details: Result<porthmos_monitor::ResourceDetails, crate::Message>,
+    },
     ContainersChanged {
         session: SessionId,
     },
@@ -321,6 +337,9 @@ pub(crate) struct Engine {
     containers_run: handlers::Fetches<porthmos_monitor::ContainersSnapshot>,
     listed_containers: std::collections::HashSet<(SessionId, porthmos_monitor::ContainerRef)>,
     details_waiting: std::collections::HashMap<SessionId, Option<porthmos_monitor::ContainerRef>>,
+    docker_run: handlers::Fetches<porthmos_monitor::ResourceList>,
+    docker_kind: std::collections::HashMap<SessionId, porthmos_monitor::ResourceKind>,
+    listed_projects: std::collections::HashSet<(SessionId, porthmos_monitor::ContainerRef)>,
     logs_run: handlers::LogsRun,
     previews: handlers::PreviewSlots,
     properties: handlers::PropertiesState,
@@ -430,6 +449,9 @@ impl Engine {
             containers_run: handlers::Fetches::default(),
             listed_containers: std::collections::HashSet::new(),
             details_waiting: std::collections::HashMap::new(),
+            docker_run: handlers::Fetches::default(),
+            docker_kind: std::collections::HashMap::new(),
+            listed_projects: std::collections::HashSet::new(),
             logs_run: handlers::LogsRun::default(),
             previews: handlers::PreviewSlots::default(),
             properties: handlers::PropertiesState::default(),
@@ -589,6 +611,11 @@ impl Engine {
             Command::StopContainers { session } => self.stop_containers(session),
             Command::ContainerAction { session, container, verb } => self.container_action(session, &container, verb),
             Command::ContainerDetails { session, container } => self.container_details(session, &container),
+            Command::ListDocker { session, kind } => self.list_docker(session, kind),
+            Command::DockerAction { session, kind, reference, verb } => {
+                self.docker_action(session, kind, &reference, verb)
+            }
+            Command::DockerDetails { session, kind, reference } => self.docker_details(session, kind, &reference),
             Command::StartLog { id, session, source, initial_lines } => {
                 self.start_log(id, session, &source, initial_lines)
             }
@@ -729,6 +756,11 @@ impl Engine {
             Internal::ServiceChanged { session } => self.service_changed(session),
             Internal::Containers { session, generation, update } => self.containers_update(session, generation, update),
             Internal::ContainersChanged { session } => self.containers_changed(session),
+            Internal::Docker { session, generation, kind, list } => self.docker_listed(session, generation, kind, list),
+            Internal::DockerChanged { session, kind } => self.docker_changed(session, kind),
+            Internal::DockerDetails { session, kind, reference, details } => {
+                self.docker_details_ready(session, kind, reference, details)
+            }
             Internal::ContainerDetails { session, container, details } => {
                 self.container_details_ready(session, container, details)
             }

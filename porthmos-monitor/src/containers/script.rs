@@ -53,12 +53,16 @@ pub enum SudoFallback {
     Never,
 }
 
-pub fn containers_command(token: &Token, fallback: SudoFallback) -> String {
+pub(super) fn access_script(fallback: SudoFallback) -> String {
     let refused = match fallback {
         SudoFallback::Allowed => REFUSED_WITH_SUDO,
         SudoFallback::Never => REFUSED_WITHOUT_SUDO,
     };
-    let access = ACCESS.replace("@@REFUSED@@", refused);
+    ACCESS.replace("@@REFUSED@@", refused)
+}
+
+pub fn containers_command(token: &Token, fallback: SudoFallback) -> String {
+    let access = access_script(fallback);
     let rows = MAX_CONTAINERS + 1;
     let list = format!(
         "m containers\n{{ $D ps -a --no-trunc --format '{LIST_FORMAT}' </dev/null 2>/dev/null || echo '!failed'; }} | head -n {rows}\nm end\n"

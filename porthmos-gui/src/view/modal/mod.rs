@@ -423,6 +423,11 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             services::body(unit, *verb, *privilege, palette),
             cautious_buttons(&services::accept(*verb), &tr("Cancel"), palette),
         ),
+        Modal::ConfirmDockerAction { kind, name, verb, privilege, .. } => (
+            crate::docker_view::verb_text(*verb),
+            super::docker::question_body(*kind, *verb, name, *privilege, palette),
+            cautious_buttons(&crate::docker_view::verb_text(*verb), &tr("Cancel"), palette),
+        ),
         Modal::ConfirmContainerAction { name, verb, privilege, .. } => (
             containers::title(*verb),
             containers::question_body(name, *verb, *privilege, palette),

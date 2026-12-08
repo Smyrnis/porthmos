@@ -17,6 +17,7 @@ mod console;
 mod containers_view;
 mod dialogs;
 mod display;
+mod docker_view;
 mod drag;
 mod drawer;
 mod editing;

@@ -86,6 +86,9 @@ pub use porthmos_monitor::{
     Section as HealthSection, Signal as ProcessSignal, Snapshot as HealthSnapshot, Sort as ProcessSort, UNKNOWN_UID,
     arranged, may_signal,
 };
+pub use porthmos_monitor::{
+    Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef, ResourceVerb, resource_allows,
+};
 pub use porthmos_provider::{CHATGPT_USAGE_URL, Locality, ModelInfo, ProviderId, ProviderKind, Usage};
 pub use porthmos_tunnel::{
     Endpoint, Kind as TunnelKind, Listen, SpecError, StatsSnapshot as TunnelStats, TunnelKey, TunnelSpec,

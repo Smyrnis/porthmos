@@ -24,10 +24,6 @@ pub(crate) enum ContainersUpdate {
     Failed(String),
 }
 
-fn blocked(key: &str) -> ContainersUpdate {
-    ContainersUpdate::Blocked(Message::new(i18n::text(key)))
-}
-
 fn judge(
     ran: Result<Result<CommandOutput, ProtocolError>, tokio::time::error::Elapsed>, token: &Token,
 ) -> ContainersUpdate {
@@ -43,20 +39,30 @@ fn judge(
     }
     match parse_containers(&output.stdout, token) {
         ParsedContainers::Linux(snapshot) => ContainersUpdate::Snapshot(snapshot),
-        ParsedContainers::NoDocker => blocked("containers.unavailable_no_docker"),
-        ParsedContainers::NotRunning => blocked("containers.unavailable_not_running"),
-        ParsedContainers::NoAccess(problem) => blocked(match problem {
-            Some(SudoProblem::NeedsPassword) => "containers.unavailable_needs_password",
-            Some(SudoProblem::NotAllowed) => "containers.unavailable_sudo_not_allowed",
-            Some(SudoProblem::NotInstalled) => "containers.unavailable_sudo_not_installed",
-            None => "containers.unavailable_no_access",
-        }),
-        ParsedContainers::Unsupported { os } => ContainersUpdate::NotLinux(Message::new(i18n::text_with(
-            "containers.unavailable_not_linux",
-            &[("os", &os)],
-        ))),
+        ParsedContainers::Unsupported { os } => ContainersUpdate::NotLinux(not_linux(&os)),
         ParsedContainers::Garbled => ContainersUpdate::Failed(i18n::text("containers.reason_unreadable")),
+        problem => ContainersUpdate::Blocked(listing_problem(problem, |_| Message::new(String::new()))),
     }
+}
+
+fn not_linux(os: &str) -> Message {
+    Message::new(i18n::text_with("containers.unavailable_not_linux", &[("os", os)]))
+}
+
+pub(super) fn listing_problem(problem: ParsedContainers, failed: impl Fn(String) -> Message) -> Message {
+    let key = match problem {
+        ParsedContainers::NoDocker => "containers.unavailable_no_docker",
+        ParsedContainers::NotRunning => "containers.unavailable_not_running",
+        ParsedContainers::NoAccess(Some(SudoProblem::NeedsPassword)) => "containers.unavailable_needs_password",
+        ParsedContainers::NoAccess(Some(SudoProblem::NotAllowed)) => "containers.unavailable_sudo_not_allowed",
+        ParsedContainers::NoAccess(Some(SudoProblem::NotInstalled)) => "containers.unavailable_sudo_not_installed",
+        ParsedContainers::NoAccess(None) => "containers.unavailable_no_access",
+        ParsedContainers::Unsupported { os } => return not_linux(&os),
+        ParsedContainers::Linux(_) | ParsedContainers::Garbled => {
+            return failed(i18n::text("containers.reason_unreadable"));
+        }
+    };
+    Message::new(i18n::text(key))
 }
 
 async fn fetch(
@@ -130,6 +136,7 @@ impl Engine {
     pub(crate) fn stop_containers(&mut self, session: SessionId) {
         self.containers_run.stop(session);
         self.details_waiting.remove(&session);
+        self.stop_docker(session);
     }
 
     pub(crate) fn was_listed(&self, session: SessionId, wanted: &ContainerRef) -> bool {
@@ -138,6 +145,7 @@ impl Engine {
 
     pub(crate) fn forget_listed_containers(&mut self, session: SessionId) {
         self.listed_containers.retain(|(listed, _)| *listed != session);
+        self.listed_projects.retain(|(listed, _)| *listed != session);
     }
 
     fn replay_containers_unavailable(&mut self, session: SessionId) -> bool {

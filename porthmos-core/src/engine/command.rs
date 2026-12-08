@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use porthmos_keys::KeyKind;
 use porthmos_monitor::{ContainerRef, ContainerVerb};
+use porthmos_monitor::{ResourceKind, ResourceRef, ResourceVerb};
 use porthmos_tunnel::{TunnelKey, TunnelSpec};
 
 use porthmos_vfs::{Answer, Entry, ShellSize, VfsPath};
@@ -265,6 +266,9 @@ pub enum Command {
     StopContainers { session: SessionId },
     ContainerAction { session: SessionId, container: ContainerRef, verb: ContainerVerb },
     ContainerDetails { session: SessionId, container: ContainerRef },
+    ListDocker { session: SessionId, kind: ResourceKind },
+    DockerAction { session: SessionId, kind: ResourceKind, reference: ResourceRef, verb: ResourceVerb },
+    DockerDetails { session: SessionId, kind: ResourceKind, reference: ResourceRef },
     StartLog { id: LogId, session: SessionId, source: porthmos_monitor::LogSource, initial_lines: u32 },
     StopLog { id: LogId },
     ServiceAction { session: SessionId, unit: String, verb: porthmos_monitor::ServiceVerb },

@@ -1,9 +1,15 @@
 use crate::{Privilege, SudoProblem, ports::contains_ignoring_case};
 
 mod parse;
+mod resources;
 mod script;
 
 pub use parse::{parse_containers, parse_inspect};
+pub use resources::{
+    MAX_RESOURCES, Resource, ResourceDetail, ResourceDetails, ResourceKind, ResourceList, ResourceRef, ResourceVerb,
+    parse_resource_inspect, parse_resources, resource_allows, resource_command, resource_inspect_command,
+    resources_command,
+};
 pub use script::{SudoFallback, container_command, containers_command, inspect_command, shell_command};
 
 pub const MAX_CONTAINERS: usize = 1000;

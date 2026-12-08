@@ -63,7 +63,7 @@ fn judge_end(source: &LogSource, ended: Result<StreamEnd, RecvError>) -> LogStat
         Some(COMMAND_NOT_FOUND) => unavailable(match source {
             LogSource::File(_) => "logs.no_tail",
             LogSource::Journal(_) => "logs.no_journal",
-            LogSource::Container { .. } => "logs.no_docker",
+            LogSource::Container { .. } | LogSource::Project { .. } => "logs.no_docker",
         }),
         _ => LogState::Ended(Message::new(first_line(&end.stderr).unwrap_or_else(|| i18n::text("logs.stopped")))),
     }
@@ -186,6 +186,11 @@ impl Engine {
             && !self.was_listed(session, container)
         {
             return self.refuse_log(id, unavailable("containers.unknown"));
+        }
+        if let LogSource::Project { project, .. } = source
+            && !self.project_was_listed(session, project)
+        {
+            return self.refuse_log(id, unavailable("containers.unknown_resource"));
         }
         let script = match log_script(source, initial_lines) {
             Ok(script) => script,

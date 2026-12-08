@@ -6,6 +6,7 @@ pub enum LogSource {
     File(String),
     Journal(Option<UnitName>),
     Container { container: ContainerRef, privilege: Privilege },
+    Project { project: ContainerRef, privilege: Privilege },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +62,12 @@ pub fn log_script(source: &LogSource, initial_lines: u32) -> Result<String, LogS
         LogSource::Container { container, privilege } => {
             let (prefix, container) = (privilege.prefix(), container.as_str());
             format!("exec {prefix}docker logs -f --tail {lines} {container} 2>&1 </dev/null")
+        }
+        LogSource::Project { project, privilege } => {
+            let (prefix, project) = (privilege.prefix(), project.as_str());
+            format!(
+                "cd / && exec {prefix}docker compose -p {project} logs -f --no-color --tail {lines} 2>&1 </dev/null"
+            )
         }
     };
     Ok(change_script(&command))

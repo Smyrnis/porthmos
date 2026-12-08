@@ -34,6 +34,7 @@ pub struct ContainerSource {
     pub container: ContainerRef,
     pub privilege: Privilege,
     pub name: String,
+    pub compose: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -122,9 +123,13 @@ impl LogsState {
                 }
                 UnitName::new(unit).map(|name| LogSource::Journal(Some(name)))
             }
-            SourceKind::Container => self.container.as_ref().map(|source| LogSource::Container {
-                container: source.container.clone(),
-                privilege: source.privilege,
+            SourceKind::Container => self.container.as_ref().map(|source| {
+                let (container, privilege) = (source.container.clone(), source.privilege);
+                if source.compose {
+                    LogSource::Project { project: container, privilege }
+                } else {
+                    LogSource::Container { container, privilege }
+                }
             }),
         }
     }
