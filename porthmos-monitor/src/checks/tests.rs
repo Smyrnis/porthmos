@@ -1,5 +1,3 @@
-use std::process::Command;
-
 use super::*;
 
 fn check(kind: CheckKind, host: &str, port: &str) -> Check {
@@ -10,8 +8,9 @@ fn port() -> Check {
     check(CheckKind::Port, "db.internal", "5432")
 }
 
+#[cfg(target_os = "linux")]
 fn run(check: &Check) -> CheckOutcome {
-    let output = Command::new("sh").arg("-c").arg(check_script(check)).output().unwrap();
+    let output = std::process::Command::new("sh").arg("-c").arg(check_script(check)).output().unwrap();
     parse_check(check, &output.stdout).expect("a readable answer")
 }
 
