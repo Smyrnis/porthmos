@@ -69,6 +69,7 @@ pub enum DenyReason {
     ToolNotAllowed,
     ConnectionDenied,
     RiskNotPermitted,
+    CommandDenied,
 }
 
 impl DenyReason {
@@ -78,6 +79,7 @@ impl DenyReason {
             DenyReason::ToolNotAllowed => "tool_not_allowed",
             DenyReason::ConnectionDenied => "connection_denied",
             DenyReason::RiskNotPermitted => "risk_not_permitted",
+            DenyReason::CommandDenied => "command_denied",
         }
     }
 }

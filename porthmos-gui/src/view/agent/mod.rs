@@ -451,6 +451,7 @@ pub fn command_detail(entry: &ToolRow) -> Option<String> {
             Approval::Owner => "gui.agent.row.by_owner",
             Approval::Remembered => "gui.agent.row.by_remembered",
             Approval::AllowMode => "gui.agent.row.by_allow",
+            Approval::Rule => "gui.agent.row.by_rule",
         })
     });
     let exit = entry.exit.map(|exit| i18n::text_with("gui.agent.row.exit", &[("status", &exit.to_string())]));

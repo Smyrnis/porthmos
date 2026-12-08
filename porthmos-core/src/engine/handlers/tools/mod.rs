@@ -5,6 +5,7 @@ use std::{
 };
 
 use porthmos_audit::{Actor, AuditLog, Entry};
+use porthmos_broker::CommandRules;
 use porthmos_broker::{
     ArgumentError, AuditSink, Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, DenyReason, Policy,
     Registry, SinkError, Tier,
@@ -55,7 +56,7 @@ pub(crate) struct ToolRun {
 }
 
 impl ToolRun {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(commands: CommandRules) -> Self {
         let audit = Arc::new(SharedAudit::default());
         let broker = Arc::new(Broker::new(
             Registry::standard(),
@@ -64,6 +65,7 @@ impl ToolRun {
             Arc::new(NeverConsent),
             CONSENT_TIMEOUT,
         ));
+        broker.set_command_rules(commands);
         Self { broker, audit, live: HashMap::new(), generation: 0 }
     }
 
@@ -111,6 +113,7 @@ fn failure(error: BrokerError) -> Message {
             DenyReason::ToolNotAllowed => "tool.denied.tool_not_allowed",
             DenyReason::ConnectionDenied => "tool.denied.connection_denied",
             DenyReason::RiskNotPermitted => "tool.denied.risk_not_permitted",
+            DenyReason::CommandDenied => "tool.denied.command_denied",
         }),
         BrokerError::Unsupported => i18n::text("tool.unsupported"),
         BrokerError::Declined => i18n::text("tool.declined"),

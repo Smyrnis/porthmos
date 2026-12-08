@@ -16,6 +16,7 @@ use porthmos_core::{Command, ProviderId, ProviderKey, ProviderKind, ProviderStat
 use super::{App, Message};
 use crate::dialogs::Typed;
 use crate::refresh;
+use crate::settings_view::RuleList;
 use crate::settings_view::{
     ChatGptSignIn, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage, SettingsState,
     compare_limit_from_text, editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text,
@@ -25,6 +26,7 @@ use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effectiv
 use crate::theme::{Palette, ThemeSettings};
 use crate::view::settings::{ChatGptState, KeyState};
 use crate::workspace::Workspace;
+use porthmos_core::CommandRules;
 use porthmos_core::config::file_edit::{self, Edit};
 
 fn restart_note() -> String {
@@ -54,6 +56,13 @@ fn no_config_text() -> String {
 
 fn plain_title(action: Action) -> String {
     action.title().trim_end_matches('\u{2026}').to_string()
+}
+
+fn rules_in(rules: &mut CommandRules, list: RuleList) -> &mut Vec<String> {
+    match list {
+        RuleList::Allow => &mut rules.allow,
+        RuleList::Deny => &mut rules.deny,
+    }
 }
 
 impl App {
@@ -318,6 +327,51 @@ impl App {
             return;
         };
         self.use_agent_model(provider, model.trim().to_string());
+    }
+
+    fn add_command_rule(&mut self, list: RuleList) {
+        let Some(state) = self.settings_state.as_ref() else {
+            return;
+        };
+        let typed = match list {
+            RuleList::Allow => &state.allow_text,
+            RuleList::Deny => &state.deny_text,
+        };
+        let rule = typed.trim().to_string();
+        if rule.is_empty() {
+            return;
+        }
+        let mut rules = self.gui_settings.command_rules.clone();
+        let listed = rules_in(&mut rules, list);
+        if !listed.contains(&rule) {
+            listed.push(rule);
+        }
+        if self.use_command_rules(rules)
+            && let Some(state) = self.settings_state_mut()
+        {
+            match list {
+                RuleList::Allow => state.allow_text.clear(),
+                RuleList::Deny => state.deny_text.clear(),
+            }
+        }
+    }
+
+    fn remove_command_rule(&mut self, list: RuleList, index: usize) {
+        let mut rules = self.gui_settings.command_rules.clone();
+        let listed = rules_in(&mut rules, list);
+        if index < listed.len() {
+            listed.remove(index);
+            self.use_command_rules(rules);
+        }
+    }
+
+    fn use_command_rules(&mut self, rules: CommandRules) -> bool {
+        if !self.save_setting(Edit::SetCommandRules(rules.clone())) {
+            return false;
+        }
+        self.gui_settings.command_rules = rules.clone();
+        self.core.send(Command::SetCommandRules { rules });
+        true
     }
 
     pub(in crate::app) fn use_agent_model(&mut self, provider: ProviderId, model: String) {
@@ -693,6 +747,16 @@ impl App {
                 self.core.send(Command::ChatGptSignOut);
             }
             Message::ChatGptUsagePressed => self.open_link(porthmos_core::CHATGPT_USAGE_URL.to_string()),
+            Message::SettingsRuleTyped(list, text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    *match list {
+                        RuleList::Allow => &mut state.allow_text,
+                        RuleList::Deny => &mut state.deny_text,
+                    } = text;
+                }
+            }
+            Message::SettingsRuleAdded(list) => self.add_command_rule(list),
+            Message::SettingsRuleRemoved(list, index) => self.remove_command_rule(list, index),
             Message::SettingsAgentModelTyped(text) => {
                 if let Some(state) = self.settings_state_mut() {
                     state.agent_model_text = text;

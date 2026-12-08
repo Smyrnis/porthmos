@@ -55,6 +55,7 @@ fn approval_of(approved: ApprovedBy) -> Approval {
         ApprovedBy::Owner => Approval::Owner,
         ApprovedBy::Remembered => Approval::Remembered,
         ApprovedBy::AllowMode => Approval::AllowMode,
+        ApprovedBy::Rule => Approval::Rule,
     }
 }
 

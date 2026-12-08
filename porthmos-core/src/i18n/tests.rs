@@ -277,7 +277,7 @@ fn text_or_gives_the_translation_for_a_key_that_is_in_the_file() {
     assert_eq!(text_or_in("en", "common.cancel", "ignored"), "Cancel");
 }
 
-const BROKER_KEYS: [&str; 17] = [
+const BROKER_KEYS: [&str; 18] = [
     "audit.unavailable",
     "audit.write_failed",
     "tool.unknown",
@@ -295,6 +295,7 @@ const BROKER_KEYS: [&str; 17] = [
     "tool.denied.tool_not_allowed",
     "tool.denied.connection_denied",
     "tool.denied.risk_not_permitted",
+    "tool.denied.command_denied",
 ];
 
 #[test]

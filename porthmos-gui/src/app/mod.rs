@@ -46,6 +46,7 @@ use crate::processes::{Launcher, ProcessEvent, ProcessSource};
 use crate::runtime::{self, EventSource};
 use crate::search::SearchState;
 use crate::sessions::Sessions;
+use crate::settings_view::RuleList;
 use crate::settings_view::{GuiSettings, SettingsState};
 use crate::shortcuts::{self, Action, KeyPress, Shortcuts};
 use crate::staging::{Job, Stage, Staging};
@@ -259,6 +260,9 @@ pub enum Message {
     AgentModePicked(porthmos_core::AgentMode),
     SettingsAgentModelTyped(String),
     SettingsAgentModelApplied,
+    SettingsRuleTyped(RuleList, String),
+    SettingsRuleAdded(RuleList),
+    SettingsRuleRemoved(RuleList, usize),
     SettingsAgentKeyTyped(porthmos_core::ProviderId, Typed),
     SettingsAgentKeySaved(porthmos_core::ProviderId),
     SettingsAgentKeyRemoved(porthmos_core::ProviderId),
@@ -1609,6 +1613,9 @@ impl App {
             | Message::SettingsAgentModelsRefreshed
             | Message::SettingsAgentModelTyped(_)
             | Message::SettingsAgentModelApplied
+            | Message::SettingsRuleTyped(..)
+            | Message::SettingsRuleAdded(_)
+            | Message::SettingsRuleRemoved(..)
             | Message::SettingsAgentKeyTyped(..)
             | Message::SettingsAgentKeySaved(_)
             | Message::SettingsAgentKeyRemoved(_)

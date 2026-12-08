@@ -646,6 +646,7 @@ tool:
     tool_not_allowed: "This tool isn't on the allowed list"
     connection_denied: "The policy doesn't allow this tool on this connection"
     risk_not_permitted: "Agents can only use read-only tools"
+    command_denied: "One of your rules refuses this command"
 chatgpt:
   incomplete: "The sign-in could not be completed. Sign out, then try again"
   not_saved: "The ChatGPT sign-in could not be saved to the keyring and may be lost when Porthmos quits"
@@ -1268,6 +1269,7 @@ gui:
       command: "Command"
       by_owner: "approved by you"
       by_remembered: "remembered"
+      by_rule: "your rule"
       by_allow: "Allow mode"
       exit: "exit status %{status}"
     expired: "No answer in 20 minutes, so it was refused"
@@ -1591,6 +1593,8 @@ gui:
     level_info: "Info"
     level_debug: "Debug"
   settings:
+    rules_allow_help: "One command per rule; * stands for any text. Used in Auto mode only. Production connections, risky commands, redirects and variables still ask."
+    rules_deny_help: "The agent is never allowed to run these. This catches mistakes; it is not a sandbox, since a script can hide a command."
     already_used: "Already used by %{name}"
     logs_range: "Enter a whole number from %{min} to %{max}."
     logs_max_label: "Most lines to keep (%{min} to %{max})"
@@ -1636,6 +1640,8 @@ mark:
   size_differs: "size differs"
   kind_differs: "file vs folder"
 label:
+  Commands_that_run_without_asking: "Commands that run without asking"
+  Commands_that_are_always_refused: "Commands that are always refused"
   Show_audit_log: "Show audit log"
   You: "You"
   Saved: "Saved"

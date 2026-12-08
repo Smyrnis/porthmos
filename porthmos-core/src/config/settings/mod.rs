@@ -1,5 +1,6 @@
 use super::ProviderSettings;
 use porthmos_agent::AgentConfig;
+use porthmos_broker::CommandRules;
 use porthmos_provider::{ProviderId, ProviderKind};
 use serde::{Deserialize, Serialize};
 
@@ -211,6 +212,7 @@ pub struct AgentSettings {
     pub output_budget: u64,
     pub run_timeout_secs: u64,
     pub tool_result_bytes: usize,
+    pub commands: CommandRules,
 }
 
 pub fn default_agent_model(provider: ProviderKind) -> &'static str {
@@ -233,6 +235,7 @@ impl Default for AgentSettings {
             output_budget: agent.output_budget,
             run_timeout_secs: agent.run_timeout.as_secs(),
             tool_result_bytes: agent.tool_result_bytes,
+            commands: CommandRules::default(),
         }
     }
 }
@@ -368,6 +371,8 @@ pub(crate) struct AgentSettingsFile {
     pub output_budget: Option<toml::Value>,
     pub run_timeout_secs: Option<toml::Value>,
     pub tool_result_bytes: Option<toml::Value>,
+    pub allow_commands: Option<toml::Value>,
+    pub deny_commands: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -507,7 +512,12 @@ fn agent_from_file(file: AgentSettingsFile, warnings: &mut Vec<String>) -> Agent
         }),
     };
     let model = agent_text("model", file.model, warnings).unwrap_or_default();
+    let commands = CommandRules {
+        allow: path_list("agent.allow_commands", file.allow_commands, warnings),
+        deny: path_list("agent.deny_commands", file.deny_commands, warnings),
+    };
     AgentSettings {
+        commands,
         provider,
         model: model.trim().to_string(),
         max_turns: agent_limit("max_turns", file.max_turns, MAX_AGENT_TURNS.into(), default.max_turns.into(), warnings)

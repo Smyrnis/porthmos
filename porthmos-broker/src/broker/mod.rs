@@ -14,6 +14,7 @@ use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{Instant, timeout};
 
 use crate::arguments::ArgumentError;
+use crate::caution::rules::{CommandRules, Ruling};
 use crate::caution::{Caution, caution};
 use crate::policy::{Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
 use crate::registry::{Registry, ToolInfo};
@@ -63,6 +64,7 @@ pub enum ApprovedBy {
     Owner,
     Remembered,
     AllowMode,
+    Rule,
 }
 
 impl ApprovedBy {
@@ -71,6 +73,7 @@ impl ApprovedBy {
             Self::Owner => "; by owner",
             Self::Remembered => "; by remembered",
             Self::AllowMode => "; by allow mode",
+            Self::Rule => "; by allow rule",
         }
     }
 }
@@ -163,6 +166,7 @@ pub struct Broker {
     consent: Arc<dyn Consent>,
     consent_timeout: Duration,
     slots: Mutex<HashMap<String, Arc<Semaphore>>>,
+    commands: std::sync::RwLock<CommandRules>,
 }
 
 struct Trail<'a> {
@@ -312,7 +316,23 @@ impl Broker {
         registry: Registry, policy: Policy, audit: Arc<dyn AuditSink>, consent: Arc<dyn Consent>,
         consent_timeout: Duration,
     ) -> Broker {
-        Broker { registry, policy, audit, consent, consent_timeout, slots: Mutex::default() }
+        Broker {
+            registry,
+            policy,
+            audit,
+            consent,
+            consent_timeout,
+            slots: Mutex::default(),
+            commands: Default::default(),
+        }
+    }
+
+    pub fn set_command_rules(&self, rules: CommandRules) {
+        *self.commands.write().unwrap_or_else(std::sync::PoisonError::into_inner) = rules;
+    }
+
+    fn rule(&self, command: &str) -> Ruling {
+        self.commands.read().unwrap_or_else(std::sync::PoisonError::into_inner).judge(command)
     }
 
     pub fn describe(&self, actor: &Actor, mode: Option<Mode>) -> Vec<ToolInfo> {
@@ -393,9 +413,20 @@ impl Broker {
             return Err(trail.denied(BrokerError::Denied(reason)));
         }
         let executes = tool.risk() == Risk::Execute;
+        let ruling = if executes { self.rule(&command) } else { Ruling::Unlisted };
+        if ruling == Ruling::Denied {
+            return Err(trail.denied(BrokerError::Denied(DenyReason::CommandDenied)));
+        }
         let caution = if executes { caution(&command) } else { None };
         if caution.is_some() {
             decision = Decision::NeedsConsent;
+        }
+        let by_rule = ruling == Ruling::Allowed
+            && caution.is_none()
+            && call.mode == Some(Mode::Auto)
+            && call.tier != Some(Tier::Prod);
+        if by_rule {
+            decision = Decision::Allow;
         }
         let rememberable =
             executes && call.mode == Some(Mode::Auto) && call.tier != Some(Tier::Prod) && caution.is_none();
@@ -405,7 +436,7 @@ impl Broker {
         trail.request().map_err(|SinkError| BrokerError::AuditUnavailable)?;
         let cancel = cancelled(call.cancel);
         tokio::pin!(cancel);
-        let mut approved = ApprovedBy::AllowMode;
+        let mut approved = if by_rule { ApprovedBy::Rule } else { ApprovedBy::AllowMode };
         if decision == Decision::NeedsConsent {
             let request = ConsentRequest {
                 tool: tool.name().to_string(),

@@ -1,4 +1,5 @@
 mod lex;
+pub(crate) mod rules;
 
 use lex::{Segment, Word};
 

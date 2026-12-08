@@ -1,4 +1,4 @@
-use iced::widget::{checkbox, column, pick_list, row, text_input};
+use iced::widget::{checkbox, column, container, pick_list, row, text_input};
 use iced::{Alignment, Element, Font, Length};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{ModelInfo, ProviderId, ProviderKind, default_agent_model, i18n};
@@ -6,14 +6,15 @@ use porthmos_core::{ModelInfo, ProviderId, ProviderKind, default_agent_model, i1
 use super::section;
 use crate::app::{App, Message};
 use crate::dialogs::Typed;
-use crate::settings_view::{ModelList, SettingsState};
-use crate::view::button::{Look, text_button};
+use crate::settings_view::{ModelList, RuleList, SettingsState};
+use crate::view::button::{Look, compact_button, text_button};
 use crate::view::spacing::{SM, XS};
 use crate::view::text_fit::fit;
 use crate::view::{label, wrapped_label};
 
 const MODEL_CELLS: usize = 60;
 const SERVER_CELLS: usize = 40;
+const RULE_CELLS: usize = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyState {
@@ -314,6 +315,29 @@ fn model_list<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message
     row![iced::widget::container(shown).width(Length::Fill), refresh].spacing(SM).align_y(Alignment::Center).into()
 }
 
+fn rule_rows<'a>(app: &'a App, state: &'a SettingsState, list: RuleList) -> Element<'a, Message> {
+    let palette = app.palette();
+    let (listed, typed, example) = match list {
+        RuleList::Allow => (&app.gui_settings().command_rules.allow, &state.allow_text, "systemctl status *"),
+        RuleList::Deny => (&app.gui_settings().command_rules.deny, &state.deny_text, "reboot"),
+    };
+    let mut rows = column![].spacing(XS);
+    for (index, rule) in listed.iter().enumerate() {
+        let remove = compact_button("\u{d7}", Some(Message::SettingsRuleRemoved(list, index)), palette);
+        let shown = container(label(fit(rule, RULE_CELLS), palette.fg_bright)).width(Length::Fill).clip(true);
+        rows = rows.push(row![shown, remove].spacing(SM).align_y(Alignment::Center));
+    }
+    let input = text_input(example, typed)
+        .style(crate::view::input::style(palette))
+        .on_input(move |text| Message::SettingsRuleTyped(list, text))
+        .on_submit(Message::SettingsRuleAdded(list))
+        .size(13.0)
+        .font(Font::DEFAULT);
+    let add = (!typed.trim().is_empty()).then_some(Message::SettingsRuleAdded(list));
+    let add = text_button(&tr("Add"), add, Look::Normal, palette);
+    rows.push(row![input, add].spacing(SM).align_y(Alignment::Center)).into()
+}
+
 pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
     let palette = app.palette();
     let viewed = &state.agent_viewed;
@@ -348,6 +372,12 @@ pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Elemen
         row![typed, apply].spacing(SM).align_y(Alignment::Center),
         add_server_rows(app, state),
         wrapped_label(note, palette.fg_dim),
+        label(tr("Commands that run without asking"), palette.fg),
+        wrapped_label(i18n::text("gui.settings.rules_allow_help"), palette.fg_dim),
+        rule_rows(app, state, RuleList::Allow),
+        label(tr("Commands that are always refused"), palette.fg),
+        wrapped_label(i18n::text("gui.settings.rules_deny_help"), palette.fg_dim),
+        rule_rows(app, state, RuleList::Deny),
     ]
     .spacing(SM)
     .into()

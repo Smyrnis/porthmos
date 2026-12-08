@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::{RefreshTab, ReopenMode, UpdateMode};
 use crate::theme::ThemeBase;
+use porthmos_broker::CommandRules;
 use porthmos_provider::{ProviderId, ProviderKind};
 use toml_edit::{Array, DocumentMut, Item, Table, TableLike, Value};
 
@@ -34,6 +35,7 @@ pub enum Edit {
     SetLanguage(Option<String>),
     SetAgentProvider(ProviderId),
     SetAgentModel(Option<String>),
+    SetCommandRules(CommandRules),
     SetEndpoint { provider: ProviderId, address: String, runs_here: bool, context_window: u64 },
     RemoveProvider(ProviderId),
 }
@@ -195,6 +197,16 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
             Some(model) => set_in(&mut document, &["agent"], "model", Value::from(model))?,
             None => remove_in(&mut document, &["agent"], "model")?,
         },
+        Edit::SetCommandRules(rules) => {
+            for (key, list) in [("allow_commands", &rules.allow), ("deny_commands", &rules.deny)] {
+                if list.is_empty() {
+                    remove_in(&mut document, &["agent"], key)?;
+                } else {
+                    let list = list.iter().map(String::as_str).collect::<Array>();
+                    set_in(&mut document, &["agent"], key, Value::Array(list))?;
+                }
+            }
+        }
         Edit::SetEndpoint { provider, address, runs_here, context_window } => {
             if provider.kind().is_server() {
                 let path = provider_path(provider);

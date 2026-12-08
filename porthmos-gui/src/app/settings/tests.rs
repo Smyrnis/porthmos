@@ -90,6 +90,7 @@ fn settings_is_ignored_behind_a_modal() {
 #[test]
 fn opening_shows_the_saved_editor() {
     let settings = GuiSettings {
+        command_rules: Default::default(),
         editor: Some("vi".to_string()),
         terminal: None,
         embedded_terminal: true,
@@ -1855,4 +1856,25 @@ fn leaving_settings_takes_the_keyboard_focus_with_it() {
     let units = harness.app.update(Message::RailChosen(Rail::Files)).units();
 
     assert_eq!(units, 1);
+}
+
+#[test]
+fn command_rules_are_added_saved_sent_and_removed() {
+    use crate::settings_view::RuleList;
+
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    harness.press(Message::SettingsRuleTyped(RuleList::Deny, "  reboot ".into()));
+    harness.press(Message::SettingsRuleAdded(RuleList::Deny));
+    harness.press(Message::SettingsRuleAdded(RuleList::Deny));
+
+    let saved = config_text(&harness);
+    assert!(saved.contains("deny_commands = [\"reboot\"]"), "{saved}");
+    let sent = harness.sent();
+    assert!(matches!(sent.as_slice(), [Command::SetCommandRules { rules }] if rules.deny == ["reboot"]), "{sent:?}");
+
+    harness.press(Message::SettingsRuleRemoved(RuleList::Deny, 0));
+    assert!(!config_text(&harness).contains("deny_commands"));
+    assert!(matches!(harness.sent().as_slice(), [Command::SetCommandRules { rules }] if rules.deny.is_empty()));
 }

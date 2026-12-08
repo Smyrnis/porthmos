@@ -88,6 +88,7 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
         language: settings.language.clone(),
         agent_provider: settings.agent.provider.clone(),
         agent_model: settings.agent.model.clone(),
+        command_rules: settings.agent.commands.clone(),
         providers: settings.providers.clone(),
     };
     let config_file = paths.config_file();

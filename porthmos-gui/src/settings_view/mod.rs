@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use porthmos_core::CommandRules;
 use porthmos_core::config::ProviderSettings;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
@@ -8,6 +9,12 @@ use porthmos_core::{LogsSettings, ModelInfo, ProviderId, ProviderKind, RefreshSe
 
 use crate::dialogs::Typed;
 use crate::shortcuts::Action;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleList {
+    Allow,
+    Deny,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiSettings {
@@ -28,6 +35,7 @@ pub struct GuiSettings {
     pub language: Option<String>,
     pub agent_provider: ProviderId,
     pub agent_model: String,
+    pub command_rules: CommandRules,
     pub providers: ProviderSettings,
 }
 
@@ -51,6 +59,7 @@ impl Default for GuiSettings {
             language: None,
             agent_provider: ProviderKind::Anthropic.into(),
             agent_model: String::new(),
+            command_rules: CommandRules::default(),
             providers: ProviderSettings::default(),
         }
     }
@@ -148,6 +157,8 @@ pub struct SettingsState {
     pub logs_max_text: String,
     pub logs_initial_text: String,
     pub agent_model_text: String,
+    pub allow_text: String,
+    pub deny_text: String,
     pub agent_viewed: ProviderId,
     pub agent_key: Typed,
     pub agent_has_key: HashMap<ProviderId, bool>,
@@ -173,6 +184,8 @@ impl SettingsState {
             logs_max_text: settings.logs.max_lines.to_string(),
             logs_initial_text: settings.logs.initial_lines.to_string(),
             agent_model_text: settings.agent_model.clone(),
+            allow_text: String::new(),
+            deny_text: String::new(),
             agent_viewed: settings.agent_provider.clone(),
             agent_key: Typed::default(),
             agent_has_key: HashMap::new(),

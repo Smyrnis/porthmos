@@ -12,6 +12,7 @@ pub(super) struct Word {
 pub(super) struct Segment {
     pub(super) words: Vec<Word>,
     pub(super) writes: Vec<String>,
+    pub(super) reads: bool,
     pub(super) piped: bool,
 }
 
@@ -20,6 +21,7 @@ enum Target {
     Word,
     Write,
     Read,
+    Duplicate,
 }
 
 struct Lexer {
@@ -58,7 +60,13 @@ impl Lexer {
                 self.segment.words.push(word);
             }
             Target::Write => self.segment.writes.push(word.text),
-            Target::Read => {}
+            Target::Read => self.segment.reads = true,
+            Target::Duplicate => {
+                let descriptor = word.text == "-" || word.text.bytes().all(|byte| byte.is_ascii_digit());
+                if !descriptor {
+                    self.segment.writes.push(word.text);
+                }
+            }
         }
     }
 
@@ -70,7 +78,7 @@ impl Lexer {
     fn finish_segment(&mut self, piped: bool) {
         let next = Segment { piped, ..Segment::default() };
         let ended = std::mem::replace(&mut self.segment, next);
-        if ended.words.is_empty() && ended.writes.is_empty() {
+        if ended.words.is_empty() && ended.writes.is_empty() && !ended.reads {
             self.segment.piped |= ended.piped;
         } else {
             self.done.push(ended);
@@ -149,8 +157,8 @@ pub(super) fn segments(command: &str) -> Option<Vec<Segment>> {
                 if characters.peek() == Some(&'(') {
                     return None;
                 }
-                characters.next_if(|next| matches!(next, '>' | '&' | '|'));
-                lexer.redirect(Target::Write);
+                let duplicates = characters.next_if(|next| matches!(next, '>' | '&' | '|')) == Some('&');
+                lexer.redirect(if duplicates { Target::Duplicate } else { Target::Write });
             }
             '<' => {
                 if matches!(characters.peek(), Some('(' | '<')) {

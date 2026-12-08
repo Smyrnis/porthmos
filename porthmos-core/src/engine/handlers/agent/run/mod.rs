@@ -263,6 +263,11 @@ impl Engine {
         self.agent_settings.model = model.trim().to_string();
     }
 
+    pub(crate) fn set_command_rules(&mut self, rules: porthmos_broker::CommandRules) {
+        self.tool_run.broker().set_command_rules(rules.clone());
+        self.agent_settings.commands = rules;
+    }
+
     fn refuse_agent(&self, agent: AgentId, refused: Refused) {
         let Refused { message, needs_settings } = refused;
         self.emit(Event::AgentRefused { agent, message, needs_settings });

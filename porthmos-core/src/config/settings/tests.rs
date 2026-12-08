@@ -888,6 +888,7 @@ fn a_full_agent_table_loads() {
     assert_eq!(
         settings.agent,
         AgentSettings {
+            commands: Default::default(),
             provider: ProviderKind::OpenAi.into(),
             model: "gpt-test".to_string(),
             max_turns: 5,

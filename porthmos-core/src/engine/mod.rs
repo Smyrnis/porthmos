@@ -442,7 +442,7 @@ impl Engine {
             reconnect: handlers::ReconnectState::new(parts.reconnect),
             tunnel_run: handlers::TunnelRun::default(),
             snippet_run: handlers::SnippetRun::default(),
-            tool_run: handlers::ToolRun::new(),
+            tool_run: handlers::ToolRun::new(parts.agent.commands.clone()),
             agent_run,
             agent_settings: parts.agent,
             provider_settings: parts.providers,
@@ -671,6 +671,7 @@ impl Engine {
             Command::ListProfiles => self.list_profiles(),
             Command::VerifyAudit => self.verify_audit(),
             Command::ReadAudit => self.read_audit(),
+            Command::SetCommandRules { rules } => self.set_command_rules(rules),
             Command::SaveProfile { original, draft } => self.save_profile(original, *draft),
             Command::DeleteProfile { name } => self.delete_profile(&name),
             Command::SaveSshLabels { name, group, tags, environment, local_model_only } => {

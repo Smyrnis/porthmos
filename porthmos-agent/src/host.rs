@@ -28,6 +28,7 @@ pub enum Approval {
     Owner,
     Remembered,
     AllowMode,
+    Rule,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

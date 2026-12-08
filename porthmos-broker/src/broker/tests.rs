@@ -1414,3 +1414,56 @@ fn debug_of_a_tool_result_hides_the_output() {
     let result = ToolResult { text: "hunter-two".into(), stderr: "hunter-two".into(), ..ToolResult::default() };
     assert!(!format!("{result:?}").contains("hunter-two"));
 }
+
+fn owner_rules(commands: &Commands) {
+    commands.broker.set_command_rules(crate::CommandRules {
+        allow: vec!["systemctl restart *".into(), "reboot".into()],
+        deny: vec!["systemctl stop *".into()],
+    });
+}
+
+#[tokio::test]
+async fn an_allow_rule_skips_the_card_only_in_auto_off_production() {
+    let allowed = commands(Script::Answer(false), None);
+    owner_rules(&allowed);
+    allowed.runner.push(Ok(stdout(b"done")));
+
+    allowed.run("systemctl restart nginx", Some(Mode::Auto), None).await.unwrap();
+
+    assert!(allowed.asked().is_empty());
+    assert_eq!(allowed.approvals(), ["run_command command; by allow rule"]);
+    assert_eq!(allowed.dispatched(), [ApprovedBy::Rule]);
+
+    for (command, mode, tier) in [
+        ("systemctl restart nginx", Mode::Ask, None),
+        ("systemctl restart nginx", Mode::Auto, Some(Tier::Prod)),
+        ("systemctl restart nginx", Mode::Allow, Some(Tier::Prod)),
+        ("reboot", Mode::Auto, None),
+        ("systemctl restart nginx; id", Mode::Auto, None),
+    ] {
+        let asked = commands(Script::Answer(false), None);
+        owner_rules(&asked);
+
+        let outcome = asked.run(command, Some(mode), tier).await;
+
+        assert!(matches!(outcome, Err(BrokerError::Declined)), "{command} {mode:?} {tier:?}");
+        assert_eq!(asked.asked().len(), 1, "{command} {mode:?} {tier:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_deny_rule_refuses_in_every_mode_without_asking_or_running() {
+    for mode in [Mode::Ask, Mode::Auto, Mode::Allow] {
+        for tier in [None, Some(Tier::Prod)] {
+            let denied = commands(Script::Answer(true), None);
+            owner_rules(&denied);
+
+            let outcome = denied.run("sudo systemctl stop nginx", Some(mode), tier).await;
+
+            assert!(matches!(outcome, Err(BrokerError::Denied(DenyReason::CommandDenied))), "{mode:?} {tier:?}");
+            assert!(denied.asked().is_empty());
+            assert!(denied.dispatched().is_empty());
+            assert_eq!(denied.sink.outcomes(), [Outcome::Denied]);
+        }
+    }
+}
