@@ -1,3 +1,4 @@
+use crate::theme::palette_for;
 use porthmos_core::theme::ColorScheme;
 use porthmos_core::{Command, Event, Location, LogLevel, LogLine, LogState};
 
@@ -11,7 +12,7 @@ use crate::theme::ThemeSettings;
 fn palettes() -> Vec<Palette> {
     [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()]
         .into_iter()
-        .map(|scheme| Palette::new(&ThemeSettings::default().with_scheme(scheme)))
+        .map(|scheme| palette_for(&ThemeSettings::default().with_scheme(scheme)))
         .collect()
 }
 

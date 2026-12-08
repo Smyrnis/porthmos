@@ -2,11 +2,11 @@ use iced::Color;
 use iced::widget::button::Status;
 
 use super::{Look, face, flat};
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 use porthmos_core::theme::{ColorScheme, Rgb};
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 fn background(style: &iced::widget::button::Style) -> Color {
@@ -75,7 +75,7 @@ fn a_flat_button_that_cannot_act_never_highlights() {
 
 fn palette_with_surface(surface: Rgb) -> Palette {
     let scheme = ColorScheme { surface, ..ColorScheme::dark() };
-    Palette::new(&ThemeSettings::default().with_scheme(scheme))
+    palette_for(&ThemeSettings::default().with_scheme(scheme))
 }
 
 #[test]

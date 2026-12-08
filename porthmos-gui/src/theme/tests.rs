@@ -13,7 +13,7 @@ fn hex(text: &str) -> Color {
 
 #[test]
 fn every_role_takes_its_colour_from_the_shared_dark_scheme() {
-    let palette = Palette::new(&ThemeSettings::default());
+    let palette = palette_for(&ThemeSettings::default());
     let scheme = ColorScheme::dark();
 
     assert_eq!(palette.bg, color_of(scheme.bg));
@@ -40,8 +40,8 @@ fn every_role_takes_its_colour_from_the_shared_dark_scheme() {
 #[test]
 fn an_accent_setting_replaces_only_the_accent() {
     let (settings, warnings) = ThemeSettings::from_frontend(&table("[gui.theme]\naccent = \"#112233\""));
-    let palette = Palette::new(&settings);
-    let plain = Palette::new(&ThemeSettings::default());
+    let palette = palette_for(&settings);
+    let plain = palette_for(&ThemeSettings::default());
 
     assert!(warnings.is_empty());
     assert_eq!(palette.accent, hex("#112233"));
@@ -83,7 +83,7 @@ fn a_missing_gui_table_is_silent() {
 
 #[test]
 fn the_iced_theme_uses_the_palette_for_background_text_and_accent() {
-    let palette = Palette::new(&ThemeSettings::default());
+    let palette = palette_for(&ThemeSettings::default());
 
     let iced_palette = palette.iced_theme().palette();
 
@@ -97,7 +97,7 @@ fn the_iced_theme_uses_the_palette_for_background_text_and_accent() {
 fn a_scheme_from_the_theme_file_sets_the_palette() {
     let scheme = ColorScheme { bg: Rgb(1, 2, 3), row_focus: Rgb(0x30, 0x40, 0x50), ..ColorScheme::dark() };
 
-    let palette = Palette::new(&ThemeSettings::default().with_scheme(scheme));
+    let palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
 
     assert_eq!(palette.bg, hex("#010203"));
     assert_eq!(palette.row_focus, hex("#304050"));
@@ -109,7 +109,7 @@ fn a_scheme_accent_beats_the_config_accent_once_the_file_is_loaded() {
     let from_config = ThemeSettings { accent: Some(Rgb(9, 9, 9)), ..ThemeSettings::default() };
     let from_file = ColorScheme { accent: Rgb(7, 7, 7), ..ColorScheme::dark() };
 
-    let palette = Palette::new(&from_config.with_scheme(from_file));
+    let palette = palette_for(&from_config.with_scheme(from_file));
 
     assert_eq!(palette.accent, hex("#070707"));
 }
@@ -131,7 +131,7 @@ fn mixing_halfway_lands_between_the_two_colours() {
 
 #[test]
 fn only_a_palette_on_a_light_ground_asks_for_light_icons() {
-    let on = |scheme: ColorScheme| Palette::new(&ThemeSettings::default().with_scheme(scheme)).light;
+    let on = |scheme: ColorScheme| palette_for(&ThemeSettings::default().with_scheme(scheme)).light;
 
     assert!(on(ColorScheme::light()));
     assert!(!on(ColorScheme::dark()));

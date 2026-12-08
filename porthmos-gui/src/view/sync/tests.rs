@@ -157,7 +157,7 @@ fn the_action_glyphs_are_distinct() {
 
 #[test]
 fn a_delete_row_is_drawn_in_the_error_colour_even_when_unticked() {
-    let palette = crate::theme::Palette::new(&crate::theme::ThemeSettings::default());
+    let palette = crate::theme::palette_for(&crate::theme::ThemeSettings::default());
     let mut view = SyncView::default();
     let mut item = copy_item(0, "gone.txt");
     item.action = SyncAction::Delete;

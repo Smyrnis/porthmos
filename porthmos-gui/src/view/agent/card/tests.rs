@@ -5,7 +5,7 @@ use porthmos_core::{ApprovalAsk, ApprovalCard, CardText, Caution, ProviderKind};
 
 use super::{body, claims, preview, remember_verb, summary, verbs, view};
 use crate::agent::Card;
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{ThemeSettings, palette_for};
 
 fn run(command: &str) -> ApprovalCard {
     let ask = ApprovalAsk::Run {
@@ -134,7 +134,7 @@ fn a_carriage_return_is_shown_in_a_command_but_is_a_line_end_in_a_result() {
 
 #[test]
 fn a_replacing_card_shares_no_widget_state_with_the_one_before() {
-    let palette = Palette::new(&ThemeSettings::default());
+    let palette = palette_for(&ThemeSettings::default());
     let tree = |alternate| {
         let shown = Card { approval: run("uptime"), waiting: 1, opened: false, shown_at: Instant::now(), alternate };
         Tree::new(view(&shown, 700.0, &palette))

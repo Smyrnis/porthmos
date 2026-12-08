@@ -40,7 +40,7 @@ fn the_chosen_environment_is_the_tier_shown_beside_the_title() {
 
 #[test]
 fn the_chosen_swatch_has_the_accent_edge() {
-    let palette = crate::theme::Palette::new(&crate::theme::ThemeSettings::default());
+    let palette = crate::theme::palette_for(&crate::theme::ThemeSettings::default());
     let status = iced::widget::button::Status::Active;
     let color = palette.server[0];
 

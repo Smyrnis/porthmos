@@ -1,3 +1,4 @@
+use crate::theme::palette_for;
 use porthmos_core::ProcessSignal;
 use porthmos_core::theme::ColorScheme;
 
@@ -7,7 +8,7 @@ use crate::theme::ThemeSettings;
 #[test]
 fn the_modals_build_in_all_three_colour_schemes() {
     for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
-        let palette = Palette::new(&ThemeSettings::default().with_scheme(scheme));
+        let palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
         let _ = renice_body("nginx", 10, "5", &None, &palette);
         let _ = renice_body("nginx", 10, "x", &Some("Enter a whole number from -20 to 19".to_string()), &palette);
     }

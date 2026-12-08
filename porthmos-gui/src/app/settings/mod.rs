@@ -25,7 +25,7 @@ use crate::settings_view::{
     refresh_seconds_from_text, search_depth_from_text, search_results_from_text,
 };
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{ThemeSettings, palette_for};
 use crate::view::settings::{ChatGptState, KeyState};
 use crate::workspace::Workspace;
 use porthmos_core::config::file_edit::{self, Edit};
@@ -582,7 +582,7 @@ impl App {
             return;
         }
         let (scheme, warnings) = theme::file::load_from(&path, self.theme_accent);
-        self.palette = Palette::new(&ThemeSettings::default().with_scheme(scheme));
+        self.palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
         self.gui_settings.theme_base = base;
         let message = match warnings.first() {
             Some(warning) => SettingsMessage::Note(warning.clone()),

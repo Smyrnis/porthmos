@@ -1,3 +1,4 @@
+use crate::theme::palette_for;
 use iced::Size;
 use porthmos_core::theme::ColorScheme;
 use porthmos_term::{TermSize, Terminal, TerminalConfig};
@@ -8,7 +9,7 @@ use crate::theme::ThemeSettings;
 const METRICS: CellMetrics = CellMetrics { width: 8.0, height: 16.0 };
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default().with_scheme(ColorScheme::dark()))
+    palette_for(&ThemeSettings::default().with_scheme(ColorScheme::dark()))
 }
 
 fn screen(columns: u16, rows: u16, input: &str) -> porthmos_term::Snapshot {

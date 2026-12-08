@@ -26,7 +26,6 @@ pub mod palette;
 mod path_bar;
 pub mod ports;
 pub mod preview;
-pub mod radius;
 pub mod rail;
 mod scroll;
 pub mod search;
@@ -34,15 +33,16 @@ pub mod services;
 pub mod settings;
 mod side;
 pub mod snippets;
-mod spacing;
 pub mod status;
 pub mod sync;
 mod tabs;
 pub mod terminal_grid;
-pub mod text_fit;
 pub mod tools;
 mod transfer_queue;
 pub mod tunnel_list;
+
+use porthmos_ui::spacing;
+pub use porthmos_ui::{radius, text_fit};
 
 use iced::widget::text::Wrapping;
 use iced::widget::{column, container, mouse_area, opaque, responsive, row, space, stack, text};

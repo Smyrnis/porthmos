@@ -5,7 +5,7 @@ use porthmos_core::{
     PROCESS_ACTION_MAX_AGE, ProcessSort,
 };
 
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{ThemeSettings, palette_for};
 use porthmos_core::theme::ColorScheme;
 
 use super::*;
@@ -297,7 +297,7 @@ fn a_failing_update_keeps_the_retry_first_reason_even_when_the_kept_list_is_also
 #[test]
 fn load_never_colours_a_metric() {
     for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
-        let palette = Palette::new(&ThemeSettings::default().with_scheme(scheme));
+        let palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
         assert_eq!(meter_color(&palette), palette.idle);
     }
     assert_eq!(load_word(Gauge::Load, 0.05), None);

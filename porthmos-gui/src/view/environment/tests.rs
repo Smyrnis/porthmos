@@ -2,11 +2,11 @@ use iced::{Background, Color};
 use porthmos_core::EnvironmentTier;
 
 use super::{badge_color, chip_face, chip_text};
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 use crate::view::radius;
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 #[test]

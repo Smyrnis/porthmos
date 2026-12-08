@@ -2,12 +2,12 @@ use iced::widget::checkbox::Status;
 use iced::{Background, Color};
 
 use super::face;
-use crate::theme::{Palette, Rgb, ThemeSettings};
+use crate::theme::{Palette, Rgb, ThemeSettings, palette_for};
 
 const MIN_EDGE_CONTRAST: f32 = 3.0;
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 fn linear(channel: f32) -> f32 {
@@ -56,7 +56,7 @@ fn a_checked_box_is_filled_with_the_accent_and_keeps_a_visible_edge() {
 
 #[test]
 fn a_dark_user_accent_still_leaves_the_checked_box_visible() {
-    let palette = Palette::new(&ThemeSettings { accent: Some(Rgb(0x10, 0x10, 0x10)), ..ThemeSettings::default() });
+    let palette = palette_for(&ThemeSettings { accent: Some(Rgb(0x10, 0x10, 0x10)), ..ThemeSettings::default() });
 
     let style = face(&palette, Status::Active { is_checked: true });
 

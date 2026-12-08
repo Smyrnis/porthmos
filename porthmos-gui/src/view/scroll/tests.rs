@@ -2,10 +2,10 @@ use iced::Background;
 use iced::widget::scrollable::Status;
 
 use super::face;
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 fn resting() -> Status {

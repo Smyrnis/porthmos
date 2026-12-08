@@ -5,7 +5,7 @@ use crate::geometry::ROW_HEIGHT as LIST_ROW_HEIGHT;
 use crate::preview_view::Piece;
 use crate::preview_view::PreviewState;
 use crate::testing::Harness;
-use crate::theme::Palette;
+use crate::theme::{Palette, palette_for};
 use crate::tools::Tool;
 use crate::view::preview::{kind_color, single_plain};
 use crate::view::tools::{PREVIEW_CHROME, PREVIEW_HEIGHT, PREVIEW_WIDTH, frame_size, list_height, overlay};
@@ -67,7 +67,7 @@ const ALL_KINDS: [TokenKind; 12] = [
 ];
 
 fn dark_palette() -> Palette {
-    Palette::new(&crate::theme::ThemeSettings::default())
+    palette_for(&crate::theme::ThemeSettings::default())
 }
 
 #[test]

@@ -336,10 +336,10 @@ fn every_active_and_boot_state_has_a_text() {
 
 #[test]
 fn the_row_colour_marks_failed_units_and_quiets_the_inactive_ones() {
-    use crate::theme::{Palette, ThemeSettings};
+    use crate::theme::{ThemeSettings, palette_for};
     use porthmos_core::theme::ColorScheme;
     for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
-        let palette = Palette::new(&ThemeSettings::default().with_scheme(scheme));
+        let palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
         let failed = unit("a.service", ActiveState::Failed, "failed", None);
         let running = unit("b.service", ActiveState::Active, "running", None);
         let idle = unit("c.service", ActiveState::Inactive, "dead", None);

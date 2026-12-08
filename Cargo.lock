@@ -5063,6 +5063,7 @@ dependencies = [
  "porthmos-core",
  "porthmos-ssh",
  "porthmos-term",
+ "porthmos-ui",
  "raw-window-handle",
  "regex",
  "rfd",
@@ -5272,6 +5273,14 @@ dependencies = [
  "anyhow",
  "porthmos-vfs",
  "tokio",
+]
+
+[[package]]
+name = "porthmos-ui"
+version = "2026.5.0-dev.4"
+dependencies = [
+ "iced",
+ "unicode-width",
 ]
 
 [[package]]

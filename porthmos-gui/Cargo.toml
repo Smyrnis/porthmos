@@ -17,6 +17,7 @@ iced = { workspace = true, features = ["advanced", "svg", "tokio"] }
 porthmos-core.workspace = true
 porthmos-ssh.workspace = true
 porthmos-term.workspace = true
+porthmos-ui.workspace = true
 rfd.workspace = true
 regex.workspace = true
 serde.workspace = true

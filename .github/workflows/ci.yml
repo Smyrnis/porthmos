@@ -58,11 +58,15 @@ jobs:
             fi
           done
           for frontend in porthmos-gui; do
-            if [ "$(cargo tree -p "$frontend" -e normal --depth 1 | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$frontend|porthmos-core|porthmos-ssh|porthmos-term")" != "" ]; then
-              echo "$frontend must depend on porthmos-core, porthmos-ssh and porthmos-term only"
+            if [ "$(cargo tree -p "$frontend" -e normal --depth 1 | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$frontend|porthmos-core|porthmos-ssh|porthmos-term|porthmos-ui")" != "" ]; then
+              echo "$frontend must depend on porthmos-core, porthmos-ssh, porthmos-term and porthmos-ui only"
               exit 1
             fi
           done
+          if [ "$(cargo tree -p porthmos-ui -e normal | grep -oE 'porthmos-[a-z0-9]+' | sort -u)" != "porthmos-ui" ]; then
+            echo "porthmos-ui must not depend on other workspace crates"
+            exit 1
+          fi
           forbid_dependency porthmos-core iced
           forbid_dependency porthmos-core onig --target all
           forbid_dependency porthmos-gui onig --target all

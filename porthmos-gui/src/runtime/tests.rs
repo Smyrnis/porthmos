@@ -31,7 +31,7 @@ async fn a_theme_file_in_the_config_folder_colours_the_started_theme() {
 
     let started = start(Environment::from_process(), paths).unwrap();
 
-    let palette = crate::theme::Palette::new(&started.theme);
+    let palette = crate::theme::palette_for(&started.theme);
     assert_eq!(palette.bg, iced::Color::from_rgb8(0x10, 0x20, 0x30));
     assert_eq!(palette.accent, iced::Color::from_rgb8(0x11, 0x11, 0x11));
     assert!(started.warnings.iter().any(|warning| warning.contains("bogus")), "{:?}", started.warnings);
@@ -48,7 +48,7 @@ async fn the_theme_file_wins_over_the_config_accent() {
 
     let started = start(Environment::from_process(), paths).unwrap();
 
-    assert_eq!(crate::theme::Palette::new(&started.theme).accent, iced::Color::from_rgb8(0x22, 0x22, 0x22));
+    assert_eq!(crate::theme::palette_for(&started.theme).accent, iced::Color::from_rgb8(0x22, 0x22, 0x22));
     started.core.shutdown().await;
 }
 

@@ -108,7 +108,7 @@ fn run_window() -> Result<()> {
     let exit_paths = paths.clone();
     let started = runtime::start(env, paths)?;
     let update_mode = started.settings.update_mode;
-    let palette = theme::Palette::new(&started.theme);
+    let palette = theme::palette_for(&started.theme);
     let local_start = runtime::local_start(started.core.remembered_local_folder(), home, std::env::current_dir().ok());
     let mut app = app::App::new(started.core, started.events, local_start, palette, started.shortcuts)
         .with_update_mode(update_mode)

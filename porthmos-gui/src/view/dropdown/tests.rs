@@ -2,10 +2,10 @@ use iced::widget::pick_list::Status;
 use iced::{Background, Color};
 
 use super::{face, menu_face};
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 fn fill(style: &iced::widget::pick_list::Style) -> Color {

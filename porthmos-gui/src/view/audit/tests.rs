@@ -1,3 +1,4 @@
+use crate::theme::palette_for;
 use porthmos_core::{AuditOutcome, AuditStatus};
 
 use super::*;
@@ -5,7 +6,7 @@ use crate::app::audit_record;
 
 #[test]
 fn a_damaged_log_is_said_in_the_error_colour() {
-    let palette = Palette::new(&crate::theme::ThemeSettings::default());
+    let palette = palette_for(&crate::theme::ThemeSettings::default());
     for status in [
         AuditStatus::Broken { at_line: 3, reason: "r".into() },
         AuditStatus::Recovered { records: 4, faults: vec![2] },
@@ -19,7 +20,7 @@ fn a_damaged_log_is_said_in_the_error_colour() {
 
 #[test]
 fn every_outcome_has_words_and_trouble_is_red() {
-    let palette = Palette::new(&crate::theme::ThemeSettings::default());
+    let palette = palette_for(&crate::theme::ThemeSettings::default());
     for outcome in [
         AuditOutcome::Ok,
         AuditOutcome::Failed,

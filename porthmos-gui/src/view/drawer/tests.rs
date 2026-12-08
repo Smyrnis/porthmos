@@ -1,3 +1,4 @@
+use crate::theme::palette_for;
 use porthmos_core::theme::ColorScheme;
 
 use super::*;
@@ -5,7 +6,7 @@ use crate::testing::Harness;
 use crate::theme::ThemeSettings;
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default().with_scheme(ColorScheme::dark()))
+    palette_for(&ThemeSettings::default().with_scheme(ColorScheme::dark()))
 }
 
 #[test]

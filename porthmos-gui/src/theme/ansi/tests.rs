@@ -1,3 +1,4 @@
+use crate::theme::palette_for;
 use porthmos_core::theme::{ColorScheme, Rgb};
 use porthmos_term::Color as TermColor;
 
@@ -5,7 +6,7 @@ use super::*;
 use crate::theme::ThemeSettings;
 
 fn palette_of(scheme: ColorScheme) -> Palette {
-    Palette::new(&ThemeSettings::default().with_scheme(scheme))
+    palette_for(&ThemeSettings::default().with_scheme(scheme))
 }
 
 fn all_schemes() -> [(&'static str, Palette); 3] {

@@ -737,7 +737,7 @@ mod theme_base {
         assert!(harness.app.palette().light);
         assert_eq!(
             harness.app.palette().bg,
-            crate::theme::Palette::new(&crate::theme::ThemeSettings::default().with_scheme(light)).bg
+            crate::theme::palette_for(&crate::theme::ThemeSettings::default().with_scheme(light)).bg
         );
         assert_eq!(state(&harness).message, Some(SettingsMessage::Note(APPLIED_NOTE.to_string())));
     }
