@@ -34,6 +34,7 @@ pub enum Workspace {
     Logs,
     Keys,
     Snippets,
+    Audit,
     Settings,
     Search,
 }
@@ -44,7 +45,7 @@ impl Workspace {
     }
 
     pub fn shows_tabs(self) -> bool {
-        !matches!(self, Workspace::Connections | Workspace::Settings | Workspace::Search)
+        !matches!(self, Workspace::Audit | Workspace::Connections | Workspace::Settings | Workspace::Search)
     }
 
     pub fn side_wish(self, wanted: bool) -> SideWish {

@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod audit;
 pub mod button;
 pub mod checkbox;
 pub mod connection_form;
@@ -162,6 +163,7 @@ fn workspace(app: &App) -> Element<'_, Message> {
         Workspace::Logs => titled(app, Rail::Logs.title(), logs::view(app)),
         Workspace::Keys => titled(app, Rail::Keys.title(), keys::view(app)),
         Workspace::Snippets => titled(app, Rail::Snippets.title(), snippets::view(app)),
+        Workspace::Audit => titled(app, Rail::Audit.title(), audit::view(app)),
     };
     content = content.push(container(body).width(Length::Fill).height(Length::Fill).clip(true));
     if app.workspace().shows_tabs()

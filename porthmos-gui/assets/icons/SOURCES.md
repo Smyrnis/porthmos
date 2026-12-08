@@ -75,6 +75,7 @@ From Lucide (https://lucide.dev, ISC License, see LICENSE-LUCIDE.txt), drawn wit
 | rail/tunnels.svg | arrow-left-right |
 | rail/keys.svg | key |
 | rail/snippets.svg | code |
+| rail/audit.svg | clipboard-list |
 | rail/settings.svg | sliders-horizontal |
 | rail/panelLeft.svg | panel-left |
 | rail/panelBottom.svg | panel-bottom |

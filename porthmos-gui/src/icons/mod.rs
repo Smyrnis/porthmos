@@ -79,6 +79,7 @@ icons! {
     RailTunnels => "rail/tunnels.svg",
     RailKeys => "rail/keys.svg",
     RailSnippets => "rail/snippets.svg",
+    RailAudit => "rail/audit.svg",
     RailSettings => "rail/settings.svg",
     SidePanel => "rail/panelLeft.svg",
     BottomPanel => "rail/panelBottom.svg",

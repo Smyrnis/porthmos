@@ -273,3 +273,30 @@ fn chain_with_requested_then_ok_is_intact() {
     log.append(entry(1)).unwrap();
     assert_eq!(verify(&path).unwrap(), Verdict::Intact { records: 2 });
 }
+
+#[test]
+fn reading_gives_the_newest_records_first_and_the_verdict() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("audit.log");
+    assert_eq!(read(&path, 5).unwrap(), (Vec::new(), Verdict::Intact { records: 0 }));
+    let log = crate::AuditLog::open(&path, chrono::Utc::now).unwrap();
+    for name in ["one", "two", "three"] {
+        let entry = crate::Entry {
+            actor: crate::Actor::User,
+            action: name.to_string(),
+            connection: String::new(),
+            environment: String::new(),
+            outcome: crate::Outcome::Ok,
+            summary: String::new(),
+            duration_ms: 0,
+            output_bytes: 0,
+            redactions: 0,
+        };
+        log.append(entry).unwrap();
+    }
+
+    let (records, verdict) = read(&path, 2).unwrap();
+
+    assert_eq!(records.iter().map(|record| record.action.as_str()).collect::<Vec<_>>(), ["three", "two"]);
+    assert_eq!(verdict, Verdict::Intact { records: 3 });
+}

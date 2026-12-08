@@ -110,6 +110,10 @@ pub(crate) enum Internal {
         available: bool,
     },
     AuditVerified(AuditStatus),
+    AuditRead {
+        records: Vec<porthmos_audit::Record>,
+        status: AuditStatus,
+    },
     TunnelStarted {
         key: porthmos_tunnel::TunnelKey,
         session: SessionId,
@@ -666,6 +670,7 @@ impl Engine {
             Command::CancelSearch => self.cancel_search(),
             Command::ListProfiles => self.list_profiles(),
             Command::VerifyAudit => self.verify_audit(),
+            Command::ReadAudit => self.read_audit(),
             Command::SaveProfile { original, draft } => self.save_profile(original, *draft),
             Command::DeleteProfile { name } => self.delete_profile(&name),
             Command::SaveSshLabels { name, group, tags, environment, local_model_only } => {
@@ -739,6 +744,7 @@ impl Engine {
             }
             Internal::KeyringProbed { available } => self.emit(Event::KeyringStatus { available }),
             Internal::AuditVerified(status) => self.emit(Event::AuditVerified(status)),
+            Internal::AuditRead { records, status } => self.emit(Event::AuditRead { records, status }),
             Internal::TunnelStarted { key, session, start, result } => self.tunnel_started(key, session, start, result),
             Internal::TunnelTick => self.tunnel_tick(),
             Internal::SnippetRan { run, connection, outcome } => self.snippet_ran(run, connection, outcome),

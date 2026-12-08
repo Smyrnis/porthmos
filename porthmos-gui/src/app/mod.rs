@@ -166,6 +166,8 @@ pub enum Message {
     AgentSendPressed,
     AgentStopPressed,
     AgentNewChatPressed,
+    AuditRefreshPressed,
+    AuditConnectionChosen(Option<String>),
     AgentSavedPressed,
     AgentSavedChosen(String),
     AgentSavedDeletePressed(String),
@@ -459,6 +461,7 @@ pub struct App {
     drawer: crate::drawer::Drawer,
     tunnel_feed: tunnels::TunnelFeed,
     snippet_feed: snippets::SnippetFeed,
+    audit_state: audit::AuditState,
     key_feed: keys::KeyFeed,
     health: crate::health_view::HealthState,
     services: crate::services_view::ServicesState,
@@ -562,6 +565,7 @@ impl App {
             drawer: crate::drawer::Drawer::default(),
             tunnel_feed: tunnels::TunnelFeed::new(),
             snippet_feed: snippets::SnippetFeed::default(),
+            audit_state: Default::default(),
             key_feed: keys::KeyFeed::default(),
             health: crate::health_view::HealthState::default(),
             services: crate::services_view::ServicesState::default(),
@@ -1110,6 +1114,7 @@ impl App {
             Event::ProfileSaved => self.profile_saved(),
             Event::KeyringStatus { available } => self.keyring_available = available,
             Event::AuditVerified(_) => {}
+            Event::AuditRead { records, status } => self.audit_arrived(records, status),
             Event::KeyringWaiting { waiting } => self.keyring_waiting = waiting,
             Event::SaveChoice { save } => self.save_choice = save,
             Event::TestFinished { test_id, outcome } => self.test_finished(test_id, outcome),
@@ -1851,6 +1856,8 @@ impl App {
             Message::KeyServerRefreshRequested => self.key_server_refresh_requested(),
             Message::KeyRemoveRequested(fingerprint) => self.key_remove_requested(fingerprint),
             Message::SnippetSearchChanged(text) => self.snippet_feed.state.search = text,
+            Message::AuditRefreshPressed => self.read_audit(),
+            Message::AuditConnectionChosen(connection) => self.choose_audit_connection(connection),
             Message::SnippetFormRequested(original) => self.snippet_form_requested(original),
             Message::SnippetDraftChanged(change) => self.snippet_draft_changed(change),
             Message::SnippetRunRequested(name) => self.snippet_run_requested(&name),
@@ -2821,6 +2828,7 @@ impl App {
             Action::TerminalFocusDown => self.focus_pane_toward(crate::drawer::layout::Toward::Down),
             Action::ShowTunnels => self.show_tunnels(),
             Action::ShowSnippets => self.show_snippets(),
+            Action::ShowAudit => self.show_audit(),
             Action::ShowKeys => self.show_keys(),
             Action::GenerateKey => self.key_generate_requested(),
             Action::ImportKey => return self.key_import_requested(),
@@ -2954,6 +2962,7 @@ impl App {
 
 mod agent;
 pub use agent::{PanelModel, SavedList};
+mod audit;
 mod compare;
 mod connections;
 mod containers;
@@ -2973,6 +2982,8 @@ mod reopen;
 mod search;
 mod services;
 mod settings;
+#[cfg(test)]
+pub(crate) use audit::tests::record as audit_record;
 mod snippets;
 mod sync;
 mod terminal;

@@ -55,6 +55,7 @@ pub enum Action {
     ShowTunnels,
     NewTunnel,
     ShowSnippets,
+    ShowAudit,
     NewSnippet,
     ImportSnippets,
     ExportSnippets,
@@ -82,7 +83,7 @@ pub enum Action {
     Quit,
 }
 
-const NAMES: [(Action, &str); 76] = [
+const NAMES: [(Action, &str); 77] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -134,6 +135,7 @@ const NAMES: [(Action, &str); 76] = [
     (Action::ShowTunnels, "show_tunnels"),
     (Action::NewTunnel, "new_tunnel"),
     (Action::ShowSnippets, "show_snippets"),
+    (Action::ShowAudit, "show_audit"),
     (Action::NewSnippet, "new_snippet"),
     (Action::ImportSnippets, "import_snippets"),
     (Action::ExportSnippets, "export_snippets"),
@@ -295,6 +297,7 @@ impl Action {
             Action::ShowTunnels => tr("Show tunnels"),
             Action::NewTunnel => tr("New tunnel\u{2026}"),
             Action::ShowSnippets => tr("Show snippets"),
+            Action::ShowAudit => tr("Show audit log"),
             Action::NewSnippet => tr("New snippet\u{2026}"),
             Action::ImportSnippets => tr("Import snippets\u{2026}"),
             Action::ExportSnippets => tr("Export snippets\u{2026}"),

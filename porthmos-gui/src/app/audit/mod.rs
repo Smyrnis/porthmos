@@ -1,0 +1,56 @@
+use porthmos_core::{AuditRecord, AuditStatus, Command};
+
+use super::App;
+use crate::workspace::Workspace;
+
+#[derive(Default)]
+pub struct AuditState {
+    pub status: Option<AuditStatus>,
+    pub records: Vec<AuditRecord>,
+    pub connection: Option<String>,
+    pub loading: bool,
+}
+
+impl AuditState {
+    pub fn connections(&self) -> Vec<String> {
+        let mut names: Vec<String> =
+            self.records.iter().map(|record| record.connection.clone()).filter(|name| !name.is_empty()).collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    pub fn shown(&self) -> impl Iterator<Item = &AuditRecord> {
+        let chosen = self.connection.as_deref();
+        self.records.iter().filter(move |record| chosen.is_none_or(|name| record.connection == name))
+    }
+}
+
+impl App {
+    pub fn audit(&self) -> &AuditState {
+        &self.audit_state
+    }
+
+    pub(in crate::app) fn show_audit(&mut self) {
+        self.show_view(Workspace::Audit);
+        self.read_audit();
+    }
+
+    pub(in crate::app) fn read_audit(&mut self) {
+        self.audit_state.loading = true;
+        self.core.send(Command::ReadAudit);
+    }
+
+    pub(in crate::app) fn choose_audit_connection(&mut self, connection: Option<String>) {
+        self.audit_state.connection = connection;
+    }
+
+    pub(in crate::app) fn audit_arrived(&mut self, records: Vec<AuditRecord>, status: AuditStatus) {
+        self.audit_state.records = records;
+        self.audit_state.status = Some(status);
+        self.audit_state.loading = false;
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

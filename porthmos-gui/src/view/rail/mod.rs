@@ -27,11 +27,12 @@ pub enum Rail {
     Tunnels,
     Keys,
     Snippets,
+    Audit,
     Settings,
 }
 
 impl Rail {
-    pub const ALL: [Rail; 9] = [
+    pub const ALL: [Rail; 10] = [
         Rail::Files,
         Rail::Connections,
         Rail::Terminal,
@@ -40,6 +41,7 @@ impl Rail {
         Rail::Tunnels,
         Rail::Keys,
         Rail::Snippets,
+        Rail::Audit,
         Rail::Settings,
     ];
 
@@ -51,6 +53,7 @@ impl Rail {
             Rail::Logs => Workspace::Logs,
             Rail::Keys => Workspace::Keys,
             Rail::Snippets => Workspace::Snippets,
+            Rail::Audit => Workspace::Audit,
             Rail::Settings => Workspace::Settings,
             Rail::Terminal | Rail::Tunnels => return None,
         })
@@ -73,6 +76,7 @@ impl Rail {
             Rail::Tunnels => Action::ShowTunnels,
             Rail::Keys => Action::ShowKeys,
             Rail::Snippets => Action::ShowSnippets,
+            Rail::Audit => Action::ShowAudit,
             Rail::Settings => Action::Settings,
         })
     }
@@ -87,6 +91,7 @@ impl Rail {
             Rail::Tunnels => "gui.rail.tunnels",
             Rail::Keys => "gui.rail.keys",
             Rail::Snippets => "gui.rail.snippets",
+            Rail::Audit => "gui.rail.audit",
             Rail::Settings => "gui.rail.settings",
         })
     }
@@ -101,6 +106,7 @@ impl Rail {
             Rail::Tunnels => Icon::RailTunnels,
             Rail::Keys => Icon::RailKeys,
             Rail::Snippets => Icon::RailSnippets,
+            Rail::Audit => Icon::RailAudit,
             Rail::Settings => Icon::RailSettings,
         }
     }

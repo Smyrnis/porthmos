@@ -1175,6 +1175,23 @@ protocol:
     description: "aws, r2, minio, b2"
     limits_note: "no permissions or symlinks · rename is copy + delete"
 gui:
+  audit:
+    all_connections: "All connections"
+    empty: "Nothing has been recorded yet. What the agent does on a server shows up here."
+    intact:
+      one: "%{count} record. The log has not been changed."
+      other: "%{count} records. The log has not been changed."
+    recovered: "The log was damaged once and Porthmos carried on after it. Damaged lines: %{lines}"
+    broken: "The log has been changed or damaged from line %{line}."
+    unavailable: "The log could not be read."
+    outcome:
+      ok: "Done"
+      failed: "Failed"
+      denied: "Refused"
+      cancelled: "Stopped"
+      approved: "Approved"
+      declined: "Declined"
+      requested: "Asked"
   docker:
     loading: "Reading from Docker…"
     select_first: "Select an entry first"
@@ -1488,6 +1505,7 @@ gui:
     rows: "%{count} rows"
     title_with: "Synchronize with %{name}"
   rail:
+    audit: "Audit log"
     files: "Files"
     connections: "Connections"
     terminal: "Terminal"
@@ -1618,6 +1636,8 @@ mark:
   size_differs: "size differs"
   kind_differs: "file vs folder"
 label:
+  Show_audit_log: "Show audit log"
+  You: "You"
   Saved: "Saved"
   Delete_conversation: "Delete conversation"
   Owner: "Owner"

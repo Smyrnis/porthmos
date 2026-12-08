@@ -1,8 +1,10 @@
-use porthmos_audit::{AuditLog, Verdict, verify};
+use porthmos_audit::{AuditLog, Verdict, read, verify};
 use porthmos_redact::PathRules;
 
 use super::super::{AuditStatus, Engine, Internal};
 use crate::{Severity, i18n, tasks::Scope};
+
+const AUDIT_SHOWN: usize = 1000;
 
 impl Engine {
     pub(crate) fn open_audit(&mut self) {
@@ -28,6 +30,18 @@ impl Engine {
                 None => AuditStatus::Unavailable,
             };
             let _ = internal.send(Internal::AuditVerified(status));
+        });
+    }
+
+    pub(crate) fn read_audit(&self) {
+        let internal = self.internal.clone();
+        let path = self.host.paths.audit_file();
+        self.tasks.spawn("read-audit", Scope::Background, move |_| async move {
+            let (records, status) = match tokio::task::spawn_blocking(move || read(&path, AUDIT_SHOWN)).await {
+                Ok(Ok((records, verdict))) => (records, status_of(verdict)),
+                _ => (Vec::new(), AuditStatus::Unavailable),
+            };
+            let _ = internal.send(Internal::AuditRead { records, status });
         });
     }
 

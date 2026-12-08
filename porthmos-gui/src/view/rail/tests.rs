@@ -3,7 +3,7 @@ use crate::workspace::{HealthSection, Workspace};
 
 #[test]
 fn the_rail_has_settings_last_and_marks_one_view_active() {
-    assert_eq!(Rail::ALL.len(), 9);
+    assert_eq!(Rail::ALL.len(), 10);
     assert_eq!(Rail::ALL.last(), Some(&Rail::Settings));
     for view in [
         Workspace::Files,
@@ -13,6 +13,7 @@ fn the_rail_has_settings_last_and_marks_one_view_active() {
         Workspace::Logs,
         Workspace::Keys,
         Workspace::Snippets,
+        Workspace::Audit,
         Workspace::Settings,
     ] {
         let marked = Rail::ALL.iter().filter(|rail| rail.shows(view)).count();

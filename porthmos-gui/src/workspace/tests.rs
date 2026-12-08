@@ -1,13 +1,14 @@
 use super::*;
 use crate::geometry::SideWish;
 
-const ALL: [Workspace; 8] = [
+const ALL: [Workspace; 9] = [
     Workspace::Files,
     Workspace::Connections,
     Workspace::Health(HealthSection::Overview),
     Workspace::Logs,
     Workspace::Keys,
     Workspace::Snippets,
+    Workspace::Audit,
     Workspace::Settings,
     Workspace::Search,
 ];
@@ -23,7 +24,7 @@ fn only_files_shows_files_and_it_is_the_default() {
 #[test]
 fn connection_tabs_show_where_a_connection_matters() {
     for view in ALL {
-        let bare = matches!(view, Workspace::Connections | Workspace::Settings | Workspace::Search);
+        let bare = matches!(view, Workspace::Audit | Workspace::Connections | Workspace::Settings | Workspace::Search);
         assert_eq!(view.shows_tabs(), !bare, "{view:?}");
     }
 }

@@ -1,5 +1,5 @@
-use std::fs;
-use std::io::ErrorKind;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 
 use crate::record::{Actor, GENESIS, Record, record_hash};
@@ -89,6 +89,22 @@ pub fn verify(path: &Path) -> std::io::Result<Verdict> {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Verdict::Intact { records: 0 }),
         Err(error) => Err(error),
     }
+}
+
+pub fn read(path: &Path, limit: usize) -> std::io::Result<(Vec<Record>, Verdict)> {
+    let mut bytes = Vec::new();
+    match File::open(path) {
+        Ok(mut file) => {
+            file.lock_shared()?;
+            let outcome = file.read_to_end(&mut bytes);
+            let _ = file.unlock();
+            outcome?;
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let newest = bytes.split(|byte| *byte == b'\n').rev().filter_map(|line| read_record(line).ok());
+    Ok((newest.take(limit).collect(), scan(&bytes).verdict))
 }
 
 #[cfg(test)]

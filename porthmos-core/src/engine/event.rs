@@ -3,6 +3,7 @@ use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::Arc};
 use chrono::{DateTime, Utc};
 
 use crate::conversations::{ConversationInfo, SavedStep};
+use porthmos_audit::Record as AuditRecord;
 use porthmos_keys::{authorized::Entry as AuthorizedEntry, local::LocalKey};
 use porthmos_monitor::{
     ContainerDetails, ContainerRef, ContainersSnapshot, ResourceDetails, ResourceKind, ResourceList, ResourceRef,
@@ -194,6 +195,7 @@ pub enum Event {
     SearchFailed { request_id: RequestId, message: Message },
     KeyringStatus { available: bool },
     AuditVerified(AuditStatus),
+    AuditRead { records: Vec<AuditRecord>, status: AuditStatus },
     KeyringWaiting { waiting: bool },
     SaveChoice { save: bool },
     History(Vec<HistoryEntry>),

@@ -193,6 +193,7 @@ pub enum Command {
     CancelSearch,
     ListProfiles,
     VerifyAudit,
+    ReadAudit,
     SaveProfile { original: Option<String>, draft: Box<ProfileDraft> },
     DeleteProfile { name: String },
     SaveSshLabels { name: String, group: String, tags: String, environment: String, local_model_only: bool },
