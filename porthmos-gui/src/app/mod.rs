@@ -3056,6 +3056,12 @@ impl App {
                 }
             }
             Action::TwoPanes => self.toggle_two_panes(),
+            Action::AskAgentAboutLog => {
+                return self.agent_log_question().map_or_else(Task::none, |question| self.ask_agent_with(question));
+            }
+            Action::AskAgentAboutService => {
+                return self.agent_service_question().map_or_else(Task::none, |question| self.ask_agent_with(question));
+            }
             Action::CopyAgentConversation => {
                 return self.agent_conversation_text().map_or_else(Task::none, iced::clipboard::write);
             }

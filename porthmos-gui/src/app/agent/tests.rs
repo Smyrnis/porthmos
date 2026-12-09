@@ -1281,3 +1281,10 @@ fn the_whole_chat_can_be_copied_as_plain_text() {
 
     assert_eq!(text, "You: why is it down\n\nAgent: Checking.");
 }
+
+#[test]
+fn nothing_is_offered_to_the_agent_from_an_empty_log_or_without_a_selected_service() {
+    let harness = ready(&["web"]);
+    assert_eq!(harness.app.agent_log_question(), None);
+    assert_eq!(harness.app.agent_service_question(), None);
+}

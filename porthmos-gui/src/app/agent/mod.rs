@@ -16,6 +16,7 @@ use porthmos_core::i18n::label as tr;
 use super::{App, Message};
 
 const MAX_SELECTION_CHARS: usize = 4000;
+const MAX_LOG_LINES: usize = 60;
 use crate::agent::{Conversations, Entry};
 use crate::modal::Modal;
 use crate::settings_view::{ChatGptSignIn, ModelList, PROVIDERS};
@@ -468,10 +469,35 @@ impl App {
         };
         let shown: String = selection.chars().take(MAX_SELECTION_CHARS).collect();
         let question = format!("{}\n```\n{}\n```\n", tr("What does this terminal output mean?"), shown.trim_end());
+        self.ask_agent_with(question)
+    }
+
+    pub(in crate::app) fn ask_agent_with(&mut self, question: String) -> Task<Message> {
         if self.frame().agent == 0.0 {
             self.toggle_agent();
         }
         self.suggest_to_agent(question)
+    }
+
+    /// The end of the log on screen as a question, when that log is from the server the chat is about.
+    pub fn agent_log_question(&self) -> Option<String> {
+        let state = self.logs();
+        let active = self.sessions.active()?.id;
+        let same_server = state.running.is_some_and(|(_, session)| session == active);
+        if !same_server || state.view_len() == 0 {
+            return None;
+        }
+        let text = crate::logs_view::save_text(state, crate::view::logs::skipped_text);
+        let lines: Vec<&str> = text.lines().collect();
+        let tail = lines[lines.len().saturating_sub(MAX_LOG_LINES)..].join("\n");
+        let tail: String = tail.chars().rev().take(MAX_SELECTION_CHARS).collect::<Vec<_>>().into_iter().rev().collect();
+        Some(format!("{}\n```\n{tail}\n```\n", tr("What is going wrong in this log?")))
+    }
+
+    pub fn agent_service_question(&self) -> Option<String> {
+        let unit = self.services.selected.as_ref()?;
+        (self.health_target() == Some(self.sessions.active()?.id))
+            .then(|| porthmos_core::i18n::text_with("gui.agent.ask_service", &[("unit", unit)]))
     }
 
     fn suggest_to_agent(&mut self, question: String) -> Task<Message> {

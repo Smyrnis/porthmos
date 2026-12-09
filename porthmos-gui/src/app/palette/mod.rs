@@ -88,6 +88,8 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::Settings, |_| true),
     (Action::CheckForUpdates, |_| true),
     (Action::CopyAgentConversation, |app| app.agent_conversation_text().is_some()),
+    (Action::AskAgentAboutLog, |app| app.agent_log_question().is_some()),
+    (Action::AskAgentAboutService, |app| app.agent_service_question().is_some()),
     (Action::Quit, |_| true),
 ];
 
