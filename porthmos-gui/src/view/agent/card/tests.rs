@@ -3,7 +3,7 @@ use std::time::Instant;
 use iced::advanced::widget::Tree;
 use porthmos_core::{ApprovalAsk, ApprovalCard, CardText, Caution, ProviderKind};
 
-use super::{body, claims, preview, remember_verb, summary, verbs, view};
+use super::{body, caution_line, claims, preview, remember_verb, summary, verbs, view};
 use crate::agent::Card;
 use crate::theme::{ThemeSettings, palette_for};
 
@@ -217,4 +217,20 @@ fn the_card_says_who_runs_the_command_and_labels_the_agents_claims() {
     assert_eq!(shown.len(), 1);
     assert!(shown[0].0.contains("agent says"), "{shown:?}");
     assert_eq!(shown[0].1, "systemctl is-active nginx");
+}
+
+#[test]
+fn only_a_command_with_a_caution_has_a_warning_line() {
+    let ask = |caution| ApprovalAsk::Run {
+        command: CardText::new("rm -rf x"),
+        caution,
+        rememberable: false,
+        privilege: porthmos_core::RunsAs::Unknown,
+        verify: None,
+        undo: None,
+    };
+
+    assert_eq!(caution_line(&ask(None)), None);
+    assert_eq!(caution_line(&ask(Some(Caution::Removes))), Some(super::why(Caution::Removes)));
+    assert_eq!(caution_line(&send("hi", false).ask), None);
 }

@@ -115,6 +115,14 @@ fn why(caution: Caution) -> String {
     })
 }
 
+/// The "why this needs care" line of a command card, drawn in the warning colour.
+pub fn caution_line(ask: &ApprovalAsk) -> Option<String> {
+    match ask {
+        ApprovalAsk::Run { caution, .. } => caution.map(why),
+        ApprovalAsk::Send { .. } => None,
+    }
+}
+
 fn privilege_line(privilege: &RunsAs) -> Option<String> {
     match privilege {
         RunsAs::Elevated => Some(i18n::text("gui.agent.card.runs.elevated")),
@@ -198,8 +206,10 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
     let heading = wrapped_label(heading, palette.fg_bright).font(SANS_SEMIBOLD).wrapping(Wrapping::WordOrGlyph);
     let top = row![container(heading).width(Length::Fill), label(position, palette.fg_muted)].spacing(SM);
     let mut content = column![top, wrapped_label(question, palette.fg_bright)].spacing(XS);
+    let caution = caution_line(&shown.approval.ask);
     for line in lines {
-        content = content.push(wrapped_label(line, palette.fg_muted));
+        let color = if caution.as_ref() == Some(&line) { palette.warn } else { palette.fg_muted };
+        content = content.push(wrapped_label(line, color));
     }
     let text =
         wrapped_label(body(&shown.approval, shown.opened), palette.fg).font(MONO).wrapping(Wrapping::WordOrGlyph);
