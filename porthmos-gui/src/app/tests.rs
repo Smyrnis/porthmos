@@ -4643,3 +4643,19 @@ fn a_new_folder_gets_the_cursor_once_it_is_listed() {
     fill_local(&mut harness, &["a", "b", "new"]);
     assert_eq!(cursor_name(&harness, PanelSide::Local), "..");
 }
+
+#[test]
+fn a_transfer_that_finishes_while_the_transfers_page_is_open_refreshes_the_history() {
+    use porthmos_core::transfer::rows::{RowKind, RowState};
+
+    let mut harness = Harness::new();
+    harness.press(Message::RailChosen(crate::view::rail::Rail::Activity));
+    feed_rows(&mut harness, vec![queue_row(RowKind::Batch(1), RowState::Running)]);
+    harness.sent();
+
+    feed_rows(&mut harness, vec![queue_row(RowKind::Batch(1), RowState::Running)]);
+    assert!(!harness.sent().contains(&Command::ListHistory));
+
+    feed_rows(&mut harness, vec![queue_row(RowKind::Batch(1), RowState::Done)]);
+    assert!(harness.sent().contains(&Command::ListHistory));
+}

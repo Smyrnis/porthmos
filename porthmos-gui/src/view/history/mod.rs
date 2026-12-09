@@ -4,18 +4,39 @@ use porthmos_core::history::HistoryEntry;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_ui::SANS;
+use porthmos_ui::table::column_header;
 
 use super::button::{Look, text_button};
 use super::spacing::{MD, SM};
 use super::text_fit::fit;
-use super::{filled, hairline_across, label};
+use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
-use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE, ROW_HEIGHT, drawer_height};
+use crate::geometry::{COLUMN_HEADER_HEIGHT, DRAWER_HEADER_HEIGHT, HAIRLINE, ROW_HEIGHT, drawer_height};
 use crate::history_view::{HistoryState, row_text, row_time};
 
 pub const BAR_HEIGHT: f32 = 36.0;
 const TIME_WIDTH: f32 = 130.0;
 const TITLE_CELLS: usize = 40;
+
+const PAGE_SHARE: f32 = 0.5;
+const PAGE_TITLE_HEIGHT: f32 = COLUMN_HEADER_HEIGHT + HAIRLINE;
+
+pub fn page_height(workspace_height: f32) -> f32 {
+    (workspace_height * PAGE_SHARE).floor()
+}
+
+pub fn page_list_height(workspace_height: f32) -> f32 {
+    (page_height(workspace_height) - PAGE_TITLE_HEIGHT - BAR_HEIGHT - HAIRLINE).max(ROW_HEIGHT)
+}
+
+pub fn page(app: &App) -> Element<'_, Message> {
+    let palette = app.palette();
+    let title = column_header(bold_label(tr("Finished"), palette.fg_bright), palette);
+    container(column![title, view(app)])
+        .width(Length::Fill)
+        .height(Length::Fixed(page_height(app.frame().workspace.height)))
+        .into()
+}
 
 pub fn history_hint(visible: usize, total: usize) -> Option<String> {
     match (visible, total) {

@@ -1180,7 +1180,11 @@ impl App {
             Event::EditDiff { edit_id, result } => self.edit_diff_ready(edit_id, result),
             Event::EditsBusy(busy) => self.edits_busy = busy,
             Event::TransfersChanged(snapshot) => {
+                let finished = self.transfers.finished_count();
                 self.transfers.replace(snapshot);
+                if finished != self.transfers.finished_count() && self.history_shown() {
+                    self.core.send(Command::ListHistory);
+                }
                 self.open_for_new_transfers();
                 self.advance_staging();
             }

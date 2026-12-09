@@ -1992,6 +1992,7 @@ label:
   Who: "Ποιος"
   Action: "Ενέργεια"
   Result: "Αποτέλεσμα"
+  Finished: "Ολοκληρωμένες"
   This_computer: "Αυτός ο υπολογιστής"
   Open_a_connection: "Άνοιγμα σύνδεσης"
   Close_the_connection: "Κλείσιμο της σύνδεσης"

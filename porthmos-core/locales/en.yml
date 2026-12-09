@@ -1992,6 +1992,7 @@ label:
   Who: "Who"
   Action: "Action"
   Result: "Result"
+  Finished: "Finished"
   This_computer: "This computer"
   Open_a_connection: "Open a connection"
   Close_the_connection: "Close the connection"

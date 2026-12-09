@@ -1,4 +1,6 @@
+use crate::history_view::HistoryState;
 use iced::Task;
+use porthmos_core::Command;
 
 use super::{App, Message};
 use crate::geometry::{Frame, agent_needs, frame};
@@ -26,6 +28,9 @@ impl App {
     pub(in crate::app) fn show_activity(&mut self) {
         self.show_view(Workspace::Transfers);
         self.queue.reopened();
+        self.history.get_or_insert_with(|| HistoryState::new(Vec::new()));
+        self.history_scroll = 0.0;
+        self.core.send(Command::ListHistory);
     }
 
     pub fn set_workspace(&mut self, next: Workspace) {

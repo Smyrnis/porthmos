@@ -177,7 +177,12 @@ fn workspace(app: &App) -> Element<'_, Message> {
         }
         Workspace::Transfers => {
             let title = side::page_title(Workspace::Transfers);
-            titled(app, title, app.transfer_summary(), Vec::new(), transfer_queue::view(app))
+            let body = column![
+                container(transfer_queue::view(app)).height(Length::Fill),
+                hairline_across(app.palette()),
+                history::page(app),
+            ];
+            titled(app, title, app.transfer_summary(), Vec::new(), body.into())
         }
         Workspace::Health(section) => health_page(app, section),
         Workspace::Logs => {
