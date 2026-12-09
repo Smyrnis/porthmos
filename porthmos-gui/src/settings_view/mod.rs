@@ -42,6 +42,7 @@ pub struct GuiSettings {
     pub text_size: u8,
     pub row_density: RowDensity,
     pub date_format: DateFormat,
+    pub start_folder: StartFolder,
     pub language: Option<String>,
     pub agent_provider: ProviderId,
     pub agent_model: String,
@@ -72,6 +73,7 @@ impl Default for GuiSettings {
             text_size: DEFAULT_TEXT_SIZE,
             row_density: RowDensity::Regular,
             date_format: DateFormat::Iso,
+            start_folder: StartFolder::Last,
             language: None,
             agent_provider: ProviderKind::Anthropic.into(),
             agent_model: String::new(),
@@ -188,6 +190,7 @@ pub enum TypedField {
     SearchDepth,
     SearchResults,
     Terminal,
+    StartFolder,
     Refresh(porthmos_core::RefreshTab),
     Logs(LogsField),
 }
@@ -210,6 +213,7 @@ pub struct SettingsState {
     pub search_depth_text: String,
     pub search_results_text: String,
     pub terminal_text: String,
+    pub start_folder_text: String,
     pub refresh_text: [String; 3],
     pub logs_max_text: String,
     pub logs_initial_text: String,
@@ -246,6 +250,10 @@ impl SettingsState {
             search_depth_text: settings.search_max_depth.to_string(),
             search_results_text: settings.search_max_results.to_string(),
             terminal_text: settings.terminal.clone().unwrap_or_default(),
+            start_folder_text: match &settings.start_folder {
+                StartFolder::Fixed(path) => path.clone(),
+                _ => String::new(),
+            },
             refresh_text: crate::refresh::ALL
                 .map(|tab| crate::refresh::setting(&settings.refresh, tab).interval_seconds.to_string()),
             logs_max_text: settings.logs.max_lines.to_string(),
@@ -333,6 +341,50 @@ impl RowDensity {
             RowDensity::Compact => ROW_HEIGHT - 4.0,
             RowDensity::Regular => ROW_HEIGHT,
             RowDensity::Roomy => ROW_HEIGHT + 4.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum StartFolder {
+    #[default]
+    Last,
+    Home,
+    Fixed(String),
+}
+
+impl StartFolder {
+    /// The `[gui] start_folder` value; `None` (the default) removes the key.
+    pub fn stored(&self) -> Option<String> {
+        match self {
+            StartFolder::Last => None,
+            StartFolder::Home => Some("home".to_string()),
+            StartFolder::Fixed(path) => Some(path.clone()),
+        }
+    }
+}
+
+/// A fixed folder must be an absolute path to an existing folder; blank means "use the choice above".
+pub fn start_folder_from_text(text: &str) -> Option<StartFolder> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Some(StartFolder::Last);
+    }
+    let path = std::path::Path::new(text);
+    (path.is_absolute() && path.is_dir()).then(|| StartFolder::Fixed(text.to_string()))
+}
+
+pub fn start_folder_from_frontend(frontend: &toml::Table) -> (StartFolder, Option<String>) {
+    let Some(value) = frontend.get("gui").and_then(toml::Value::as_table).and_then(|gui| gui.get("start_folder"))
+    else {
+        return (StartFolder::Last, None);
+    };
+    match value.as_str() {
+        Some("last") => (StartFolder::Last, None),
+        Some("home") => (StartFolder::Home, None),
+        Some(path) if std::path::Path::new(path).is_absolute() => (StartFolder::Fixed(path.to_string()), None),
+        _ => {
+            (StartFolder::Last, Some("gui start_folder must be last, home or an absolute path; using last".to_string()))
         }
     }
 }

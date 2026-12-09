@@ -20,9 +20,10 @@ use crate::dialogs::Typed;
 use crate::refresh;
 use crate::settings_view::RuleList;
 use crate::settings_view::{
-    ChatGptSignIn, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage, SettingsState, TypedField,
-    compare_limit_from_text, editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text,
-    refresh_seconds_from_text, search_depth_from_text, search_results_from_text,
+    ChatGptSignIn, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage, SettingsState, StartFolder,
+    TypedField, compare_limit_from_text, editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text,
+    logs_range_text, refresh_seconds_from_text, search_depth_from_text, search_results_from_text,
+    start_folder_from_text,
 };
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
 use crate::theme::{ThemeSettings, palette_for};
@@ -30,6 +31,10 @@ use crate::view::settings::{ChatGptState, KeyState};
 use crate::workspace::Workspace;
 use porthmos_core::config::file_edit::{self, Edit};
 use porthmos_core::{AgentMode, AgentPolicies, AgentPolicy, CommandRules, policy_name};
+
+fn start_folder_text() -> String {
+    tr("Enter the full path of a folder that exists, or leave it empty.")
+}
 
 fn restart_note() -> String {
     tr("Saved. Takes effect the next time Porthmos starts.")
@@ -74,6 +79,7 @@ fn typed_field(message: &Message) -> Option<TypedField> {
         Message::SettingsSearchDepthTyped(_) => TypedField::SearchDepth,
         Message::SettingsSearchResultsTyped(_) => TypedField::SearchResults,
         Message::SettingsTerminalTyped(_) => TypedField::Terminal,
+        Message::SettingsStartTyped(_) => TypedField::StartFolder,
         Message::SettingsRefreshTyped(tab, _) => TypedField::Refresh(*tab),
         Message::SettingsLogsTyped(field, _) => TypedField::Logs(*field),
         _ => return None,
@@ -87,6 +93,7 @@ fn applied_field(message: &Message) -> Option<TypedField> {
         Message::SettingsSearchDepthApplied => TypedField::SearchDepth,
         Message::SettingsSearchResultsApplied => TypedField::SearchResults,
         Message::SettingsTerminalApplied => TypedField::Terminal,
+        Message::SettingsStartApplied => TypedField::StartFolder,
         Message::SettingsRefreshApplied(tab) => TypedField::Refresh(*tab),
         Message::SettingsLogsApplied(field) => TypedField::Logs(*field),
         _ => return None,
@@ -640,6 +647,18 @@ impl App {
         self.show_settings_message(Some(message));
     }
 
+    fn save_start_folder(&mut self, choice: StartFolder) {
+        let edit = Edit::SetGuiText { key: "start_folder", value: choice.stored() };
+        self.core_setting_saved(edit, |settings| settings.start_folder = choice);
+        let shown = match &self.gui_settings.start_folder {
+            StartFolder::Fixed(path) => path.clone(),
+            _ => String::new(),
+        };
+        if let Some(state) = self.settings_state_mut() {
+            state.start_folder_text = shown;
+        }
+    }
+
     fn core_setting_saved(&mut self, edit: Edit, apply: impl FnOnce(&mut GuiSettings)) {
         if self.save_setting(edit) {
             apply(&mut self.gui_settings);
@@ -737,6 +756,7 @@ impl App {
             TypedField::SearchDepth => Message::SettingsSearchDepthApplied,
             TypedField::SearchResults => Message::SettingsSearchResultsApplied,
             TypedField::Terminal => Message::SettingsTerminalApplied,
+            TypedField::StartFolder => Message::SettingsStartApplied,
             TypedField::Refresh(tab) => Message::SettingsRefreshApplied(tab),
             TypedField::Logs(field) => Message::SettingsLogsApplied(field),
         };
@@ -964,6 +984,21 @@ impl App {
                 if self.save_setting(edit) {
                     self.gui_settings.date_format = format;
                     self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+                }
+            }
+            Message::SettingsStartChosen(choice) => self.save_start_folder(choice),
+            Message::SettingsStartTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.start_folder_text = text;
+                }
+            }
+            Message::SettingsStartApplied => {
+                let Some(state) = self.settings_state.as_ref() else {
+                    return Task::none();
+                };
+                match start_folder_from_text(&state.start_folder_text) {
+                    Some(choice) => self.save_start_folder(choice),
+                    None => self.show_settings_message(Some(SettingsMessage::Error(start_folder_text()))),
                 }
             }
             Message::SettingsSearchTyped(text) => {

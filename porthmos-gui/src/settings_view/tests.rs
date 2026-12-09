@@ -27,6 +27,7 @@ fn settings(editor: Option<&str>) -> GuiSettings {
         text_size: 13,
         row_density: crate::settings_view::RowDensity::Regular,
         date_format: Default::default(),
+        start_folder: Default::default(),
         language: None,
         agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),
@@ -236,4 +237,29 @@ fn the_settings_state_starts_with_the_saved_logs_numbers() {
 fn the_logs_range_text_names_both_ends() {
     assert_eq!(logs_range_text(LogsField::MaxLines), "Enter a whole number from 1000 to 200000.");
     assert_eq!(logs_range_text(LogsField::InitialLines), "Enter a whole number from 0 to 5000.");
+}
+
+#[test]
+fn a_fixed_start_folder_must_be_an_existing_absolute_folder_and_blank_clears_it() {
+    use super::{StartFolder, start_folder_from_text};
+
+    let temp = std::env::temp_dir().to_string_lossy().into_owned();
+    assert_eq!(start_folder_from_text(&format!("  {temp} ")), Some(StartFolder::Fixed(temp)));
+    assert_eq!(start_folder_from_text("  "), Some(StartFolder::Last));
+    assert_eq!(start_folder_from_text("relative/folder"), None);
+    assert_eq!(start_folder_from_text("/no/such/folder/for/porthmos"), None);
+}
+
+#[test]
+fn the_start_folder_is_read_from_the_gui_table() {
+    use super::{StartFolder, start_folder_from_frontend};
+
+    let table = |text: &str| text.parse::<toml::Table>().unwrap();
+    assert_eq!(start_folder_from_frontend(&table("")).0, StartFolder::Last);
+    assert_eq!(start_folder_from_frontend(&table("[gui]\nstart_folder = \"home\"")).0, StartFolder::Home);
+    let fixed = start_folder_from_frontend(&table("[gui]\nstart_folder = \"/srv/work\""));
+    assert_eq!(fixed, (StartFolder::Fixed("/srv/work".to_string()), None));
+    let bad = start_folder_from_frontend(&table("[gui]\nstart_folder = \"relative\""));
+    assert_eq!(bad.0, StartFolder::Last);
+    assert!(bad.1.is_some());
 }

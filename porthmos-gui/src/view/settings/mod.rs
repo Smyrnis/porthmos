@@ -15,7 +15,7 @@ use crate::app::{App, Message};
 use crate::refresh;
 use crate::settings_view::{
     AgentPage, DateFormat, LogsField, RowDensity, SettingsCategory, SettingsMessage, SettingsSection, SettingsState,
-    TEXT_SIZES, logs_bounds, setting_matches,
+    StartFolder, TEXT_SIZES, logs_bounds, setting_matches,
 };
 use crate::shortcuts::{Action, Platform, Shortcuts};
 use crate::theme::Palette;
@@ -155,11 +155,33 @@ fn language_group<'a>(app: &'a App) -> Group<'a> {
     group(tr("Language"), vec![item(tr("Language of the interface"), Some(help), control)])
 }
 
-fn startup_group<'a>(app: &'a App) -> Group<'a> {
+fn startup_group<'a>(app: &'a App, state: &'a SettingsState) -> Group<'a> {
     let control =
         choices(App::reopen_choices(), &app.gui_settings().reopen, Message::SettingsReopenChosen, app.palette());
     let help = tr("Only saved connections are remembered, and only while this is on.");
-    group(tr("Startup"), vec![item(tr("Reopen connections open when you last quit"), Some(help), control)])
+    let palette = app.palette();
+    let start = choices(
+        [(StartFolder::Last, tr("Last folder")), (StartFolder::Home, tr("Home folder"))],
+        &app.gui_settings().start_folder,
+        Message::SettingsStartChosen,
+        palette,
+    );
+    let fixed = field(
+        &tr("A folder to start in"),
+        &state.start_folder_text,
+        TEXT_FIELD_WIDTH,
+        Message::SettingsStartTyped,
+        Message::SettingsStartApplied,
+        palette,
+    );
+    group(
+        tr("Startup"),
+        vec![
+            item(tr("Reopen connections open when you last quit"), Some(help), control),
+            item(tr("Start in"), Some(tr("The local folder shown when Porthmos starts.")), start),
+            item(tr("Fixed start folder"), Some(tr("Overrides the choice above. Leave empty to use it.")), fixed),
+        ],
+    )
 }
 
 fn updates_group<'a>(app: &'a App) -> Group<'a> {
@@ -483,7 +505,7 @@ fn shortcut_groups<'a>(app: &'a App, state: &'a SettingsState) -> Vec<Group<'a>>
 fn groups<'a>(app: &'a App, state: &'a SettingsState, which: SettingsSection) -> Vec<Group<'a>> {
     match which {
         SettingsSection::Language => vec![language_group(app)],
-        SettingsSection::Startup => vec![startup_group(app)],
+        SettingsSection::Startup => vec![startup_group(app, state)],
         SettingsSection::Updates => vec![updates_group(app)],
         SettingsSection::Refresh => vec![refresh_group(app, state)],
         SettingsSection::Logs => vec![logs_group(app, state)],

@@ -262,6 +262,9 @@ pub enum Message {
     SettingsTextSizeChosen(u8),
     SettingsRowDensityChosen(crate::settings_view::RowDensity),
     SettingsDateFormatChosen(crate::settings_view::DateFormat),
+    SettingsStartChosen(crate::settings_view::StartFolder),
+    SettingsStartTyped(String),
+    SettingsStartApplied,
     SystemThemeChanged(iced::theme::Mode),
     SettingsCategoryChosen(crate::settings_view::SettingsCategory),
     SettingsAgentPageChosen(crate::settings_view::AgentPage),
@@ -1689,6 +1692,9 @@ impl App {
             | Message::SettingsTextSizeChosen(_)
             | Message::SettingsRowDensityChosen(_)
             | Message::SettingsDateFormatChosen(_)
+            | Message::SettingsStartChosen(_)
+            | Message::SettingsStartTyped(_)
+            | Message::SettingsStartApplied
             | Message::SettingsCategoryChosen(_)
             | Message::SettingsAgentPageChosen(_)
             | Message::SettingsAgentProviderChosen(_)
