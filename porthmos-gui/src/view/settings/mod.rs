@@ -432,7 +432,8 @@ fn shortcut_item<'a>(app: &App, state: &SettingsState, action: Action) -> Item<'
     ]
     .spacing(SM)
     .align_y(Alignment::Center);
-    item(action.title().to_string(), None, control)
+    let changed = reset_enabled(app.shortcuts(), action).then(|| tr("Changed from the default"));
+    item(action.title().to_string(), changed, control)
 }
 
 pub fn shortcut_group_of(action: Action) -> usize {

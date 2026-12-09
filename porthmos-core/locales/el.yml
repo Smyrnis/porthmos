@@ -2008,6 +2008,7 @@ label:
   Show_keys_for: "Εμφάνιση πλήκτρων για"
   Reset_every_shortcut: "Επαναφορά όλων των συντομεύσεων"
   Reset_all: "Επαναφορά όλων"
+  Changed_from_the_default: "Αλλαγμένη από την προεπιλογή"
   Check_now: "Έλεγχος τώρα"
   Current_version: "Τρέχουσα έκδοση"
   Check_for_new_versions: "Έλεγχος για νέες εκδόσεις"

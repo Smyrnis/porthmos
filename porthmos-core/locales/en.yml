@@ -2008,6 +2008,7 @@ label:
   Show_keys_for: "Show keys for"
   Reset_every_shortcut: "Reset every shortcut"
   Reset_all: "Reset all"
+  Changed_from_the_default: "Changed from the default"
   Check_now: "Check now"
   Current_version: "Current version"
   Check_for_new_versions: "Check for new versions"
