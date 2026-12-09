@@ -180,6 +180,7 @@ pub enum Message {
     AuditConnectionChosen(Option<String>),
     AuditActorChosen(Option<AuditSide>),
     AgentSavedPressed,
+    AgentSavedFilterTyped(String),
     AgentSavedChosen(String),
     AgentSavedDeletePressed(String),
     AgentRowToggled(String),
@@ -2068,6 +2069,7 @@ impl App {
             | Message::AgentStopPressed
             | Message::AgentNewChatPressed
             | Message::AgentSavedPressed
+            | Message::AgentSavedFilterTyped(_)
             | Message::AgentSavedChosen(_)
             | Message::AgentSavedDeletePressed(_)
             | Message::AgentRowToggled(_)

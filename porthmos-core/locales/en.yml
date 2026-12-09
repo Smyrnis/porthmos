@@ -2245,6 +2245,7 @@ label:
   Focus_terminal: "Focus terminal"
   Ask_the_agent_about_the_terminal_selection: "Ask the agent about the terminal selection"
   What_does_this_terminal_output_mean_: "What does this terminal output mean?"
+  Search_saved_conversations: "Search saved conversations"
   Copy_terminal_selection: "Copy terminal selection"
   Paste_into_terminal: "Paste into terminal"
   Search_terminal: "Search terminal"

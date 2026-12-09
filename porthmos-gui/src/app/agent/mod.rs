@@ -50,6 +50,15 @@ const MODEL_CELLS: usize = 28;
 pub struct SavedList {
     pub connection: String,
     pub list: Option<Vec<ConversationInfo>>,
+    pub filter: String,
+}
+
+impl SavedList {
+    /// The saved chats whose title contains what was typed, ignoring case.
+    pub fn shown(&self) -> impl Iterator<Item = &ConversationInfo> {
+        let wanted = self.filter.trim().to_lowercase();
+        self.list.iter().flatten().filter(move |info| info.title.to_lowercase().contains(&wanted))
+    }
 }
 
 #[derive(Default)]
@@ -230,7 +239,7 @@ impl App {
         if self.agent_saved().is_some() {
             self.agent.saved = None;
         } else if let Some(connection) = self.agent_name().map(str::to_string) {
-            self.agent.saved = Some(SavedList { connection: connection.clone(), list: None });
+            self.agent.saved = Some(SavedList { connection: connection.clone(), list: None, filter: String::new() });
             self.core.send(Command::ListConversations { connection });
         }
     }
@@ -367,6 +376,11 @@ impl App {
                 }
             }
             Message::AgentSavedPressed => self.toggle_saved(),
+            Message::AgentSavedFilterTyped(text) => {
+                if let Some(saved) = self.agent.saved.as_mut() {
+                    saved.filter = text;
+                }
+            }
             Message::AgentSavedChosen(id) => self.open_saved(id),
             Message::AgentSavedDeletePressed(id) => self.ask_to_delete_saved(id),
             Message::AgentNewChatPressed => {

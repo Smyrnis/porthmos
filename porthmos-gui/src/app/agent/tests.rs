@@ -1221,3 +1221,19 @@ fn deleting_a_saved_conversation_asks_first() {
 
     assert!(matches!(harness.sent().as_slice(), [Command::DeleteConversation { id, .. }] if id == "1-1"));
 }
+
+#[test]
+fn the_saved_list_is_narrowed_by_title_ignoring_case() {
+    let info = |title: &str| porthmos_core::conversations::ConversationInfo {
+        id: title.to_string(),
+        title: title.to_string(),
+        updated: chrono::DateTime::UNIX_EPOCH,
+    };
+    let saved = crate::app::SavedList {
+        connection: "web".into(),
+        list: Some(vec![info("Disk is full"), info("nginx down")]),
+        filter: " DISK ".into(),
+    };
+    let titles: Vec<&str> = saved.shown().map(|info| info.title.as_str()).collect();
+    assert_eq!(titles, ["Disk is full"]);
+}

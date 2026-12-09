@@ -7,7 +7,7 @@ use chrono::Local;
 
 use iced::widget::text::Wrapping;
 use iced::widget::text_editor::{Binding, KeyPress, Status};
-use iced::widget::{button, column, container, pick_list, row, scrollable, space, text_editor, tooltip};
+use iced::widget::{button, column, container, pick_list, row, scrollable, space, text_editor, text_input, tooltip};
 use iced::{Border, Element, Font, Length, Padding, alignment};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionEntry;
@@ -402,7 +402,15 @@ fn saved_list<'a>(palette: &Palette, saved: &SavedList, date: DateFormat) -> Ele
             palette,
         ));
     }
-    for info in saved.list.iter().flatten() {
+    if saved.list.as_ref().is_some_and(|list| list.len() > 1) {
+        let search = text_input(&tr("Search saved conversations"), &saved.filter)
+            .style(crate::view::input::style(palette))
+            .on_input(Message::AgentSavedFilterTyped)
+            .size(porthmos_ui::text::BODY)
+            .font(SANS);
+        shown = shown.push(search);
+    }
+    for info in saved.shown() {
         let when = format::when(date, u64::try_from(info.updated.timestamp()).ok(), &Local);
         let body = column![label(fit(&info.title, SAVED_TITLE_CELLS), palette.fg), label(when, palette.fg_dim)];
         let open = button(container(body).center_y(Length::Fill).clip(true))
