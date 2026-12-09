@@ -76,6 +76,15 @@ pub fn outcome_color(outcome: AuditOutcome, palette: &Palette) -> Color {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ResultFilter(Option<AuditOutcome>);
+
+impl std::fmt::Display for ResultFilter {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0.map_or_else(|| tr("Any result"), outcome_text))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Actor(Option<AuditSide>);
 
 impl std::fmt::Display for Actor {
@@ -156,8 +165,31 @@ pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
         .width(Length::Fixed(ACTOR_FILTER_WIDTH))
         .style(crate::view::dropdown::style(palette))
         .menu_style(crate::view::dropdown::menu_style(palette));
+    let outcomes = [
+        None,
+        Some(AuditOutcome::Ok),
+        Some(AuditOutcome::Failed),
+        Some(AuditOutcome::Denied),
+        Some(AuditOutcome::Declined),
+        Some(AuditOutcome::Cancelled),
+    ]
+    .map(ResultFilter);
+    let outcome = pick_list(outcomes, Some(ResultFilter(state.outcome)), |chosen: ResultFilter| {
+        Message::AuditOutcomeChosen(chosen.0)
+    })
+    .text_size(13.0)
+    .width(Length::Fixed(ACTOR_FILTER_WIDTH))
+    .style(crate::view::dropdown::style(palette))
+    .menu_style(crate::view::dropdown::menu_style(palette));
+    let copy = (state.shown().next().is_some()).then_some(Message::AuditCopyPressed);
     let refresh = (!state.loading).then_some(Message::AuditRefreshPressed);
-    vec![filter.into(), actor.into(), text_button(&tr("Refresh"), refresh, Look::Normal, palette)]
+    vec![
+        filter.into(),
+        actor.into(),
+        outcome.into(),
+        text_button(&tr("Copy"), copy, Look::Normal, palette),
+        text_button(&tr("Refresh"), refresh, Look::Normal, palette),
+    ]
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {

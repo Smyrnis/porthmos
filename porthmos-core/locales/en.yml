@@ -2255,6 +2255,7 @@ label:
   Ask_the_agent_about_the_selected_service: "Ask the agent about the selected service"
   What_is_going_wrong_in_this_log_: "What is going wrong in this log?"
   Reason_for_declining_optional_: "Reason for declining (optional)"
+  Any_result: "Any result"
   Copy_terminal_selection: "Copy terminal selection"
   Paste_into_terminal: "Paste into terminal"
   Search_terminal: "Search terminal"

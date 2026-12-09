@@ -44,3 +44,19 @@ fn the_page_reads_the_log_and_filters_by_connection() {
     harness.press(Message::AuditConnectionChosen(None));
     assert_eq!(harness.app.audit().shown().count(), 2);
 }
+
+#[test]
+fn the_page_filters_by_result_and_copies_what_is_shown() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::ShowAudit));
+    let failed = AuditRecord { outcome: AuditOutcome::Failed, summary: "boom".into(), ..record(2, "web") };
+    harness
+        .feed(Event::AuditRead { records: vec![record(1, "web"), failed], status: AuditStatus::Intact { records: 2 } });
+
+    harness.press(Message::AuditOutcomeChosen(Some(AuditOutcome::Failed)));
+
+    assert_eq!(harness.app.audit().shown().count(), 1);
+    let text = harness.app.audit().shown_text();
+    assert_eq!(text.lines().count(), 1);
+    assert!(text.contains("boom") && text.contains("run_command"), "{text}");
+}
