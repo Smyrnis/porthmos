@@ -87,6 +87,7 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::ShowContainers, |_| true),
     (Action::Settings, |_| true),
     (Action::CheckForUpdates, |_| true),
+    (Action::CopyAgentConversation, |app| app.agent_conversation_text().is_some()),
     (Action::Quit, |_| true),
 ];
 

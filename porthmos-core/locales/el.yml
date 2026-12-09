@@ -2249,6 +2249,7 @@ label:
   Ask_the_agent_about_the_terminal_selection: "Ρώτα τον πράκτορα για την επιλογή του τερματικού"
   What_does_this_terminal_output_mean_: "Τι σημαίνει αυτή η έξοδος του τερματικού;"
   Search_saved_conversations: "Αναζήτηση αποθηκευμένων συνομιλιών"
+  Copy_the_agent_conversation: "Αντιγραφή της συνομιλίας με τον πράκτορα"
   Copy_terminal_selection: "Αντιγραφή επιλογής τερματικού"
   Paste_into_terminal: "Επικόλληση στο τερματικό"
   Search_terminal: "Αναζήτηση στο τερματικό"

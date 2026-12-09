@@ -1269,3 +1269,15 @@ fn stopping_a_run_drops_the_message_waiting_behind_it() {
     assert_eq!(harness.app.agent_queued(), None);
     assert!(!harness.sent().iter().any(|command| matches!(command, Command::AgentSend { .. })));
 }
+
+#[test]
+fn the_whole_chat_can_be_copied_as_plain_text() {
+    let mut harness = ready(&["web"]);
+    assert_eq!(harness.app.agent_conversation_text(), None);
+    let (agent, ..) = send(&mut harness, "why is it down");
+    event(&mut harness, agent, AgentEvent::TextDelta("Checking.".into()));
+
+    let text = harness.app.agent_conversation_text().unwrap();
+
+    assert_eq!(text, "You: why is it down\n\nAgent: Checking.");
+}

@@ -3056,6 +3056,9 @@ impl App {
                 }
             }
             Action::TwoPanes => self.toggle_two_panes(),
+            Action::CopyAgentConversation => {
+                return self.agent_conversation_text().map_or_else(Task::none, iced::clipboard::write);
+            }
             Action::Quit => return self.handle(Message::CloseRequested),
         }
         Task::none()

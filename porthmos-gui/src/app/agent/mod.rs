@@ -299,6 +299,21 @@ impl App {
         readiness(session, entry, self.gui_settings.providers.runs_locally(&self.gui_settings.agent_provider))
     }
 
+    /// The whole chat as plain text, for pasting into a ticket or a note.
+    pub fn agent_conversation_text(&self) -> Option<String> {
+        let entries = &self.agent.conversations.get(self.agent_name()?)?.entries;
+        let lines: Vec<String> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::User(text) => Some(format!("You: {text}")),
+                Entry::Answer(text) => Some(format!("Agent: {text}")),
+                Entry::Tool(row) => Some(format!("  [{}]", crate::view::agent::step_label(&row.name, &row.arguments))),
+                _ => None,
+            })
+            .collect();
+        (!lines.is_empty()).then(|| lines.join("\n\n"))
+    }
+
     pub fn agent_copy_text(&self, index: usize) -> Option<String> {
         match self.agent.conversations.get(self.agent_name()?)?.entries.get(index)? {
             Entry::Answer(answer) => Some(answer.clone()),
