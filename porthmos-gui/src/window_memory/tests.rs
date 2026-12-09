@@ -277,3 +277,15 @@ fn a_new_text_size_keeps_the_window_the_same_size_on_screen() {
     assert!((applied.size.width * 15.0 / 13.0 - 1300.0).abs() < 0.01);
     assert!((applied.size.height * 15.0 / 13.0 - 650.0).abs() < 0.01);
 }
+
+#[test]
+fn the_panel_sizes_are_saved_read_back_and_nonsense_is_dropped() {
+    let mut memory = WindowMemory::default();
+    memory.set_panels(Some(420.0), Some(f32::NAN));
+    assert_eq!(memory.panels(), (Some(420.0), None));
+    let text = toml::to_string(&memory).unwrap();
+    let back: WindowMemory = toml::from_str(&text).unwrap();
+    assert_eq!(back.panels(), (Some(420.0), None));
+    let bad: WindowMemory = toml::from_str("agent_width = 3.0\ndrawer_height = 200.0\n").unwrap();
+    assert_eq!(bad.checked().panels(), (None, Some(200.0)));
+}

@@ -29,6 +29,10 @@ struct Placement {
 #[serde(default)]
 pub struct WindowMemory {
     main: Placement,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent_width: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drawer_height: Option<f32>,
 }
 
 pub struct MemoryLoad {
@@ -65,7 +69,11 @@ impl Placement {
 
 impl WindowMemory {
     fn checked(self) -> WindowMemory {
-        WindowMemory { main: self.main.checked() }
+        WindowMemory {
+            main: self.main.checked(),
+            agent_width: self.agent_width.filter(|side| plausible_side(*side)),
+            drawer_height: self.drawer_height.filter(|side| plausible_side(*side)),
+        }
     }
 
     pub fn load(file: &Path) -> MemoryLoad {
@@ -92,6 +100,15 @@ impl WindowMemory {
             self.main.width = Some(size.width);
             self.main.height = Some(size.height);
         }
+    }
+
+    pub fn panels(&self) -> (Option<f32>, Option<f32>) {
+        (self.agent_width, self.drawer_height)
+    }
+
+    pub fn set_panels(&mut self, agent_width: Option<f32>, drawer_height: Option<f32>) {
+        self.agent_width = agent_width.filter(|side| plausible_side(*side));
+        self.drawer_height = drawer_height.filter(|side| plausible_side(*side));
     }
 
     pub fn maximized(&mut self, maximized: bool) {

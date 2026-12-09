@@ -1925,6 +1925,8 @@ impl App {
             }
             Message::MouseReleased => {
                 if self.resizing.take().is_some() {
+                    self.window_memory.set_panels(self.wanted_agent_width, self.wanted_drawer_height);
+                    self.save_window_memory();
                     return Task::none();
                 }
                 let release = self.drag.release();

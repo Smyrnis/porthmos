@@ -15,6 +15,7 @@ impl App {
     }
 
     pub fn set_window_memory(&mut self, memory: WindowMemory, file: PathBuf) {
+        (self.wanted_agent_width, self.wanted_drawer_height) = memory.panels();
         self.window_memory = memory;
         self.window_memory_file = Some(file);
     }
