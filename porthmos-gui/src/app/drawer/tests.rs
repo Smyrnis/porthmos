@@ -3253,3 +3253,28 @@ async fn composed_text_reaches_the_focused_terminal_only() {
     harness.press(Message::TerminalComposed(id, "no".to_string()));
     expect_silence(&mut end).await;
 }
+
+#[tokio::test]
+async fn a_focused_terminal_keeps_ctrl_k_and_ctrl_j_for_the_shell() {
+    let mut harness = Harness::new();
+    let (_id, mut end) = opened_and_ready(&mut harness).await;
+
+    press_key(&mut harness, Key::Character("k".into()), Modifiers::CTRL);
+    press_key(&mut harness, Key::Character("j".into()), Modifiers::CTRL);
+
+    assert_eq!(read_bytes(&mut end, 2).await, [0x0b, 0x0a]);
+    assert!(harness.app.drawer().open);
+    assert!(harness.app.tool().is_none());
+}
+
+#[tokio::test]
+async fn the_panel_header_names_the_server_of_the_shown_terminal() {
+    let mut harness = Harness::new();
+    let _opened = opened_and_ready(&mut harness).await;
+
+    let mark = crate::view::drawer::header_connection(&harness.app).expect("a connection label");
+    assert_eq!(mark.name, "alpha");
+
+    harness.press(Message::HistoryViewSelected);
+    assert!(crate::view::drawer::header_connection(&harness.app).is_none());
+}

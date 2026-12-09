@@ -1525,7 +1525,7 @@ gui:
     use_note: "Η σύνδεση θα χρησιμοποιεί αυτό το αρχείο κλειδιού την επόμενη φορά που θα συνδεθεί. Οι άλλες ρυθμίσεις της δεν αλλάζουν."
     no_saved_connection: "Αποθηκεύστε πρώτα μια σύνδεση SFTP ή SCP"
   status:
-    hints: "%{palette} εντολές · %{search} αναζήτηση"
+    hints: "%{palette} εντολές"
     match_count: "%{matched} από %{shown} ταιριάζουν με «%{filter}»"
     free: "%{size} ελεύθερα"
     hidden_shown: "εμφανίζονται κρυφά"

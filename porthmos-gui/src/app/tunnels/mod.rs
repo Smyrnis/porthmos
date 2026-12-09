@@ -28,6 +28,10 @@ impl App {
         &self.tunnel_feed.state
     }
 
+    pub fn running_tunnels(&self) -> usize {
+        self.tunnel_feed.state.running_count()
+    }
+
     pub fn tunnels_tab_label(&self) -> String {
         self.tunnel_feed.state.tab_label()
     }

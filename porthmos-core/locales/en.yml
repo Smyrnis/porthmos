@@ -1525,7 +1525,7 @@ gui:
     use_note: "The connection will log in with this key file the next time it connects. Its other settings don't change."
     no_saved_connection: "Save an SFTP or SCP connection first"
   status:
-    hints: "%{palette} commands · %{search} search"
+    hints: "%{palette} commands"
     match_count: "%{matched} of %{shown} match \"%{filter}\""
     free: "%{size} free"
     hidden_shown: "hidden shown"

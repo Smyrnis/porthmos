@@ -63,7 +63,7 @@ fn the_platform_command_key_selects_all_and_quits() {
 fn modifiers_must_match_exactly() {
     let shortcuts = Shortcuts::default();
 
-    assert_eq!(lookup(&shortcuts, character("j"), Modifiers::CTRL), None);
+    assert_eq!(lookup(&shortcuts, character("m"), Modifiers::CTRL), None);
     assert_eq!(lookup(&shortcuts, character("h"), Modifiers::empty()), None);
     assert_eq!(lookup(&shortcuts, character("h"), Modifiers::CTRL | Modifiers::ALT), None);
     assert_eq!(lookup(&shortcuts, character("J"), Modifiers::empty()), Some(Action::MoveDown));
@@ -319,7 +319,8 @@ fn ctrl_p_and_the_palette_name_round_trip() {
 
     assert_eq!(lookup(&defaults, character("p"), Modifiers::CTRL), Some(Action::Palette));
     assert_eq!(lookup(&defaults, character("p"), Modifiers::empty()), Some(Action::Preview));
-    assert_eq!(defaults.label_for(Action::Palette).as_deref(), Some("Ctrl+P"));
+    assert_eq!(lookup(&defaults, character("k"), Modifiers::CTRL), Some(Action::Palette));
+    assert_eq!(defaults.label_for(Action::Palette).as_deref(), Some("Ctrl+K"));
 
     let (rebound, warnings) = Shortcuts::from_frontend(&config("[gui.keys]\npalette = \"ctrl+o\"\n"));
 
@@ -495,7 +496,10 @@ fn chords_for_lists_the_bindings_of_an_action() {
         shortcuts.chords_for(Action::MoveUp),
         [chord(named(Named::ArrowUp), Modifiers::empty()), chord(character("k"), Modifiers::empty())]
     );
-    assert_eq!(shortcuts.chords_for(Action::Palette), [chord(character("p"), Modifiers::CTRL)]);
+    assert_eq!(
+        shortcuts.chords_for(Action::Palette),
+        [chord(character("k"), Modifiers::CTRL), chord(character("p"), Modifiers::CTRL)]
+    );
     assert!(shortcuts.chords_for(Action::CheckForUpdates).is_empty());
 }
 
@@ -747,11 +751,14 @@ fn ctrl_shift_a_toggles_the_agent_and_collides_with_no_other_default() {
 }
 
 #[test]
-fn the_bottom_panel_has_a_ctrl_shift_default() {
+fn the_bottom_panel_answers_to_ctrl_j_and_ctrl_shift_j() {
     let defaults = Shortcuts::default();
     let both = Modifiers::CTRL | Modifiers::SHIFT;
 
-    assert_eq!(defaults.chords_for(Action::TerminalToggle), [chord(character("j"), both)]);
+    assert_eq!(
+        defaults.chords_for(Action::TerminalToggle),
+        [chord(character("j"), Modifiers::CTRL), chord(character("j"), both)]
+    );
     assert!(!is_reserved(&chord(character("j"), both)));
     assert!(is_reserved(&chord(character("b"), both | Modifiers::ALT)));
 }

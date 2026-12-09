@@ -299,14 +299,13 @@ fn a_plain_wheel_moves_the_tab_strip_sideways() {
 }
 
 #[test]
-fn the_server_banner_is_kept_for_production_and_for_mixed_splits() {
+fn a_pane_is_labelled_only_when_the_split_mixes_servers() {
     use crate::drawer::TerminalSource;
 
     let same = [TerminalSource::Remote(1), TerminalSource::Remote(1)];
     let mixed = [TerminalSource::Remote(1), TerminalSource::Remote(2)];
 
-    assert!(!shows_banner(false, &same));
-    assert!(!shows_banner(false, &same[..1]));
-    assert!(shows_banner(false, &mixed));
-    assert!(shows_banner(true, &same[..1]));
+    assert!(!shows_banner(&same));
+    assert!(!shows_banner(&same[..1]));
+    assert!(shows_banner(&mixed));
 }

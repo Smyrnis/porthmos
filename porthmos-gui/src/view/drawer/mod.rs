@@ -5,7 +5,7 @@ use porthmos_core::i18n::label as tr;
 use porthmos_core::{EnvironmentTier, TerminalId};
 use porthmos_ui::SANS;
 
-use super::button::{close_button, compact_button, hinted};
+use super::button::{close_button, compact_button, hinted, icon_button, with_keys};
 use super::terminal_grid::terminal_grid;
 use super::text_fit::fit;
 use super::{bold_label, filled, floating, hairline_across, label};
@@ -15,9 +15,10 @@ use crate::drawer::links::Link;
 use crate::drawer::search::search_status;
 use crate::drawer::{Drawer, DrawerView, ServerMark, TerminalPane, TerminalSource, TerminalTab};
 use crate::geometry::{DRAWER_HEADER_HEIGHT, ROW_HEIGHT, drawer_height};
+use crate::icons::Icon;
 use crate::shortcuts::Action;
 use crate::theme::{Palette, server_color};
-use crate::view::spacing::{MD, SM};
+use crate::view::spacing::{MD, SM, XXS};
 
 const EDGE_WIDTH: f32 = 2.0;
 pub const RING_WIDTH: f32 = 2.0;
@@ -29,6 +30,8 @@ const SEARCH_HEIGHT: f32 = 32.0;
 const SEARCH_INPUT_WIDTH: f32 = 160.0;
 const SEARCH_STATUS_CELLS: usize = 12;
 
+const ACTION_ICON: f32 = 14.0;
+const ACTION_BUTTON: f32 = 22.0;
 const BANNER_TINT: f32 = 0.14;
 const BANNER_EDGE: f32 = 2.0;
 const BANNER_NAME_CELLS: usize = 40;
@@ -223,16 +226,7 @@ pub fn tab_strip(app: &App) -> Element<'_, Message> {
         .width(Length::Fill)
         .height(Length::Fill);
     let tabs = mouse_area(tabs).on_scroll(|delta| Message::DrawerTabsWheeled(strip_scroll(delta)));
-    let new_tab = (!app.drawer().tabs.is_empty()).then(|| {
-        let button = hinted(
-            compact_button("+", Some(Message::TerminalNewTab), palette),
-            tr("New terminal tab"),
-            iced::widget::tooltip::Position::Bottom,
-            palette,
-        );
-        container(button).padding([0.0, SM])
-    });
-    row![tabs, new_tab].align_y(alignment::Vertical::Center).into()
+    tabs.into()
 }
 
 fn header(app: &App) -> Element<'_, Message> {
@@ -247,7 +241,10 @@ fn header(app: &App) -> Element<'_, Message> {
     if let Some(target) = target {
         line = line.push(container(target).padding([0.0, MD]).align_y(alignment::Vertical::Center));
     }
-    line.height(DRAWER_HEADER_HEIGHT).into()
+    if let Some(mark) = header_connection(app) {
+        line = line.push(connection_label(mark, palette));
+    }
+    line.push(header_actions(app)).align_y(alignment::Vertical::Center).height(DRAWER_HEADER_HEIGHT).into()
 }
 
 pub fn hovered_link(drawer: &Drawer) -> Option<&Link> {
@@ -259,8 +256,8 @@ pub fn pane_has_focus(drawer: &Drawer, tab: &TerminalTab, id: TerminalId) -> boo
     drawer.open && drawer.focused && tab.focus == id
 }
 
-pub fn shows_banner(production: bool, sources: &[TerminalSource]) -> bool {
-    production || sources.windows(2).any(|pair| pair[0] != pair[1])
+pub fn shows_banner(sources: &[TerminalSource]) -> bool {
+    sources.windows(2).any(|pair| pair[0] != pair[1])
 }
 
 pub fn banner_face(production: bool, palette: &Palette) -> Color {
@@ -287,6 +284,72 @@ fn banner<'a>(mark: ServerMark, palette: &Palette) -> Element<'a, Message> {
         .style(filled(face));
     let edge = color.unwrap_or(palette.warn);
     column![text, container(space()).width(Length::Fill).height(BANNER_EDGE).style(filled(edge))].into()
+}
+
+fn tab_sources(drawer: &Drawer, tab: &TerminalTab) -> Vec<TerminalSource> {
+    tab.layout.leaves().into_iter().filter_map(|leaf| Some(drawer.pane(leaf)?.source)).collect()
+}
+
+pub fn header_connection(app: &App) -> Option<ServerMark> {
+    let drawer = app.drawer();
+    let tab = drawer.active_tab().filter(|_| drawer.view == DrawerView::Terminals)?;
+    let sources = tab_sources(drawer, tab);
+    if shows_banner(&sources) {
+        return None;
+    }
+    let source = *sources.first()?;
+    let TerminalSource::Remote(session) = source else {
+        return None;
+    };
+    app.server_mark(source).or_else(|| {
+        let name = app.sessions().names().into_iter().find(|tab| tab.id == session)?.name;
+        Some(ServerMark { name, production: false, color: None })
+    })
+}
+
+fn connection_label<'a>(mark: ServerMark, palette: &Palette) -> Element<'a, Message> {
+    let mut line = row![].spacing(SM).align_y(alignment::Vertical::Center);
+    if let Some(color) = mark.color {
+        line = line.push(super::dot("\u{25cf}", server_color(color, palette)));
+    }
+    line = line.push(label(fit(&mark.name, BANNER_NAME_CELLS), palette.fg_bright));
+    if mark.production {
+        line = line.push(super::environment::badge(EnvironmentTier::Prod, palette));
+    }
+    let face = if mark.production { banner_face(true, palette) } else { palette.terminal };
+    container(line)
+        .padding([0.0, SM])
+        .height(Length::Fill)
+        .align_y(alignment::Vertical::Center)
+        .style(filled(face))
+        .into()
+}
+
+fn header_actions<'a>(app: &'a App) -> Element<'a, Message> {
+    let palette = app.palette();
+    let action = |icon: Icon, title: String, press: Option<Message>| {
+        let button = icon_button(icon, ACTION_ICON, ACTION_BUTTON, false, press, palette);
+        hinted(button, title, iced::widget::tooltip::Position::Top, palette)
+    };
+    let split = app.drawer().view == DrawerView::Terminals && app.drawer().active_tab().is_some();
+    let keyed = |title: &str, key: Action| with_keys(app.shortcuts(), tr(title), key);
+    row![
+        action(Icon::Add, keyed("New terminal tab", Action::TerminalNewTab), Some(Message::TerminalNewTab)),
+        action(
+            Icon::TwoPanes,
+            keyed("Split terminal side by side", Action::TerminalSplitRight),
+            split.then_some(Message::ActionRequested(Action::TerminalSplitRight)),
+        ),
+        action(
+            Icon::Close,
+            keyed("Show or hide the bottom panel", Action::TerminalToggle),
+            Some(Message::BottomToggled)
+        ),
+    ]
+    .spacing(XXS)
+    .padding([0.0, SM])
+    .align_y(alignment::Vertical::Center)
+    .into()
 }
 
 fn layout_view<'a>(app: &'a App, tab: &'a TerminalTab, layout: &'a Layout, count: usize) -> Element<'a, Message> {
@@ -317,9 +380,7 @@ fn layout_view<'a>(app: &'a App, tab: &'a TerminalTab, layout: &'a Layout, count
                 }
                 None => container(space()).into(),
             };
-            let leaves = tab.layout.leaves().into_iter();
-            let sources: Vec<TerminalSource> = leaves.filter_map(|leaf| Some(drawer.pane(leaf)?.source)).collect();
-            let mark = app.server_mark(pane.source).filter(|mark| shows_banner(mark.production, &sources));
+            let mark = app.server_mark(pane.source).filter(|_| shows_banner(&tab_sources(drawer, tab)));
             let body: Element<Message> = match mark {
                 Some(mark) => column![banner(mark, palette), body].into(),
                 None => body,
