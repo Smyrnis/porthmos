@@ -10,7 +10,7 @@ use super::tools::palette_list_height;
 use super::{filled, label};
 use crate::app::{App, Message};
 use crate::geometry::ROW_HEIGHT;
-use crate::palette::{Entry, PaletteState};
+use crate::palette::{Entry, Group, PaletteState};
 use crate::theme::Palette;
 
 const HINT_MARGIN: f32 = 20.0;
@@ -24,6 +24,23 @@ pub fn more_hint(shown: usize, total: usize) -> Option<String> {
 
 fn placeholder() -> String {
     tr("Type a command, @host or #file")
+}
+
+pub fn group_title(group: Group) -> String {
+    tr(match group {
+        Group::Commands => "Commands",
+        Group::Hosts => "Connections",
+        Group::Files => "Files",
+    })
+}
+
+fn heading<'a>(group: Group, palette: &Palette) -> Element<'a, Message> {
+    container(label(group_title(group), palette.fg_dim))
+        .padding([0.0, SNUG])
+        .width(Length::Fill)
+        .height(Length::Fixed(ROW_HEIGHT))
+        .align_y(alignment::Vertical::Center)
+        .into()
 }
 
 fn entry_row<'a>(palette: &Palette, index: usize, entry: &Entry, selected: bool) -> Element<'a, Message> {
@@ -60,6 +77,9 @@ pub fn body<'a>(app: &'a App, state: &'a PaletteState) -> Element<'a, Message> {
         .font(SANS);
     let mut rows = column![];
     for (index, entry) in state.hits().into_iter().enumerate() {
+        if let Some(group) = state.heading_before(index) {
+            rows = rows.push(heading(group, palette));
+        }
         rows = rows.push(entry_row(palette, index, entry, state.selected() == index));
     }
     if state.hit_count() == 0 {
@@ -75,7 +95,10 @@ pub fn body<'a>(app: &'a App, state: &'a PaletteState) -> Element<'a, Message> {
         .height(Length::Fixed(palette_list_height(app.window_size())));
     let border = Border { color: palette.line, width: 1.0, radius: radius::CONTROL.into() };
     let boxed = container(list).style(move |_| container::Style { border, ..container::Style::default() });
-    column![input, boxed].spacing(SNUG).into()
+    let footer = container(label(i18n::text("gui.palette.keys"), palette.fg_dim))
+        .height(Length::Fixed(ROW_HEIGHT))
+        .align_y(alignment::Vertical::Center);
+    column![input, boxed, footer].spacing(SNUG).into()
 }
 
 #[cfg(test)]

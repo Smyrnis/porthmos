@@ -1663,6 +1663,7 @@ gui:
     logs_max_label: "Μέγιστες γραμμές προς διατήρηση (%{min} έως %{max})"
     logs_initial_label: "Γραμμές προς φόρτωση κατά την έναρξη μιας καταγραφής (%{min} έως %{max})"
   palette:
+    keys: "Enter εκτέλεση  ·  ↑↓ μετακίνηση  ·  Esc κλείσιμο"
     connect: "Σύνδεση με %{name}"
     disconnect: "Αποσύνδεση από %{name}"
     more: "Εμφανίζονται οι πρώτες %{shown} από %{total} αντιστοιχίες. Συνεχίστε να πληκτρολογείτε για να τις περιορίσετε."
@@ -2000,6 +2001,7 @@ label:
   Result: "Αποτέλεσμα"
   Finished: "Ολοκληρωμένες"
   Trust_and_connect: "Εμπιστοσύνη και σύνδεση"
+  Commands: "Εντολές"
   This_computer: "Αυτός ο υπολογιστής"
   Open_a_connection: "Άνοιγμα σύνδεσης"
   Close_the_connection: "Κλείσιμο της σύνδεσης"

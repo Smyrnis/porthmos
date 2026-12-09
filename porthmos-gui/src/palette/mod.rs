@@ -108,6 +108,17 @@ impl PaletteState {
         self.selected = (self.selected as isize + delta).clamp(0, last) as usize;
     }
 
+    pub fn heading_before(&self, row: usize) -> Option<Group> {
+        let group = |row: usize| self.hits.get(row).map(|index| self.entries[*index].group);
+        let own = group(row)?;
+        (row == 0 || group(row - 1) != Some(own)).then_some(own)
+    }
+
+    pub fn selected_line(&self) -> usize {
+        let headings = (0..=self.selected).filter(|row| self.heading_before(*row).is_some()).count();
+        if self.selected == 0 { 0 } else { self.selected + headings }
+    }
+
     pub fn selected_entry(&self) -> Option<&Entry> {
         self.hits.get(self.selected).map(|index| &self.entries[*index])
     }

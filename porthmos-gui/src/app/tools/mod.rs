@@ -267,7 +267,7 @@ impl App {
         match self.tool.as_ref()? {
             Tool::Bookmarks(state) => state.selected().map(|(row, _)| row),
             Tool::Preview(_) => None,
-            Tool::Palette(state) => (state.hit_count() > 0).then(|| state.selected()),
+            Tool::Palette(state) => (state.hit_count() > 0).then(|| state.selected_line()),
             Tool::Sync => (self.sync_view.matched() > 0).then(|| self.sync_view.cursor()),
         }
     }

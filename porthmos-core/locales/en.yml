@@ -1663,6 +1663,7 @@ gui:
     logs_max_label: "Most lines to keep (%{min} to %{max})"
     logs_initial_label: "Lines to load when a log starts (%{min} to %{max})"
   palette:
+    keys: "Enter run  ·  ↑↓ move  ·  Esc close"
     connect: "Connect %{name}"
     disconnect: "Disconnect %{name}"
     more: "Showing the first %{shown} of %{total} matches. Keep typing to narrow them."
@@ -2000,6 +2001,7 @@ label:
   Result: "Result"
   Finished: "Finished"
   Trust_and_connect: "Trust and connect"
+  Commands: "Commands"
   This_computer: "This computer"
   Open_a_connection: "Open a connection"
   Close_the_connection: "Close the connection"
