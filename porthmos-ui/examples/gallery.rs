@@ -2,6 +2,7 @@ use iced::widget::{column, container, row, scrollable, space, svg, text};
 use iced::{Background, Color, Element, Length};
 use porthmos_core::theme::{ColorScheme, Rgb};
 use porthmos_ui::button::{Kind, Size, button};
+use porthmos_ui::card::{card, heading};
 use porthmos_ui::elevation::{Level, floating};
 use porthmos_ui::page_header::page_header;
 use porthmos_ui::status::status_mark;
@@ -185,6 +186,12 @@ fn view(gallery: &Gallery) -> Element<'_, Message> {
         choices,
         caption("Page header", &palette),
         header(&palette),
+        caption("Card", &palette),
+        card(
+            heading("Sign in".to_string(), &palette),
+            Some(text("Fields of one subject sit together.").size(13).color(palette.fg_muted).into()),
+            &palette,
+        ),
         caption("Colour roles", &palette),
         swatches(&palette),
         caption("Buttons: large, medium, small, with icon, icon only, disabled", &palette),

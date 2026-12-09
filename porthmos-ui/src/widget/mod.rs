@@ -1,4 +1,5 @@
 pub mod button;
+pub mod card;
 pub mod page_header;
 pub mod status;
 pub mod text_fit;

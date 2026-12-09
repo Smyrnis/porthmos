@@ -9,14 +9,15 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{EnvironmentTier, ServerColor};
 use porthmos_ui::SANS;
+use porthmos_ui::card::{card, heading};
 use porthmos_ui::elevation::{Level, floating};
 
-use super::button::{Look, compact_button, hinted, text_button};
+use super::button::{Look, compact_button, flat, hinted, text_button};
 use super::{bold_label, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::connections::form::{
-    Choice, FieldKind, FieldView, FormState, color_choice, color_choices, environment_choice, environment_choices,
-    policy_choice, policy_choices,
+    Choice, FieldKind, FieldView, FormState, Section, color_choice, color_choices, environment_choice,
+    environment_choices, policy_choice, policy_choices,
 };
 use crate::connections::trial::{TestPrompt, TestState, describe};
 use crate::connections::{LabelsState, MissingChoice, Screen};
@@ -104,17 +105,52 @@ fn control<'a>(state: &'a FormState, field: &FieldView, palette: &Palette) -> El
     }
 }
 
+fn field_line<'a>(state: &'a FormState, field: &FieldView, palette: &Palette) -> Element<'a, Message> {
+    row![
+        wrapped_label(field_label(field), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)),
+        container(control(state, field, palette)).width(Length::Fill),
+    ]
+    .align_y(Alignment::Center)
+    .spacing(SM)
+    .into()
+}
+
+fn section_card<'a>(
+    state: &'a FormState, section: Section, fields: &[FieldView], palette: &Palette,
+) -> Option<Element<'a, Message>> {
+    let mine: Vec<&FieldView> =
+        fields.iter().filter(|field| Section::of(&field.key, field.required) == section).collect();
+    if mine.is_empty() {
+        return None;
+    }
+    let lines = || {
+        let mut lines = column![].spacing(SM);
+        for field in &mine {
+            lines = lines.push(field_line(state, field, palette));
+        }
+        Element::from(lines)
+    };
+    if section != Section::Advanced {
+        return Some(card(heading(section.title(), palette), Some(lines()), palette));
+    }
+    let mark = if state.advanced { "\u{25be}" } else { "\u{25b8}" };
+    let title = format!("{mark} {}", section.title());
+    let toggle = button_widget(heading(title, palette))
+        .padding(0)
+        .width(Length::Fill)
+        .on_press(Message::FormAdvancedToggled)
+        .style(flat(palette, palette.fg_bright, true));
+    Some(card(toggle.into(), state.advanced.then(lines), palette))
+}
+
 pub(super) fn form_body<'a>(app: &'a App, state: &'a FormState) -> (Element<'a, Message>, Element<'a, Message>) {
     let palette = app.palette();
-    let mut body = column![].spacing(SM);
-    for field in state.fields() {
-        let line = row![
-            wrapped_label(field_label(&field), palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)),
-            container(control(state, &field, palette)).width(Length::Fill),
-        ]
-        .align_y(Alignment::Center)
-        .spacing(SM);
-        body = body.push(line);
+    let mut body = column![].spacing(MD);
+    let fields = state.fields();
+    for section in Section::ALL {
+        if let Some(card) = section_card(state, section, &fields, palette) {
+            body = body.push(card);
+        }
     }
     if let Some(hint) = app.keyring_hint() {
         body = body.push(wrapped_label(hint, palette.fg_dim));

@@ -836,3 +836,22 @@ fn a_connection_that_comes_up_leaves_the_keyboard_where_the_user_put_it() {
     assert_eq!(harness.app.update(up()).units(), untouched);
     assert!(!harness.app.manager_open());
 }
+
+#[test]
+fn advanced_fields_start_folded_and_unfold_on_request_or_when_saving_fails() {
+    let mut harness = Harness::with_builtin_protocols();
+    open_manager(&mut harness);
+    harness.press(Message::ManagerAddPressed);
+    let advanced = |harness: &Harness| match harness.app.screen() {
+        Some(Screen::Form(state)) => state.advanced,
+        other => panic!("expected the form, got {other:?}"),
+    };
+    assert!(!advanced(&harness));
+
+    harness.press(Message::FormAdvancedToggled);
+    assert!(advanced(&harness));
+    harness.press(Message::FormAdvancedToggled);
+
+    harness.press(Message::FormSavePressed);
+    assert!(advanced(&harness));
+}

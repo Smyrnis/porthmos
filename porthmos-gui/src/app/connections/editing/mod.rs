@@ -126,6 +126,7 @@ impl App {
         };
         if let Err(message) = state.check() {
             state.error = Some(message);
+            state.advanced = true;
             return;
         }
         state.test = None;
@@ -235,6 +236,11 @@ impl App {
                 }
             }
             Message::FormSavePressed => self.save_form(),
+            Message::FormAdvancedToggled => {
+                if let Some(Screen::Form(state)) = self.connections_screen.as_mut() {
+                    state.advanced = !state.advanced;
+                }
+            }
             Message::LabelsGroupTyped(group) => {
                 if let Some(labels) = self.labels_mut() {
                     labels.group = group;

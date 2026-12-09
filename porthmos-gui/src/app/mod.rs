@@ -153,6 +153,7 @@ pub enum Message {
     FormChoiceChanged(String, String),
     FormToggled(String, bool),
     FormSavePressed,
+    FormAdvancedToggled,
     ScreenCancelled,
     DeleteConfirmed,
     LabelsGroupTyped(String),
@@ -1765,6 +1766,7 @@ impl App {
             | Message::FormChoiceChanged(..)
             | Message::FormToggled(..)
             | Message::FormSavePressed
+            | Message::FormAdvancedToggled
             | Message::ScreenCancelled
             | Message::DeleteConfirmed
             | Message::LabelsGroupTyped(_)

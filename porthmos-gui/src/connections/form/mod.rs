@@ -94,6 +94,44 @@ impl fmt::Display for Choice {
     }
 }
 
+const SIGN_IN: [&str; 5] = ["username", "password", "identity_file", "key", "token"];
+const ORGANIZE: [&str; 6] = ["group", "tags", "environment", "color", "policy", "local_model_only"];
+const ADVANCED: [&str; 7] =
+    ["remote_path", "passive", "proxy", "proxy_user", "proxy_password", "proxy_command", "proxy_jump"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Server,
+    SignIn,
+    Organize,
+    Advanced,
+}
+
+impl Section {
+    pub const ALL: [Section; 4] = [Section::Server, Section::SignIn, Section::Organize, Section::Advanced];
+
+    pub fn of(key: &str, required: bool) -> Section {
+        if SIGN_IN.contains(&key) {
+            Section::SignIn
+        } else if ORGANIZE.contains(&key) {
+            Section::Organize
+        } else if ADVANCED.contains(&key) && !required {
+            Section::Advanced
+        } else {
+            Section::Server
+        }
+    }
+
+    pub fn title(self) -> String {
+        tr(match self {
+            Section::Server => "Server",
+            Section::SignIn => "Sign in",
+            Section::Organize => "Organize",
+            Section::Advanced => "Advanced",
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FieldKind {
     Text(String),
@@ -128,6 +166,7 @@ pub struct FormState {
     pub test: Option<TestState>,
     pub prompt: Option<TestPrompt>,
     pub discard_armed: bool,
+    pub advanced: bool,
     opened: (String, BTreeMap<String, String>),
 }
 
@@ -209,6 +248,9 @@ impl FormState {
             test: None,
             prompt: None,
             discard_armed: false,
+            advanced: original.is_some_and(|entry| {
+                ADVANCED.iter().any(|key| entry.options.get(*key).is_some_and(|value| !value.is_empty()))
+            }),
             opened: Default::default(),
         };
         state.fill_defaults();
