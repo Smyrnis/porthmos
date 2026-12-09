@@ -11,7 +11,7 @@ use porthmos_provider::{
     ChatGptAccount, ChatGptEndpoints, Endpoint, ErrorKind, Locality, ProviderError, ProviderId, ProviderKind,
     Registration, RegistrationStore, SignInError,
 };
-use porthmos_redact::{PathRules, redact_text};
+use porthmos_redact::{PathRules, redact_prose, redact_text};
 use porthmos_vfs::CommandRunner;
 use tokio::sync::{
     mpsc::{self, UnboundedSender},
@@ -324,7 +324,7 @@ impl Engine {
         if config.model.is_empty() {
             return Err(Refused { message: refusal("agent.no_model"), needs_settings: true });
         }
-        let redacted = redact_text(text);
+        let redacted = redact_prose(text);
         let tier = self.tool_tier(&connection);
         Ok(Plan {
             endpoint: self.provider_endpoint(&provider),
