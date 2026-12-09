@@ -41,6 +41,7 @@ pub struct GuiSettings {
     pub accent: Option<Rgb>,
     pub text_size: u8,
     pub row_density: RowDensity,
+    pub date_format: DateFormat,
     pub language: Option<String>,
     pub agent_provider: ProviderId,
     pub agent_model: String,
@@ -70,6 +71,7 @@ impl Default for GuiSettings {
             accent: None,
             text_size: DEFAULT_TEXT_SIZE,
             row_density: RowDensity::Regular,
+            date_format: DateFormat::Iso,
             language: None,
             agent_provider: ProviderKind::Anthropic.into(),
             agent_model: String::new(),
@@ -332,6 +334,44 @@ impl RowDensity {
             RowDensity::Regular => ROW_HEIGHT,
             RowDensity::Roomy => ROW_HEIGHT + 4.0,
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DateFormat {
+    #[default]
+    Iso,
+    Local,
+    Relative,
+}
+
+impl DateFormat {
+    pub const ALL: [DateFormat; 3] = [DateFormat::Iso, DateFormat::Local, DateFormat::Relative];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            DateFormat::Iso => "iso",
+            DateFormat::Local => "local",
+            DateFormat::Relative => "relative",
+        }
+    }
+
+    pub fn title(self) -> String {
+        match self {
+            DateFormat::Iso => tr("ISO date"),
+            DateFormat::Local => tr("Follow the language"),
+            DateFormat::Relative => tr("Relative"),
+        }
+    }
+}
+
+pub fn date_format_from_frontend(frontend: &toml::Table) -> (DateFormat, Option<String>) {
+    let Some(value) = frontend.get("gui").and_then(toml::Value::as_table).and_then(|gui| gui.get("date_format")) else {
+        return (DateFormat::default(), None);
+    };
+    match DateFormat::ALL.into_iter().find(|known| value.as_str() == Some(known.name())) {
+        Some(known) => (known, None),
+        None => (DateFormat::default(), Some("gui date_format must be iso, local or relative; using iso".to_string())),
     }
 }
 

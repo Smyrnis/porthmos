@@ -959,6 +959,13 @@ impl App {
                     self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
                 }
             }
+            Message::SettingsDateFormatChosen(format) => {
+                let edit = Edit::SetGuiText { key: "date_format", value: Some(format.name().to_string()) };
+                if self.save_setting(edit) {
+                    self.gui_settings.date_format = format;
+                    self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+                }
+            }
             Message::SettingsSearchTyped(text) => {
                 if let Some(state) = self.settings_state_mut() {
                     state.search = text;

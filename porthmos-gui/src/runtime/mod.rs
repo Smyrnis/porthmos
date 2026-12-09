@@ -70,9 +70,12 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
     let config_accent = theme.accent;
     let theme = theme.with_scheme(scheme);
     let (shortcuts, key_warnings) = Shortcuts::from_frontend(&settings.frontend);
-    let (text_size, row_density, interface_warnings) = interface_from_frontend(&settings.frontend);
+    let (text_size, row_density, mut interface_warnings) = interface_from_frontend(&settings.frontend);
+    let (date_format, date_warning) = crate::settings_view::date_format_from_frontend(&settings.frontend);
+    interface_warnings.extend(date_warning);
     let gui_settings = GuiSettings {
         accent: config_accent,
+        date_format,
         text_size,
         row_density,
         editor: settings.edit.editor.clone(),

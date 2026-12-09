@@ -27,6 +27,7 @@ use crate::agent::{Card, Conversation, Entry, Notice, ToolRow, ToolStatus};
 use crate::app::{App, Message, PanelModel, SavedList};
 use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE, ROW_HEIGHT};
 use crate::sessions::Session;
+use crate::settings_view::DateFormat;
 use crate::shortcuts;
 use crate::theme::Palette;
 
@@ -251,7 +252,7 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
         header(app, conversation),
         about,
         match app.agent_saved() {
-            Some(saved) => saved_list(palette, saved),
+            Some(saved) => saved_list(palette, saved, app.gui_settings().date_format),
             None => stream(palette, conversation, readiness.can_send()),
         },
         tokens,
@@ -351,7 +352,7 @@ fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'
         .into()
 }
 
-fn saved_list<'a>(palette: &Palette, saved: &SavedList) -> Element<'a, Message> {
+fn saved_list<'a>(palette: &Palette, saved: &SavedList, date: DateFormat) -> Element<'a, Message> {
     let room = Padding { right: MD, ..Padding::from(SM) };
     let heading = bold_label(tr("Saved conversations"), palette.fg_bright);
     let mut shown = column![heading, wrapped_label(i18n::text("gui.agent.saved_note"), palette.fg_dim)]
@@ -368,7 +369,7 @@ fn saved_list<'a>(palette: &Palette, saved: &SavedList) -> Element<'a, Message> 
         ));
     }
     for info in saved.list.iter().flatten() {
-        let when = format::modified(u64::try_from(info.updated.timestamp()).ok(), &Local);
+        let when = format::when(date, u64::try_from(info.updated.timestamp()).ok(), &Local);
         let body = column![label(fit(&info.title, SAVED_TITLE_CELLS), palette.fg), label(when, palette.fg_dim)];
         let open = button(container(body).center_y(Length::Fill).clip(true))
             .padding([0.0, SM])

@@ -261,6 +261,7 @@ pub enum Message {
     SettingsAccentChosen(Option<porthmos_core::theme::Rgb>),
     SettingsTextSizeChosen(u8),
     SettingsRowDensityChosen(crate::settings_view::RowDensity),
+    SettingsDateFormatChosen(crate::settings_view::DateFormat),
     SystemThemeChanged(iced::theme::Mode),
     SettingsCategoryChosen(crate::settings_view::SettingsCategory),
     SettingsAgentPageChosen(crate::settings_view::AgentPage),
@@ -1687,6 +1688,7 @@ impl App {
             | Message::SettingsAccentChosen(_)
             | Message::SettingsTextSizeChosen(_)
             | Message::SettingsRowDensityChosen(_)
+            | Message::SettingsDateFormatChosen(_)
             | Message::SettingsCategoryChosen(_)
             | Message::SettingsAgentPageChosen(_)
             | Message::SettingsAgentProviderChosen(_)

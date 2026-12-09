@@ -109,6 +109,7 @@ fn opening_shows_the_saved_editor() {
         accent: None,
         text_size: 13,
         row_density: crate::settings_view::RowDensity::Regular,
+        date_format: Default::default(),
         language: None,
         agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),

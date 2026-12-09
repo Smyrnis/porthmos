@@ -14,8 +14,8 @@ use super::{hairline_across, label, page_title};
 use crate::app::{App, Message};
 use crate::refresh;
 use crate::settings_view::{
-    AgentPage, LogsField, RowDensity, SettingsCategory, SettingsMessage, SettingsSection, SettingsState, TEXT_SIZES,
-    logs_bounds, setting_matches,
+    AgentPage, DateFormat, LogsField, RowDensity, SettingsCategory, SettingsMessage, SettingsSection, SettingsState,
+    TEXT_SIZES, logs_bounds, setting_matches,
 };
 use crate::shortcuts::{Action, Platform, Shortcuts};
 use crate::theme::Palette;
@@ -298,6 +298,13 @@ fn appearance_groups<'a>(app: &'a App) -> Vec<Group<'a>> {
         Message::SettingsRowDensityChosen,
         palette,
     );
+    let dates = choices(
+        DateFormat::ALL.map(|format| (format, format.title())),
+        &app.gui_settings().date_format,
+        Message::SettingsDateFormatChosen,
+        palette,
+    );
+    let state = app.settings_state();
     vec![
         group(
             tr("Theme"),
@@ -311,6 +318,7 @@ fn appearance_groups<'a>(app: &'a App) -> Vec<Group<'a>> {
             vec![
                 item(tr("Interface text size"), Some(tr("Scales the whole window.")), sizes),
                 item(tr("Row density"), Some(tr("Height of the rows in the file list.")), density),
+                item(tr("Date format"), Some(tr("How modified times are shown in lists.")), dates),
             ],
         ),
     ]

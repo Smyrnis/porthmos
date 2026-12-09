@@ -1247,6 +1247,18 @@ gui:
     detail_subnet: "Υποδίκτυο"
     detail_gateway: "Πύλη"
     detail_containers: "Containers"
+  date:
+    pattern: "%d/%m/%Y %H:%M"
+    just_now: "μόλις τώρα"
+    minutes_ago:
+      one: "πριν από %{count} λεπτό"
+      other: "πριν από %{count} λεπτά"
+    hours_ago:
+      one: "πριν από %{count} ώρα"
+      other: "πριν από %{count} ώρες"
+    days_ago:
+      one: "πριν από %{count} ημέρα"
+      other: "πριν από %{count} ημέρες"
   search:
     idle: "Πληκτρολογήστε όνομα για αναζήτηση στο %{root}"
     searching: "Αναζήτηση…"
@@ -2030,6 +2042,11 @@ label:
   Interface_text_size: "Μέγεθος κειμένου"
   Scales_the_whole_window_: "Μεγεθύνει όλο το παράθυρο."
   Row_density: "Πυκνότητα γραμμών"
+  ISO_date: "Ημερομηνία ISO"
+  Follow_the_language: "Ακολουθεί τη γλώσσα"
+  Relative: "Σχετική"
+  Date_format: "Μορφή ημερομηνίας"
+  How_modified_times_are_shown_in_lists_: "Πώς εμφανίζονται οι ώρες τροποποίησης στις λίστες."
   Height_of_the_rows_in_the_file_list_: "Ύψος των γραμμών στη λίστα αρχείων."
   Compact: "Πυκνή"
   Regular: "Κανονική"

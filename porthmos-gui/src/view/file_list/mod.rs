@@ -13,6 +13,7 @@ use crate::app::{App, Message, PanelSide};
 use crate::geometry::visible_range;
 use crate::icons::{self, Icon, icon_for_entry};
 use crate::panel::Panel;
+use crate::settings_view::DateFormat;
 use crate::theme::Palette;
 
 pub const TEXT_SIZE: f32 = 13.0;
@@ -33,13 +34,14 @@ pub struct Columns {
     pub size: bool,
     pub modified: bool,
     pub owner: bool,
+    pub date: DateFormat,
 }
 
 pub fn columns(width: f32) -> Columns {
     let size = width >= NAME_MIN_WIDTH + SIZE_WIDTH;
     let modified = size && width >= NAME_MIN_WIDTH + SIZE_WIDTH + MODIFIED_WIDTH;
     let owner = modified && width >= NAME_MIN_WIDTH + SIZE_WIDTH + MODIFIED_WIDTH + OWNER_WIDTH;
-    Columns { size, modified, owner }
+    Columns { size, modified, owner, date: DateFormat::Iso }
 }
 
 pub fn line_cells(width: f32) -> usize {
@@ -58,6 +60,7 @@ pub struct RowState {
 pub fn list<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, shown: Columns, size: Size) -> Element<'a, Message> {
     let palette = app.palette();
     let folder_marks = app.folder_marks();
+    let shown = Columns { date: app.gui_settings().date_format, ..shown };
     let rows = panel.rows();
     let range = visible_range(app.scroll_offset(side), size.height, app.row_height(), rows.len(), OVERSCAN);
     let focused = app.active_side() == side;
@@ -190,7 +193,7 @@ fn row_view<'a>(
             );
         }
         if shown.modified {
-            let modified = format!("  {}", format::modified(entry.modified, &Local));
+            let modified = format!("  {}", format::when(shown.date, entry.modified, &Local));
             line = line.push(label(modified, palette.fg_dim).width(Length::Fixed(MODIFIED_WIDTH)));
         }
         if shown.owner {

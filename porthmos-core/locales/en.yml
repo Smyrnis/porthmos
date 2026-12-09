@@ -1247,6 +1247,18 @@ gui:
     detail_subnet: "Subnet"
     detail_gateway: "Gateway"
     detail_containers: "Containers"
+  date:
+    pattern: "%d %b %Y %H:%M"
+    just_now: "just now"
+    minutes_ago:
+      one: "%{count} minute ago"
+      other: "%{count} minutes ago"
+    hours_ago:
+      one: "%{count} hour ago"
+      other: "%{count} hours ago"
+    days_ago:
+      one: "%{count} day ago"
+      other: "%{count} days ago"
   search:
     idle: "Type a name to search under %{root}"
     searching: "Searching…"
@@ -2030,6 +2042,11 @@ label:
   Interface_text_size: "Interface text size"
   Scales_the_whole_window_: "Scales the whole window."
   Row_density: "Row density"
+  ISO_date: "ISO date"
+  Follow_the_language: "Follow the language"
+  Relative: "Relative"
+  Date_format: "Date format"
+  How_modified_times_are_shown_in_lists_: "How modified times are shown in lists."
   Height_of_the_rows_in_the_file_list_: "Height of the rows in the file list."
   Compact: "Compact"
   Regular: "Regular"
