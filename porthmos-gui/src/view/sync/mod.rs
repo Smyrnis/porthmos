@@ -98,6 +98,15 @@ fn tick_box<'a>(ticked: bool, palette: &Palette) -> Element<'a, Message> {
         .into()
 }
 
+/// The direction mark: bright when the row will run, dim when it will not, red for a delete that will run.
+pub fn glyph_color(row: &SyncRow, palette: &Palette) -> Color {
+    match (row.ticked, row.action) {
+        (true, SyncAction::Delete) => palette.err,
+        (true, _) => palette.fg_bright,
+        (false, _) => palette.fg_dim,
+    }
+}
+
 fn text_color(row: &SyncRow, palette: &Palette) -> Color {
     if row.reason == reason_text(SyncReason::KindMismatch) || row.reason == reason_text(SyncReason::OnlyOnTarget) {
         palette.err
@@ -143,7 +152,7 @@ fn list_row<'a>(position: usize, row: &SyncRow, focused: bool, times: bool, pale
             space().width(Length::Fixed(EDGE - 2.0)),
             tick_box(row.ticked, palette),
             space().width(Length::Fixed(GAP)),
-            cell(texts.glyph.to_string(), Length::Fixed(GLYPH_WIDTH), palette.fg_bright),
+            cell(texts.glyph.to_string(), Length::Fixed(GLYPH_WIDTH), glyph_color(row, palette)),
         ]
         .align_y(Alignment::Center),
     )
