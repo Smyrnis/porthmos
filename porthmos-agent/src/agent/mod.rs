@@ -555,7 +555,9 @@ fn result_block(id: &str, (text, is_error, _): (String, bool, ToolOutcome)) -> B
 fn failure_sentence(kind: FailureKind) -> &'static str {
     match kind {
         FailureKind::Denied => "The policy denied this call.",
-        FailureKind::Declined => "The owner declined this call.",
+        FailureKind::Declined => {
+            "The owner declined this call. Do not retry it; say what you would do instead and let them choose."
+        }
         FailureKind::Withheld => "The result was withheld because it held secrets.",
         FailureKind::Failed => "The tool failed.",
         FailureKind::Busy => "The connection is busy; try again later.",

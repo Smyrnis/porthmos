@@ -233,7 +233,10 @@ async fn an_unknown_tool_is_an_error_result_and_never_reaches_the_host() {
 async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kind_and_a_failed_tool_adds_its_reason() {
     let table = [
         (FailureKind::Denied, "error: The policy denied this call."),
-        (FailureKind::Declined, "error: The owner declined this call."),
+        (
+            FailureKind::Declined,
+            "error: The owner declined this call. Do not retry it; say what you would do instead and let them choose.",
+        ),
         (FailureKind::Withheld, "error: The result was withheld because it held secrets."),
         (FailureKind::Failed, "error: The tool failed: raw host detail"),
         (FailureKind::Busy, "error: The connection is busy; try again later."),
