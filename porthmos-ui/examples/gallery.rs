@@ -6,6 +6,7 @@ use porthmos_ui::card::{card, heading};
 use porthmos_ui::elevation::{Level, floating};
 use porthmos_ui::page_header::page_header;
 use porthmos_ui::status::status_mark;
+use porthmos_ui::table::{column_header, table_row};
 use porthmos_ui::{MONO, Palette, SANS, SANS_SEMIBOLD, radius, spacing};
 
 const SCHEMES: [&str; 3] = ["dark", "light", "high-contrast"];
@@ -192,6 +193,10 @@ fn view(gallery: &Gallery) -> Element<'_, Message> {
             Some(text("Fields of one subject sit together.").size(13).color(palette.fg_muted).into()),
             &palette,
         ),
+        caption("Table", &palette),
+        column_header(text("Name").size(13).color(palette.fg_dim), &palette),
+        table_row(text("postgres").size(13).color(palette.fg), false, &palette),
+        table_row(text("selected row").size(13).color(palette.fg_focus), true, &palette),
         caption("Colour roles", &palette),
         swatches(&palette),
         caption("Buttons: large, medium, small, with icon, icon only, disabled", &palette),

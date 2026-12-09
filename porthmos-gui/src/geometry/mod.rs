@@ -4,10 +4,10 @@ use iced::{Point, Rectangle, Size};
 
 use crate::app::PanelSide;
 
-pub const ROW_HEIGHT: f32 = 24.0;
+pub const ROW_HEIGHT: f32 = porthmos_ui::size::ROW;
 pub const TOOLBAR_HEIGHT: f32 = 44.0;
 pub const PANE_HEADER_HEIGHT: f32 = 34.0;
-pub const COLUMN_HEADER_HEIGHT: f32 = 26.0;
+pub const COLUMN_HEADER_HEIGHT: f32 = porthmos_ui::size::COLUMN_HEADER;
 pub const STATUS_HEIGHT: f32 = 26.0;
 pub const HAIRLINE: f32 = 1.0;
 pub const DRAWER_HEADER_HEIGHT: f32 = 28.0;

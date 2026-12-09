@@ -1,5 +1,5 @@
 use iced::widget::{column, container, pick_list, row, scrollable, text_input};
-use iced::{Alignment, Color, Element, Length, alignment};
+use iced::{Alignment, Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
@@ -12,12 +12,12 @@ use super::spacing::{MD, SM, TIGHT};
 use super::text_fit::{fit, full_text_hint};
 use super::{hairline_across, label, wrapped_label};
 use crate::app::{App, Message};
-use crate::geometry::ROW_HEIGHT;
 use crate::ports_view::{
     CheckForm, PortsPane, PortsState, addresses_text, interface_state_text, mac_text, mtu_text, outcome_text,
     owner_hint, owner_text, protocol_text, socket_state_text, succeeded,
 };
 use crate::theme::Palette;
+use porthmos_ui::table::{column_header, table_row};
 
 const PICKER_WIDTH: f32 = 220.0;
 const HOST_WIDTH: f32 = 280.0;
@@ -76,13 +76,8 @@ fn wide_cell<'a>(text: String, color: Color) -> Element<'a, Message> {
     container(label(text, color)).width(Length::Fill).clip(true).into()
 }
 
-fn table_row<'a>(line: iced::widget::Row<'a, Message>) -> Element<'a, Message> {
-    container(line.spacing(SM).align_y(Alignment::Center))
-        .padding([0.0, SM])
-        .width(Length::Fill)
-        .height(ROW_HEIGHT)
-        .align_y(alignment::Vertical::Center)
-        .into()
+fn cells(line: iced::widget::Row<'_, Message>) -> iced::widget::Row<'_, Message> {
+    line.spacing(SM).align_y(Alignment::Center)
 }
 
 pub fn owner_tooltip(uid: u32, socket: &Socket) -> Option<String> {
@@ -109,7 +104,7 @@ fn socket_head<'a>(connections: bool, palette: &Palette) -> Element<'a, Message>
     if connections {
         line = line.push(cell(tr("Remote address"), ADDRESS_WIDTH, dim)).push(cell(tr("State"), STATE_WIDTH, dim));
     }
-    table_row(line.push(wide_cell(tr("Process"), dim)))
+    column_header(cells(line.push(wide_cell(tr("Process"), dim))), palette)
 }
 
 fn socket_row<'a>(
@@ -127,12 +122,12 @@ fn socket_row<'a>(
             color,
         ));
     }
-    table_row(line.push(owner_cell(uid, socket, color, palette)))
+    table_row(cells(line.push(owner_cell(uid, socket, color, palette))), false, palette).into()
 }
 
 fn interface_head<'a>(palette: &Palette) -> Element<'a, Message> {
     let dim = palette.fg_dim;
-    table_row(row![
+    let titles = row![
         cell(tr("Name"), NAME_WIDTH, dim),
         cell(tr("State"), LINK_WIDTH, dim),
         wide_cell(tr("Addresses"), dim),
@@ -140,12 +135,13 @@ fn interface_head<'a>(palette: &Palette) -> Element<'a, Message> {
         cell(tr("MTU"), MTU_WIDTH, dim),
         cell(tr("Received"), TRAFFIC_WIDTH, dim),
         cell(tr("Sent"), TRAFFIC_WIDTH, dim),
-    ])
+    ];
+    column_header(cells(titles), palette)
 }
 
 fn interface_row<'a>(interface: &NetInterface, dimmed: bool, palette: &Palette) -> Element<'a, Message> {
     let color = row_color(dimmed, palette);
-    table_row(row![
+    let line = row![
         cell(fit(&interface.name, NAME_CELLS), NAME_WIDTH, color),
         cell(interface_state_text(interface.up), LINK_WIDTH, color),
         wide_cell(fit(&addresses_text(interface), ADDRESSES_CELLS), color),
@@ -153,7 +149,8 @@ fn interface_row<'a>(interface: &NetInterface, dimmed: bool, palette: &Palette) 
         cell(mtu_text(interface), MTU_WIDTH, color),
         cell(size_text(interface.rx_bytes), TRAFFIC_WIDTH, color),
         cell(size_text(interface.tx_bytes), TRAFFIC_WIDTH, color),
-    ])
+    ];
+    table_row(cells(line), false, palette).into()
 }
 
 fn nothing<'a>(palette: &Palette) -> Element<'a, Message> {
@@ -164,7 +161,7 @@ fn table<'a>(head: Element<'a, Message>, rows: Vec<Element<'a, Message>>, palett
     let body: Element<Message> =
         if rows.is_empty() { nothing(palette) } else { column(rows).width(Length::Fill).into() };
     column![
-        container(head).padding([0.0, MD]).width(Length::Fill),
+        head,
         scrollable(container(body).padding([0.0, MD]).width(Length::Fill))
             .style(super::scroll::style(palette))
             .width(Length::Fill)

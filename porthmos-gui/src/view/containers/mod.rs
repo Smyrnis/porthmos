@@ -1,5 +1,5 @@
 use iced::widget::{column, container, mouse_area, row, scrollable, text_input};
-use iced::{Alignment, Color, Element, Length, alignment};
+use iced::{Alignment, Color, Element, Length};
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
@@ -12,14 +12,14 @@ use super::button::{Look, hinted, hinted_if, text_button};
 use super::services::{picker, shows_session_picker};
 use super::spacing::{MD, SM};
 use super::text_fit::{fit, full_text_hint};
-use super::{bold_label, filled, hairline_across, hairline_down, label, wrapped_label};
+use super::{bold_label, hairline_across, hairline_down, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::containers_view::{
     ContainersState, IMAGE_CELLS, NAME_CELLS, action_blocked, detail_lines, detail_placeholder, logs_blocked,
     row_cells, row_color, shell_blocked, shown_containers, stat_cells, stat_lines, stat_of,
 };
-use crate::geometry::ROW_HEIGHT;
 use crate::theme::Palette;
+use porthmos_ui::table::{column_header, table_row};
 
 const STATE_WIDTH: f32 = 96.0;
 const CPU_WIDTH: f32 = 64.0;
@@ -91,7 +91,7 @@ fn cell<'a>(text: String, width: impl Into<Length>, color: Color) -> Element<'a,
 
 fn head<'a>(palette: &Palette) -> Element<'a, Message> {
     let dim = palette.fg_dim;
-    container(
+    column_header(
         row![
             cell(tr("Name"), WIDE, dim),
             cell(tr("Image"), WIDE, dim),
@@ -102,10 +102,8 @@ fn head<'a>(palette: &Palette) -> Element<'a, Message> {
             cell(tr("Ports"), WIDE, dim),
         ]
         .spacing(SM),
+        palette,
     )
-    .padding([0.0, MD + SM])
-    .width(Length::Fill)
-    .into()
 }
 
 fn container_row<'a>(
@@ -114,7 +112,6 @@ fn container_row<'a>(
     let dimmed = state_of.failing();
     let [cpu, memory] = stat_cells(state_of, entry);
     let color = row_color(entry, selected, dimmed, palette);
-    let background = if selected { palette.row_focus } else { palette.bg };
     let [name, image, state, status, ports] = row_cells(entry);
     let top = iced::widget::tooltip::Position::Top;
     let line = row![
@@ -128,16 +125,7 @@ fn container_row<'a>(
     ]
     .spacing(SM)
     .align_y(Alignment::Center);
-    mouse_area(
-        container(line)
-            .padding([0.0, SM])
-            .width(Length::Fill)
-            .height(ROW_HEIGHT)
-            .align_y(alignment::Vertical::Center)
-            .style(filled(background)),
-    )
-    .on_press(Message::ContainerSelected(entry.id.clone()))
-    .into()
+    mouse_area(table_row(line, selected, palette)).on_press(Message::ContainerSelected(entry.id.clone())).into()
 }
 
 fn table<'a>(state: &ContainersState, snapshot: &ContainersSnapshot, palette: &Palette) -> Element<'a, Message> {

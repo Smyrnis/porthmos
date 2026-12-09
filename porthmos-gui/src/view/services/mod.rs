@@ -1,5 +1,5 @@
 use iced::widget::{column, container, mouse_area, pick_list, row, scrollable, text, text_input};
-use iced::{Alignment, Color, Element, Length, alignment};
+use iced::{Alignment, Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
@@ -10,13 +10,13 @@ use porthmos_ui::{MONO, SANS};
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM, TIGHT};
 use super::text_fit::{fit, full_text_hint};
-use super::{bold_label, filled, hairline_across, label};
+use super::{bold_label, hairline_across, label};
 use crate::app::{App, Message};
-use crate::geometry::ROW_HEIGHT;
 use crate::services_view::{
     ALL_VERBS, ServicesState, active_text, boot_text, row_color, shown_units, status_blocked, verb_blocked,
 };
 use crate::theme::Palette;
+use porthmos_ui::table::{column_header, table_row};
 
 const PICKER_WIDTH: f32 = 220.0;
 const NAME_WIDTH: f32 = 280.0;
@@ -43,7 +43,7 @@ fn wide_cell<'a>(text: String, color: Color) -> Element<'a, Message> {
 
 fn head<'a>(palette: &Palette) -> Element<'a, Message> {
     let dim = palette.fg_dim;
-    container(
+    column_header(
         row![
             cell(tr("Name"), NAME_WIDTH, dim),
             cell(tr("Active"), STATE_WIDTH, dim),
@@ -51,10 +51,8 @@ fn head<'a>(palette: &Palette) -> Element<'a, Message> {
             wide_cell(tr("Description"), dim),
         ]
         .spacing(SM),
+        palette,
     )
-    .padding([0.0, MD + SM])
-    .width(Length::Fill)
-    .into()
 }
 
 pub fn name_tooltip(name: &str) -> Option<String> {
@@ -68,7 +66,6 @@ fn name_cell<'a>(name: &str, color: Color, palette: &Palette) -> Element<'a, Mes
 
 fn unit_row<'a>(unit: &Unit, selected: bool, dimmed: bool, palette: &Palette) -> Element<'a, Message> {
     let color = row_color(unit, selected, dimmed, palette);
-    let background = if selected { palette.row_focus } else { palette.bg };
     let line = row![
         name_cell(&unit.name, color, palette),
         cell(active_text(unit.active), STATE_WIDTH, color),
@@ -77,16 +74,7 @@ fn unit_row<'a>(unit: &Unit, selected: bool, dimmed: bool, palette: &Palette) ->
     ]
     .spacing(SM)
     .align_y(Alignment::Center);
-    mouse_area(
-        container(line)
-            .padding([0.0, SM])
-            .width(Length::Fill)
-            .height(ROW_HEIGHT)
-            .align_y(alignment::Vertical::Center)
-            .style(filled(background)),
-    )
-    .on_press(Message::ServiceSelected(unit.name.clone()))
-    .into()
+    mouse_area(table_row(line, selected, palette)).on_press(Message::ServiceSelected(unit.name.clone())).into()
 }
 
 fn nothing<'a>(palette: &Palette) -> Element<'a, Message> {

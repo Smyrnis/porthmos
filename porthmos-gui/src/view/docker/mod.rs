@@ -1,5 +1,5 @@
 use iced::widget::{column, container, mouse_area, row, scrollable};
-use iced::{Alignment, Color, Element, Length, alignment};
+use iced::{Alignment, Color, Element, Length};
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
@@ -9,11 +9,11 @@ use porthmos_ui::MONO;
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM};
 use super::text_fit::{fit, full_text_hint};
-use super::{bold_label, filled, hairline_across, hairline_down, label, wrapped_label};
+use super::{bold_label, hairline_across, hairline_down, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::docker_view::{DockerPane, cells, detail_lines, headings, question, verb_text, verbs};
-use crate::geometry::ROW_HEIGHT;
 use crate::theme::Palette;
+use porthmos_ui::table::{column_header, table_row};
 
 const TABLE_SHARE: Length = Length::FillPortion(3);
 const DETAIL_SHARE: Length = Length::FillPortion(2);
@@ -91,17 +91,9 @@ fn resource_row<'a>(
     kind: ResourceKind, resource: &Resource, selected: bool, palette: &Palette,
 ) -> Element<'a, Message> {
     let color = if selected { palette.fg_focus } else { palette.fg };
-    let background = if selected { palette.row_focus } else { palette.bg };
-    mouse_area(
-        container(line(cells(kind, resource), color, true, palette))
-            .padding([0.0, SM])
-            .width(Length::Fill)
-            .height(ROW_HEIGHT)
-            .align_y(alignment::Vertical::Center)
-            .style(filled(background)),
-    )
-    .on_press(Message::DockerSelected(resource.reference.clone()))
-    .into()
+    mouse_area(table_row(line(cells(kind, resource), color, true, palette), selected, palette))
+        .on_press(Message::DockerSelected(resource.reference.clone()))
+        .into()
 }
 
 fn table<'a>(pane: &DockerPane, list: &ResourceList, filter: &str, palette: &Palette) -> Element<'a, Message> {
@@ -117,7 +109,7 @@ fn table<'a>(pane: &DockerPane, list: &ResourceList, filter: &str, palette: &Pal
         .into()
     };
     column![
-        container(line(headings(list.kind), palette.fg_dim, false, palette)).padding([0.0, MD + SM]),
+        column_header(line(headings(list.kind), palette.fg_dim, false, palette), palette),
         scrollable(container(body).padding([0.0, MD]).width(Length::Fill))
             .style(super::scroll::style(palette))
             .width(Length::Fill)

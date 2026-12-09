@@ -73,7 +73,7 @@ fn status_colours_use_palette_roles() {
 
 #[test]
 fn status_text_names_the_state_in_words() {
-    assert_eq!(status_text(&TunnelStatus::Stopped), "");
+    assert_eq!(status_text(&TunnelStatus::Stopped), "stopped");
     assert_eq!(status_text(&TunnelStatus::Offline), "offline");
     assert_eq!(status_text(&TunnelStatus::Lost), "connection lost");
     assert_eq!(status_text(&TunnelStatus::Failed(Message::new("port in use"))), "port in use");
@@ -94,4 +94,12 @@ fn traffic_text_shows_rates_and_totals() {
         text.contains("1.5 KB/s") && text.contains("0 B/s") && text.contains("2.0 KB") && text.contains("10 B"),
         "{text}"
     );
+}
+
+#[test]
+fn a_narrow_page_drops_the_traffic_column_and_a_direct_tunnel_names_only_its_connection() {
+    assert!(shows_traffic(1400.0));
+    assert!(!shows_traffic(900.0));
+    assert_eq!(connection_text("web", &[]), "web");
+    assert!(connection_text("web", &["bastion".to_string()]).contains("bastion"));
 }
