@@ -1842,3 +1842,16 @@ async fn a_full_context_shortens_the_oldest_results_and_the_run_goes_on() {
     assert_eq!(results[2], big);
     assert_no_orphan_tool_use(&messages);
 }
+
+#[tokio::test]
+async fn the_chat_context_is_added_to_the_system_prompt() {
+    let provider = provider(vec![answer("ok")]);
+    let host = FakeToolHost::new(Vec::new());
+    let config = AgentConfig { context: "This chat is about the connection \"web-1\".".into(), ..config() };
+    let agent = Agent::new(Arc::new(provider.clone()), Arc::new(host), Arc::new(AutoRelease), config);
+
+    run(&agent, "hi").await;
+
+    let system = &provider.requests()[0].system;
+    assert!(system.starts_with(SYSTEM_PROMPT) && system.ends_with("connection \"web-1\"."), "{system}");
+}

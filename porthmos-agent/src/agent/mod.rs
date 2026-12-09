@@ -283,7 +283,11 @@ impl Shared {
     fn request(&self) -> TurnRequest {
         TurnRequest {
             model: self.config.model.clone(),
-            system: SYSTEM_PROMPT.into(),
+            system: if self.config.context.is_empty() {
+                SYSTEM_PROMPT.into()
+            } else {
+                format!("{SYSTEM_PROMPT}\n\n{}", self.config.context)
+            },
             messages: self.messages_snapshot(),
             tools: self.tools.tools(),
             max_output_tokens: self.config.max_output_tokens,

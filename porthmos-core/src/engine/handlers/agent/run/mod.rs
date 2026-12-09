@@ -178,6 +178,18 @@ impl Drop for Idle {
     }
 }
 
+// What the model cannot know on its own: which server this chat is about and what day it is.
+fn chat_context(plan: &Plan, now: chrono::DateTime<chrono::Utc>) -> String {
+    let name: String = plan.connection.chars().filter(|character| !character.is_control()).take(80).collect();
+    let environment = match plan.tier {
+        Some(Tier::Dev) => " It is a development server.",
+        Some(Tier::Staging) => " It is a staging server.",
+        Some(Tier::Prod) => " It is a production server: be careful, and prefer reading over changing.",
+        None => "",
+    };
+    format!("This chat is about the connection \"{name}\".{environment} Today is {} (UTC).", now.format("%Y-%m-%d"))
+}
+
 fn environment_of(tier: Option<Tier>) -> &'static str {
     match tier {
         Some(Tier::Dev) => "dev",
@@ -446,7 +458,7 @@ impl Engine {
             Some(Ok(prepared)) => prepared,
         };
         let config = match self.admit(&plan, &prepared) {
-            Ok(config) => config,
+            Ok(config) => AgentConfig { context: chat_context(&plan, self.now()), ..config },
             Err(refused) => return self.refuse_agent(agent, refused),
         };
         if let Some(Err(error)) = &prepared.model {

@@ -3,6 +3,8 @@ use std::time::Duration;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentConfig {
     pub model: String,
+    /// Facts about this chat (which server, today's date), added to the system prompt.
+    pub context: String,
     pub max_turns: u32,
     pub context_limit: u64,
     pub output_budget: u64,
@@ -16,6 +18,7 @@ impl Default for AgentConfig {
     fn default() -> Self {
         Self {
             model: String::new(),
+            context: String::new(),
             max_turns: 20,
             context_limit: 150_000,
             output_budget: 50_000,
