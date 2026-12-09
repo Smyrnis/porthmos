@@ -21,6 +21,7 @@ pub enum Edit {
     SetAccent(Option<crate::theme::Rgb>),
     SetTextSize(u8),
     SetRowDensity(&'static str),
+    SetGuiText { key: &'static str, value: Option<String> },
     ResetKey { action: String },
     SetEditor(Option<String>),
     SetTerminal(Option<String>),
@@ -170,6 +171,11 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
         Edit::SetAccent(None) => remove_in(&mut document, &["gui", "theme"], "accent")?,
         Edit::SetTextSize(size) => set_in(&mut document, &["gui"], "text_size", Value::from(i64::from(*size)))?,
         Edit::SetRowDensity(name) => set_in(&mut document, &["gui"], "row_density", Value::from(*name))?,
+        // A free-text [gui] value; blank removes the key.
+        Edit::SetGuiText { key, value } => match value.as_deref().map(str::trim).filter(|text| !text.is_empty()) {
+            Some(text) => set_in(&mut document, &["gui"], key, Value::from(text))?,
+            None => remove_in(&mut document, &["gui"], key)?,
+        },
         Edit::SetEditor(editor) => match editor.as_deref().map(str::trim).filter(|editor| !editor.is_empty()) {
             Some(editor) => set_in(&mut document, &["edit"], "editor", Value::from(editor))?,
             None => remove_in(&mut document, &["edit"], "editor")?,

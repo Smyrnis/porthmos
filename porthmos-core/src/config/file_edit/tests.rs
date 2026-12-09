@@ -615,3 +615,16 @@ fn never_send_paths_round_trip_and_leave_other_settings() {
     let cleared = apply(&after, &Edit::SetRedaction(Default::default())).unwrap();
     assert!(!cleared.contains("never_send") && cleared.contains("show_hidden"), "{cleared}");
 }
+
+#[test]
+fn a_gui_text_is_written_trimmed_and_blank_removes_it() {
+    let text = |value: &str| Edit::SetGuiText { key: "date_format", value: Some(value.to_string()) };
+
+    let written = apply("", &text("  relative ")).unwrap();
+    assert_eq!(written, "[gui]\ndate_format = \"relative\"\n");
+
+    assert_eq!(apply(&written, &text("  ")).unwrap(), "");
+    let kept =
+        apply("[gui]\ntext_size = 14\ndate_format = \"iso\"\n", &Edit::SetGuiText { key: "date_format", value: None });
+    assert_eq!(kept.unwrap(), "[gui]\ntext_size = 14\n");
+}
