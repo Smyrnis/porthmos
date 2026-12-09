@@ -173,6 +173,7 @@ pub enum Message {
     AgentComposerEscaped,
     AgentScrolled { at_end: bool },
     AgentSendPressed,
+    AgentContinuePressed,
     AgentStopPressed,
     AgentNewChatPressed,
     AuditRefreshPressed,
@@ -2063,6 +2064,7 @@ impl App {
             | Message::AgentComposerEscaped
             | Message::AgentScrolled { .. }
             | Message::AgentSendPressed
+            | Message::AgentContinuePressed
             | Message::AgentStopPressed
             | Message::AgentNewChatPressed
             | Message::AgentSavedPressed

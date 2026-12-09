@@ -2095,6 +2095,8 @@ label:
   Your_messages_and_tool_results_are_redacted_then_sent_to_the_provider_you_choose_: "Στα μηνύματά σας και στα αποτελέσματα των εργαλείων αποκρύπτονται τα μυστικά και μετά αποστέλλονται στον πάροχο που επιλέγετε."
   Show_or_hide_the_agent: "Εμφάνιση ή απόκρυψη του βοηθού"
   Agent: "Βοηθός"
+  Continue: "Συνέχεια"
+  Please_continue_: "Συνέχισε, παρακαλώ."
   Allow_reads_in_this_chat: "Να επιτρέπονται οι αναγνώσεις σε αυτή τη συνομιλία"
   Allow_this_command_in_this_chat: "Να επιτρέπεται αυτή η εντολή σε αυτή τη συνομιλία"
   Decline: "Απόρριψη"

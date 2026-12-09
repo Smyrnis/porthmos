@@ -469,3 +469,31 @@ fn changing_the_provider_removes_the_settings_error_it_made_stale() {
 
     assert_eq!(notices(&state, "web"), ["busy"]);
 }
+
+fn can_continue(state: &Conversations, name: &str) -> bool {
+    entries(state, name).iter().any(|entry| matches!(entry, Entry::Notice(notice) if notice.can_continue))
+}
+
+#[test]
+fn a_run_cut_short_offers_to_continue_until_the_next_message_and_an_answered_run_does_not() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.apply(agent, finished(FinishReason::AnswerCutOff));
+    assert!(can_continue(&state, "web"));
+
+    sent(&mut state, "web");
+    assert!(!can_continue(&state, "web"), "a new message takes the offer back");
+
+    state.apply(agent, finished(FinishReason::ContextFull));
+    assert!(!can_continue(&state, "web"), "a full context is not cured by carrying on");
+    state.apply(agent, finished(FinishReason::Answered));
+    assert!(!can_continue(&state, "web"));
+}
+
+#[test]
+fn a_failed_run_offers_to_continue() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.failed(agent, "network error".to_string());
+    assert!(can_continue(&state, "web"));
+}

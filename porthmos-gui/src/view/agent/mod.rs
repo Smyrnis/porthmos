@@ -544,6 +544,9 @@ fn notice_line<'a>(palette: &Palette, notice: &Notice) -> Element<'a, Message> {
     if notice.open_settings {
         shown = shown.push(text_button(&tr("Open Settings"), Some(Message::AgentOpenSettings), Look::Primary, palette));
     }
+    if notice.can_continue {
+        shown = shown.push(text_button(&tr("Continue"), Some(Message::AgentContinuePressed), Look::Normal, palette));
+    }
     shown.into()
 }
 

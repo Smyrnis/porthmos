@@ -11,6 +11,8 @@ use porthmos_core::{
     default_agent_model, i18n, mode_ceiling, stricter,
 };
 
+use porthmos_core::i18n::label as tr;
+
 use super::{App, Message};
 use crate::agent::{Conversations, Entry};
 use crate::modal::Modal;
@@ -343,9 +345,16 @@ impl App {
                     return self.press_key(press);
                 }
             }
-            Message::AgentComposerEscaped => self.agent.escaped = true,
+            Message::AgentComposerEscaped => {
+                self.agent.escaped = true;
+                return self.update(Message::AgentStopPressed);
+            }
             Message::AgentScrolled { at_end: true } => return Self::agent_stream_end(),
-            Message::AgentSendPressed => self.send_to_agent(),
+            Message::AgentSendPressed => {
+                let draft = self.agent_name().and_then(|name| self.agent.drafts.get(name)).map(|draft| draft.text());
+                self.send_to_agent(draft.unwrap_or_default().trim().to_string());
+            }
+            Message::AgentContinuePressed => self.send_to_agent(tr("Please continue.")),
             Message::AgentStopPressed => {
                 let running = self
                     .agent_name()
@@ -441,21 +450,20 @@ impl App {
         }
     }
 
-    fn send_to_agent(&mut self) {
+    fn send_to_agent(&mut self, text: String) {
         if !self.agent_readiness().can_send() {
             return;
         }
         let Some((session, name)) = self.sessions.active().map(|session| (session.id, session.name.clone())) else {
             return;
         };
-        let Some(text) = self.agent.drafts.get(&name).map(|draft| draft.text().trim().to_string()) else {
-            return;
-        };
         let mode = self.agent_mode();
         let Some(agent) = self.agent.conversations.send(&name, session, &text) else {
             return;
         };
-        self.agent.drafts.remove(&name);
+        if self.agent.drafts.get(&name).is_some_and(|draft| draft.text().trim() == text) {
+            self.agent.drafts.remove(&name);
+        }
         self.agent.shown = None;
         self.agent.saved = None;
         self.core.send(Command::AgentSend { agent, session, text, mode });

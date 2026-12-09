@@ -109,6 +109,7 @@ pub struct Notice {
     pub text: String,
     pub is_error: bool,
     pub open_settings: bool,
+    pub can_continue: bool,
 }
 
 fn restored(step: SavedStep) -> Entry {
@@ -165,7 +166,14 @@ impl Conversation {
     }
 
     fn notice(&mut self, text: String, is_error: bool, open_settings: bool) {
-        self.entries.push(Entry::Notice(Notice { text, is_error, open_settings }));
+        self.entries.push(Entry::Notice(Notice { text, is_error, open_settings, can_continue: false }));
+    }
+
+    // Offers a button to carry on after a run that ended before the answer was whole.
+    fn continuable(&mut self) {
+        if let Some(Entry::Notice(notice)) = self.entries.last_mut() {
+            notice.can_continue = true;
+        }
     }
 
     fn row(&mut self, id: &str) -> Option<&mut ToolRow> {
@@ -255,6 +263,15 @@ impl Conversation {
                 self.stop();
                 if let Some(key) = finish_key(reason) {
                     self.notice(i18n::text(key), false, false);
+                    if matches!(
+                        reason,
+                        FinishReason::AnswerCutOff
+                            | FinishReason::TurnLimit
+                            | FinishReason::OutputBudget
+                            | FinishReason::TimedOut
+                    ) {
+                        self.continuable();
+                    }
                 }
             }
             AgentEvent::Failed(_) => self.stop(),
@@ -269,6 +286,13 @@ impl Conversations {
             return None;
         }
         let fresh = self.last_agent + 1;
+        if let Some(conversation) = self.by_name.get_mut(name) {
+            for entry in &mut conversation.entries {
+                if let Entry::Notice(notice) = entry {
+                    notice.can_continue = false;
+                }
+            }
+        }
         let conversation = self.by_name.entry(name.to_string()).or_insert_with(|| Conversation {
             entries: Vec::new(),
             running: false,
@@ -323,6 +347,7 @@ impl Conversations {
         if let Some((_, conversation)) = self.running(agent) {
             conversation.stop();
             conversation.notice(message, true, false);
+            conversation.continuable();
         }
     }
 
@@ -461,8 +486,12 @@ impl Conversations {
     pub fn context_dropped(&mut self, agent: AgentId) {
         if let Some((_, conversation)) = self.running(agent) {
             let sent = conversation.entries.iter().rposition(|entry| matches!(entry, Entry::User(_)));
-            let notice =
-                Notice { text: i18n::text("gui.agent.context_dropped"), is_error: false, open_settings: false };
+            let notice = Notice {
+                text: i18n::text("gui.agent.context_dropped"),
+                is_error: false,
+                open_settings: false,
+                can_continue: false,
+            };
             conversation.entries.insert(sent.unwrap_or(conversation.entries.len()), Entry::Notice(notice));
         }
     }
