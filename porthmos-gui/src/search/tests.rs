@@ -1,6 +1,6 @@
 use porthmos_core::{Entry, Location, VfsPath};
 
-use super::{PreviewSync, SearchPreview, SearchState, SearchStatus, result_parent};
+use super::{PreviewSync, SearchPreview, SearchState, SearchStatus, match_range, result_parent};
 
 fn root() -> VfsPath {
     VfsPath::new("/data")
@@ -360,4 +360,19 @@ fn status_lines_come_from_the_translations() {
     assert_eq!(state.status_text(), i18n::text("gui.search.searching"));
     state.found(hit("/data/a.txt"));
     assert_eq!(state.status_text(), i18n::plural("gui.search.searching_found", 1));
+}
+
+#[test]
+fn the_match_is_the_first_case_insensitive_literal_hit() {
+    assert_eq!(match_range("Report-final.TXT", "FINAL"), Some(7..12));
+    assert_eq!(match_range("ab ab", "ab"), Some(0..2));
+    assert_eq!(match_range("naïve.txt", "ve"), Some(4..6));
+}
+
+#[test]
+fn wildcards_and_blank_patterns_highlight_nothing() {
+    assert_eq!(match_range("main.rs", "*.rs"), None);
+    assert_eq!(match_range("main.rs", "m?in"), None);
+    assert_eq!(match_range("main.rs", "  "), None);
+    assert_eq!(match_range("main.rs", "zzz"), None);
 }

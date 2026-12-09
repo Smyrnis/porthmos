@@ -1,8 +1,9 @@
-use iced::widget::{column, container, mouse_area, row, scrollable, space, svg, text_input};
-use iced::{Alignment, Element, Length, Size};
+use iced::widget::{column, container, mouse_area, rich_text, row, scrollable, space, span, svg, text_input};
+use iced::{Alignment, Element, Font, Length, Size};
 use porthmos_core::Entry;
 use porthmos_core::i18n::label as tr;
 use porthmos_ui::SANS;
+use porthmos_ui::text::BODY;
 
 use super::button::{Look, text_button};
 use super::spacing::{DIALOG_GAP, DIALOG_PADDING, SM};
@@ -10,7 +11,7 @@ use super::{filled, hairline_across, label, page_title};
 use crate::app::{App, Message};
 use crate::geometry::ROW_HEIGHT;
 use crate::icons;
-use crate::search::{SearchState, SearchStatus};
+use crate::search::{SearchState, SearchStatus, match_range};
 use crate::theme::Palette;
 
 const SEARCH_CHROME: f32 = 207.0;
@@ -42,6 +43,17 @@ pub fn search_list_height(window: Size, enabled: bool) -> f32 {
     }
 }
 
+fn name_text<'a>(entry: &Entry, pattern: &str, color: iced::Color, palette: &Palette) -> Element<'a, Message> {
+    let name = &entry.name;
+    let Some(hit) = match_range(name, pattern) else { return label(name.clone(), color).into() };
+    let spans = [
+        span::<(), Font>(name[..hit.start].to_string()).color(color),
+        span(name[hit.clone()].to_string()).color(palette.accent).font(porthmos_ui::SANS_SEMIBOLD),
+        span(name[hit.end..].to_string()).color(color),
+    ];
+    rich_text::<(), Message, _, _>(spans).size(BODY).font(SANS).wrapping(iced::widget::text::Wrapping::None).into()
+}
+
 fn result_row<'a>(app: &App, state: &SearchState, index: usize, entry: &Entry, selected: bool) -> Element<'a, Message> {
     let palette = app.palette();
     let name_color = if selected { palette.fg_focus } else { palette.fg };
@@ -52,7 +64,7 @@ fn result_row<'a>(app: &App, state: &SearchState, index: usize, entry: &Entry, s
         space().width(Length::Fixed(6.0)),
         svg(icons::handle(icon, palette.light)).width(ICON_SIZE).height(ICON_SIZE),
         space().width(Length::Fixed(6.0)),
-        container(label(entry.name.clone(), name_color)).width(Length::FillPortion(2)).clip(true),
+        container(name_text(entry, state.pattern(), name_color, palette)).width(Length::FillPortion(2)).clip(true),
         container(label(state.shown_parent(entry), palette.fg_dim)).width(Length::FillPortion(3)).clip(true),
     ]
     .align_y(Alignment::Center);

@@ -50,6 +50,25 @@ pub struct SearchState {
     request_id: u64,
 }
 
+/// Byte range of the first case-insensitive literal match of `pattern` in `name`.
+/// shortcut: a pattern with `*` or `?` gets no highlight, upgrade by reusing the glob matcher's spans.
+pub fn match_range(name: &str, pattern: &str) -> Option<std::ops::Range<usize>> {
+    let pattern = pattern.trim();
+    if pattern.is_empty() || pattern.contains(['*', '?']) {
+        return None;
+    }
+    let wanted: Vec<char> = pattern.to_lowercase().chars().collect();
+    let chars: Vec<(usize, char)> = name.char_indices().collect();
+    let lower = |c: char| c.to_lowercase().next().unwrap_or(c);
+    (0..chars.len()).find_map(|start| {
+        let window = chars.get(start..start + wanted.len())?;
+        window.iter().zip(&wanted).all(|((_, c), w)| lower(*c) == *w).then(|| {
+            let end = chars.get(start + wanted.len()).map_or(name.len(), |(at, _)| *at);
+            chars[start].0..end
+        })
+    })
+}
+
 pub fn result_parent(entry: &Entry) -> VfsPath {
     entry.path.parent().unwrap_or_else(|| entry.path.clone())
 }
