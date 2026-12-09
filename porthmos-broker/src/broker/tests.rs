@@ -1152,10 +1152,10 @@ async fn a_remembered_answer_cannot_pass_a_call_that_may_not_be_remembered() {
 #[tokio::test]
 async fn only_an_ordinary_command_in_auto_is_rememberable() {
     let cases = [
-        ("ls", Some(Mode::Auto), None, true),
-        ("ls", Some(Mode::Auto), Some(Tier::Staging), true),
-        ("ls", Some(Mode::Auto), Some(Tier::Prod), false),
-        ("ls", Some(Mode::Ask), None, false),
+        ("make", Some(Mode::Auto), None, true),
+        ("make", Some(Mode::Auto), Some(Tier::Staging), true),
+        ("make", Some(Mode::Auto), Some(Tier::Prod), false),
+        ("make", Some(Mode::Ask), None, false),
         ("reboot", Some(Mode::Auto), None, false),
     ];
     for (command, mode, tier, rememberable) in cases {
@@ -1489,4 +1489,20 @@ async fn an_elevated_command_asks_even_in_allow_mode_and_a_plain_one_does_not() 
     plain.run("uptime", Some(Mode::Allow), None).await.unwrap();
 
     assert!(plain.asked().is_empty());
+}
+
+#[tokio::test]
+async fn a_read_only_command_runs_without_a_card_in_auto_but_still_asks_in_ask_mode_and_on_production() {
+    let quiet = commands(Script::Answer(false), None);
+    quiet.runner.push(Ok(stdout(b"ok")));
+    quiet.run("df -h /", Some(Mode::Auto), None).await.unwrap();
+    assert!(quiet.asked().is_empty());
+    assert_eq!(quiet.dispatched(), [ApprovedBy::Rule]);
+
+    for (mode, tier) in [(Mode::Ask, None), (Mode::Auto, Some(Tier::Prod))] {
+        let asked = commands(Script::Answer(false), None);
+        let outcome = asked.run("df -h /", Some(mode), tier).await;
+        assert!(matches!(outcome, Err(BrokerError::Declined)), "{mode:?} {tier:?}");
+        assert_eq!(asked.asked().len(), 1);
+    }
 }

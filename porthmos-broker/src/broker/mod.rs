@@ -15,7 +15,7 @@ use tokio::time::{Instant, timeout};
 
 use crate::arguments::ArgumentError;
 use crate::caution::Caution;
-use crate::caution::rules::{CommandRules, Ruling};
+use crate::caution::rules::{CommandRules, Ruling, is_read_only};
 use crate::desk::Desk;
 use crate::policy::{Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
 use crate::registry::{Registry, ToolInfo};
@@ -442,7 +442,7 @@ impl Broker {
         if caution.is_some() || elevated {
             decision = Decision::NeedsConsent;
         }
-        let by_rule = ruling == Ruling::Allowed
+        let by_rule = (ruling == Ruling::Allowed || executes && is_read_only(&command))
             && caution.is_none()
             && call.mode == Some(Mode::Auto)
             && call.tier != Some(Tier::Prod);

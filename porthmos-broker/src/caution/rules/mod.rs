@@ -1,7 +1,10 @@
+mod read_only;
+
 use super::lex::{self, Segment, Word};
 use super::{
     KEYWORDS, MAX_COMMAND_BYTES, MAX_SEGMENT_WORDS, PREFIXES, SHELLS, base_name, command_position, is_assignment,
 };
+pub use read_only::is_read_only;
 
 const HARMLESS_TARGET: &str = "/dev/null";
 const MAX_NESTED_SHELLS: usize = 4;
