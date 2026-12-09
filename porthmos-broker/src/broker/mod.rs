@@ -24,7 +24,7 @@ use crate::tool::{FollowUp, Tool, ToolContext, ToolError, ToolOutput};
 
 mod summary;
 
-use summary::{environment, label, safe_error, summary};
+use summary::{environment, label, readable, safe_error, summary};
 
 pub const CALLS_PER_CONNECTION: usize = 4;
 const ERROR_OUTPUT_BYTES: usize = 8 * 1024;
@@ -295,6 +295,11 @@ fn shape(text: String, output: &ToolOutput, cap_bytes: Option<usize>) -> (String
     (text, output.truncated || lines_cut || cut)
 }
 
+// A one-line command is shown exactly. The longer scripts that some read tools generate are described in words.
+fn is_short_command(command: &str) -> bool {
+    command.len() <= 200 && !command.contains('\n')
+}
+
 fn tool_error(error: ToolError) -> BrokerError {
     match error {
         ToolError::Withheld => BrokerError::Withheld,
@@ -466,7 +471,11 @@ impl Broker {
                 connection: call.connection.to_string(),
                 tier: call.tier.unwrap_or(Tier::Prod),
                 arguments: redact_text(&call.arguments.to_string()).text,
-                command,
+                command: if executes || is_short_command(&command) {
+                    command
+                } else {
+                    readable(call.tool, &call.arguments)
+                },
                 caution,
                 rememberable,
             };

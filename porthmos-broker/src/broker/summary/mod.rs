@@ -47,6 +47,22 @@ pub(crate) fn summary(tool: &str, arguments: &Value, problem: Option<&ArgumentEr
     redact_text(&text).text.chars().filter(|character| !character.is_control()).take(MAX_SUMMARY_CHARS).collect()
 }
 
+/// What a read-only call does, in words, for the approval card: "read file /var/log/app.log". The generated
+/// shell script behind it is not meant to be read.
+pub(crate) fn readable(tool: &str, arguments: &Value) -> String {
+    let mut text = tool.replace('_', " ");
+    for (key, value) in arguments.as_object().into_iter().flat_map(|fields| fields.iter()) {
+        let shown = match value {
+            Value::String(value) => value.split_whitespace().collect::<Vec<_>>().join(" "),
+            Value::Number(number) => number.to_string(),
+            Value::Bool(flag) => flag.to_string(),
+            _ => continue,
+        };
+        text.push_str(&format!(" {} {shown}", key.replace('_', " ")));
+    }
+    redact_text(&text).text.chars().filter(|character| !character.is_control()).take(MAX_VALUE_CHARS).collect()
+}
+
 pub(crate) fn environment(tier: Option<Tier>) -> &'static str {
     match tier {
         Some(Tier::Dev) => "dev",

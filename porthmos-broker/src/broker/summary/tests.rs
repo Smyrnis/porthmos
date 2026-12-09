@@ -98,3 +98,13 @@ fn environment_names_follow_the_tier() {
     assert_eq!(environment(Some(Tier::Prod)), "prod");
     assert_eq!(environment(None), "");
 }
+
+#[test]
+fn a_read_call_is_described_in_words_without_secrets() {
+    let token = github_token();
+    let text =
+        readable("read_file", &json!({ "path": "/var/log/app.log", "max_bytes": 100, "x": format!("a {token}") }));
+    assert!(text.starts_with("read file max bytes 100 path /var/log/app.log"), "{text}");
+    assert!(!text.contains(&token));
+    assert_eq!(readable("get_server_info", &json!({})), "get server info");
+}

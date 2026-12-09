@@ -1506,3 +1506,10 @@ async fn a_read_only_command_runs_without_a_card_in_auto_but_still_asks_in_ask_m
         assert_eq!(asked.asked().len(), 1);
     }
 }
+
+#[test]
+fn only_a_short_one_line_command_is_shown_exactly_on_a_card() {
+    assert!(is_short_command("cat -- /var/log/app.log"));
+    assert!(!is_short_command("m() { printf x; }\nm"));
+    assert!(!is_short_command(&"x".repeat(201)));
+}
