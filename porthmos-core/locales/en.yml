@@ -2182,6 +2182,7 @@ label:
   Saved_: "Saved."
   That_shortcut_is_reserved_by_the_system_: "That shortcut is reserved by the system."
   Enter_a_whole_number_from_10_to_10000_: "Enter a whole number from 10 to 10000."
+  Enter_a_whole_number_from_9_to_32_: "Enter a whole number from 9 to 32."
   Enter_a_whole_number_from_1_to_64_: "Enter a whole number from 1 to 64."
   The_location_of_the_configuration_file_is_unknown_: "The location of the configuration file is unknown."
   Don_t_reopen: "Don't reopen"

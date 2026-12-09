@@ -2182,6 +2182,7 @@ label:
   Saved_: "Αποθηκεύτηκε."
   That_shortcut_is_reserved_by_the_system_: "Αυτή η συντόμευση είναι δεσμευμένη από το σύστημα."
   Enter_a_whole_number_from_10_to_10000_: "Εισάγετε έναν ακέραιο αριθμό από 10 έως 10000."
+  Enter_a_whole_number_from_9_to_32_: "Εισάγετε έναν ακέραιο αριθμό από 9 έως 32."
   Enter_a_whole_number_from_1_to_64_: "Εισάγετε έναν ακέραιο αριθμό από 1 έως 64."
   The_location_of_the_configuration_file_is_unknown_: "Η θέση του αρχείου ρυθμίσεων δεν είναι γνωστή."
   Don_t_reopen: "Να μην ανοίγουν ξανά"

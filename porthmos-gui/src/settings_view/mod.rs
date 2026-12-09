@@ -192,6 +192,7 @@ pub enum TypedField {
     Editor,
     CompareLimit,
     SearchDepth,
+    TextSize,
     SearchResults,
     Terminal,
     StartFolder,
@@ -216,6 +217,7 @@ pub struct SettingsState {
     pub editor_text: String,
     pub compare_limit_text: String,
     pub search_depth_text: String,
+    pub text_size_text: String,
     pub search_results_text: String,
     pub terminal_text: String,
     pub start_folder_text: String,
@@ -255,6 +257,7 @@ impl SettingsState {
             editor_text: settings.editor.clone().unwrap_or_default(),
             compare_limit_text: settings.compare_limit_mib.to_string(),
             search_depth_text: settings.search_max_depth.to_string(),
+            text_size_text: settings.text_size.to_string(),
             search_results_text: settings.search_max_results.to_string(),
             terminal_text: settings.terminal.clone().unwrap_or_default(),
             terminal_font_text: settings.terminal_font.clone().unwrap_or_default(),
@@ -315,7 +318,8 @@ pub enum ModelList {
     Failed(String),
 }
 
-pub const TEXT_SIZES: [u8; 4] = [12, 13, 14, 15];
+pub const MIN_TEXT_SIZE: u8 = 9;
+pub const MAX_TEXT_SIZE: u8 = 32;
 pub const DEFAULT_TEXT_SIZE: u8 = 13;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -517,15 +521,23 @@ pub fn date_format_from_frontend(frontend: &toml::Table) -> (DateFormat, Option<
     }
 }
 
+fn text_size_in_range(size: u8) -> bool {
+    (MIN_TEXT_SIZE..=MAX_TEXT_SIZE).contains(&size)
+}
+
+pub fn text_size_from_text(text: &str) -> Option<u8> {
+    text.trim().parse::<u8>().ok().filter(|size| text_size_in_range(*size))
+}
+
 pub fn interface_from_frontend(frontend: &toml::Table) -> (u8, RowDensity, Vec<String>) {
     let gui = frontend.get("gui").and_then(toml::Value::as_table);
     let mut warnings = Vec::new();
     let mut text_size = DEFAULT_TEXT_SIZE;
     let mut density = RowDensity::default();
     if let Some(value) = gui.and_then(|gui| gui.get("text_size")) {
-        match value.as_integer().and_then(|size| TEXT_SIZES.into_iter().find(|known| i64::from(*known) == size)) {
+        match value.as_integer().and_then(|size| u8::try_from(size).ok()).filter(|size| text_size_in_range(*size)) {
             Some(size) => text_size = size,
-            None => warnings.push("gui text_size must be 12, 13, 14 or 15; using 13".to_string()),
+            None => warnings.push("gui text_size must be a whole number from 9 to 32; using 13".to_string()),
         }
     }
     if let Some(value) = gui.and_then(|gui| gui.get("row_density")) {

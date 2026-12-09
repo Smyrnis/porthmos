@@ -2021,7 +2021,8 @@ mod look_and_density {
         harness.app.set_window_size(iced::Size::new(1300.0, 650.0));
         open(&mut harness);
 
-        harness.press(Message::SettingsTextSizeChosen(15));
+        harness.press(Message::SettingsTextSizeTyped("15".to_string()));
+        harness.press(Message::SettingsTextSizeApplied);
 
         assert!(config_text(&harness).contains("text_size = 15"));
         assert!((harness.app.scale_factor() - 15.0 / 13.0).abs() < 0.001);
@@ -2037,6 +2038,17 @@ mod look_and_density {
 
         assert!(config_text(&harness).contains("row_density = \"roomy\""));
         assert_eq!(harness.app.row_height(), RowDensity::Roomy.row_height());
+    }
+
+    #[test]
+    fn a_text_size_outside_the_range_is_refused_and_not_saved() {
+        let mut harness = Harness::new();
+        harness.press(Message::SettingsTextSizeTyped("80".to_string()));
+        harness.press(Message::SettingsTextSizeApplied);
+        assert_eq!(harness.app.gui_settings().text_size, 13);
+        assert!(crate::settings_view::text_size_from_text(" 18 ").is_some());
+        assert!(crate::settings_view::text_size_from_text("8").is_none());
+        assert!(crate::settings_view::text_size_from_text("abc").is_none());
     }
 
     #[test]

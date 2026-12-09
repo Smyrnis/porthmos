@@ -259,7 +259,8 @@ pub enum Message {
     SettingsResetAllPressed,
     SettingsImportPressed,
     SettingsAccentChosen(Option<porthmos_core::theme::Rgb>),
-    SettingsTextSizeChosen(u8),
+    SettingsTextSizeTyped(String),
+    SettingsTextSizeApplied,
     SettingsRowDensityChosen(crate::settings_view::RowDensity),
     SettingsDateFormatChosen(crate::settings_view::DateFormat),
     SettingsStartChosen(crate::settings_view::StartFolder),
@@ -1691,7 +1692,8 @@ impl App {
             | Message::SettingsResetAllPressed
             | Message::SettingsImportPressed
             | Message::SettingsAccentChosen(_)
-            | Message::SettingsTextSizeChosen(_)
+            | Message::SettingsTextSizeTyped(_)
+            | Message::SettingsTextSizeApplied
             | Message::SettingsRowDensityChosen(_)
             | Message::SettingsDateFormatChosen(_)
             | Message::SettingsStartChosen(_)

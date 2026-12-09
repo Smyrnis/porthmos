@@ -1,4 +1,4 @@
-use iced::widget::{button, checkbox, column, container, row, scrollable, space, text_input, tooltip};
+use iced::widget::{button, checkbox, column, container, pick_list, row, scrollable, space, text_input, tooltip};
 use iced::{Alignment, Element, Length};
 use porthmos_core::RefreshTab;
 use porthmos_core::i18n;
@@ -15,7 +15,7 @@ use crate::app::{App, Message};
 use crate::refresh;
 use crate::settings_view::{
     AgentPage, DateFormat, FontRole, LogsField, RowDensity, SettingsCategory, SettingsMessage, SettingsSection,
-    SettingsState, StartFolder, TEXT_SIZES, logs_bounds, setting_matches,
+    SettingsState, StartFolder, logs_bounds, setting_matches,
 };
 use crate::shortcuts::{Action, Platform, Shortcuts};
 use crate::theme::Palette;
@@ -26,7 +26,6 @@ pub use agent::warned_model_label;
 
 pub use agent::{ChatGptState, KeyState};
 
-const PAGE_WIDTH: f32 = 760.0;
 const TEXT_FIELD_WIDTH: f32 = 280.0;
 const SWATCH: f32 = 22.0;
 const SHORTCUT_ROW_MIN_WIDTH: f32 = 560.0;
@@ -120,9 +119,45 @@ fn restart_note() -> Option<String> {
     Some(tr("Takes effect the next time Porthmos starts."))
 }
 
-fn choices<'a, T: PartialEq>(
+// Two options sit side by side as buttons; more than that go into a drop down.
+const MAX_BUTTON_CHOICES: usize = 2;
+const TEXT_SIZE_FIELD_WIDTH: f32 = 72.0;
+const DROPDOWN_WIDTH: f32 = 200.0;
+
+#[derive(Clone)]
+struct Pick<T> {
+    value: T,
+    title: String,
+}
+
+impl<T> PartialEq for Pick<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.title == other.title
+    }
+}
+
+impl<T> std::fmt::Display for Pick<T> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.title)
+    }
+}
+
+fn choices<'a, T: PartialEq + Clone + 'a>(
     options: impl IntoIterator<Item = (T, String)>, current: &T, chosen: fn(T) -> Message, palette: &Palette,
 ) -> Element<'a, Message> {
+    let options: Vec<(T, String)> = options.into_iter().collect();
+    if options.len() > MAX_BUTTON_CHOICES {
+        let picks: Vec<Pick<T>> = options.into_iter().map(|(value, title)| Pick { value, title }).collect();
+        let selected = picks.iter().find(|pick| pick.value == *current).cloned();
+        return pick_list(picks, selected, move |pick: Pick<T>| chosen(pick.value))
+            .text_size(porthmos_ui::text::BODY)
+            .font(SANS)
+            .padding([XS, SM])
+            .style(crate::view::dropdown::style(palette))
+            .menu_style(crate::view::dropdown::menu_style(palette))
+            .width(Length::Fixed(DROPDOWN_WIDTH))
+            .into();
+    }
     let mut line = row![].spacing(XS);
     for (value, title) in options {
         let look = if value == *current { Look::Chosen } else { Look::Normal };
@@ -308,10 +343,12 @@ fn appearance_groups<'a>(app: &'a App) -> Vec<Group<'a>> {
     let palette = app.palette();
     let theme = choices(App::theme_choices(), &app.gui_settings().theme_base, Message::SettingsThemeChosen, palette);
     let accent_help = tr("Used for focus, selection and the main button. A colour set in theme.toml wins.");
-    let sizes = choices(
-        TEXT_SIZES.map(|size| (size, size.to_string())),
-        &app.gui_settings().text_size,
-        Message::SettingsTextSizeChosen,
+    let sizes = field(
+        "13",
+        app.settings_state().map_or("", |state| &state.text_size_text),
+        TEXT_SIZE_FIELD_WIDTH,
+        Message::SettingsTextSizeTyped,
+        Message::SettingsTextSizeApplied,
         palette,
     );
     let density = choices(
@@ -637,7 +674,7 @@ pub fn page(app: &App) -> Option<Element<'_, Message>> {
     };
     let title = if searching { tr("Settings") } else { state.category.title() };
     let room = iced::Padding { right: LG, ..iced::Padding::ZERO };
-    let list = scrollable(container(content).max_width(PAGE_WIDTH).padding(room))
+    let list = scrollable(container(content).width(Length::Fill).padding(room))
         .style(crate::view::scroll::style(palette))
         .id(App::settings_list_id())
         .width(Length::Fill)

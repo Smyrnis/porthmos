@@ -22,7 +22,7 @@ use crate::settings_view::{
     ChatGptSignIn, FontProblem, FontRole, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage,
     SettingsState, StartFolder, TypedField, compare_limit_from_text, editor_from_text, logs_initial_lines_from_text,
     logs_max_lines_from_text, logs_range_text, refresh_seconds_from_text, search_depth_from_text,
-    search_results_from_text, start_folder_from_text,
+    search_results_from_text, start_folder_from_text, text_size_from_text,
 };
 use crate::settings_view::{RuleList, check_font};
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
@@ -55,6 +55,9 @@ fn reserved_text() -> String {
 fn compare_limit_text() -> String {
     tr("Enter a whole number from 1 to 64.")
 }
+fn text_size_text() -> String {
+    tr("Enter a whole number from 9 to 32.")
+}
 fn search_depth_text() -> String {
     tr("Enter a whole number from 1 to 64.")
 }
@@ -84,6 +87,7 @@ fn typed_field(message: &Message) -> Option<TypedField> {
         Message::SettingsEditorTyped(_) => TypedField::Editor,
         Message::SettingsCompareLimitTyped(_) => TypedField::CompareLimit,
         Message::SettingsSearchDepthTyped(_) => TypedField::SearchDepth,
+        Message::SettingsTextSizeTyped(_) => TypedField::TextSize,
         Message::SettingsSearchResultsTyped(_) => TypedField::SearchResults,
         Message::SettingsTerminalTyped(_) => TypedField::Terminal,
         Message::SettingsStartTyped(_) => TypedField::StartFolder,
@@ -99,6 +103,7 @@ fn applied_field(message: &Message) -> Option<TypedField> {
         Message::SettingsEditorApplied => TypedField::Editor,
         Message::SettingsCompareLimitApplied => TypedField::CompareLimit,
         Message::SettingsSearchDepthApplied => TypedField::SearchDepth,
+        Message::SettingsTextSizeApplied => TypedField::TextSize,
         Message::SettingsSearchResultsApplied => TypedField::SearchResults,
         Message::SettingsTerminalApplied => TypedField::Terminal,
         Message::SettingsStartApplied => TypedField::StartFolder,
@@ -763,6 +768,7 @@ impl App {
             TypedField::Editor => Message::SettingsEditorApplied,
             TypedField::CompareLimit => Message::SettingsCompareLimitApplied,
             TypedField::SearchDepth => Message::SettingsSearchDepthApplied,
+            TypedField::TextSize => Message::SettingsTextSizeApplied,
             TypedField::SearchResults => Message::SettingsSearchResultsApplied,
             TypedField::Terminal => Message::SettingsTerminalApplied,
             TypedField::StartFolder => Message::SettingsStartApplied,
@@ -982,7 +988,20 @@ impl App {
             }
             Message::SettingsThemeChosen(base) => self.choose_theme(base),
             Message::SettingsAccentChosen(accent) => self.choose_accent(accent),
-            Message::SettingsTextSizeChosen(size) => self.choose_text_size(size),
+            Message::SettingsTextSizeTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.text_size_text = text;
+                }
+            }
+            Message::SettingsTextSizeApplied => {
+                let Some(state) = self.settings_state.as_ref() else {
+                    return Task::none();
+                };
+                match text_size_from_text(&state.text_size_text) {
+                    Some(size) => self.choose_text_size(size),
+                    None => self.show_settings_message(Some(SettingsMessage::Error(text_size_text()))),
+                }
+            }
             Message::SettingsRowDensityChosen(density) => {
                 if self.save_setting(Edit::SetRowDensity(density.name())) {
                     self.gui_settings.row_density = density;
