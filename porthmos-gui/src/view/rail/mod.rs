@@ -170,8 +170,9 @@ pub fn bar(app: &App) -> Element<'_, Message> {
     let divider = container(space()).width(Length::Fixed(DIVIDER_WIDTH)).height(Length::Fixed(HAIRLINE));
     let divider = divider.style(filled(palette.line_strong));
     let mut open = column![computer(app)].spacing(SM).align_x(Alignment::Center);
+    let hidden = app.workspace().shows_files() && app.shown_side() == Some(PanelSide::Local);
     for (index, tab) in app.sessions().names().into_iter().enumerate() {
-        open = open.push(connection(app, index, tab.name, tab.healthy, tab.active));
+        open = open.push(connection(app, index, tab.name, tab.healthy, tab.active && !hidden));
     }
     let add = icon_button(Icon::Add, ICON_SIZE, BUTTON_SIZE, false, Some(Message::ManagerToggled), palette);
     open = open.push(hinted(add, tr("Open a connection"), tooltip::Position::Right, palette));

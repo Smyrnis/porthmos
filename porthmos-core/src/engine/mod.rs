@@ -648,6 +648,7 @@ impl Engine {
             Command::ReniceProcess { session, pid, name, nice } => self.renice_process(session, pid, &name, nice),
             Command::RememberPanel { kind, settings } => self.remember_panel(kind, &settings),
             Command::RememberOpenGroups { groups } => self.remember_open_groups(groups),
+            Command::RememberTwoPanes { shown } => self.remember_two_panes(shown),
             Command::List { location, path } => self.list(location, path),
             Command::Reveal { location, path } => self.reveal(location, path),
             Command::Navigate { location, from, to } => self.navigate(location, &from, to),

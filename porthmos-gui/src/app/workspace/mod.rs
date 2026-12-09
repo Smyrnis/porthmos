@@ -53,7 +53,7 @@ impl App {
     }
 
     pub(in crate::app) fn keep_bottom_panel_on_screen(&mut self) {
-        if !self.workspace.shows_tabs() {
+        if !self.workspace.shows_bottom_panel() {
             self.set_workspace(Workspace::Files);
         }
     }

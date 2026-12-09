@@ -97,7 +97,8 @@ impl Harness {
         let core = core
             .with_panel_settings(PanelKind::Local, local)
             .with_panel_settings(PanelKind::Remote, remote)
-            .with_remembered_open_groups(open_groups);
+            .with_remembered_open_groups(open_groups)
+            .with_remembered_two_panes(true);
         let (_sender, receiver) = tokio::sync::mpsc::unbounded_channel();
         let start = VfsPath::new("/home/tester");
         let palette = palette_for(&ThemeSettings::default());

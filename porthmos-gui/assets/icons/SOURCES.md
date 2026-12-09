@@ -63,7 +63,11 @@ Drawn for Porthmos (MIT license, same as the project; each file carries that in 
 | main/remoteTerminal.svg | the same window with a globe badge, the button that opens a terminal on the connection |
 | main/symlink.svg | a file box with an arrow pointing out of it, the icon of a symbolic link |
 | main/computer.svg | a monitor on a stand, this computer in the icon strip |
-| main/bookmark.svg | a bookmark ribbon, the bookmarks button in the path bar |
+| main/bookmark.svg | a bookmark ribbon, the bookmarks button in the toolbar |
+| main/upload.svg | an arrow leaving a tray, upload |
+| main/sync.svg | two opposite arrows, compare and sync |
+| main/twoPanes.svg | a window split in two, the two panes toggle |
+| main/filter.svg | a funnel, filter this folder |
 
 From Lucide (https://lucide.dev, ISC License, see LICENSE-LUCIDE.txt), drawn with a #CED0D6 stroke; each file carries that in its header:
 

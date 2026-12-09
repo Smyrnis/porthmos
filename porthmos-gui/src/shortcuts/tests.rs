@@ -411,10 +411,11 @@ fn rank(action: Action) -> usize {
         Action::ShowFiles => 70,
         Action::ShowConnections => 71,
         Action::ShowActivity => 72,
-        Action::Palette => 73,
-        Action::Settings => 74,
-        Action::CheckForUpdates => 75,
-        Action::Quit => 76,
+        Action::TwoPanes => 73,
+        Action::Palette => 74,
+        Action::Settings => 75,
+        Action::CheckForUpdates => 76,
+        Action::Quit => 77,
     }
 }
 

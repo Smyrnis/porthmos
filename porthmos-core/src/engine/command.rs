@@ -198,6 +198,9 @@ pub enum Command {
         kind: PanelKind,
         settings: PanelSettings,
     },
+    RememberTwoPanes {
+        shown: bool,
+    },
     RememberOpenGroups {
         groups: Vec<String>,
     },

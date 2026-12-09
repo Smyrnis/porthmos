@@ -542,6 +542,7 @@ remember:
     local_folder: "του τοπικού φακέλου"
     panel_settings: "των ρυθμίσεων των πάνελ"
     open_groups: "των ανοιχτών ομάδων συνδέσεων"
+    two_panes: "το πλήθος των πλαισίων αρχείων"
     speed_limit: "του ορίου ταχύτητας"
 reconnect:
   gave_up: "%{name}: δεν ήταν δυνατή η επανασύνδεση — συνδεθείτε ξανά χειροκίνητα"
@@ -1184,6 +1185,9 @@ protocol:
     description: "aws, r2, minio, b2"
     limits_note: "χωρίς δικαιώματα ή συμβολικούς συνδέσμους · η μετονομασία είναι αντιγραφή + διαγραφή"
 gui:
+  panes:
+    check_destination: "Εμφανίζονται πλέον και τα δύο πλαίσια. Ελέγξτε τον προορισμό και μετακινήστε ξανά"
+    copying_to: "Αντιγραφή στο %{path}"
   audit:
     all_connections: "Όλες οι συνδέσεις"
     empty: "Δεν έχει καταγραφεί τίποτα ακόμη. Εδώ εμφανίζεται ό,τι κάνει ο πράκτορας σε έναν διακομιστή."
@@ -1973,6 +1977,12 @@ label:
   Show_connections: "Εμφάνιση συνδέσεων"
   This_computer: "Αυτός ο υπολογιστής"
   Open_a_connection: "Άνοιγμα σύνδεσης"
+  Close_the_connection: "Κλείσιμο της σύνδεσης"
+  Show_one_or_two_panes: "Εμφάνιση ενός ή δύο πλαισίων"
+  Next_connection: "Επόμενη σύνδεση"
+  Previous_connection: "Προηγούμενη σύνδεση"
+  Download: "Λήψη"
+  Sync: "Συγχρονισμός"
   Show_transfers: "Εμφάνιση μεταφορών"
   Copy_to_remote: "Αντιγραφή στον διακομιστή"
   Copy_to_local: "Αντιγραφή στον υπολογιστή"
@@ -2126,8 +2136,6 @@ label:
   Change_sort_order: "Αλλαγή σειράς ταξινόμησης"
   Filter_files: "Φίλτρο αρχείων"
   Clear_the_filter: "Καθαρισμός φίλτρου"
-  Next_connection_tab: "Επόμενη καρτέλα σύνδεσης"
-  Previous_connection_tab: "Προηγούμενη καρτέλα σύνδεσης"
   Show_or_hide_transfers: "Εμφάνιση ή απόκρυψη μεταφορών"
   Open_terminal_here: "Άνοιγμα τερματικού εδώ"
   Open_external_terminal_here: "Άνοιγμα εξωτερικού τερματικού εδώ"

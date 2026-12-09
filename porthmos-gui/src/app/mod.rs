@@ -497,6 +497,7 @@ pub struct App {
     connection_states: std::collections::HashMap<String, ConnectionState>,
     manager_connecting: Option<String>,
     active: PanelSide,
+    two_panes: bool,
     modifiers: keyboard::Modifiers,
     shortcuts: Shortcuts,
     filtering: Option<PanelSide>,
@@ -575,6 +576,7 @@ impl App {
     ) -> App {
         let local_panel = core.panel_settings(PanelKind::Local);
         let open_groups = core.remembered_open_groups().to_vec();
+        let two_panes = core.remembered_two_panes();
         let (desktop_sender, desktop) = native::channel();
         let (process_sender, processes) = crate::processes::channel();
         let mut app = App {
@@ -599,6 +601,7 @@ impl App {
             connection_states: std::collections::HashMap::new(),
             manager_connecting: None,
             active: PanelSide::Local,
+            two_panes,
             modifiers: keyboard::Modifiers::empty(),
             shortcuts,
             filtering: None,
@@ -717,6 +720,15 @@ impl App {
             PanelSide::Local => self.local.scroll,
             PanelSide::Remote => self.sessions.active().map_or(0.0, |session| session.pane.scroll),
         }
+    }
+
+    pub fn shown_side(&self) -> Option<PanelSide> {
+        (!self.two_panes && !self.sessions.is_empty()).then_some(self.active)
+    }
+
+    fn toggle_two_panes(&mut self) {
+        self.two_panes = !self.two_panes;
+        self.core.send(Command::RememberTwoPanes { shown: self.two_panes });
     }
 
     pub fn active_side(&self) -> PanelSide {
@@ -875,7 +887,8 @@ impl App {
         }
         let remote_scroll = self.sessions.active().map_or(0.0, |session| session.pane.scroll);
         let rows = (self.local.panel.rows().len(), self.right_panel().map_or(0, |panel| panel.rows().len()));
-        hit_test(&self.frame(), point, (self.local.scroll, remote_scroll), rows, self.drawer_extra())
+        let scrolls = (self.local.scroll, remote_scroll);
+        hit_test(&self.frame(), point, scrolls, rows, self.drawer_extra(), self.shown_side())
     }
 
     pub fn drop_target(&self) -> Option<Hit> {
@@ -974,6 +987,14 @@ impl App {
             session: self.sessions.active().map(|session| session.id),
             remote: self.right_panel().map(|panel| panel.path().clone()),
         }
+    }
+
+    fn restore_scrolls(&self) -> Task<Message> {
+        let restore = |side: PanelSide, y: f32| {
+            operation::scroll_to(side.list_id(), operation::AbsoluteOffset { x: None, y: Some(y) })
+        };
+        let remote = self.sessions.active().map_or(0.0, |session| session.pane.scroll);
+        Task::batch([restore(PanelSide::Local, self.local.scroll), restore(PanelSide::Remote, remote)])
     }
 
     fn resync_scroll(&self, before: &Shown) -> Task<Message> {
@@ -1379,6 +1400,7 @@ impl App {
         let workspace_before = self.workspace;
         let tool_before = self.tool_version;
         let connecting_before = self.manager_connecting.clone();
+        let panes_before = self.shown_side();
         let from_core = matches!(message, Message::Core(_));
         let task = self.handle(message);
         self.report_active_connection();
@@ -1388,6 +1410,7 @@ impl App {
         self.sync_ports();
         self.sync_logs();
         let task = Task::batch([task, self.logs_snap(), self.agent_snap()]);
+        let task = if self.shown_side() == panes_before { task } else { Task::batch([task, self.restore_scrolls()]) };
         let task =
             if std::mem::take(&mut self.quit_confirmed) { Task::batch([task, self.begin_close()]) } else { task };
         let task = if self.tool_version == tool_before {
@@ -1502,6 +1525,7 @@ impl App {
             Message::TabClicked(index) => {
                 if self.modals.is_empty() && !self.closing {
                     self.sessions.set_active(index);
+                    self.active = PanelSide::Remote;
                     self.keep_bottom_panel_on_screen();
                 }
             }
@@ -2750,6 +2774,15 @@ impl App {
         if entries.is_empty() {
             return;
         }
+        if self.shown_side().is_some() {
+            if moving {
+                self.two_panes = true;
+                self.push_notice(Severity::Info, i18n::text("gui.panes.check_destination"));
+                return;
+            }
+            let path = dest_dir.to_string_lossy().into_owned();
+            self.push_notice(Severity::Info, i18n::text_with("gui.panes.copying_to", &[("path", &path)]));
+        }
         if let (Some(from), Some(to)) = (self.location_of(from_side), self.location_of(to_side)) {
             self.core.send(transfer_command(moving, (from, entries), (to, dest_dir)));
         }
@@ -2908,7 +2941,10 @@ impl App {
             Action::Bookmarks => self.open_bookmarks(),
             Action::History => return self.show_history(),
             Action::Sync => self.request_sync(),
-            Action::CompareFolders => self.toggle_compare_folders(),
+            Action::CompareFolders => {
+                self.two_panes = true;
+                self.toggle_compare_folders();
+            }
             Action::ToggleAgent => self.toggle_agent(),
             Action::ShowFiles => self.set_workspace(Workspace::Files),
             Action::ShowConnections => return self.handle(Message::ManagerToggled),
@@ -2916,8 +2952,17 @@ impl App {
             Action::Settings => return self.open_settings(),
             Action::CheckForUpdates => self.check_for_updates(),
             Action::BookmarkHere => self.open_bookmark_dialog(),
-            Action::NextTab => self.sessions.next(),
-            Action::PreviousTab => self.sessions.previous(),
+            Action::NextTab | Action::PreviousTab => {
+                if action == Action::NextTab {
+                    self.sessions.next();
+                } else {
+                    self.sessions.previous();
+                }
+                if self.shown_side().is_some() {
+                    self.active = PanelSide::Remote;
+                }
+            }
+            Action::TwoPanes => self.toggle_two_panes(),
             Action::Quit => return self.handle(Message::CloseRequested),
         }
         Task::none()

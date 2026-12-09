@@ -271,7 +271,7 @@ impl App {
     }
 
     pub(crate) fn terminal_has_keys(&self) -> bool {
-        self.workspace.shows_tabs()
+        self.workspace.shows_bottom_panel()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
@@ -284,7 +284,7 @@ impl App {
     }
 
     fn ended_terminal_is_focused(&self) -> bool {
-        self.workspace.shows_tabs()
+        self.workspace.shows_bottom_panel()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
@@ -308,7 +308,7 @@ impl App {
 
     pub(in crate::app) fn exited_terminal_chord(&mut self, press: &KeyPress) -> Option<Task<Message>> {
         let exited = self.drawer.active_pane().is_some_and(|pane| pane.exited.is_some());
-        let free = self.workspace.shows_tabs()
+        let free = self.workspace.shows_bottom_panel()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
@@ -844,7 +844,7 @@ impl App {
     }
 
     pub(in crate::app) fn toggle_transfers(&mut self) {
-        if self.workspace.shows_tabs() && self.bottom_view() == Some(DrawerView::Transfers) {
+        if self.workspace.shows_bottom_panel() && self.bottom_view() == Some(DrawerView::Transfers) {
             self.toggle_terminal();
         } else {
             self.show_transfers();
@@ -862,7 +862,7 @@ impl App {
     }
 
     pub(crate) fn toggle_terminal(&mut self) {
-        if !self.workspace.shows_tabs() {
+        if !self.workspace.shows_bottom_panel() {
             self.set_workspace(Workspace::Files);
             self.drawer.open = false;
         } else if self.drawer.open {

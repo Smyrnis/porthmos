@@ -196,3 +196,79 @@ fn escape_used_by_a_field_does_not_leave_a_tool_view() {
     settings.press(Message::CapturedEscape(window, escape()));
     assert_eq!(settings.app.workspace(), Workspace::Files);
 }
+
+mod panes {
+    use porthmos_core::{Command, Event};
+
+    use crate::app::tests::drop_ready;
+    use crate::app::{Message, PanelSide};
+    use crate::shortcuts::Action;
+    use crate::testing::Harness;
+
+    fn single_pane() -> Harness {
+        let mut harness = Harness::new();
+        drop_ready(&mut harness, &["a"]);
+        harness.press(Message::ActionRequested(Action::TwoPanes));
+        harness.sent();
+        harness
+    }
+
+    #[test]
+    fn two_panes_show_until_a_connection_makes_one_enough() {
+        let mut harness = Harness::new();
+        harness.press(Message::ActionRequested(Action::TwoPanes));
+        assert_eq!(harness.app.shown_side(), None);
+
+        harness.feed(Event::Connected { session: 3, name: "alpha".to_string(), shell_available: false });
+
+        assert_eq!(harness.app.shown_side(), Some(PanelSide::Remote));
+    }
+
+    #[test]
+    fn the_single_pane_follows_the_connection_strip() {
+        let mut harness = single_pane();
+
+        harness.press(Message::ComputerChosen);
+        assert_eq!(harness.app.shown_side(), Some(PanelSide::Local));
+
+        harness.press(Message::TabClicked(0));
+        assert_eq!(harness.app.shown_side(), Some(PanelSide::Remote));
+    }
+
+    #[test]
+    fn the_choice_of_panes_is_remembered() {
+        let mut harness = single_pane();
+
+        harness.press(Message::ActionRequested(Action::TwoPanes));
+
+        assert!(harness.sent().contains(&Command::RememberTwoPanes { shown: true }));
+    }
+
+    #[test]
+    fn a_move_with_one_pane_shows_the_destination_before_anything_moves() {
+        let mut harness = single_pane();
+        harness.press(Message::ComputerChosen);
+        harness.press(Message::ActionRequested(Action::End));
+        harness.sent();
+
+        harness.press(Message::ActionRequested(Action::Move));
+
+        assert_eq!(harness.app.shown_side(), None);
+        assert!(harness.sent().is_empty());
+        assert!(harness.app.notices().last().is_some());
+    }
+
+    #[test]
+    fn a_copy_with_one_pane_names_where_it_goes() {
+        let mut harness = single_pane();
+        harness.press(Message::ComputerChosen);
+        harness.press(Message::ActionRequested(Action::End));
+        harness.sent();
+
+        harness.press(Message::ActionRequested(Action::Copy));
+
+        assert!(matches!(harness.sent().as_slice(), [Command::Copy { .. }]));
+        let notice = harness.app.notices().last().expect("a notice").message.to_string();
+        assert!(notice.starts_with("Copying to "), "{notice}");
+    }
+}

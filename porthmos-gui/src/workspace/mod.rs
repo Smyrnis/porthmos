@@ -44,7 +44,7 @@ impl Workspace {
         self == Workspace::Files
     }
 
-    pub fn shows_tabs(self) -> bool {
+    pub fn shows_bottom_panel(self) -> bool {
         !matches!(
             self,
             Workspace::Audit

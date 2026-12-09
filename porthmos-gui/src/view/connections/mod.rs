@@ -7,7 +7,7 @@ use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::{ConnectionEntry, ConnectionSource};
 use porthmos_ui::SANS;
 
-use super::button::{Look, flat, hinted, icon_button, text_button};
+use super::button::{Look, hinted, icon_button, text_button};
 use super::{bold_label, filled, hairline_across, label, page_title, wrapped_label};
 use crate::app::{App, Message};
 use crate::connections::{Screen, details_lines};
@@ -35,14 +35,6 @@ pub fn empty_hint(matches: usize, filtering: bool) -> Option<String> {
         (0, false) => Some(tr("No saved connections. Click Add to create one.")),
         _ => None,
     }
-}
-
-pub fn button<'a>(palette: &Palette) -> Element<'a, Message> {
-    let plus = iced::widget::button(label("＋", palette.fg_bright))
-        .padding([TIGHT, MD])
-        .on_press(Message::ManagerToggled)
-        .style(flat(palette, palette.fg_bright, true));
-    hinted(plus.into(), tr("Connections"), tooltip::Position::Left, palette)
 }
 
 fn group_row<'a>(

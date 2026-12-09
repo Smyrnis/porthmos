@@ -542,6 +542,7 @@ remember:
     local_folder: "local folder"
     panel_settings: "panel settings"
     open_groups: "open connection groups"
+    two_panes: "the number of file panes"
     speed_limit: "speed limit"
 reconnect:
   gave_up: "%{name}: could not reconnect — connect again by hand"
@@ -1184,6 +1185,9 @@ protocol:
     description: "aws, r2, minio, b2"
     limits_note: "no permissions or symlinks · rename is copy + delete"
 gui:
+  panes:
+    check_destination: "Both panes are shown now. Check the destination, then move again"
+    copying_to: "Copying to %{path}"
   audit:
     all_connections: "All connections"
     empty: "Nothing has been recorded yet. What the agent does on a server shows up here."
@@ -1973,6 +1977,12 @@ label:
   Show_connections: "Show connections"
   This_computer: "This computer"
   Open_a_connection: "Open a connection"
+  Close_the_connection: "Close the connection"
+  Show_one_or_two_panes: "Show one or two panes"
+  Next_connection: "Next connection"
+  Previous_connection: "Previous connection"
+  Download: "Download"
+  Sync: "Sync"
   Show_transfers: "Show transfers"
   Copy_to_remote: "Copy to remote"
   Copy_to_local: "Copy to local"
@@ -2126,8 +2136,6 @@ label:
   Change_sort_order: "Change sort order"
   Filter_files: "Filter files"
   Clear_the_filter: "Clear the filter"
-  Next_connection_tab: "Next connection tab"
-  Previous_connection_tab: "Previous connection tab"
   Show_or_hide_transfers: "Show or hide transfers"
   Open_terminal_here: "Open terminal here"
   Open_external_terminal_here: "Open external terminal here"

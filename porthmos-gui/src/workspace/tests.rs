@@ -34,6 +34,6 @@ fn connection_tabs_show_where_a_connection_matters() {
                 | Workspace::Settings
                 | Workspace::Search
         );
-        assert_eq!(view.shows_tabs(), !bare, "{view:?}");
+        assert_eq!(view.shows_bottom_panel(), !bare, "{view:?}");
     }
 }

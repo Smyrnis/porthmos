@@ -98,7 +98,7 @@ impl App {
 
     pub(in crate::app) fn history_has_keys(&self) -> bool {
         self.history_focused
-            && self.workspace.shows_tabs()
+            && self.workspace.shows_bottom_panel()
             && self.bottom_view() == Some(DrawerView::History)
             && self.filtering.is_none()
     }

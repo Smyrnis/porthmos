@@ -35,8 +35,8 @@ mod side;
 pub mod snippets;
 pub mod status;
 pub mod sync;
-mod tabs;
 pub mod terminal_grid;
+pub mod toolbar;
 pub mod tools;
 mod transfer_queue;
 pub mod tunnel_list;
@@ -126,13 +126,16 @@ pub fn panel_frame<'a>(palette: &Palette) -> impl Fn(&iced::Theme) -> container:
 
 fn files(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
+    if let Some(side) = app.shown_side() {
+        return column![toolbar::bar(app), hairline_across(palette), panel(app, side)].into();
+    }
     let panels = row![
         container(panel(app, PanelSide::Local)).width(Length::FillPortion(1)).height(Length::Fill),
         hairline_down(palette),
         container(panel(app, PanelSide::Remote)).width(Length::FillPortion(1)).height(Length::Fill),
     ]
     .height(Length::Fill);
-    panels.into()
+    column![toolbar::bar(app), hairline_across(palette), panels].into()
 }
 
 fn titled<'a>(app: &'a App, title: String, body: Element<'a, Message>) -> Element<'a, Message> {
@@ -153,9 +156,6 @@ fn health_page(app: &App, section: HealthSection) -> Element<'_, Message> {
 fn workspace(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let mut content = column![];
-    if app.workspace().shows_tabs() {
-        content = content.push(tabs::strip(app)).push(hairline_across(palette));
-    }
     let body = match app.workspace() {
         Workspace::Files => files(app),
         Workspace::Connections => connections::view(app),
@@ -170,7 +170,7 @@ fn workspace(app: &App) -> Element<'_, Message> {
         Workspace::Audit => titled(app, side::page_title(Workspace::Audit), audit::view(app)),
     };
     content = content.push(container(body).width(Length::Fill).height(Length::Fill).clip(true));
-    if app.workspace().shows_tabs()
+    if app.workspace().shows_bottom_panel()
         && let Some(drawer) = drawer::view(app)
     {
         content = content.push(hairline_across(palette)).push(drawer);
@@ -201,7 +201,7 @@ pub fn root(app: &App) -> Element<'_, Message> {
         layers = layers.push(opaque(tool));
     }
     if app.more_open() {
-        layers = layers.push(opaque(tabs::more_menu(app)));
+        layers = layers.push(opaque(toolbar::more_menu(app)));
     }
     if let Some(menu) = context_menu::overlay(app) {
         layers = layers.push(opaque(menu));
@@ -243,7 +243,7 @@ fn populated<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, size: iced::Si
         path_bar::bar(app, side, panel, size.width),
         hairline_across(palette),
         header::columns(side, panel, shown, palette),
-        header::rule(app.active_side() == side, palette),
+        hairline_across(palette),
         file_list::list(app, side, panel, shown, size),
         hairline_across(palette),
         status::panel_line(app, side, panel, file_list::line_cells(size.width)),

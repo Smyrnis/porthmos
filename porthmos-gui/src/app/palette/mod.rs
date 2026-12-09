@@ -34,6 +34,7 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::CycleSort, |_| true),
     (Action::StartFilter, |_| true),
     (Action::SwitchPanel, |_| true),
+    (Action::TwoPanes, |_| true),
     (Action::NextTab, |_| true),
     (Action::PreviousTab, |_| true),
     (Action::ToggleQueue, |_| true),
