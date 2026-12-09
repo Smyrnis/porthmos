@@ -788,24 +788,6 @@ fn confirm_delete_is_a_dialog_over_the_window() {
 }
 
 #[test]
-fn a_side_bookmark_navigates_and_shows_files() {
-    let mut harness = Harness::new();
-    let path = VfsPath::new("/srv/www");
-    harness.feed(Event::Bookmarks(vec![porthmos_core::config::bookmarks::Bookmark {
-        label: "www".to_string(),
-        path: path.clone(),
-        host: None,
-    }]));
-    open_manager(&mut harness);
-
-    harness.press(Message::SideBookmarkChosen(0));
-
-    assert_eq!(harness.app.workspace(), Workspace::Files);
-    let from = harness.start_folder();
-    assert!(harness.sent().contains(&Command::Navigate { location: Location::Local, from, to: path }));
-}
-
-#[test]
 fn a_bookmark_chosen_from_the_list_over_connections_shows_files() {
     let mut harness = Harness::new();
     harness.feed(Event::Bookmarks(vec![porthmos_core::config::bookmarks::Bookmark {

@@ -8,10 +8,8 @@ use porthmos_core::profiles::{ConnectionEntry, ConnectionSource};
 use porthmos_ui::SANS;
 
 use super::button::{Look, flat, hinted, icon_button, text_button};
-use super::text_fit::fit;
 use super::{bold_label, filled, hairline_across, label, page_title, wrapped_label};
 use crate::app::{App, Message};
-use crate::bookmarks::row_text;
 use crate::connections::{Screen, details_lines};
 use crate::geometry::ROW_HEIGHT;
 use crate::icons::{self, Icon};
@@ -23,8 +21,7 @@ const ICON_SIZE: f32 = 16.0;
 const LABEL_WIDTH: f32 = 104.0;
 const HEADER_ICON: f32 = 16.0;
 const HEADER_BUTTON: f32 = 24.0;
-const BOOKMARK_ROWS: f32 = 5.0;
-const BOOKMARK_CELLS: usize = 28;
+const LIST_WIDTH: f32 = 236.0;
 const FORM_PAGE_WIDTH: f32 = 560.0;
 const REVIEW_PAGE_WIDTH: f32 = 860.0;
 
@@ -142,38 +139,7 @@ fn header_button<'a>(icon: Icon, title: String, press: Message, palette: &Palett
     hinted(button, title, tooltip::Position::Bottom, palette)
 }
 
-fn bookmark_row<'a>(app: &App, index: usize, name: &str, place: String) -> Element<'a, Message> {
-    let palette = app.palette();
-    let line = row![
-        svg(icons::handle(Icon::Folder, palette.light)).width(ICON_SIZE).height(ICON_SIZE),
-        label(fit(name, BOOKMARK_CELLS), palette.fg_muted),
-    ]
-    .spacing(TIGHT)
-    .align_y(Alignment::Center);
-    let press = iced::widget::button(container(line).clip(true).center_y(Length::Fill))
-        .padding([0.0, SM])
-        .width(Length::Fill)
-        .height(Length::Fixed(ROW_HEIGHT))
-        .on_press(Message::SideBookmarkChosen(index))
-        .style(flat(palette, palette.fg_muted, true));
-    hinted(press.into(), place, tooltip::Position::Right, palette)
-}
-
-fn bookmarks<'a>(app: &App) -> Option<Element<'a, Message>> {
-    let items = app.bookmarks();
-    if items.is_empty() {
-        return None;
-    }
-    let rows = column(items.iter().enumerate().map(|(index, bookmark)| {
-        let (name, place) = row_text(bookmark);
-        bookmark_row(app, index, &name, place)
-    }));
-    let list = scrollable(rows).style(crate::view::scroll::style(app.palette())).height(Length::Shrink);
-    let title = container(bold_label(tr("Bookmarks"), app.palette().fg_muted)).padding([TIGHT, SNUG]);
-    Some(column![title, container(list).max_height(BOOKMARK_ROWS * ROW_HEIGHT)].into())
-}
-
-pub fn side(app: &App) -> Element<'_, Message> {
+fn side(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let header = row![
         container(bold_label(tr("Connections"), palette.fg_muted)).width(Length::Fill).clip(true),
@@ -193,16 +159,18 @@ pub fn side(app: &App) -> Element<'_, Message> {
         Some(text) => container(wrapped_label(text, palette.fg_dim)).padding([TIGHT, SNUG]).height(Length::Fill).into(),
         None => container(tree(app)).height(Length::Fill).into(),
     };
-    let mut content = column![
+    let content = column![
         container(header).padding([TIGHT, SNUG]),
         container(filter).padding([0.0, SM]),
         space().height(Length::Fixed(4.0)),
         list,
     ];
-    if let Some(bookmarks) = bookmarks(app) {
-        content = content.push(bookmarks);
-    }
     content.into()
+}
+
+pub fn view(app: &App) -> Element<'_, Message> {
+    let list = container(side(app)).width(Length::Fixed(LIST_WIDTH)).height(Length::Fill).clip(true);
+    row![list, super::hairline_down(app.palette()), page(app)].into()
 }
 
 fn details_body<'a>(app: &'a App, entry: &'a ConnectionEntry) -> Element<'a, Message> {

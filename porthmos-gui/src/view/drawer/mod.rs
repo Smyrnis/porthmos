@@ -171,7 +171,7 @@ fn tab_button<'a>(entry: TabEntry, focused: bool, palette: &Palette) -> Element<
 #[cfg(test)]
 pub fn strip_labels(app: &App) -> Vec<String> {
     let mut labels: Vec<String> = tab_entries(app.drawer()).into_iter().map(|entry| entry.label).collect();
-    labels.extend([app.transfers_tab_label(), app.tunnels_tab_label(), tr("History")]);
+    labels.extend([app.transfers_tab_label(), tr("History")]);
     labels
 }
 
@@ -192,7 +192,6 @@ fn view_entries<'a>(app: &App, palette: &Palette) -> iced::widget::Row<'a, Messa
     let view = app.drawer().view;
     row![
         view_entry(app.transfers_tab_label(), view == DrawerView::Transfers, Message::TransfersViewSelected, palette),
-        view_entry(app.tunnels_tab_label(), view == DrawerView::Tunnels, Message::TunnelsViewSelected, palette),
         view_entry(tr("History"), view == DrawerView::History, Message::HistoryViewSelected, palette),
     ]
 }
@@ -358,7 +357,6 @@ pub fn view(app: &App) -> Option<Element<'_, Message>> {
         Some(tab) => layout_view(app, tab, &tab.layout, tab.layout.leaves().len()),
         None if drawer.view == DrawerView::Transfers => super::transfer_queue::view(app),
         None if drawer.view == DrawerView::History => super::history::view(app),
-        None if drawer.view == DrawerView::Tunnels => super::tunnel_list::view(app),
         None => container(label(empty_hint(app), palette.fg_dim))
             .width(Length::Fill)
             .height(Length::Fill)

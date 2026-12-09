@@ -16,22 +16,13 @@ pub const DRAWER_WINDOW_SHARE: f32 = 0.35;
 pub const LIST_TOP_INNER: f32 = TAB_HEIGHT + HAIRLINE + PATH_BAR_HEIGHT + HAIRLINE + COLUMN_HEADER_HEIGHT + HAIRLINE;
 
 pub const RAIL_WIDTH: f32 = 48.0;
-pub const RAIL_LABELED_WIDTH: f32 = 164.0;
-pub const RAIL_LABELS_FROM: f32 = 1400.0;
-pub const SIDE_WIDTH: f32 = 236.0;
+pub const SIDE_WIDTH: f32 = 208.0;
 pub const GAP: f32 = 8.0;
 pub const WORKSPACE_MIN_WIDTH: f32 = 440.0;
 pub const PANEL_AGENT_WIDTH: f32 = 372.0;
 pub const PANEL_AGENT_MIN_WIDTH: f32 = 300.0;
 pub const STATUS_BAR_HEIGHT: f32 = 26.0;
 pub const CHROME_HEIGHT: f32 = GAP + 2.0 * HAIRLINE + LIST_TOP_INNER + HAIRLINE + STATUS_HEIGHT + STATUS_BAR_HEIGHT;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SideWish {
-    Hidden,
-    Shown,
-    Required,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Frame {
@@ -40,32 +31,26 @@ pub struct Frame {
     pub agent: f32,
 }
 
-pub fn rail_width(window_width: f32) -> f32 {
-    if window_width >= RAIL_LABELS_FROM { RAIL_LABELED_WIDTH } else { RAIL_WIDTH }
-}
-
 pub fn agent_needs(side: f32) -> f32 {
     RAIL_WIDTH + side + WORKSPACE_MIN_WIDTH + 2.0 * GAP + PANEL_AGENT_MIN_WIDTH
 }
 
-pub fn frame(window: Size, side: SideWish, agent: bool) -> Frame {
+pub fn frame(window: Size, side: bool, agent: bool) -> Frame {
     if !window.width.is_finite() || !window.height.is_finite() {
         return Frame { side: 0.0, workspace: Rectangle::with_size(Size::ZERO), agent: 0.0 };
     }
-    let rail = rail_width(window.width);
-    let fits_side = window.width >= rail + SIDE_WIDTH + WORKSPACE_MIN_WIDTH + GAP;
-    let side = match side {
-        SideWish::Required => SIDE_WIDTH,
-        SideWish::Shown if fits_side => SIDE_WIDTH,
-        _ => 0.0,
-    };
-    let room = window.width - rail - side - WORKSPACE_MIN_WIDTH - 2.0 * GAP;
+    let side = if side { SIDE_WIDTH } else { 0.0 };
+    let room = window.width - RAIL_WIDTH - side - WORKSPACE_MIN_WIDTH - 2.0 * GAP;
     let agent = if agent && room >= PANEL_AGENT_MIN_WIDTH { PANEL_AGENT_WIDTH.min(room) } else { 0.0 };
     let beside = if agent > 0.0 { agent + GAP } else { 0.0 };
-    let width = window.width - rail - side - GAP - beside - 2.0 * HAIRLINE;
+    let width = window.width - RAIL_WIDTH - side - GAP - beside - 2.0 * HAIRLINE;
     let height = window.height - GAP - STATUS_BAR_HEIGHT - 2.0 * HAIRLINE;
-    let workspace =
-        Rectangle { x: rail + side + HAIRLINE, y: GAP + HAIRLINE, width: width.max(0.0), height: height.max(0.0) };
+    let workspace = Rectangle {
+        x: RAIL_WIDTH + side + HAIRLINE,
+        y: GAP + HAIRLINE,
+        width: width.max(0.0),
+        height: height.max(0.0),
+    };
     Frame { side, workspace, agent }
 }
 

@@ -1755,7 +1755,7 @@ fn leaving_settings_drops_a_shortcut_being_recorded() {
 
 #[test]
 fn leaving_settings_for_another_view_by_any_route_drops_the_state() {
-    for leave in [Rail::Connections, Rail::Tunnels] {
+    for leave in [Rail::Connections, Rail::Activity] {
         let mut harness = Harness::new();
         open(&mut harness);
 

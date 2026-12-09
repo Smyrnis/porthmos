@@ -56,7 +56,6 @@ use crate::geometry::{GAP, HAIRLINE};
 use crate::panel::Panel;
 use crate::theme::Palette;
 use crate::workspace::{HealthSection, Workspace};
-use rail::Rail;
 use spacing::{MD, SM, TIGHT};
 
 #[cfg(test)]
@@ -159,14 +158,16 @@ fn workspace(app: &App) -> Element<'_, Message> {
     }
     let body = match app.workspace() {
         Workspace::Files => files(app),
-        Workspace::Connections => connections::page(app),
+        Workspace::Connections => connections::view(app),
+        Workspace::Tunnels => titled(app, side::page_title(Workspace::Tunnels), tunnel_list::view(app)),
+        Workspace::Transfers => titled(app, side::page_title(Workspace::Transfers), transfer_queue::view(app)),
         Workspace::Settings => settings::page(app).unwrap_or_else(|| blank(app)),
         Workspace::Search => search::page(app).unwrap_or_else(|| blank(app)),
         Workspace::Health(section) => health_page(app, section),
-        Workspace::Logs => titled(app, Rail::Logs.title(), logs::view(app)),
-        Workspace::Keys => titled(app, Rail::Keys.title(), keys::view(app)),
-        Workspace::Snippets => titled(app, Rail::Snippets.title(), snippets::view(app)),
-        Workspace::Audit => titled(app, Rail::Audit.title(), audit::view(app)),
+        Workspace::Logs => titled(app, side::page_title(Workspace::Logs), logs::view(app)),
+        Workspace::Keys => titled(app, side::page_title(Workspace::Keys), keys::view(app)),
+        Workspace::Snippets => titled(app, side::page_title(Workspace::Snippets), snippets::view(app)),
+        Workspace::Audit => titled(app, side::page_title(Workspace::Audit), audit::view(app)),
     };
     content = content.push(container(body).width(Length::Fill).height(Length::Fill).clip(true));
     if app.workspace().shows_tabs()

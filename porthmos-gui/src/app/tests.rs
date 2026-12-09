@@ -1600,9 +1600,9 @@ fn closing_transfers_while_running_keeps_it_closed() {
 #[test]
 fn closing_the_bottom_panel_on_another_tab_while_running_keeps_it_closed() {
     let mut harness = Harness::new();
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::HistoryViewSelected);
     running_snapshot(&mut harness, 1);
-    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Tunnels));
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::History));
 
     harness.press(Message::BottomToggled);
     running_snapshot(&mut harness, 1);
@@ -1613,7 +1613,7 @@ fn closing_the_bottom_panel_on_another_tab_while_running_keeps_it_closed() {
 #[test]
 fn the_toggle_switches_to_transfers_before_it_closes() {
     let mut harness = Harness::new();
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::HistoryViewSelected);
 
     harness.press(Message::ActionRequested(Action::ToggleQueue));
     assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
@@ -1635,12 +1635,12 @@ fn showing_transfers_from_another_view_comes_back_to_files() {
 #[test]
 fn transfers_take_the_same_room_as_any_other_bottom_view() {
     let mut harness = Harness::new();
-    harness.press(Message::TunnelsViewSelected);
-    let with_tunnels = harness.app.list_height();
+    harness.press(Message::HistoryViewSelected);
+    let with_history = harness.app.list_height();
 
     harness.press(Message::ActionRequested(Action::ToggleQueue));
 
-    assert_eq!(harness.app.list_height(), with_tunnels);
+    assert_eq!(harness.app.list_height(), with_history);
 }
 
 #[test]

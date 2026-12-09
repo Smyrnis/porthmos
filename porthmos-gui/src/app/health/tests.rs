@@ -631,7 +631,7 @@ fn the_bottom_panel_no_longer_affects_health() {
     harness.press(Message::HealthSectionChosen(HealthSection::Overview));
     harness.sent();
 
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::TransfersViewSelected);
     harness.press(Message::ActionRequested(Action::TerminalToggle));
     harness.press(Message::ActionRequested(Action::TerminalToggle));
 
@@ -660,7 +660,7 @@ fn the_health_icon_keeps_the_chosen_section() {
     let mut harness = Harness::new();
     harness.press(Message::HealthSectionChosen(HealthSection::Ports));
 
-    harness.press(Message::RailChosen(Rail::Health));
+    harness.press(Message::RailChosen(Rail::Server));
 
     assert_eq!(harness.app.workspace(), Workspace::Health(HealthSection::Ports));
 }

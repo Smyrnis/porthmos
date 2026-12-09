@@ -397,7 +397,7 @@ async fn send_to_terminal_writes_straight_into_an_open_terminal_of_that_connecti
     let cd = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv"));
     let mut bytes = vec![0u8; cd.len()];
     end.from_client.read_exact(&mut bytes).await.unwrap();
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::TransfersViewSelected);
     harness.press(Message::SnippetRunRequested("disk".to_string()));
 
     harness.press(Message::SnippetSendRequested);
@@ -427,8 +427,8 @@ async fn running_a_snippet_in_the_terminal_keeps_the_snippets_view() {
 }
 
 #[test]
-fn the_bottom_panel_has_three_fixed_tabs_after_the_terminals() {
+fn the_bottom_panel_has_two_fixed_tabs_after_the_terminals() {
     let harness = Harness::new();
 
-    assert_eq!(crate::view::drawer::strip_labels(&harness.app), ["Transfers", "Tunnels", "History"]);
+    assert_eq!(crate::view::drawer::strip_labels(&harness.app), ["Transfers", "History"]);
 }

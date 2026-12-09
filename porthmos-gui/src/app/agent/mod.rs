@@ -334,7 +334,6 @@ impl App {
                     self.shortcuts.action_for(&key, modifiers),
                     Some(
                         Action::ToggleAgent
-                            | Action::ToggleSide
                             | Action::TerminalToggle
                             | Action::Palette
                             | Action::Settings

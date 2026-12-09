@@ -4,11 +4,11 @@ use porthmos_core::i18n::label as tr;
 use porthmos_core::{Command, Severity, TunnelInfo, TunnelKey, TunnelStats, TunnelStatus};
 
 use super::App;
-use crate::drawer::DrawerView;
 use crate::modal::Modal;
 use crate::tunnel_form::{DraftChange, Field, TunnelDraft};
 use crate::tunnels_view::TunnelsState;
 use crate::view::tunnel_list::stoppable;
+use crate::workspace::Workspace;
 
 const FIRST_STATS_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -62,7 +62,7 @@ impl App {
 
     pub(in crate::app) fn show_tunnels(&mut self) {
         self.read_tunnel_jumps();
-        self.show_bottom(DrawerView::Tunnels);
+        self.show_view(Workspace::Tunnels);
     }
 
     pub(in crate::app) fn tunnel_command(&self, command: Command) {

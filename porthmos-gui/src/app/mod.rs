@@ -130,14 +130,13 @@ pub enum Message {
     HeaderClicked(PanelSide, SortKey),
     TabClicked(usize),
     RailChosen(Rail),
-    SideToggled,
     BottomToggled,
     PanelActionPressed(PanelSide, Action),
     TabClosed(usize),
+    ComputerChosen,
     PanelDoubleClicked(PanelSide, usize),
     KeyPressed(KeyPress),
     ManagerToggled,
-    SideBookmarkChosen(usize),
     ManagerFilterTyped(String),
     ManagerRowPressed(usize),
     ManagerRowActivated(usize),
@@ -344,7 +343,6 @@ pub enum Message {
     DrawerTabsWheeled(f32),
     TransfersViewSelected,
     HistoryViewSelected,
-    TunnelsViewSelected,
     KeysViewSelected,
     HealthSectionChosen(HealthSection),
     KeyGenerateRequested,
@@ -506,7 +504,6 @@ pub struct App {
     window_size: Size,
     agent: agent::AgentPanel,
     workspace: Workspace,
-    side_wanted: bool,
     main_window: window::Id,
     window_memory: WindowMemory,
     window_memory_file: Option<PathBuf>,
@@ -609,7 +606,6 @@ impl App {
             window_size: Size::new(1100.0, 700.0),
             agent: agent::AgentPanel::default(),
             workspace: Workspace::default(),
-            side_wanted: true,
             main_window: window::Id::unique(),
             window_memory: WindowMemory::default(),
             window_memory_file: None,
@@ -1504,7 +1500,16 @@ impl App {
                 }
             }
             Message::TabClicked(index) => {
-                self.sessions.set_active(index);
+                if self.modals.is_empty() && !self.closing {
+                    self.sessions.set_active(index);
+                    self.keep_bottom_panel_on_screen();
+                }
+            }
+            Message::ComputerChosen => {
+                if self.modals.is_empty() && !self.closing {
+                    self.set_workspace(Workspace::Files);
+                    self.active = PanelSide::Local;
+                }
             }
             Message::PanelDoubleClicked(side, row) => self.open_row(side, row),
             Message::KeyPressed(press) => {
@@ -1664,7 +1669,6 @@ impl App {
             message @ (Message::PaletteTyped(_) | Message::PaletteRowPressed(_) | Message::PaletteRowActivated(_)) => {
                 return self.palette_message(message);
             }
-            Message::SideBookmarkChosen(index) => self.side_bookmark_chosen(index),
             message @ (Message::ManagerToggled
             | Message::ManagerFilterTyped(_)
             | Message::ManagerRowPressed(_)
@@ -1841,7 +1845,6 @@ impl App {
                 }
             }
             Message::RailChosen(rail) => return self.rail_chosen(rail),
-            Message::SideToggled => self.toggle_side(),
             Message::BottomToggled => {
                 if self.modals.is_empty() && !self.closing {
                     self.toggle_terminal();
@@ -1876,7 +1879,6 @@ impl App {
             }
             Message::TransfersViewSelected => self.show_transfers(),
             Message::HistoryViewSelected => return self.show_history(),
-            Message::TunnelsViewSelected => self.show_tunnels(),
             Message::KeysViewSelected => self.show_keys(),
             Message::KeyGenerateRequested => self.key_generate_requested(),
             Message::KeyImportRequested => return self.key_import_requested(),
@@ -2887,6 +2889,7 @@ impl App {
             Action::ShowTunnels => self.show_tunnels(),
             Action::ShowSnippets => self.show_snippets(),
             Action::ShowAudit => self.show_audit(),
+            Action::ShowActivity => self.show_activity(),
             Action::ShowKeys => self.show_keys(),
             Action::GenerateKey => self.key_generate_requested(),
             Action::ImportKey => return self.key_import_requested(),
@@ -2909,7 +2912,6 @@ impl App {
             Action::ToggleAgent => self.toggle_agent(),
             Action::ShowFiles => self.set_workspace(Workspace::Files),
             Action::ShowConnections => return self.handle(Message::ManagerToggled),
-            Action::ToggleSide => self.toggle_side(),
             Action::Palette => self.open_palette(),
             Action::Settings => return self.open_settings(),
             Action::CheckForUpdates => self.check_for_updates(),

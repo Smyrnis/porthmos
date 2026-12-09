@@ -62,6 +62,8 @@ Drawn for Porthmos (MIT license, same as the project; each file carries that in 
 | main/terminal.svg | terminal window with a prompt, the button that opens a terminal on this computer |
 | main/remoteTerminal.svg | the same window with a globe badge, the button that opens a terminal on the connection |
 | main/symlink.svg | a file box with an arrow pointing out of it, the icon of a symbolic link |
+| main/computer.svg | a monitor on a stand, this computer in the icon strip |
+| main/bookmark.svg | a bookmark ribbon, the bookmarks button in the path bar |
 
 From Lucide (https://lucide.dev, ISC License, see LICENSE-LUCIDE.txt), drawn with a #CED0D6 stroke; each file carries that in its header:
 
@@ -69,15 +71,9 @@ From Lucide (https://lucide.dev, ISC License, see LICENSE-LUCIDE.txt), drawn wit
 |---|---|
 | rail/files.svg | folder |
 | rail/connections.svg | server |
-| rail/terminal.svg | terminal |
 | rail/health.svg | activity |
-| rail/logs.svg | text |
 | rail/tunnels.svg | arrow-left-right |
-| rail/keys.svg | key |
-| rail/snippets.svg | code |
-| rail/audit.svg | clipboard-list |
 | rail/settings.svg | sliders-horizontal |
-| rail/panelLeft.svg | panel-left |
 | rail/panelBottom.svg | panel-bottom |
 | rail/panelRight.svg | panel-right |
 | rail/plus.svg | plus |

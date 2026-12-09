@@ -1,7 +1,5 @@
 use porthmos_core::i18n::label as tr;
 
-use crate::geometry::SideWish;
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HealthSection {
     #[default]
@@ -30,10 +28,12 @@ pub enum Workspace {
     #[default]
     Files,
     Connections,
+    Tunnels,
     Health(HealthSection),
     Logs,
     Keys,
     Snippets,
+    Transfers,
     Audit,
     Settings,
     Search,
@@ -45,15 +45,15 @@ impl Workspace {
     }
 
     pub fn shows_tabs(self) -> bool {
-        !matches!(self, Workspace::Audit | Workspace::Connections | Workspace::Settings | Workspace::Search)
-    }
-
-    pub fn side_wish(self, wanted: bool) -> SideWish {
-        match self {
-            Workspace::Connections | Workspace::Health(_) | Workspace::Settings => SideWish::Required,
-            _ if wanted => SideWish::Shown,
-            _ => SideWish::Hidden,
-        }
+        !matches!(
+            self,
+            Workspace::Audit
+                | Workspace::Connections
+                | Workspace::Tunnels
+                | Workspace::Transfers
+                | Workspace::Settings
+                | Workspace::Search
+        )
     }
 }
 

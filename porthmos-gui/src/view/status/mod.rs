@@ -235,14 +235,6 @@ pub fn bar(app: &App) -> Element<'_, Message> {
     let toggles = row![
         toggle(
             app,
-            Icon::SidePanel,
-            "Show or hide the side panel",
-            Action::ToggleSide,
-            app.side_wanted(),
-            Message::SideToggled
-        ),
-        toggle(
-            app,
             Icon::BottomPanel,
             "Show or hide the bottom panel",
             Action::TerminalToggle,

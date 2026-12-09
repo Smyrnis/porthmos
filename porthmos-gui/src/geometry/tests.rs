@@ -2,8 +2,8 @@ use iced::{Point, Size};
 
 use super::{
     CHROME_HEIGHT, COLUMN_HEADER_HEIGHT, DRAWER_HEADER_HEIGHT, DRAWER_MIN_HEIGHT, DRAWER_WINDOW_SHARE, Frame, HAIRLINE,
-    Hit, LIST_TOP_INNER, PATH_BAR_HEIGHT, ROW_HEIGHT, STATUS_BAR_HEIGHT, STATUS_HEIGHT, SideWish, TAB_HEIGHT,
-    drawer_contains, drawer_height, drawer_top, frame, hit_test, list_viewport, scroll_to_show, visible_range,
+    Hit, LIST_TOP_INNER, PATH_BAR_HEIGHT, ROW_HEIGHT, STATUS_BAR_HEIGHT, STATUS_HEIGHT, TAB_HEIGHT, drawer_contains,
+    drawer_height, drawer_top, frame, hit_test, list_viewport, scroll_to_show, visible_range,
 };
 use crate::app::PanelSide;
 
@@ -75,7 +75,7 @@ fn the_list_viewport_is_the_window_minus_the_fixed_chrome() {
 }
 
 fn wide() -> Frame {
-    frame(Size::new(1280.0, 800.0), SideWish::Shown, true)
+    frame(Size::new(1280.0, 800.0), false, true)
 }
 
 const LIST_TOP: f32 = 106.0;
@@ -103,8 +103,8 @@ fn the_first_row_of_each_panel_is_hit() {
 }
 
 #[test]
-fn the_rail_side_agent_and_header_are_not_drop_targets() {
-    for (x, y) in [(20.0, 200.0), (150.0, 200.0), (1000.0, 200.0), (300.0, 105.0), (f32::NAN, 200.0), (300.0, f32::NAN)]
+fn the_strip_agent_and_header_are_not_drop_targets() {
+    for (x, y) in [(20.0, 200.0), (48.0, 200.0), (1000.0, 200.0), (300.0, 105.0), (f32::NAN, 200.0), (300.0, f32::NAN)]
     {
         assert_eq!(hit(x, y), None, "{x},{y}");
     }
@@ -186,7 +186,7 @@ fn the_bottom_panel_starts_where_it_is_drawn() {
 
 #[test]
 fn the_drawer_region_rejects_points_beside_it_and_nonsense() {
-    for (x, y) in [(150.0, 500.0), (1000.0, 500.0), (f32::NAN, 500.0), (-1.0, 500.0)] {
+    for (x, y) in [(48.0, 500.0), (1000.0, 500.0), (f32::NAN, 500.0), (-1.0, 500.0)] {
         assert!(!drawer_contains(&wide(), 800.0, Point::new(x, y)), "{x},{y}");
     }
 }
@@ -194,53 +194,33 @@ fn the_drawer_region_rejects_points_beside_it_and_nonsense() {
 mod frames {
     use iced::{Rectangle, Size};
 
-    use crate::geometry::{SideWish, agent_needs, frame};
+    use crate::geometry::{agent_needs, frame};
 
     #[test]
-    fn a_wide_window_has_side_and_agent() {
-        let f = frame(Size::new(1280.0, 800.0), SideWish::Shown, true);
-        assert_eq!((f.side, f.agent), (236.0, 372.0));
-        assert_eq!(f.workspace, Rectangle { x: 285.0, y: 9.0, width: 606.0, height: 764.0 });
+    fn a_wide_window_has_sub_navigation_and_agent() {
+        let f = frame(Size::new(1280.0, 800.0), true, true);
+        assert_eq!((f.side, f.agent), (208.0, 372.0));
+        assert_eq!(f.workspace, Rectangle { x: 257.0, y: 9.0, width: 634.0, height: 764.0 });
     }
 
     #[test]
-    fn the_agent_goes_before_the_side_panel() {
-        let f = frame(Size::new(1000.0, 700.0), SideWish::Shown, true);
-        assert_eq!((f.side, f.agent, f.workspace.width), (236.0, 0.0, 706.0));
-    }
-
-    #[test]
-    fn a_narrow_window_hides_the_side_panel_unless_the_view_needs_it() {
-        assert_eq!(frame(Size::new(700.0, 500.0), SideWish::Shown, false).side, 0.0);
-        assert_eq!(frame(Size::new(700.0, 500.0), SideWish::Required, false).side, 236.0);
-        assert_eq!(frame(Size::new(1280.0, 800.0), SideWish::Hidden, false).side, 0.0);
+    fn the_agent_gives_way_before_the_sub_navigation() {
+        let f = frame(Size::new(1000.0, 700.0), true, true);
+        assert_eq!((f.side, f.agent, f.workspace.width), (208.0, 0.0, 734.0));
     }
 
     #[test]
     fn nonsense_sizes_never_go_negative() {
         for size in [Size::new(0.0, 0.0), Size::new(f32::NAN, 600.0), Size::new(100.0, f32::INFINITY)] {
-            let f = frame(size, SideWish::Required, true);
+            let f = frame(size, true, true);
             assert!(f.workspace.width >= 0.0 && f.workspace.height >= 0.0 && f.agent >= 0.0, "{size:?}");
         }
     }
 
     #[test]
     fn the_agent_needs_this_much() {
-        assert_eq!((agent_needs(236.0), agent_needs(0.0)), (1040.0, 804.0));
-        assert_eq!(frame(Size::new(1040.0, 700.0), SideWish::Shown, true).agent, 300.0);
-        assert_eq!(frame(Size::new(1039.0, 700.0), SideWish::Shown, true).agent, 0.0);
+        assert_eq!((agent_needs(208.0), agent_needs(0.0)), (1012.0, 804.0));
+        assert_eq!(frame(Size::new(1012.0, 700.0), true, true).agent, 300.0);
+        assert_eq!(frame(Size::new(1011.0, 700.0), true, true).agent, 0.0);
     }
-}
-
-#[test]
-fn a_wide_window_gives_the_rail_room_for_labels() {
-    use crate::geometry::{HAIRLINE, RAIL_LABELED_WIDTH, RAIL_LABELS_FROM, RAIL_WIDTH, SIDE_WIDTH, SideWish};
-    use crate::geometry::{agent_needs, frame, rail_width};
-
-    let narrow = Size::new(RAIL_LABELS_FROM - 1.0, 800.0);
-    let wide = Size::new(RAIL_LABELS_FROM, 800.0);
-
-    assert_eq!((rail_width(narrow.width), rail_width(wide.width)), (RAIL_WIDTH, RAIL_LABELED_WIDTH));
-    assert_eq!(frame(wide, SideWish::Hidden, false).workspace.x, RAIL_LABELED_WIDTH + HAIRLINE);
-    assert!(agent_needs(SIDE_WIDTH) - RAIL_WIDTH + RAIL_LABELED_WIDTH <= RAIL_LABELS_FROM);
 }

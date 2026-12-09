@@ -17,7 +17,7 @@ use crate::shortcuts::Action;
 const CRUMB_PADDING: usize = 3;
 const CHAR_WIDTH: f32 = 7.5;
 const CONTROLS_WIDTH: f32 = 150.0;
-const ACTIONS_WIDTH: f32 = 112.0;
+const ACTIONS_WIDTH: f32 = 138.0;
 const ACTIONS_MIN_PANEL: f32 = 300.0;
 const ACTION_ICON: f32 = 14.0;
 const ACTION_BUTTON: f32 = 24.0;
@@ -48,6 +48,7 @@ fn actions<'a>(app: &'a App, side: PanelSide) -> Element<'a, Message> {
         keyed(Icon::NewFolder, "New folder", Action::NewFolder, state.new_folder),
         keyed(Icon::Refresh, "Refresh", Action::Refresh, state.refresh),
         keyed(Icon::Search, "Filter", Action::StartFilter, true),
+        keyed(Icon::Bookmark, "Bookmarks\u{2026}", Action::Bookmarks, true),
         button(icon, hint, enabled.then_some(Message::TerminalRequested(side))),
     ]
     .spacing(XXS)

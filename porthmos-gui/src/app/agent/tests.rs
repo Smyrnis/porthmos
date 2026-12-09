@@ -20,9 +20,9 @@ use crate::view::agent::Readiness;
 
 const WIDE: Size = Size::new(1100.0, 700.0);
 const NARROW: Size = Size::new(700.0, 700.0);
-const PANEL: f32 = 360.0;
-const CLOSED_WORKSPACE: f32 = 806.0;
-const NARROWED_WORKSPACE: f32 = 438.0;
+const PANEL: f32 = 372.0;
+const CLOSED_WORKSPACE: f32 = 1042.0;
+const NARROWED_WORKSPACE: f32 = 662.0;
 
 fn widths(harness: &Harness) -> (f32, f32) {
     let frame = harness.app.frame();
@@ -83,7 +83,7 @@ fn an_open_panel_is_not_drawn_while_the_window_is_too_narrow() {
 #[test]
 fn drop_hit_test_uses_the_narrowed_width_when_the_panel_is_open() {
     let mut harness = sized(WIDE);
-    let between = Point::new(600.0, 9.0 + LIST_TOP_INNER + 5.0);
+    let between = Point::new(500.0, 9.0 + LIST_TOP_INNER + 5.0);
     let far_right = Point::new(1000.0, 9.0 + LIST_TOP_INNER + 5.0);
     let side = |harness: &Harness, point| harness.app.hit_at(point).map(|hit| hit.side);
     assert_eq!(side(&harness, between), Some(PanelSide::Local));

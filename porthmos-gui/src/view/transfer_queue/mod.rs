@@ -11,7 +11,7 @@ use super::spacing::{LG, SM};
 use super::text_fit::fit;
 use super::{filled, hairline_across, label};
 use crate::app::{App, Message};
-use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE, drawer_height};
+use crate::geometry::HAIRLINE;
 use crate::theme::Palette;
 use crate::transfers::{
     QUEUE_HEADER_HEIGHT, QUEUE_ROW_HEIGHT, RowButton, failure_detail, failure_text, format_speed_limit, queue_window,
@@ -177,7 +177,7 @@ fn header<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
         .into()
 }
 
-fn list<'a>(app: &'a App, cells: usize) -> Element<'a, Message> {
+fn list<'a>(app: &'a App, cells: usize, height: f32) -> Element<'a, Message> {
     let palette = app.palette();
     let rows = app.transfers().rows();
     if rows.is_empty() {
@@ -188,7 +188,7 @@ fn list<'a>(app: &'a App, cells: usize) -> Element<'a, Message> {
             .align_y(alignment::Vertical::Center)
             .into();
     }
-    let range = queue_window(rows.len(), app.queue().scroll(), list_height(app.window_size().height));
+    let range = queue_window(rows.len(), app.queue().scroll(), height);
     let mut content = column![space().height(Length::Fixed(range.start as f32 * QUEUE_ROW_HEIGHT))];
     for row in &rows[range.clone()] {
         content = content.push(row_view(row, cells, palette));
@@ -202,15 +202,12 @@ fn list<'a>(app: &'a App, cells: usize) -> Element<'a, Message> {
         .into()
 }
 
-pub fn list_height(window_height: f32) -> f32 {
-    (drawer_height(window_height) - DRAWER_HEADER_HEIGHT - QUEUE_HEADER_HEIGHT - 2.0 * HAIRLINE).max(QUEUE_ROW_HEIGHT)
-}
-
 pub fn view(app: &App) -> Element<'_, Message> {
     responsive(move |size| {
         let palette = app.palette();
         let cells = line_cells((size.width - FIXED_WIDTH).max(0.0));
-        column![header(app, palette), hairline_across(palette), list(app, cells)].into()
+        let height = (size.height - QUEUE_HEADER_HEIGHT - HAIRLINE).max(QUEUE_ROW_HEIGHT);
+        column![header(app, palette), hairline_across(palette), list(app, cells, height)].into()
     })
     .into()
 }

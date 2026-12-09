@@ -3113,13 +3113,10 @@ async fn clicking_a_file_gives_the_keyboard_back_after_a_terminal_ended() {
 async fn the_panel_toggles_are_not_sent_to_the_shell() {
     let mut harness = Harness::new();
     let (_id, mut end) = opened_and_ready(&mut harness).await;
-    let side = harness.app.side_wanted();
 
-    let _ = ctrl_shift(&mut harness, "b");
     let _ = ctrl_shift(&mut harness, "a");
     let _ = ctrl_shift(&mut harness, "j");
 
-    assert_eq!(harness.app.side_wanted(), !side);
     assert!(harness.app.agent_open());
     assert!(!harness.app.drawer().open);
     expect_silence(&mut end).await;

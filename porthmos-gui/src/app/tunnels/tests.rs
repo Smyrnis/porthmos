@@ -14,6 +14,7 @@ use crate::shortcuts::{Action, KeyPress};
 use crate::testing::{Harness, ShellEnd, shell_pipe};
 use crate::tools::Tool;
 use crate::tunnel_form::{DraftChange, DraftKind, Field};
+use crate::workspace::Workspace;
 
 fn info(connection: &str, name: &str, status: TunnelStatus) -> TunnelInfo {
     TunnelInfo {
@@ -96,19 +97,18 @@ async fn the_tunnels_entry_follows_transfers_and_shows_the_running_count() {
     feed_tunnels(&mut harness, vec![info("a", "one", running()), info("a", "two", TunnelStatus::Stopped)]);
 
     assert_eq!(harness.app.tunnels_tab_label(), "Tunnels · 1");
-    assert_eq!(&crate::view::drawer::strip_labels(&harness.app)[..2], ["Transfers", "Tunnels · 1"]);
+    assert_eq!(&crate::view::drawer::strip_labels(&harness.app)[..2], ["Transfers", "History"]);
 }
 
 #[tokio::test]
-async fn selecting_the_tunnels_entry_shows_the_list_and_keys_no_longer_reach_a_shell() {
+async fn showing_the_tunnels_page_and_keys_no_longer_reach_a_shell() {
     let mut harness = Harness::new();
     let mut end = opened_remote(&mut harness).await;
 
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowTunnels));
     type_key(&mut harness, "x");
 
-    assert_eq!(harness.app.drawer().view, DrawerView::Tunnels);
-    assert!(harness.app.drawer().open);
+    assert_eq!(harness.app.workspace(), Workspace::Tunnels);
     assert!(!harness.app.terminal_has_keys());
     expect_silence(&mut end).await;
 }
@@ -117,7 +117,7 @@ async fn selecting_the_tunnels_entry_shows_the_list_and_keys_no_longer_reach_a_s
 async fn selecting_a_terminal_tab_returns_to_terminals() {
     let mut harness = Harness::new();
     let mut end = opened_remote(&mut harness).await;
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::HistoryViewSelected);
     let tab = harness.app.drawer().active_tab().unwrap().id;
 
     harness.press(Message::TerminalTabSelected(tab));
@@ -130,14 +130,13 @@ async fn selecting_a_terminal_tab_returns_to_terminals() {
 }
 
 #[tokio::test]
-async fn the_show_tunnels_action_opens_the_drawer_on_the_tunnels_view_even_without_a_terminal() {
+async fn the_show_tunnels_action_opens_the_page_even_without_a_terminal() {
     let mut harness = Harness::new();
 
     harness.press(Message::ActionRequested(Action::ShowTunnels));
 
-    assert!(harness.app.drawer().open);
-    assert_eq!(harness.app.drawer().view, DrawerView::Tunnels);
-    assert!(crate::view::drawer::view(&harness.app).is_some());
+    assert_eq!(harness.app.workspace(), Workspace::Tunnels);
+    assert!(!harness.app.drawer().open);
 }
 
 #[tokio::test]
@@ -188,7 +187,7 @@ async fn status_and_stats_events_update_the_rows() {
 async fn terminal_chords_are_ignored_in_the_tunnels_view() {
     let mut harness = Harness::new();
     let _end = opened_remote(&mut harness).await;
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowTunnels));
     harness.sent();
     let panes = harness.app.drawer().panes.len();
 
@@ -202,11 +201,11 @@ async fn terminal_chords_are_ignored_in_the_tunnels_view() {
 
     assert!(harness.sent().is_empty());
     assert_eq!(harness.app.drawer().panes.len(), panes);
-    assert_eq!(harness.app.drawer().view, DrawerView::Tunnels);
+    assert_eq!(harness.app.workspace(), Workspace::Tunnels);
 }
 
 #[tokio::test]
-async fn the_drawer_builds_in_the_tunnels_view_with_rows_of_every_status() {
+async fn the_tunnels_page_builds_with_rows_of_every_status() {
     let mut harness = Harness::new();
     feed_tunnels(
         &mut harness,
@@ -219,17 +218,17 @@ async fn the_drawer_builds_in_the_tunnels_view_with_rows_of_every_status() {
             info("a", "lost", TunnelStatus::Lost),
         ],
     );
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowTunnels));
 
-    assert!(crate::view::drawer::view(&harness.app).is_some());
+    let _ = crate::view::root(&harness.app);
 }
 
 #[tokio::test]
 async fn an_empty_tunnels_view_still_builds() {
     let mut harness = Harness::new();
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowTunnels));
 
-    assert!(crate::view::drawer::view(&harness.app).is_some());
+    let _ = crate::view::root(&harness.app);
     assert!(!matches!(harness.app.tool(), Some(Tool::Palette(_))));
 }
 
@@ -266,7 +265,7 @@ async fn new_tunnel_opens_the_form_for_a_connected_connection_and_submit_saves_i
     };
     assert_eq!(draft.connection, "alpha");
     assert_eq!(connections, &vec!["alpha".to_string()]);
-    assert_eq!(harness.app.drawer().view, DrawerView::Tunnels);
+    assert_eq!(harness.app.workspace(), Workspace::Tunnels);
 
     fill(&mut harness, "postgres");
     harness.press(Message::ModalAccepted);
@@ -439,7 +438,7 @@ async fn a_draft_change_without_the_form_open_does_nothing() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn a_file_dropped_on_the_tunnels_view_is_not_typed_into_the_hidden_shell() {
+async fn a_file_dropped_on_the_history_view_is_not_typed_into_the_hidden_shell() {
     let mut harness = Harness::new();
     let scratch = tempfile::tempdir().unwrap();
     let wanted = crate::drawer::Wanted {
@@ -449,7 +448,7 @@ async fn a_file_dropped_on_the_tunnels_view_is_not_typed_into_the_hidden_shell()
         placement: crate::drawer::Placement::NewTab,
     };
     harness.app.start_local_terminal(wanted);
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::HistoryViewSelected);
     let size = harness.app.window_size();
     let frame = harness.app.frame();
     let top = crate::geometry::drawer_top(&frame, size.height);
@@ -510,9 +509,9 @@ async fn the_drawer_builds_a_row_for_a_remote_tunnel() {
             remote_info("running", TunnelStatus::Running { local: "127.0.0.1:41000".parse().unwrap() }),
         ],
     );
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::ActionRequested(Action::ShowTunnels));
 
-    assert!(crate::view::drawer::view(&harness.app).is_some());
+    let _ = crate::view::root(&harness.app);
 }
 
 fn close_first_tab(harness: &mut Harness) -> Vec<Command> {

@@ -339,7 +339,7 @@ impl App {
     pub(in crate::app) fn terminal_key(&mut self, press: &KeyPress) -> Task<Message> {
         if press.modifiers.control() && press.modifiers.shift() {
             let (key, modifiers) = crate::shortcuts::effective(press);
-            if let Some(action @ (Action::ToggleAgent | Action::ToggleSide | Action::TerminalToggle)) =
+            if let Some(action @ (Action::ToggleAgent | Action::TerminalToggle)) =
                 self.shortcuts.action_for(&key, modifiers)
             {
                 return self.perform(action);

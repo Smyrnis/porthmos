@@ -32,6 +32,7 @@ impl App {
         self.tool_scroll
     }
 
+    #[cfg(test)]
     pub fn bookmarks(&self) -> &[Bookmark] {
         &self.bookmarks
     }
@@ -212,16 +213,6 @@ impl App {
         if self.visit(&bookmark) {
             self.close_tool();
         }
-    }
-
-    pub(in crate::app) fn side_bookmark_chosen(&mut self, index: usize) {
-        if !self.modals.is_empty() || self.closing {
-            return;
-        }
-        let Some(bookmark) = self.bookmarks.get(index).cloned() else {
-            return;
-        };
-        self.visit(&bookmark);
     }
 
     fn visit(&mut self, bookmark: &Bookmark) -> bool {

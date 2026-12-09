@@ -410,7 +410,7 @@ fn rank(action: Action) -> usize {
         Action::ToggleAgent => 69,
         Action::ShowFiles => 70,
         Action::ShowConnections => 71,
-        Action::ToggleSide => 72,
+        Action::ShowActivity => 72,
         Action::Palette => 73,
         Action::Settings => 74,
         Action::CheckForUpdates => 75,
@@ -746,13 +746,11 @@ fn ctrl_shift_a_toggles_the_agent_and_collides_with_no_other_default() {
 }
 
 #[test]
-fn side_and_bottom_panels_have_ctrl_shift_defaults() {
+fn the_bottom_panel_has_a_ctrl_shift_default() {
     let defaults = Shortcuts::default();
     let both = Modifiers::CTRL | Modifiers::SHIFT;
 
-    assert_eq!(defaults.chords_for(Action::ToggleSide), [chord(character("b"), both)]);
     assert_eq!(defaults.chords_for(Action::TerminalToggle), [chord(character("j"), both)]);
-    assert!(!is_reserved(&chord(character("b"), both)));
     assert!(!is_reserved(&chord(character("j"), both)));
     assert!(is_reserved(&chord(character("b"), both | Modifiers::ALT)));
 }
@@ -762,7 +760,7 @@ fn the_view_actions_have_names() {
     for (action, name) in [
         (Action::ShowFiles, "show_files"),
         (Action::ShowConnections, "show_connections"),
-        (Action::ToggleSide, "toggle_side"),
+        (Action::ShowActivity, "show_activity"),
     ] {
         assert_eq!(action.name(), name);
         assert!(!action.title().is_empty());
