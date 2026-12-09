@@ -101,7 +101,7 @@ impl App {
         let mut choices = Vec::new();
         for provider in self.agent_provider_ids() {
             if let Some(ModelList::Ready(models)) = self.agent.models.get(&provider) {
-                choices.extend(models.iter().map(|model| {
+                choices.extend(models.iter().filter(|model| model.tools != Some(false)).map(|model| {
                     PanelModel::new(provider.clone(), &model.id, &warned_model_label(model, MODEL_CELLS))
                 }));
             }

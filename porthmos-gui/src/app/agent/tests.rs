@@ -980,11 +980,12 @@ fn the_selector_puts_warnings_before_the_name_so_they_are_not_cut_off() {
         remote: true,
         ..porthmos_core::ModelInfo::default()
     };
+    let near = porthmos_core::ModelInfo { id: "near".to_string(), remote: true, ..porthmos_core::ModelInfo::default() };
 
-    harness.feed(Event::Models { provider, request, outcome: Ok(vec![far]), needs_key: false });
+    harness.feed(Event::Models { provider, request, outcome: Ok(vec![far, near]), needs_key: false });
 
     let labels: Vec<String> = harness.app.agent_choices().iter().map(ToString::to_string).collect();
-    assert_eq!(labels, ["Ollama \u{b7} runs elsewhere \u{b7} no tools \u{b7} far \u{b7} 32K context"]);
+    assert_eq!(labels, ["Ollama \u{b7} runs elsewhere \u{b7} near"], "a model without tools is not offered");
 }
 
 fn sent_mode(harness: &mut Harness, text: &str) -> (AgentId, AgentMode) {
