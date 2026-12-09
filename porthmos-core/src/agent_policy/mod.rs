@@ -20,6 +20,7 @@ pub fn policy_name(text: &str) -> Option<String> {
 
 pub fn mode_word(mode: Mode) -> &'static str {
     match mode {
+        Mode::ReadOnly => "read-only",
         Mode::Ask => "ask",
         Mode::Auto => "auto",
         Mode::Allow => "allow",
@@ -27,14 +28,17 @@ pub fn mode_word(mode: Mode) -> &'static str {
 }
 
 pub fn parse_mode(text: &str) -> Option<Mode> {
-    [Mode::Ask, Mode::Auto, Mode::Allow].into_iter().find(|mode| mode_word(*mode) == text.trim().to_lowercase())
+    [Mode::ReadOnly, Mode::Ask, Mode::Auto, Mode::Allow]
+        .into_iter()
+        .find(|mode| mode_word(*mode) == text.trim().to_lowercase())
 }
 
 fn looseness(mode: Mode) -> u8 {
     match mode {
-        Mode::Ask => 0,
-        Mode::Auto => 1,
-        Mode::Allow => 2,
+        Mode::ReadOnly => 0,
+        Mode::Ask => 1,
+        Mode::Auto => 2,
+        Mode::Allow => 3,
     }
 }
 

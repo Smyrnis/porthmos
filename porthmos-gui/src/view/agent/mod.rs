@@ -308,6 +308,7 @@ fn selector(app: &App) -> Element<'_, Message> {
 
 pub fn mode_label(mode: AgentMode) -> String {
     i18n::text(match mode {
+        AgentMode::ReadOnly => "gui.agent.mode.read_only",
         AgentMode::Ask => "gui.agent.mode.ask",
         AgentMode::Auto => "gui.agent.mode.auto",
         AgentMode::Allow => "gui.agent.mode.allow",
@@ -316,6 +317,7 @@ pub fn mode_label(mode: AgentMode) -> String {
 
 pub fn mode_hint(mode: AgentMode) -> String {
     i18n::text(match mode {
+        AgentMode::ReadOnly => "gui.agent.mode.read_only_hint",
         AgentMode::Ask => "gui.agent.mode.ask_hint",
         AgentMode::Auto => "gui.agent.mode.auto_hint",
         AgentMode::Allow => "gui.agent.mode.allow_hint",
@@ -344,7 +346,7 @@ fn mode_selector(app: &App) -> Element<'_, Message> {
     });
     let selector: Element<'_, Message> = if app.agent_mode_selectable() {
         let ceiling = app.agent_mode_ceiling();
-        let choices: Vec<ModeChoice> = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow]
+        let choices: Vec<ModeChoice> = [AgentMode::ReadOnly, AgentMode::Ask, AgentMode::Auto, AgentMode::Allow]
             .into_iter()
             .filter(|mode| stricter(*mode, ceiling) == *mode)
             .map(ModeChoice)

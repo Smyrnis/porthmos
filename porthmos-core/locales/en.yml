@@ -1314,6 +1314,8 @@ gui:
       missing: "Policy %{name} no longer exists, so it always asks"
     production: "You approve every command and every result on this host"
     mode:
+      read_only: "Read only"
+      read_only_hint: "Only reading tools run. Anything that would change the server is refused."
       ask: "Always ask"
       auto: "Auto"
       allow: "Allow"

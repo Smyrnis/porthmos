@@ -375,7 +375,7 @@ fn policy_rows<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Messag
     let Some((name, policy)) = app.viewed_policy() else {
         return rows.into();
     };
-    let modes = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].map(PolicyMode);
+    let modes = [AgentMode::ReadOnly, AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].map(PolicyMode);
     let picker = pick_list(modes, Some(PolicyMode(policy.mode)), |picked: PolicyMode| {
         Message::SettingsPolicyModeChosen(picked.0)
     })

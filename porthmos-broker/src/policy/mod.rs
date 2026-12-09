@@ -18,6 +18,8 @@ pub enum Risk {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
+    // Only reading tools run; anything that changes a server is refused.
+    ReadOnly,
     Ask,
     #[default]
     Auto,
@@ -96,7 +98,7 @@ impl Policy {
         if let Actor::User | Actor::System = request.actor {
             return Decision::Allow;
         }
-        if request.mode.is_none() && request.risk != Risk::Read {
+        if matches!(request.mode, None | Some(Mode::ReadOnly)) && request.risk != Risk::Read {
             return Decision::Deny(DenyReason::RiskNotPermitted);
         }
         if self.deny.contains(request.tool) {
