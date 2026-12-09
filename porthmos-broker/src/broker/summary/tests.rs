@@ -48,11 +48,21 @@ fn safe_error_hides_a_hostile_field_name_in_every_variant() {
 }
 
 #[test]
-fn summary_names_the_tool_and_field_names_only() {
+fn summary_names_the_tool_and_fields_and_keeps_only_the_values_that_say_what_ran() {
     let token = github_token();
-    let arguments = json!({ "path": format!("/srv/{token}"), "max_bytes": 12345 });
+    let arguments = json!({ "path": format!("/srv/{token}"), "max_bytes": 12345, "content": "not recorded" });
     let text = summary("read_file", &arguments, None);
-    assert_eq!(text, "read_file max_bytes path");
+    assert!(text.starts_with("read_file "), "{text}");
+    assert!(text.contains("path: /srv/"), "{text}");
+    assert!(!text.contains(&token) && !text.contains("not recorded"), "{text}");
+}
+
+#[test]
+fn summary_records_a_command_on_one_capped_line() {
+    let text = summary("run_command", &json!({ "command": format!("ls\n  -la {}", "x".repeat(500)) }), None);
+    assert!(text.contains("command: ls -la xxx"), "{text}");
+    assert!(!text.contains('\n'));
+    assert!(text.chars().count() < 260, "{text}");
 }
 
 #[test]

@@ -153,7 +153,7 @@ async fn run_tool_for_an_agent_returns_a_redacted_result_and_writes_two_audit_re
     assert!(written.iter().all(|record| record.actor == Actor::Agent("diagnostics".to_string())));
     assert!(written.iter().all(|record| record.connection == "box"));
     let bytes = String::from_utf8(std::fs::read(&audit).unwrap()).unwrap();
-    for hidden in ["line one", &token, FILE_PATH, "notes.txt"] {
+    for hidden in ["line one", &token] {
         assert!(!bytes.contains(hidden), "the audit log holds {hidden}");
     }
 }
@@ -217,7 +217,7 @@ async fn agent_with_run_command_is_denied() {
     assert_eq!(outcome, Err(denial("tool.denied.risk_not_permitted")));
     assert_eq!(outcomes(&t), [Outcome::Denied]);
     let bytes = std::fs::read_to_string(t.engine.host.paths.audit_file()).unwrap();
-    assert!(!bytes.contains("rm -rf"));
+    assert!(bytes.contains("rm -rf /"), "a refused command is still recorded");
 }
 
 #[tokio::test]

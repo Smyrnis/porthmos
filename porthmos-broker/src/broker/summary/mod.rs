@@ -6,6 +6,9 @@ use crate::arguments::ArgumentError;
 use crate::policy::Tier;
 
 const MAX_LABEL_CHARS: usize = 64;
+// Arguments whose value says what a call did on the server; others (file contents, free text) stay out of the log.
+const RECORDED_VALUES: [&str; 4] = ["command", "path", "unit", "container"];
+const MAX_VALUE_CHARS: usize = 200;
 pub(crate) const HIDDEN_LABEL: &str = "(hidden)";
 
 pub(crate) fn label(name: &str) -> String {
@@ -25,12 +28,17 @@ pub(crate) fn safe_error(error: ArgumentError) -> ArgumentError {
 
 pub(crate) fn summary(tool: &str, arguments: &Value, problem: Option<&ArgumentError>) -> String {
     let mut text = label(tool);
-    for key in arguments.as_object().into_iter().flat_map(|fields| fields.keys()) {
+    for (key, value) in arguments.as_object().into_iter().flat_map(|fields| fields.iter()) {
         if text.len() > MAX_SUMMARY_CHARS {
             break;
         }
         text.push(' ');
         text.push_str(&label(key));
+        if let Some(value) = value.as_str().filter(|_| RECORDED_VALUES.contains(&key.as_str())) {
+            let one_line = value.split_whitespace().collect::<Vec<_>>().join(" ");
+            text.push_str(": ");
+            text.extend(redact_text(&one_line).text.chars().take(MAX_VALUE_CHARS));
+        }
     }
     if let Some(problem) = problem {
         text.push_str("; ");
