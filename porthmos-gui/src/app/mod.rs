@@ -2993,6 +2993,7 @@ impl App {
             Action::TerminalToggle => self.toggle_terminal(),
             Action::TerminalFocus => self.focus_terminal(),
             Action::TerminalCopy => return self.terminal_copy(),
+            Action::AskAgentAboutSelection => return self.ask_agent_about_selection(),
             Action::TerminalPaste => return self.terminal_paste(),
             Action::TerminalSearch => return self.open_terminal_search(),
             Action::TerminalNewTab => self.new_terminal_tab(),

@@ -82,9 +82,10 @@ pub enum Action {
     Settings,
     CheckForUpdates,
     Quit,
+    AskAgentAboutSelection,
 }
 
-const NAMES: [(Action, &str); 78] = [
+const NAMES: [(Action, &str); 79] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -163,6 +164,7 @@ const NAMES: [(Action, &str); 78] = [
     (Action::Settings, "settings"),
     (Action::CheckForUpdates, "check_for_updates"),
     (Action::Quit, "quit"),
+    (Action::AskAgentAboutSelection, "ask_agent_about_selection"),
 ];
 
 const NAMED_KEYS: [(&str, Named); 30] = [
@@ -281,6 +283,7 @@ impl Action {
             Action::TerminalToggle => tr("Show or hide the bottom panel"),
             Action::TerminalFocus => tr("Focus terminal"),
             Action::TerminalCopy => tr("Copy terminal selection"),
+            Action::AskAgentAboutSelection => tr("Ask the agent about the terminal selection"),
             Action::TerminalPaste => tr("Paste into terminal"),
             Action::TerminalSearch => tr("Search terminal"),
             Action::TerminalNewTab => tr("New terminal tab"),

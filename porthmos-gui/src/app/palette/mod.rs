@@ -53,6 +53,7 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::TerminalToggle, |_| true),
     (Action::TerminalFocus, |app| app.drawer.active_pane().is_some()),
     (Action::TerminalCopy, |app| app.drawer.active_pane().is_some()),
+    (Action::AskAgentAboutSelection, |app| app.terminal_copy_text().is_some() && app.agent_name().is_some()),
     (Action::TerminalPaste, |app| app.drawer.active_pane().is_some_and(|pane| pane.exited.is_none())),
     (Action::TerminalSearch, |app| app.drawer.active_pane().is_some()),
     (Action::TerminalNewTab, App::terminal_new_tab_possible),

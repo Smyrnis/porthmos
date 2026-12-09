@@ -14,6 +14,8 @@ use porthmos_core::{
 use porthmos_core::i18n::label as tr;
 
 use super::{App, Message};
+
+const MAX_SELECTION_CHARS: usize = 4000;
 use crate::agent::{Conversations, Entry};
 use crate::modal::Modal;
 use crate::settings_view::{ChatGptSignIn, ModelList, PROVIDERS};
@@ -425,6 +427,18 @@ impl App {
             self.drawer.focused = false;
         }
         self.agent.drafts.entry(name).or_default().perform(edit);
+    }
+
+    pub(in crate::app) fn ask_agent_about_selection(&mut self) -> Task<Message> {
+        let Some(selection) = self.terminal_copy_text() else {
+            return Task::none();
+        };
+        let shown: String = selection.chars().take(MAX_SELECTION_CHARS).collect();
+        let question = format!("{}\n```\n{}\n```\n", tr("What does this terminal output mean?"), shown.trim_end());
+        if self.frame().agent == 0.0 {
+            self.toggle_agent();
+        }
+        self.suggest_to_agent(question)
     }
 
     fn suggest_to_agent(&mut self, question: String) -> Task<Message> {

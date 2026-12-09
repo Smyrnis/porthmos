@@ -417,6 +417,7 @@ fn rank(action: Action) -> usize {
         Action::Settings => 75,
         Action::CheckForUpdates => 76,
         Action::Quit => 77,
+        Action::AskAgentAboutSelection => 78,
     }
 }
 
@@ -443,7 +444,7 @@ fn all_lists_every_action_once_in_names_order() {
     let ranks: Vec<usize> = Action::all().map(rank).collect();
 
     assert_eq!(ranks, (0..ranks.len()).collect::<Vec<_>>());
-    assert_eq!(ranks.len(), rank(Action::Quit) + 1);
+    assert_eq!(ranks.len(), rank(Action::AskAgentAboutSelection) + 1);
 }
 
 fn every_modifier_combination() -> Vec<Modifiers> {
