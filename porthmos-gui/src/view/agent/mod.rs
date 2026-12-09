@@ -32,6 +32,7 @@ use crate::shortcuts;
 use crate::theme::Palette;
 
 pub mod card;
+mod markdown;
 
 const COMPOSER_MIN_HEIGHT: f32 = 52.0;
 const COMPOSER_MAX_HEIGHT: f32 = 128.0;
@@ -269,7 +270,7 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     Some(framed.style(crate::view::panel_frame(palette)).into())
 }
 
-fn boxed<'a>(fill: iced::Color, edge: iced::Color) -> impl Fn(&iced::Theme) -> container::Style + 'a {
+pub(super) fn boxed<'a>(fill: iced::Color, edge: iced::Color) -> impl Fn(&iced::Theme) -> container::Style + 'a {
     let border = Border { color: edge, width: HAIRLINE, radius: radius::CONTROL.into() };
     move |_| container::Style { background: Some(fill.into()), border, ..container::Style::default() }
 }
@@ -425,7 +426,7 @@ fn message<'a>(palette: &Palette, index: usize, entry: &'a Entry) -> Element<'a,
             .width(Length::Fill)
             .style(boxed(palette.surface, palette.surface))
             .into(),
-        Entry::Answer(text) => column![block(text, palette.fg, SANS), copy_button(index, palette)].spacing(XS).into(),
+        Entry::Answer(text) => column![markdown::view(text, palette), copy_button(index, palette)].spacing(XS).into(),
         Entry::Tool(row) => tool(palette, index, row, row.status),
         Entry::Notice(notice) => notice_line(palette, notice),
         Entry::Divider => {
