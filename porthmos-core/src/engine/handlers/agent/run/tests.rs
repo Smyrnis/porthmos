@@ -2357,7 +2357,11 @@ async fn ask_mode_asks_before_every_tool_and_before_sending_every_result() {
         let (card, ..) = next_card(&mut rig.t, last).await;
         let run = matches!(card.ask, ApprovalAsk::Run { .. });
         if run {
-            assert!(!offered(&card).1, "{card:?}");
+            assert_eq!(
+                offered(&card).1,
+                card.tool == "read_file",
+                "only a read offers to be allowed for the chat: {card:?}"
+            );
         }
         seen.push((card.tool.clone(), run));
         decide(&mut rig.t, &card, true);

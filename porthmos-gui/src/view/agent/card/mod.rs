@@ -194,8 +194,14 @@ pub fn verbs(ask: &ApprovalAsk) -> (String, String) {
     }
 }
 
-pub fn remember_verb(ask: &ApprovalAsk) -> Option<String> {
-    matches!(ask, ApprovalAsk::Run { rememberable: true, .. }).then(|| tr("Allow this command in this chat"))
+pub fn remember_verb(ask: &ApprovalAsk, tool: &str) -> Option<String> {
+    matches!(ask, ApprovalAsk::Run { rememberable: true, .. }).then(|| {
+        if porthmos_core::changes_server(tool) {
+            tr("Allow this command in this chat")
+        } else {
+            tr("Allow reads in this chat")
+        }
+    })
 }
 
 pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<'a, Message> {
@@ -235,7 +241,7 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
     ]
     .spacing(SM);
     let mut buttons = column![answers].spacing(XS);
-    if let Some(verb) = remember_verb(&shown.approval.ask) {
+    if let Some(verb) = remember_verb(&shown.approval.ask, &shown.approval.tool) {
         let remember = Some(Message::AgentCardAnswered(CardAnswer::Remember));
         let always = text_button(&verb, remember, Look::Normal, palette);
         buttons = buttons.push(row![space().width(Length::Fill), always]);

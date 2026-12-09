@@ -1150,7 +1150,7 @@ async fn a_remembered_answer_cannot_pass_a_call_that_may_not_be_remembered() {
 }
 
 #[tokio::test]
-async fn only_an_ordinary_command_in_auto_is_rememberable() {
+async fn only_an_ordinary_command_in_auto_and_any_read_are_rememberable() {
     let cases = [
         ("make", Some(Mode::Auto), None, true),
         ("make", Some(Mode::Auto), Some(Tier::Staging), true),
@@ -1172,7 +1172,7 @@ async fn only_an_ordinary_command_in_auto_is_rememberable() {
         ..Request::agent("fake_read", read_path(), &*reading.runner)
     };
     let _ = run(&reading, request).await;
-    assert!(!reading.consent.requests.lock().unwrap()[0].rememberable);
+    assert!(reading.consent.requests.lock().unwrap()[0].rememberable);
     assert_eq!(reading.consent.requests.lock().unwrap()[0].caution, None);
 }
 

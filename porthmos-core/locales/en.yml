@@ -2095,6 +2095,7 @@ label:
   Your_messages_and_tool_results_are_redacted_then_sent_to_the_provider_you_choose_: "Your messages and tool results are redacted, then sent to the provider you choose."
   Show_or_hide_the_agent: "Show or hide the agent"
   Agent: "Agent"
+  Allow_reads_in_this_chat: "Allow reads in this chat"
   Allow_this_command_in_this_chat: "Allow this command in this chat"
   Decline: "Decline"
   Withhold: "Withhold"

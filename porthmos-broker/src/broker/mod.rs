@@ -454,8 +454,13 @@ impl Broker {
         if by_rule {
             decision = Decision::Allow;
         }
-        let rememberable =
-            executes && call.mode == Some(Mode::Auto) && call.tier != Some(Tier::Prod) && caution.is_none();
+        let rememberable = caution.is_none()
+            && if executes {
+                call.mode == Some(Mode::Auto) && call.tier != Some(Tier::Prod)
+            } else {
+                // Reads can be allowed for the rest of a chat, even on production; their results are still reviewed.
+                tool.risk() == Risk::Read
+            };
         let Some(runner) = call.runner else {
             return Err(trail.denied(BrokerError::Unsupported));
         };

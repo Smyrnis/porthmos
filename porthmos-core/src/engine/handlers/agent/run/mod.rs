@@ -648,7 +648,11 @@ impl Engine {
             return;
         };
         if let Body::Run { command, rememberable: true, .. } = &question.body
-            && bound.remembered.contains(command.as_str())
+            && bound.remembered.contains(if super::approval::reads(&question.tool) {
+                super::approval::READS_KEY
+            } else {
+                command.as_str()
+            })
         {
             let _ = reply.send(ConsentAnswer::Remembered);
             return;

@@ -7,6 +7,9 @@ use tokio::sync::{mpsc::UnboundedSender, oneshot};
 
 use crate::engine::{AgentId, ApprovalAsk, ApprovalCard, CardAnswer, CardId, CardText, Internal, RunsAs};
 
+/// What a chat remembers when its owner allows read-only calls for the rest of the chat.
+pub(crate) const READS_KEY: &str = "\u{0}reads";
+
 pub(crate) const CARD_EXPIRY: Duration = Duration::from_secs(20 * 60);
 
 pub(crate) enum Body {
@@ -88,6 +91,10 @@ impl Consent for Approver {
     }
 }
 
+pub(crate) fn reads(tool: &str) -> bool {
+    !porthmos_broker::changes_server(tool)
+}
+
 struct Waiting {
     id: CardId,
     question: Question,
@@ -126,6 +133,9 @@ impl Cards {
     pub(crate) fn answer(&mut self, id: CardId, answer: CardAnswer) -> Option<Option<CardText>> {
         let head = self.waiting.front().filter(|head| head.id == id)?;
         let remember = match (answer, &head.question.body) {
+            (CardAnswer::Remember, Body::Run { rememberable: true, .. }) if reads(&head.question.tool) => {
+                Some(CardText::new(READS_KEY))
+            }
             (CardAnswer::Remember, Body::Run { command, rememberable: true, .. }) => Some(command.clone()),
             (CardAnswer::Remember, _) => return None,
             _ => None,
