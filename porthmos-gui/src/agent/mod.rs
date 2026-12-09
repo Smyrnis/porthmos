@@ -118,6 +118,7 @@ fn restored(step: SavedStep) -> Entry {
         SavedStep::Answer(text) => Entry::Answer(text),
         SavedStep::Tool { id, name, arguments, output, failed } => {
             let status = match &output {
+                Some(text) if failed => ToolStatus::Failed(failure_in(text.as_str())),
                 _ if failed => ToolStatus::Failed(FailureKind::Failed),
                 Some(_) => ToolStatus::Done { truncated: false },
                 None => ToolStatus::Stopped,
@@ -136,6 +137,19 @@ fn restored(step: SavedStep) -> Entry {
             })
         }
     }
+}
+
+// A saved chat keeps only the sentence the model was told, so the kind is read back from it.
+fn failure_in(text: &str) -> FailureKind {
+    [
+        ("The owner declined", FailureKind::Declined),
+        ("The policy denied", FailureKind::Denied),
+        ("The tool timed out", FailureKind::TimedOut),
+        ("The call was cancelled", FailureKind::Cancelled),
+    ]
+    .into_iter()
+    .find_map(|(sentence, kind)| text.contains(sentence).then_some(kind))
+    .unwrap_or(FailureKind::Failed)
 }
 
 fn asks_to_run(approval: &ApprovalCard) -> bool {
