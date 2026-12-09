@@ -825,7 +825,7 @@ async fn on_a_dev_host_the_gate_releases_the_result_without_a_review_record() {
 #[test]
 fn the_agent_and_provider_types_a_frontend_needs_come_from_the_crate_root() {
     let usage = RootUsage { input_tokens: 1, output_tokens: 2, cached_input_tokens: 0 };
-    let event = RootAgentEvent::Usage { turn: usage, run_input_last: 1, run_output: 2 };
+    let event = RootAgentEvent::Usage { turn: usage, run_input_last: 1, run_output: 2, limit: 100 };
     let finished = RootAgentEvent::Finished(RootFinishReason::Answered);
     let outcome = RootToolOutcome::Failed(RootFailureKind::Denied);
     assert_ne!(event, finished);

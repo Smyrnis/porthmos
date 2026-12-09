@@ -292,3 +292,12 @@ fn every_mode_has_a_hint_of_its_own() {
     let hints: Vec<String> = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].into_iter().map(mode_hint).collect();
     assert!(hints.iter().all(|hint| !hint.contains("gui.agent")) && hints[0] != hints[1] && hints[1] != hints[2]);
 }
+
+#[test]
+fn the_context_meter_is_a_percentage_capped_at_full_and_absent_without_a_limit() {
+    use super::context_percent;
+    assert_eq!(
+        (context_percent(1200, 4800), context_percent(9000, 4800), context_percent(5, 0)),
+        (Some(25), Some(100), None)
+    );
+}

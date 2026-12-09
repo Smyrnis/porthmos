@@ -245,8 +245,11 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     if let Some((input, output)) = conversation.and_then(|conversation| conversation.usage)
         && card.is_none()
     {
-        let counts =
+        let mut counts =
             i18n::text_with("gui.agent.tokens", &[("input", &input.to_string()), ("output", &output.to_string())]);
+        if let Some(percent) = conversation.and_then(|conversation| context_percent(input, conversation.limit)) {
+            counts.push_str(&i18n::text_with("gui.agent.context_used", &[("percent", &percent.to_string())]));
+        }
         tokens = tokens.push(container(label(counts, palette.fg_dim)).padding([XS, SM]));
     }
     let mut asking = column![];
@@ -274,6 +277,11 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
 pub(super) fn boxed<'a>(fill: iced::Color, edge: iced::Color) -> impl Fn(&iced::Theme) -> container::Style + 'a {
     let border = Border { color: edge, width: HAIRLINE, radius: radius::CONTROL.into() };
     move |_| container::Style { background: Some(fill.into()), border, ..container::Style::default() }
+}
+
+/// How much of the model's context the last turn filled, or None when the limit is not known.
+pub fn context_percent(used: u64, limit: u64) -> Option<u64> {
+    (limit > 0).then(|| (used * 100 / limit).min(100))
 }
 
 fn selector(app: &App) -> Element<'_, Message> {

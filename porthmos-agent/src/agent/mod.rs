@@ -338,7 +338,12 @@ impl Shared {
             };
             if let Some(turn_usage) = turn.usage {
                 run_output = run_output.saturating_add(turn_usage.output_tokens);
-                let event = AgentEvent::Usage { turn: turn_usage, run_input_last: turn_usage.input_tokens, run_output };
+                let event = AgentEvent::Usage {
+                    turn: turn_usage,
+                    run_input_last: turn_usage.input_tokens,
+                    run_output,
+                    limit: self.config.context_limit,
+                };
                 channel.emit(event).await;
             }
             if channel.token.is_cancelled() {

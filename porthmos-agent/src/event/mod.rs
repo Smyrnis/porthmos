@@ -68,6 +68,7 @@ pub enum AgentEvent {
         turn: Usage,
         run_input_last: u64,
         run_output: u64,
+        limit: u64,
     },
     Finished(FinishReason),
     Failed(ProviderError),
@@ -90,11 +91,12 @@ impl std::fmt::Debug for AgentEvent {
                 .field("approval", approval)
                 .field("reason", reason)
                 .finish(),
-            Self::Usage { turn, run_input_last, run_output } => formatter
+            Self::Usage { turn, run_input_last, run_output, limit } => formatter
                 .debug_struct("Usage")
                 .field("turn", turn)
                 .field("run_input_last", run_input_last)
                 .field("run_output", run_output)
+                .field("limit", limit)
                 .finish(),
             Self::Finished(reason) => formatter.debug_tuple("Finished").field(reason).finish(),
             Self::Failed(error) => formatter.debug_tuple("Failed").field(error).finish(),

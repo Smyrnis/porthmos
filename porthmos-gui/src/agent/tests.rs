@@ -287,7 +287,7 @@ fn usage_is_kept_for_the_run_and_cleared_by_the_next_send() {
     let mut state = Conversations::default();
     let agent = sent(&mut state, "web");
     let turn = Usage { input_tokens: 1, output_tokens: 1, cached_input_tokens: 0 };
-    state.apply(agent, AgentEvent::Usage { turn, run_input_last: 1200, run_output: 80 });
+    state.apply(agent, AgentEvent::Usage { turn, run_input_last: 1200, run_output: 80, limit: 4800 });
     state.apply(agent, finished(FinishReason::Answered));
     assert_eq!(state.get("web").unwrap().usage, Some((1200, 80)));
 

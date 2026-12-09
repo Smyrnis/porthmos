@@ -786,7 +786,10 @@ async fn context_full_is_reported_from_usage_before_the_next_turn() {
     assert_eq!(events.last(), Some(&AgentEvent::Finished(FinishReason::ContextFull)));
     assert_eq!(provider.turn_count(), 2);
     assert_eq!(host.calls().len(), 1);
-    let usage_at = position(&events, &AgentEvent::Usage { turn: usage(1000, 5), run_input_last: 1000, run_output: 10 });
+    let usage_at = position(
+        &events,
+        &AgentEvent::Usage { turn: usage(1000, 5), run_input_last: 1000, run_output: 10, limit: 1000 },
+    );
     assert_eq!(usage_at, events.len() - 2);
     assert_eq!(agent.messages().len(), 3);
     assert_no_orphan_tool_use(&agent.messages());
@@ -1509,11 +1512,12 @@ async fn usage_events_report_latest_input_and_summed_output() {
     assert_eq!(
         usages,
         vec![
-            AgentEvent::Usage { turn: usage(100, 10), run_input_last: 100, run_output: 10 },
+            AgentEvent::Usage { turn: usage(100, 10), run_input_last: 100, run_output: 10, limit: 150_000 },
             AgentEvent::Usage {
                 turn: Usage { input_tokens: 150, output_tokens: 20, cached_input_tokens: 90 },
                 run_input_last: 150,
                 run_output: 30,
+                limit: 150_000,
             },
         ]
     );

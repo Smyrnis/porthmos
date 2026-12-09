@@ -24,6 +24,7 @@ pub struct Conversation {
     pub entries: Vec<Entry>,
     pub running: bool,
     pub usage: Option<(u64, u64)>,
+    pub limit: u64,
     pub card: Option<Card>,
     answered: Option<CardId>,
     agent: AgentId,
@@ -272,7 +273,10 @@ impl Conversation {
             AgentEvent::Compacted { removed } => {
                 self.notice(i18n::plural("gui.agent.compacted", removed), false, false);
             }
-            AgentEvent::Usage { run_input_last, run_output, .. } => self.usage = Some((run_input_last, run_output)),
+            AgentEvent::Usage { run_input_last, run_output, limit, .. } => {
+                self.usage = Some((run_input_last, run_output));
+                self.limit = limit;
+            }
             AgentEvent::Finished(reason) => {
                 self.stop();
                 if let Some(key) = finish_key(reason) {
@@ -311,6 +315,7 @@ impl Conversations {
             entries: Vec::new(),
             running: false,
             usage: None,
+            limit: 0,
             card: None,
             answered: None,
             agent: fresh,
@@ -482,6 +487,7 @@ impl Conversations {
             entries: steps.into_iter().map(restored).collect(),
             running: false,
             usage: None,
+            limit: 0,
             card: None,
             answered: None,
             agent,
