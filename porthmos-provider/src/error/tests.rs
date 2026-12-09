@@ -80,3 +80,10 @@ fn rate_limited_display_ignores_the_retry_after_value() {
     let without = ErrorKind::RateLimited { retry_after: None };
     assert_eq!(with.to_string(), without.to_string());
 }
+
+#[test]
+fn a_server_failure_is_not_called_a_network_error() {
+    let failed = ProviderError::new(ErrorKind::Network, Some(500), "boom");
+    assert_eq!(failed.to_string(), "the service failed (status 500): boom");
+    assert_eq!(ProviderError::new(ErrorKind::Network, None, "x").to_string(), "network error: x");
+}
