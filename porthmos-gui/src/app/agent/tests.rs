@@ -1084,7 +1084,7 @@ fn only_allow_shows_the_warning_line() {
 
     assert_eq!(
         harness.app.agent_mode_warning().as_deref(),
-        Some("Commands run without asking, except destructive ones. There is no undo.")
+        Some("Commands run without asking, except destructive ones and those run with sudo. There is no undo.")
     );
 }
 

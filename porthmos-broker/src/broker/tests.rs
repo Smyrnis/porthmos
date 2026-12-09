@@ -1470,3 +1470,23 @@ async fn a_deny_rule_refuses_in_every_mode_without_asking_or_running() {
         }
     }
 }
+
+#[tokio::test]
+async fn an_elevated_command_asks_even_in_allow_mode_and_a_plain_one_does_not() {
+    for command in ["sudo uptime", "env FOO=1 sudo -n uptime", "sh -c 'sudo uptime'"] {
+        let asked = commands(Script::Answer(false), None);
+
+        let outcome = asked.run(command, Some(Mode::Allow), None).await;
+
+        assert!(matches!(outcome, Err(BrokerError::Declined)), "{command}");
+        assert_eq!(asked.asked().len(), 1, "{command}");
+        assert!(asked.asked()[0].elevated, "{command}");
+        assert!(asked.dispatched().is_empty(), "{command}");
+    }
+    let plain = commands(Script::Answer(false), None);
+    plain.runner.push(Ok(stdout(b"up")));
+
+    plain.run("uptime", Some(Mode::Allow), None).await.unwrap();
+
+    assert!(plain.asked().is_empty());
+}

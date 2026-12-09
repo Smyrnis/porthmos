@@ -438,7 +438,8 @@ impl Broker {
             return Err(trail.denied(BrokerError::Denied(DenyReason::CommandDenied)));
         }
         let caution = if executes { tool.caution(&call.arguments) } else { None };
-        if caution.is_some() {
+        let elevated = executes && tool.elevated(&call.arguments);
+        if caution.is_some() || elevated {
             decision = Decision::NeedsConsent;
         }
         let by_rule = ruling == Ruling::Allowed
@@ -459,7 +460,7 @@ impl Broker {
         let mut approved = if by_rule { ApprovedBy::Rule } else { ApprovedBy::AllowMode };
         if decision == Decision::NeedsConsent {
             let request = ConsentRequest {
-                elevated: executes && tool.elevated(&call.arguments),
+                elevated,
                 follow_up: tool.follow_up(&call.arguments),
                 tool: tool.name().to_string(),
                 connection: call.connection.to_string(),

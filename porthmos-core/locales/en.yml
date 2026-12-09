@@ -1312,7 +1312,7 @@ gui:
       ask: "Always ask"
       auto: "Auto"
       allow: "Allow"
-      warning: "Commands run without asking, except destructive ones. There is no undo."
+      warning: "Commands run without asking, except destructive ones and those run with sudo. There is no undo."
     row:
       command: "Command"
       by_owner: "approved by you"
