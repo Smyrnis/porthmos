@@ -23,6 +23,9 @@ fn settings(editor: Option<&str>) -> GuiSettings {
         refresh: Default::default(),
         logs: Default::default(),
         theme_base: porthmos_core::theme::ThemeBase::Dark,
+        accent: None,
+        text_size: 13,
+        row_density: crate::settings_view::RowDensity::Regular,
         language: None,
         agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),
@@ -75,7 +78,10 @@ mod categories {
     fn the_categories_come_in_a_fixed_order_with_their_titles() {
         let titles: Vec<_> = SettingsCategory::ALL.iter().map(|category| category.title()).collect();
 
-        assert_eq!(titles, vec!["General", "Editor and terminal", "Appearance", "Shortcuts", "Updates", "Agent"]);
+        assert_eq!(
+            titles,
+            vec!["General", "Appearance", "Files and editing", "Terminal", "Connections", "Shortcuts", "Agent"]
+        );
     }
 
     #[test]
@@ -116,18 +122,27 @@ mod categories {
     }
 
     #[test]
-    fn general_holds_the_language_startup_connection_search_refresh_and_logs_options() {
+    fn general_holds_the_language_startup_update_refresh_and_logs_options() {
         assert_eq!(
             SettingsCategory::General.sections(),
             &[
                 SettingsSection::Language,
                 SettingsSection::Startup,
-                SettingsSection::Connections,
-                SettingsSection::Search,
+                SettingsSection::Updates,
                 SettingsSection::Refresh,
                 SettingsSection::Logs
             ]
         );
+    }
+
+    #[test]
+    fn a_search_matches_any_of_the_texts_without_minding_case() {
+        use super::super::setting_matches;
+
+        assert!(setting_matches("", &["anything"]));
+        assert!(setting_matches(" THEME ", &["Colour theme", "help"]));
+        assert!(setting_matches("kept", &["Theme", "Colours are kept"]));
+        assert!(!setting_matches("proxy", &["Theme", "help"]));
     }
 }
 

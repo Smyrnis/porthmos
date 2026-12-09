@@ -5,7 +5,7 @@ use porthmos_core::theme::ColorScheme;
 pub use porthmos_core::theme::Rgb;
 pub use porthmos_ui::{Palette, mix};
 
-fn color_of(rgb: Rgb) -> Color {
+pub fn color_of(rgb: Rgb) -> Color {
     Color::from_rgb8(rgb.0, rgb.1, rgb.2)
 }
 

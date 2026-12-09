@@ -106,6 +106,9 @@ fn opening_shows_the_saved_editor() {
         refresh: Default::default(),
         logs: Default::default(),
         theme_base: porthmos_core::theme::ThemeBase::Dark,
+        accent: None,
+        text_size: 13,
+        row_density: crate::settings_view::RowDensity::Regular,
         language: None,
         agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),
@@ -788,7 +791,7 @@ mod theme_base {
         harness.press(Message::SettingsThemeChosen(ThemeBase::Light));
 
         assert_eq!(*harness.app.palette(), before);
-        assert_eq!(harness.app.gui_settings().theme_base, ThemeBase::Dark);
+        assert_eq!(harness.app.gui_settings().theme_base, ThemeBase::System);
         assert!(error_of(&harness).contains("theme.toml"));
     }
 
@@ -849,9 +852,10 @@ mod theme_base {
         assert_eq!(
             titles,
             vec![
+                (ThemeBase::System, "Match system".to_string()),
                 (ThemeBase::Dark, "Dark".to_string()),
+                (ThemeBase::Light, "Light".to_string()),
                 (ThemeBase::HighContrast, "High contrast".to_string()),
-                (ThemeBase::Light, "Light".to_string())
             ]
         );
     }
@@ -879,7 +883,7 @@ mod categories {
         harness.press(Message::SettingsReconnectToggled(true));
         harness.sent();
 
-        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Updates));
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Terminal));
 
         assert_eq!(state(&harness).message, None);
         assert_eq!(state(&harness).capturing, None);
@@ -902,7 +906,7 @@ mod categories {
     fn reopening_the_settings_starts_on_the_first_category_again() {
         let mut harness = Harness::new();
         open(&mut harness);
-        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Updates));
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Terminal));
         harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
 
         open(&mut harness);
@@ -914,7 +918,7 @@ mod categories {
     fn a_category_message_with_the_settings_closed_does_nothing() {
         let mut harness = Harness::new();
 
-        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Updates));
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Terminal));
 
         assert!(harness.app.settings_state().is_none());
     }
@@ -1932,7 +1936,7 @@ fn the_agent_pages_are_chosen_from_the_side_menu() {
     open(&mut harness);
     harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
 
-    for page in AgentPage::NESTED.into_iter().chain([AgentPage::Model]) {
+    for page in AgentPage::ALL {
         harness.press(Message::SettingsAgentPageChosen(page));
         assert_eq!(harness.app.settings_state().unwrap().agent_page, page);
         let _ = crate::view::settings::page(&harness.app);
@@ -1969,4 +1973,75 @@ fn a_value_that_cannot_be_saved_is_still_reported_after_moving_on() {
 
     let message = &harness.app.settings_state().unwrap().message;
     assert!(matches!(message, Some(SettingsMessage::Error(_))), "{message:?}");
+}
+
+mod look_and_density {
+    use porthmos_core::theme::{ACCENT_CHOICES, ThemeBase};
+
+    use super::*;
+    use crate::settings_view::{RowDensity, interface_from_frontend};
+
+    #[test]
+    fn the_system_theme_is_followed_until_a_base_is_chosen() {
+        let mut harness = Harness::new();
+
+        harness.press(Message::SystemThemeChanged(iced::theme::Mode::Light));
+        assert!(harness.app.palette().light);
+
+        open(&mut harness);
+        harness.press(Message::SettingsThemeChosen(ThemeBase::Dark));
+        harness.press(Message::SystemThemeChanged(iced::theme::Mode::Dark));
+        harness.press(Message::SystemThemeChanged(iced::theme::Mode::Light));
+
+        assert!(!harness.app.palette().light);
+    }
+
+    #[test]
+    fn a_chosen_accent_is_saved_applied_and_can_be_taken_back() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        let before = harness.app.palette().accent;
+
+        harness.press(Message::SettingsAccentChosen(Some(ACCENT_CHOICES[1])));
+        assert!(config_text(&harness).contains("accent = \"#14a3a3\""));
+        assert_ne!(harness.app.palette().accent, before);
+
+        harness.press(Message::SettingsAccentChosen(None));
+        assert!(!config_text(&harness).contains("accent"));
+        assert_eq!(harness.app.palette().accent, before);
+    }
+
+    #[test]
+    fn the_text_size_scales_the_window_and_the_room_inside_it() {
+        let mut harness = Harness::new();
+        harness.app.set_window_size(iced::Size::new(1300.0, 650.0));
+        open(&mut harness);
+
+        harness.press(Message::SettingsTextSizeChosen(15));
+
+        assert!(config_text(&harness).contains("text_size = 15"));
+        assert!((harness.app.scale_factor() - 15.0 / 13.0).abs() < 0.001);
+        assert!((harness.app.window_size.width - 1300.0 * 13.0 / 15.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_row_density_is_saved_and_changes_the_row_height() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+
+        harness.press(Message::SettingsRowDensityChosen(RowDensity::Roomy));
+
+        assert!(config_text(&harness).contains("row_density = \"roomy\""));
+        assert_eq!(harness.app.row_height(), RowDensity::Roomy.row_height());
+    }
+
+    #[test]
+    fn a_saved_text_size_and_density_are_read_back_and_bad_values_are_reported() {
+        let good: toml::Table = toml::from_str("[gui]\ntext_size = 14\nrow_density = \"compact\"\n").unwrap();
+        assert_eq!(interface_from_frontend(&good), (14, RowDensity::Compact, Vec::new()));
+
+        let bad: toml::Table = toml::from_str("[gui]\ntext_size = 40\nrow_density = 3\n").unwrap();
+        let (size, density, warnings) = interface_from_frontend(&bad);
+        assert_eq!((size, density, warnings.len()), (13, RowDensity::Regular, 2));
+    }
 }

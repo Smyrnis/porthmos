@@ -355,8 +355,9 @@ fn base_names_round_trip() {
 }
 
 #[test]
-fn the_default_base_is_dark_and_gives_the_default_scheme() {
-    assert_eq!(ThemeBase::default(), ThemeBase::Dark);
+fn the_default_base_follows_the_system_and_is_dark_until_told_otherwise() {
+    assert_eq!(ThemeBase::default(), ThemeBase::System);
+    assert_eq!(ThemeBase::System.scheme_for(true), ColorScheme::light());
     assert_eq!(ThemeBase::default().scheme(), ColorScheme::default());
 }
 
@@ -427,4 +428,19 @@ fn text_and_the_accent_stay_readable_on_every_ground_of_every_scheme() {
             assert!(accent >= 3.0, "{base:?}: accent on {name} is {accent}");
         }
     }
+}
+
+#[test]
+fn every_offered_accent_stays_readable_on_every_scheme() {
+    for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
+        for accent in ACCENT_CHOICES {
+            let applied = scheme.with_accent(Some(accent)).accent;
+            assert!(applied.contrast(scheme.bg) >= 4.5, "{accent:?} on {:?}", scheme.bg);
+        }
+    }
+}
+
+#[test]
+fn an_accent_that_is_not_offered_is_used_as_written() {
+    assert_eq!(ColorScheme::light().with_accent(Some(Rgb(250, 250, 250))).accent, Rgb(250, 250, 250));
 }

@@ -10,7 +10,7 @@ use porthmos_ui::SANS_SEMIBOLD;
 
 use super::{filled, format, label};
 use crate::app::{App, Message, PanelSide};
-use crate::geometry::{ROW_HEIGHT, visible_range};
+use crate::geometry::visible_range;
 use crate::icons::{self, Icon, icon_for_entry};
 use crate::panel::Panel;
 use crate::theme::Palette;
@@ -52,19 +52,21 @@ pub struct RowState {
     selected: bool,
     focused: bool,
     drop: bool,
+    pub height: f32,
 }
 
 pub fn list<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, shown: Columns, size: Size) -> Element<'a, Message> {
     let palette = app.palette();
     let folder_marks = app.folder_marks();
     let rows = panel.rows();
-    let range = visible_range(app.scroll_offset(side), size.height, ROW_HEIGHT, rows.len(), OVERSCAN);
+    let range = visible_range(app.scroll_offset(side), size.height, app.row_height(), rows.len(), OVERSCAN);
     let focused = app.active_side() == side;
     let selection = panel.selected_paths();
     let drop_row = app.drop_target().filter(|hit| hit.side == side).and_then(|hit| hit.row);
-    let mut content = column![space().height(Length::Fixed(range.start as f32 * ROW_HEIGHT))];
+    let mut content = column![space().height(Length::Fixed(range.start as f32 * app.row_height()))];
     for index in range.clone() {
         let state = RowState {
+            height: app.row_height(),
             cursor: index == panel.cursor(),
             selected: matches!(&rows[index], Row::Entry(entry) if selection.contains(&entry.path)),
             focused,
@@ -79,7 +81,8 @@ pub fn list<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, shown: Columns,
         };
         content = content.push(row_view(side, index, &rows[index], state, mark, shown, palette));
     }
-    content = content.push(space().height(Length::Fixed(rows.len().saturating_sub(range.end) as f32 * ROW_HEIGHT)));
+    content =
+        content.push(space().height(Length::Fixed(rows.len().saturating_sub(range.end) as f32 * app.row_height())));
     let list = scrollable(content)
         .style(crate::view::scroll::style(palette))
         .id(side.list_id())
@@ -197,7 +200,7 @@ fn row_view<'a>(
     }
     let line = container(line.push(space().width(Length::Fixed(PADDING))))
         .width(Length::Fill)
-        .height(Length::Fixed(ROW_HEIGHT))
+        .height(Length::Fixed(state.height))
         .clip(true)
         .style(filled(background));
     mouse_area(line)

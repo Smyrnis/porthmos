@@ -83,7 +83,7 @@ const LEFT: f32 = 300.0;
 const RIGHT: f32 = 700.0;
 
 fn hit(x: f32, y: f32) -> Option<Hit> {
-    hit_test(&wide(), Point::new(x, y), (0.0, 0.0), (100, 100), 0.0, None)
+    hit_test(&wide(), Point::new(x, y), (0.0, 0.0), (100, 100), 0.0, None, ROW_HEIGHT)
 }
 
 #[test]
@@ -116,9 +116,10 @@ fn hit_test_finds_the_panel_and_row_under_the_pointer_with_scroll() {
 
     assert_eq!(hit(LEFT, row_three), Some(Hit { side: PanelSide::Local, row: Some(3) }));
     assert_eq!(hit(RIGHT, row_three), Some(Hit { side: PanelSide::Remote, row: Some(3) }));
-    let scrolled = hit_test(&wide(), Point::new(LEFT, row_three), (48.0, 0.0), (100, 100), 0.0, None);
+    let scrolled = hit_test(&wide(), Point::new(LEFT, row_three), (48.0, 0.0), (100, 100), 0.0, None, ROW_HEIGHT);
     assert_eq!(scrolled, Some(Hit { side: PanelSide::Local, row: Some(5) }));
-    let remote_scrolled = hit_test(&wide(), Point::new(RIGHT, row_three), (48.0, 96.0), (100, 100), 0.0, None);
+    let remote_scrolled =
+        hit_test(&wide(), Point::new(RIGHT, row_three), (48.0, 96.0), (100, 100), 0.0, None, ROW_HEIGHT);
     assert_eq!(remote_scrolled, Some(Hit { side: PanelSide::Remote, row: Some(7) }));
 }
 
@@ -146,7 +147,7 @@ fn the_footer_and_the_status_bar_are_not_drop_targets() {
 fn hit_test_past_the_last_row_hits_the_panel_only() {
     let point = Point::new(LEFT, LIST_TOP + ROW_HEIGHT * 5.0 + 1.0);
 
-    let hit = hit_test(&wide(), point, (0.0, 0.0), (5, 5), 0.0, None);
+    let hit = hit_test(&wide(), point, (0.0, 0.0), (5, 5), 0.0, None, ROW_HEIGHT);
 
     assert_eq!(hit, Some(Hit { side: PanelSide::Local, row: None }));
 }
@@ -155,8 +156,8 @@ fn hit_test_past_the_last_row_hits_the_panel_only() {
 fn an_open_bottom_panel_takes_the_bottom_of_the_list() {
     let near_bottom = Point::new(LEFT, LIST_TOP + 800.0 - CHROME_HEIGHT - 10.0);
 
-    assert_eq!(hit_test(&wide(), near_bottom, (0.0, 0.0), (100, 100), 281.0, None), None);
-    assert!(hit_test(&wide(), near_bottom, (0.0, 0.0), (100, 100), 0.0, None).is_some());
+    assert_eq!(hit_test(&wide(), near_bottom, (0.0, 0.0), (100, 100), 281.0, None, ROW_HEIGHT), None);
+    assert!(hit_test(&wide(), near_bottom, (0.0, 0.0), (100, 100), 0.0, None, ROW_HEIGHT).is_some());
 }
 
 #[test]
@@ -229,10 +230,10 @@ mod frames {
 fn a_single_pane_takes_the_whole_width() {
     for side in [PanelSide::Local, PanelSide::Remote] {
         for x in [LEFT, RIGHT] {
-            let hit = hit_test(&wide(), Point::new(x, LIST_TOP), (0.0, 0.0), (100, 100), 0.0, Some(side));
+            let hit = hit_test(&wide(), Point::new(x, LIST_TOP), (0.0, 0.0), (100, 100), 0.0, Some(side), ROW_HEIGHT);
             assert_eq!(hit, Some(Hit { side, row: Some(0) }), "{x}");
         }
-        let beside = hit_test(&wide(), Point::new(48.0, LIST_TOP), (0.0, 0.0), (100, 100), 0.0, Some(side));
+        let beside = hit_test(&wide(), Point::new(48.0, LIST_TOP), (0.0, 0.0), (100, 100), 0.0, Some(side), ROW_HEIGHT);
         assert_eq!(beside, None);
     }
 }

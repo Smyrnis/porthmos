@@ -38,7 +38,7 @@ fn entry(name: &str, is_dir: bool) -> Row {
 }
 
 fn state(cursor: bool, selected: bool, focused: bool, drop: bool) -> RowState {
-    RowState { cursor, selected, focused, drop }
+    RowState { cursor, selected, focused, drop, height: 24.0 }
 }
 
 #[test]

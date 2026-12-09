@@ -155,6 +155,15 @@ impl App {
             || self.shortcuts.action_for(&key, modifiers) == Some(Action::Settings);
         if press.key == Key::Named(Named::Escape)
             && !self.recording_shortcut()
+            && self.settings_state.as_ref().is_some_and(|state| !state.search.is_empty())
+        {
+            if let Some(state) = self.settings_state_mut() {
+                state.search.clear();
+            }
+            return Task::none();
+        }
+        if press.key == Key::Named(Named::Escape)
+            && !self.recording_shortcut()
             && let Some(state) = self.settings_state_mut()
         {
             state.unsaved = None;
@@ -572,6 +581,47 @@ impl App {
         self.config_file.as_ref().map(|config| config.with_file_name(theme::file::FILE_NAME))
     }
 
+    fn reload_palette(&mut self, theme_file: &std::path::Path) -> Vec<String> {
+        let (scheme, warnings) = theme::file::load_for(theme_file, self.theme_accent, self.system_light);
+        self.palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
+        warnings
+    }
+
+    pub(in crate::app) fn follow_system_theme(&mut self, light: bool) {
+        if self.system_light == light {
+            return;
+        }
+        self.system_light = light;
+        if self.gui_settings.theme_base == ThemeBase::System
+            && let Some(path) = self.theme_file()
+        {
+            self.reload_palette(&path);
+        }
+    }
+
+    fn choose_accent(&mut self, accent: Option<porthmos_core::theme::Rgb>) {
+        if !self.save_setting(Edit::SetAccent(accent)) {
+            return;
+        }
+        self.theme_accent = accent;
+        self.gui_settings.accent = accent;
+        if let Some(path) = self.theme_file() {
+            self.reload_palette(&path);
+        }
+        self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+    }
+
+    fn choose_text_size(&mut self, size: u8) {
+        let before = self.scale_factor();
+        if self.save_setting(Edit::SetTextSize(size)) {
+            self.gui_settings.text_size = size;
+            let ratio = before / self.scale_factor();
+            self.window_memory.rescaled(ratio);
+            self.window_size = iced::Size::new(self.window_size.width * ratio, self.window_size.height * ratio);
+            self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+        }
+    }
+
     fn choose_theme(&mut self, base: ThemeBase) {
         let Some(path) = self.theme_file() else {
             self.show_settings_message(Some(SettingsMessage::Error(no_config_text())));
@@ -581,9 +631,8 @@ impl App {
             self.show_settings_message(Some(SettingsMessage::Error(message)));
             return;
         }
-        let (scheme, warnings) = theme::file::load_from(&path, self.theme_accent);
-        self.palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
         self.gui_settings.theme_base = base;
+        let warnings = self.reload_palette(&path);
         let message = match warnings.first() {
             Some(warning) => SettingsMessage::Note(warning.clone()),
             None => SettingsMessage::Note(applied_note()),
@@ -902,6 +951,37 @@ impl App {
                 }
             }
             Message::SettingsThemeChosen(base) => self.choose_theme(base),
+            Message::SettingsAccentChosen(accent) => self.choose_accent(accent),
+            Message::SettingsTextSizeChosen(size) => self.choose_text_size(size),
+            Message::SettingsRowDensityChosen(density) => {
+                if self.save_setting(Edit::SetRowDensity(density.name())) {
+                    self.gui_settings.row_density = density;
+                    self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+                }
+            }
+            Message::SettingsSearchTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.search = text;
+                    state.capturing = None;
+                }
+                return operation::snap_to(App::settings_list_id(), RelativeOffset::START);
+            }
+            Message::SettingsKeysForChosen(platform) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.keys_for = platform;
+                }
+            }
+            Message::SettingsResetAllPressed => {
+                let changed: Vec<Action> = Action::all().filter(|action| self.shortcuts.is_modified(*action)).collect();
+                for action in changed {
+                    self.reset_shortcut(action);
+                }
+            }
+            Message::SettingsImportPressed => {
+                let shown = self.perform(Action::ShowConnections);
+                let opened = self.update(Message::ImportPressed);
+                return Task::batch([shown, opened]);
+            }
             Message::SettingsAgentPageChosen(page) => {
                 if let Some(state) = self.settings_state_mut() {
                     state.agent_page = page;
@@ -913,6 +993,7 @@ impl App {
                     return Task::none();
                 };
                 state.category = category;
+                state.search.clear();
                 state.capturing = None;
                 state.message = None;
                 state.agent_key = Typed::default();
@@ -1057,8 +1138,13 @@ impl App {
         choices
     }
 
-    pub fn theme_choices() -> [(ThemeBase, String); 3] {
-        [(ThemeBase::Dark, tr("Dark")), (ThemeBase::HighContrast, tr("High contrast")), (ThemeBase::Light, tr("Light"))]
+    pub fn theme_choices() -> [(ThemeBase, String); 4] {
+        [
+            (ThemeBase::System, tr("Match system")),
+            (ThemeBase::Dark, tr("Dark")),
+            (ThemeBase::Light, tr("Light")),
+            (ThemeBase::HighContrast, tr("High contrast")),
+        ]
     }
 
     pub fn update_mode_choices() -> [(UpdateMode, String); 3] {

@@ -1,6 +1,15 @@
 pub mod file;
 
 const MID_LUMINANCE: f64 = 0.179;
+const READABLE_CONTRAST: f64 = 4.5;
+pub const ACCENT_CHOICES: [Rgb; 6] = [
+    Rgb(0x3d, 0x8b, 0xff),
+    Rgb(0x14, 0xa3, 0xa3),
+    Rgb(0x2f, 0xa3, 0x6b),
+    Rgb(0xe0, 0x8a, 0x1e),
+    Rgb(0xe5, 0x48, 0x4d),
+    Rgb(0x8a, 0x8f, 0x98),
+];
 const CUBE_STEPS: [u8; 6] = [0, 95, 135, 175, 215, 255];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +37,23 @@ impl Rgb {
         let (first, second) = (self.luminance(), other.luminance());
         let (lighter, darker) = if first >= second { (first, second) } else { (second, first) };
         (lighter + 0.05) / (darker + 0.05)
+    }
+
+    pub fn hex(self) -> String {
+        format!("#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
+    }
+
+    fn readable_on(self, background: Rgb) -> Rgb {
+        let toward: u16 = if background.luminance() > MID_LUMINANCE { 0 } else { 255 };
+        let step = |channel: u8| ((u16::from(channel) * 9 + toward) / 10) as u8;
+        let mut color = self;
+        for _ in 0..20 {
+            if color.contrast(background) >= READABLE_CONTRAST {
+                break;
+            }
+            color = Rgb(step(color.0), step(color.1), step(color.2));
+        }
+        color
     }
 
     pub fn nearest_indexed(self) -> u8 {
@@ -96,19 +122,21 @@ pub struct ColorScheme {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ThemeBase {
     #[default]
+    System,
     Dark,
     HighContrast,
     Light,
 }
 
 impl ThemeBase {
-    pub const NAMES: [&'static str; 3] = ["dark", "high-contrast", "light"];
+    pub const NAMES: [&'static str; 4] = ["dark", "high-contrast", "light", "system"];
 
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "dark" => Some(Self::Dark),
             "high-contrast" => Some(Self::HighContrast),
             "light" => Some(Self::Light),
+            "system" => Some(Self::System),
             _ => None,
         }
     }
@@ -118,12 +146,18 @@ impl ThemeBase {
             Self::Dark => Self::NAMES[0],
             Self::HighContrast => Self::NAMES[1],
             Self::Light => Self::NAMES[2],
+            Self::System => Self::NAMES[3],
         }
     }
 
     pub fn scheme(self) -> ColorScheme {
+        self.scheme_for(false)
+    }
+
+    pub fn scheme_for(self, system_light: bool) -> ColorScheme {
         match self {
-            Self::Dark => ColorScheme::dark(),
+            Self::System if system_light => ColorScheme::light(),
+            Self::System | Self::Dark => ColorScheme::dark(),
             Self::HighContrast => ColorScheme::high_contrast(),
             Self::Light => ColorScheme::light(),
         }
@@ -335,6 +369,8 @@ impl ColorScheme {
     }
 
     pub fn with_accent(self, accent: Option<Rgb>) -> Self {
+        let accent =
+            accent.map(|color| if ACCENT_CHOICES.contains(&color) { color.readable_on(self.bg) } else { color });
         Self { accent: accent.unwrap_or(self.accent), ..self }
     }
 }

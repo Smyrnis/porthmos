@@ -4,6 +4,7 @@ use porthmos_core::theme::{ColorScheme, Rgb};
 use porthmos_ui::button::{Kind, Size, button};
 use porthmos_ui::card::{card, heading};
 use porthmos_ui::elevation::{Level, floating};
+use porthmos_ui::form_row::form_row;
 use porthmos_ui::page_header::page_header;
 use porthmos_ui::status::status_mark;
 use porthmos_ui::table::{column_header, table_row};
@@ -191,6 +192,14 @@ fn view(gallery: &Gallery) -> Element<'_, Message> {
         card(
             heading("Sign in".to_string(), &palette),
             Some(text("Fields of one subject sit together.").size(13).color(palette.fg_muted).into()),
+            &palette,
+        ),
+        caption("Form row", &palette),
+        form_row(
+            "Row density".to_string(),
+            Some("Label and help on the left, the control on the right.".to_string()),
+            text("control").size(13).color(palette.fg_muted).into(),
+            false,
             &palette,
         ),
         caption("Table", &palette),

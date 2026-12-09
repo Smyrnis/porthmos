@@ -369,6 +369,43 @@ impl Chord {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    Linux,
+    Windows,
+    Mac,
+}
+
+impl Platform {
+    pub const ALL: [Platform; 3] = [Platform::Linux, Platform::Windows, Platform::Mac];
+
+    pub fn current() -> Platform {
+        if cfg!(target_os = "macos") {
+            Platform::Mac
+        } else if cfg!(target_os = "windows") {
+            Platform::Windows
+        } else {
+            Platform::Linux
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Platform::Linux => "Linux",
+            Platform::Windows => "Windows",
+            Platform::Mac => "macOS",
+        }
+    }
+
+    fn modifier_names(self) -> [&'static str; 4] {
+        match self {
+            Platform::Linux => ["Ctrl", "Alt", "Shift", "Super"],
+            Platform::Windows => ["Ctrl", "Alt", "Shift", "Win"],
+            Platform::Mac => ["\u{2303}", "\u{2325}", "\u{21e7}", "\u{2318}"],
+        }
+    }
+}
+
 impl Chord {
     pub fn spec(&self) -> String {
         let mut text = String::new();
@@ -393,19 +430,18 @@ impl Chord {
     }
 
     pub fn label(&self) -> String {
-        let mut parts = Vec::new();
-        if self.modifiers.control() {
-            parts.push("Ctrl".to_string());
-        }
-        if self.modifiers.alt() {
-            parts.push("Alt".to_string());
-        }
-        if self.modifiers.shift() {
-            parts.push("Shift".to_string());
-        }
-        if self.modifiers.logo() {
-            parts.push(if cfg!(target_os = "macos") { "Cmd" } else { "Super" }.to_string());
-        }
+        self.label_on(Platform::current())
+    }
+
+    pub fn label_on(&self, platform: Platform) -> String {
+        let held = [self.modifiers.control(), self.modifiers.alt(), self.modifiers.shift(), self.modifiers.logo()];
+        let mut parts: Vec<String> = platform
+            .modifier_names()
+            .into_iter()
+            .zip(held)
+            .filter(|(_, held)| *held)
+            .map(|(name, _)| name.to_string())
+            .collect();
         parts.push(match &self.key {
             Key::Named(named) => {
                 let name = NAMED_KEYS.iter().find(|(_, known)| known == named).map_or("", |(name, _)| *name);

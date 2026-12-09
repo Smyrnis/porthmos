@@ -265,3 +265,15 @@ fn an_old_window_memory_with_other_windows_still_loads() {
     assert_eq!(specific(&settings), Some(Point::new(10.0, 20.0)));
     assert!(file.exists());
 }
+
+#[test]
+fn a_new_text_size_keeps_the_window_the_same_size_on_screen() {
+    let mut memory = WindowMemory::default();
+    memory.resized(iced::Size::new(1300.0, 650.0));
+
+    memory.rescaled(13.0 / 15.0);
+
+    let applied = memory.applied_to(iced::window::Settings::default());
+    assert!((applied.size.width * 15.0 / 13.0 - 1300.0).abs() < 0.01);
+    assert!((applied.size.height * 15.0 / 13.0 - 650.0).abs() < 0.01);
+}

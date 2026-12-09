@@ -84,6 +84,7 @@ pub struct Hit {
 
 pub fn hit_test(
     frame: &Frame, point: Point, scrolls: (f32, f32), rows: (usize, usize), bottom: f32, only: Option<PanelSide>,
+    row_height: f32,
 ) -> Option<Hit> {
     if !point.x.is_finite() || !point.y.is_finite() {
         return None;
@@ -110,7 +111,7 @@ pub fn hit_test(
         PanelSide::Local => (scrolls.0, rows.0),
         PanelSide::Remote => (scrolls.1, rows.1),
     };
-    let row = ((point.y - top + scroll.max(0.0)) / ROW_HEIGHT).floor() as usize;
+    let row = ((point.y - top + scroll.max(0.0)) / row_height).floor() as usize;
     Some(Hit { side, row: (row < total).then_some(row) })
 }
 

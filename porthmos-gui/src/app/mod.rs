@@ -33,7 +33,7 @@ use crate::drag::{
 };
 use crate::drawer::DrawerView;
 use crate::entries::entries_from_paths;
-use crate::geometry::{Hit, ROW_HEIGHT, drawer_height, hit_test, list_viewport, scroll_to_show};
+use crate::geometry::{Hit, drawer_height, hit_test, list_viewport, scroll_to_show};
 use crate::history_view::HistoryState;
 use crate::menus::PanelActions;
 use crate::menus::{ContextMenu, MenuItem, MenuTarget, MoreItem};
@@ -254,6 +254,14 @@ pub enum Message {
     SettingsLogsApplied(crate::settings_view::LogsField),
     RefreshTick(porthmos_core::RefreshTab),
     SettingsThemeChosen(porthmos_core::theme::ThemeBase),
+    SettingsSearchTyped(String),
+    SettingsKeysForChosen(crate::shortcuts::Platform),
+    SettingsResetAllPressed,
+    SettingsImportPressed,
+    SettingsAccentChosen(Option<porthmos_core::theme::Rgb>),
+    SettingsTextSizeChosen(u8),
+    SettingsRowDensityChosen(crate::settings_view::RowDensity),
+    SystemThemeChanged(iced::theme::Mode),
     SettingsCategoryChosen(crate::settings_view::SettingsCategory),
     SettingsAgentPageChosen(crate::settings_view::AgentPage),
     SettingsAgentProviderChosen(porthmos_core::ProviderId),
@@ -567,6 +575,7 @@ pub struct App {
     update: UpdateView,
     gui_settings: GuiSettings,
     config_file: Option<PathBuf>,
+    system_light: bool,
     theme_accent: Option<porthmos_core::theme::Rgb>,
     last_used: std::collections::BTreeMap<String, chrono::DateTime<chrono::Utc>>,
 }
@@ -671,6 +680,7 @@ impl App {
             update: UpdateView::new(porthmos_core::UpdateMode::Auto),
             gui_settings: GuiSettings::default(),
             config_file: None,
+            system_light: false,
             theme_accent: None,
             last_used: Default::default(),
         };
@@ -889,7 +899,7 @@ impl App {
         let remote_scroll = self.sessions.active().map_or(0.0, |session| session.pane.scroll);
         let rows = (self.local.panel.rows().len(), self.right_panel().map_or(0, |panel| panel.rows().len()));
         let scrolls = (self.local.scroll, remote_scroll);
-        hit_test(&self.frame(), point, scrolls, rows, self.drawer_extra(), self.shown_side())
+        hit_test(&self.frame(), point, scrolls, rows, self.drawer_extra(), self.shown_side(), self.row_height())
     }
 
     pub fn drop_target(&self) -> Option<Hit> {
@@ -953,6 +963,14 @@ impl App {
 
     pub fn filter_editing_side(&self) -> Option<PanelSide> {
         self.filtering
+    }
+
+    pub fn row_height(&self) -> f32 {
+        self.gui_settings.row_density.row_height()
+    }
+
+    pub fn scale_factor(&self) -> f32 {
+        f32::from(self.gui_settings.text_size) / f32::from(crate::settings_view::DEFAULT_TEXT_SIZE)
     }
 
     pub fn set_window_size(&mut self, size: Size) {
@@ -1496,8 +1514,10 @@ impl App {
             }
             Message::MainWindowOpened => {
                 self.core.send(Command::ListProfiles);
-                return self.native_task();
+                let theme = iced::system::theme().map(Message::SystemThemeChanged);
+                return Task::batch([self.native_task(), theme]);
             }
+            Message::SystemThemeChanged(mode) => self.follow_system_theme(mode == iced::theme::Mode::Light),
             Message::ShutdownFinished => return iced::exit(),
             Message::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers;
@@ -1660,6 +1680,13 @@ impl App {
             | Message::SettingsLogsTyped(..)
             | Message::SettingsLogsApplied(_)
             | Message::SettingsThemeChosen(_)
+            | Message::SettingsSearchTyped(_)
+            | Message::SettingsKeysForChosen(_)
+            | Message::SettingsResetAllPressed
+            | Message::SettingsImportPressed
+            | Message::SettingsAccentChosen(_)
+            | Message::SettingsTextSizeChosen(_)
+            | Message::SettingsRowDensityChosen(_)
             | Message::SettingsCategoryChosen(_)
             | Message::SettingsAgentPageChosen(_)
             | Message::SettingsAgentProviderChosen(_)
@@ -2746,16 +2773,17 @@ impl App {
     }
 
     fn page_rows(&self) -> isize {
-        ((self.list_height() / ROW_HEIGHT) as isize - 1).max(1)
+        ((self.list_height() / self.row_height()) as isize - 1).max(1)
     }
 
     fn reveal_cursor(&mut self, side: PanelSide) -> Task<Message> {
+        let row_height = self.row_height();
         let viewport = self.list_height();
         let Some(pane) = self.side_mut(side) else {
             return Task::none();
         };
-        let furthest = (pane.panel.rows().len() as f32 * ROW_HEIGHT - viewport).max(0.0);
-        let target = scroll_to_show(pane.panel.cursor(), pane.scroll, viewport, ROW_HEIGHT).min(furthest);
+        let furthest = (pane.panel.rows().len() as f32 * row_height - viewport).max(0.0);
+        let target = scroll_to_show(pane.panel.cursor(), pane.scroll, viewport, row_height).min(furthest);
         if target == pane.scroll {
             return Task::none();
         }
@@ -3014,6 +3042,7 @@ impl App {
         Subscription::batch([
             runtime::subscription(&self.events).map(Message::Core),
             window::close_requests().map(Message::WindowCloseRequested),
+            iced::system::theme_changes().map(Message::SystemThemeChanged),
             event::listen_with(|event, status, window| match event {
                 iced::Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                     Some(Message::ModifiersChanged(modifiers))

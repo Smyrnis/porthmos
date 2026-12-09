@@ -101,3 +101,38 @@ fn the_smallest_window_stacks_the_shortcut_buttons_and_the_default_one_does_not(
     assert!(super::stacks_shortcut_buttons(workspace(640.0, 420.0).width));
     assert!(!super::stacks_shortcut_buttons(workspace(1280.0, 800.0).width));
 }
+
+#[test]
+fn searching_shows_matching_groups_from_every_category_and_escape_clears_it() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::Settings));
+
+    harness.press(Message::SettingsSearchTyped("editor".into()));
+    let state = harness.app.settings_state().unwrap();
+    assert_eq!(super::shown_titles(&harness.app, state), vec!["Editing".to_string()]);
+    assert!(super::page(&harness.app).is_some());
+
+    harness.press(Message::SettingsSearchTyped("no such setting".into()));
+    let state = harness.app.settings_state().unwrap();
+    assert!(super::shown_titles(&harness.app, state).is_empty());
+
+    harness.press(Message::SettingsCategoryChosen(crate::settings_view::SettingsCategory::Terminal));
+    assert_eq!(harness.app.settings_state().unwrap().search, "");
+}
+
+#[test]
+fn every_action_sits_in_one_of_the_three_shortcut_groups() {
+    assert!(Action::all().all(|action| super::shortcut_group_of(action) < 3));
+    assert_eq!(super::shortcut_group_of(Action::TerminalCopy), 2);
+    assert_eq!(super::shortcut_group_of(Action::Settings), 1);
+}
+
+#[test]
+fn modifier_names_follow_the_platform_being_shown() {
+    use crate::shortcuts::Platform;
+    let chord = Chord::new(Key::Character("k".into()), Modifiers::CTRL | Modifiers::LOGO);
+
+    assert_eq!(chord.label_on(Platform::Linux), "Ctrl+Super+K");
+    assert_eq!(chord.label_on(Platform::Windows), "Ctrl+Win+K");
+    assert_eq!(chord.label_on(Platform::Mac), "\u{2303}+\u{2318}+K");
+}

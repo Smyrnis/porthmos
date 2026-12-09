@@ -3,8 +3,8 @@ use iced::{Alignment, Element, Length};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{AgentMode, ModelInfo, ProviderId, ProviderKind, default_agent_model, i18n, policy_name};
 use porthmos_ui::SANS;
+use porthmos_ui::card::{card, heading};
 
-use super::section;
 use crate::app::{App, Message};
 use crate::dialogs::Typed;
 use crate::settings_view::{AgentPage, ModelList, RuleList, SettingsState};
@@ -475,7 +475,7 @@ pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Elemen
         AgentPage::Policies => column![policy_rows(app, state)],
         AgentPage::Privacy => column![never_send_rows(app, state)],
     };
-    column![section(&tr("Agent"), palette), body.spacing(SM)].spacing(SM).into()
+    card(heading(state.agent_page.title(), palette), Some(body.spacing(SM).into()), palette)
 }
 
 #[cfg(test)]

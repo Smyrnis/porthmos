@@ -140,6 +140,7 @@ fn run_window() -> Result<()> {
     .subscription(app::App::subscription)
     .theme(|app: &app::App, _window| app.palette().iced_theme())
     .title(app::App::title_of)
+    .scale_factor(|app: &app::App, _| app.scale_factor())
     .default_font(porthmos_ui::SANS);
     for font in porthmos_ui::fonts() {
         daemon = daemon.font(font);

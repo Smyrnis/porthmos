@@ -11,7 +11,7 @@ use iced::futures::stream::unfold;
 use porthmos_core::{Core, CoreHandle, Environment, Event, Paths, UpdateMode, VfsPath, config, from_os_path};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::settings_view::GuiSettings;
+use crate::settings_view::{GuiSettings, interface_from_frontend};
 use crate::shortcuts::Shortcuts;
 use crate::theme::ThemeSettings;
 
@@ -70,7 +70,11 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
     let config_accent = theme.accent;
     let theme = theme.with_scheme(scheme);
     let (shortcuts, key_warnings) = Shortcuts::from_frontend(&settings.frontend);
+    let (text_size, row_density, interface_warnings) = interface_from_frontend(&settings.frontend);
     let gui_settings = GuiSettings {
+        accent: config_accent,
+        text_size,
+        row_density,
         editor: settings.edit.editor.clone(),
         terminal: settings.terminal.command.clone(),
         embedded_terminal: settings.terminal.embedded,
@@ -97,6 +101,7 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
     let mut warnings: Vec<String> = config_warnings.into_iter().map(|warning| warning.0).collect();
     warnings.extend(theme_warnings);
     warnings.extend(key_warnings);
+    warnings.extend(interface_warnings);
     let (core, receiver) = Core::builder()
         .paths(paths)
         .environment(env)

@@ -8,7 +8,10 @@ use porthmos_core::{AgentPolicies, CommandRules, RedactionSettings};
 use porthmos_core::{LogsSettings, ModelInfo, ProviderId, ProviderKind, RefreshSettings, ReopenMode, UpdateMode};
 
 use crate::dialogs::Typed;
-use crate::shortcuts::Action;
+use porthmos_core::theme::Rgb;
+
+use crate::geometry::ROW_HEIGHT;
+use crate::shortcuts::{Action, Platform};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleList {
@@ -35,6 +38,9 @@ pub struct GuiSettings {
     pub refresh: RefreshSettings,
     pub logs: LogsSettings,
     pub theme_base: ThemeBase,
+    pub accent: Option<Rgb>,
+    pub text_size: u8,
+    pub row_density: RowDensity,
     pub language: Option<String>,
     pub agent_provider: ProviderId,
     pub agent_model: String,
@@ -60,7 +66,10 @@ impl Default for GuiSettings {
             reconnect: false,
             refresh: RefreshSettings::default(),
             logs: LogsSettings::default(),
-            theme_base: ThemeBase::Dark,
+            theme_base: ThemeBase::System,
+            accent: None,
+            text_size: DEFAULT_TEXT_SIZE,
+            row_density: RowDensity::Regular,
             language: None,
             agent_provider: ProviderKind::Anthropic.into(),
             agent_model: String::new(),
@@ -104,7 +113,7 @@ pub enum AgentPage {
 }
 
 impl AgentPage {
-    pub const NESTED: [AgentPage; 3] = [AgentPage::Rules, AgentPage::Policies, AgentPage::Privacy];
+    pub const ALL: [AgentPage; 4] = [AgentPage::Model, AgentPage::Rules, AgentPage::Policies, AgentPage::Privacy];
 
     pub fn title(self) -> String {
         match self {
@@ -120,30 +129,33 @@ impl AgentPage {
 pub enum SettingsCategory {
     #[default]
     General,
-    EditorAndTerminal,
     Appearance,
+    Files,
+    Terminal,
+    Connections,
     Shortcuts,
-    Updates,
     Agent,
 }
 
 impl SettingsCategory {
-    pub const ALL: [SettingsCategory; 6] = [
+    pub const ALL: [SettingsCategory; 7] = [
         SettingsCategory::General,
-        SettingsCategory::EditorAndTerminal,
         SettingsCategory::Appearance,
+        SettingsCategory::Files,
+        SettingsCategory::Terminal,
+        SettingsCategory::Connections,
         SettingsCategory::Shortcuts,
-        SettingsCategory::Updates,
         SettingsCategory::Agent,
     ];
 
     pub fn title(self) -> String {
         match self {
             SettingsCategory::General => tr("General"),
-            SettingsCategory::EditorAndTerminal => tr("Editor and terminal"),
             SettingsCategory::Appearance => tr("Appearance"),
+            SettingsCategory::Files => tr("Files and editing"),
+            SettingsCategory::Terminal => tr("Terminal"),
+            SettingsCategory::Connections => tr("Connections"),
             SettingsCategory::Shortcuts => tr("Shortcuts"),
-            SettingsCategory::Updates => tr("Updates"),
             SettingsCategory::Agent => tr("Agent"),
         }
     }
@@ -153,15 +165,15 @@ impl SettingsCategory {
             SettingsCategory::General => &[
                 SettingsSection::Language,
                 SettingsSection::Startup,
-                SettingsSection::Connections,
-                SettingsSection::Search,
+                SettingsSection::Updates,
                 SettingsSection::Refresh,
                 SettingsSection::Logs,
             ],
-            SettingsCategory::EditorAndTerminal => &[SettingsSection::Editing, SettingsSection::Terminal],
             SettingsCategory::Appearance => &[SettingsSection::Appearance],
+            SettingsCategory::Files => &[SettingsSection::Editing, SettingsSection::Search],
+            SettingsCategory::Terminal => &[SettingsSection::Terminal],
+            SettingsCategory::Connections => &[SettingsSection::Connections],
             SettingsCategory::Shortcuts => &[SettingsSection::Shortcuts],
-            SettingsCategory::Updates => &[SettingsSection::Updates],
             SettingsCategory::Agent => &[SettingsSection::Agent],
         }
     }
@@ -187,6 +199,8 @@ pub enum SettingsMessage {
 #[derive(Debug)]
 pub struct SettingsState {
     pub category: SettingsCategory,
+    pub search: String,
+    pub keys_for: Platform,
     pub capturing: Option<Action>,
     pub unsaved: Option<TypedField>,
     pub editor_text: String,
@@ -221,6 +235,8 @@ impl SettingsState {
     pub fn new(settings: &GuiSettings) -> Self {
         let mut state = Self {
             category: SettingsCategory::default(),
+            search: String::new(),
+            keys_for: Platform::current(),
             capturing: None,
             unsaved: None,
             editor_text: settings.editor.clone().unwrap_or_default(),
@@ -278,6 +294,70 @@ pub enum ModelList {
     Ready(Vec<ModelInfo>),
     NeedsKey,
     Failed(String),
+}
+
+pub const TEXT_SIZES: [u8; 4] = [12, 13, 14, 15];
+pub const DEFAULT_TEXT_SIZE: u8 = 13;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RowDensity {
+    Compact,
+    #[default]
+    Regular,
+    Roomy,
+}
+
+impl RowDensity {
+    pub const ALL: [RowDensity; 3] = [RowDensity::Compact, RowDensity::Regular, RowDensity::Roomy];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            RowDensity::Compact => "compact",
+            RowDensity::Regular => "regular",
+            RowDensity::Roomy => "roomy",
+        }
+    }
+
+    pub fn title(self) -> String {
+        match self {
+            RowDensity::Compact => tr("Compact"),
+            RowDensity::Regular => tr("Regular"),
+            RowDensity::Roomy => tr("Roomy"),
+        }
+    }
+
+    pub fn row_height(self) -> f32 {
+        match self {
+            RowDensity::Compact => ROW_HEIGHT - 4.0,
+            RowDensity::Regular => ROW_HEIGHT,
+            RowDensity::Roomy => ROW_HEIGHT + 4.0,
+        }
+    }
+}
+
+pub fn interface_from_frontend(frontend: &toml::Table) -> (u8, RowDensity, Vec<String>) {
+    let gui = frontend.get("gui").and_then(toml::Value::as_table);
+    let mut warnings = Vec::new();
+    let mut text_size = DEFAULT_TEXT_SIZE;
+    let mut density = RowDensity::default();
+    if let Some(value) = gui.and_then(|gui| gui.get("text_size")) {
+        match value.as_integer().and_then(|size| TEXT_SIZES.into_iter().find(|known| i64::from(*known) == size)) {
+            Some(size) => text_size = size,
+            None => warnings.push("gui text_size must be 12, 13, 14 or 15; using 13".to_string()),
+        }
+    }
+    if let Some(value) = gui.and_then(|gui| gui.get("row_density")) {
+        match RowDensity::ALL.into_iter().find(|known| value.as_str() == Some(known.name())) {
+            Some(known) => density = known,
+            None => warnings.push("gui row_density must be compact, regular or roomy; using regular".to_string()),
+        }
+    }
+    (text_size, density, warnings)
+}
+
+pub fn setting_matches(query: &str, texts: &[&str]) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || texts.iter().any(|text| text.to_lowercase().contains(&query))
 }
 
 pub fn compare_limit_from_text(text: &str) -> Option<u64> {

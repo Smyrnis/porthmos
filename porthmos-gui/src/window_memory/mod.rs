@@ -82,6 +82,11 @@ impl WindowMemory {
         write_atomic(file, toml::to_string(self)?.as_bytes(), 0o600)
     }
 
+    pub fn rescaled(&mut self, ratio: f32) {
+        self.main.width = self.main.width.map(|width| width * ratio);
+        self.main.height = self.main.height.map(|height| height * ratio);
+    }
+
     pub fn resized(&mut self, size: Size) {
         if plausible_side(size.width) && plausible_side(size.height) {
             self.main.width = Some(size.width);

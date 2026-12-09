@@ -256,6 +256,15 @@ accent = "#9fb3c8"
 # "black" paints the whole screen #000000. "terminal" keeps your terminal's own background.
 background = "black"
 
+# The window app also reads these; Settings writes them for you.
+#
+#   [gui]
+#   text_size = 13           # 12, 13, 14 or 15; scales the whole window
+#   row_density = "regular"  # file list rows: "compact", "regular" or "roomy"
+#
+#   [gui.theme]
+#   accent = "#14a3a3"       # focus, selection and the main button
+
 # Colours for both apps live in their own file next to this one, theme.toml.
 # It is optional: leave a colour out to keep its default. Colours are written
 # as "#rrggbb". An accent set in theme.toml wins over the accent above and
@@ -263,7 +272,8 @@ background = "black"
 #
 # The colours start from a base, chosen with a line before [colors]:
 #
-#   base = "dark"            # the default
+#   base = "system"          # the default: dark or light, as the system is set
+#   base = "dark"            # dark whatever the system says
 #   base = "high-contrast"   # dark, with stronger text, lines and borders
 #   base = "light"           # dark text on a light background
 #
