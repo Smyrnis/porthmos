@@ -96,7 +96,9 @@ pub fn columns(record: &AuditRecord) -> [String; 4] {
         AuditActor::Agent(_) => tr("Agent"),
     };
     let place = [record.connection.as_str(), record.environment.as_str()];
-    let place = place.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
+    let mut parts = place.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>();
+    parts.dedup();
+    let place = parts.join(" \u{b7} ");
     [when, who, place, record.action.clone()]
 }
 

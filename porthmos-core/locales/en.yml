@@ -1211,7 +1211,7 @@ gui:
       cancelled: "Stopped"
       approved: "Approved"
       declined: "Declined"
-      requested: "Asked"
+      requested: "Requested"
   docker:
     untagged: "An image without a tag cannot be pulled"
     up_project: "Bring %{name} up? Compose creates or recreates its containers from the files that made it."
