@@ -1,4 +1,4 @@
-use crate::view::spacing::TIGHT;
+use crate::view::spacing::SM;
 use iced::Element;
 use iced::widget::{column, text_input};
 use porthmos_core::i18n;
@@ -50,7 +50,7 @@ pub fn renice_body<'a>(
         .on_submit(Message::ModalAccepted)
         .size(porthmos_ui::text::BODY)
         .font(SANS);
-    let mut content = column![wrapped_label(question, palette.fg), input].spacing(TIGHT);
+    let mut content = column![wrapped_label(question, palette.fg), input].spacing(SM);
     if let Some(error) = error {
         content = content.push(label(error.clone(), palette.err));
     }

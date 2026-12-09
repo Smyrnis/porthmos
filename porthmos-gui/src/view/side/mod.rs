@@ -6,7 +6,7 @@ use porthmos_core::i18n::label as tr;
 
 use super::button::{nav_item, nested_nav_item};
 use super::rail::Rail;
-use super::spacing::{MD, SM, XXS};
+use super::spacing::{MD, SM, XS};
 use super::{bold_label, filled};
 use crate::app::{App, Message};
 use crate::shortcuts::Action;
@@ -27,7 +27,7 @@ pub fn docker_pages() -> [(String, ResourceKind); 4] {
 }
 
 fn heading<'a>(rail: Rail, palette: &Palette) -> Column<'a, Message> {
-    column![container(bold_label(rail.title(), palette.fg_muted)).padding([SM, MD])].spacing(XXS)
+    column![container(bold_label(rail.title(), palette.fg_muted)).padding([SM, MD])].spacing(XS)
 }
 
 pub fn page_title(workspace: Workspace) -> String {

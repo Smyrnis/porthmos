@@ -23,7 +23,7 @@ use crate::connections::trial::{TestPrompt, TestState, describe};
 use crate::connections::{LabelsState, MissingChoice, Screen};
 use crate::dialogs::Typed;
 use crate::theme::{Palette, server_color};
-use crate::view::spacing::{LG, MD, SM, TIGHT};
+use crate::view::spacing::{LG, MD, SM};
 
 const SWATCH: f32 = 20.0;
 const CHOSEN_EDGE: f32 = 1.5;
@@ -92,7 +92,7 @@ fn control<'a>(state: &'a FormState, field: &FieldView, palette: &Palette) -> El
                 Message::FormChoiceChanged(key.clone(), choice.value)
             })
             .text_size(13.0)
-            .padding([TIGHT, SM])
+            .padding([SM, SM])
             .style(crate::view::dropdown::style(palette))
             .menu_style(crate::view::dropdown::menu_style(palette))
             .width(Length::Fill)
@@ -233,7 +233,7 @@ fn environment_line<'a>(selected: &str, palette: &Palette) -> Element<'a, Messag
         Message::LabelsEnvironmentChosen(choice.value)
     })
     .text_size(13.0)
-    .padding([TIGHT, SM])
+    .padding([SM, SM])
     .style(crate::view::dropdown::style(palette))
     .menu_style(crate::view::dropdown::menu_style(palette))
     .width(Length::Fill);
@@ -294,7 +294,7 @@ fn policy_line<'a>(names: &[String], assigned: &str, palette: &Palette) -> Optio
     }
     let picker = pick_list(choices, Some(selected), |choice: Choice| Message::LabelsPolicyChosen(choice.value))
         .text_size(13.0)
-        .padding([TIGHT, SM])
+        .padding([SM, SM])
         .style(crate::view::dropdown::style(palette))
         .menu_style(crate::view::dropdown::menu_style(palette))
         .width(Length::Fill);

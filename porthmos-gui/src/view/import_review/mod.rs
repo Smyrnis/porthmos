@@ -1,4 +1,4 @@
-use crate::view::spacing::{SM, TIGHT};
+use crate::view::spacing::SM;
 use iced::widget::{checkbox, column, container, row, scrollable, space, tooltip};
 use iced::{Alignment, Color, Element, Length};
 use porthmos_core::i18n;
@@ -149,7 +149,7 @@ pub fn body<'a>(view: &ImportView, palette: &Palette) -> Element<'a, Message> {
         hairline_across(palette),
         rows_view(view, palette),
     ]
-    .spacing(TIGHT)
+    .spacing(SM)
     .into()
 }
 

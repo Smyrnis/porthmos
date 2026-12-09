@@ -14,7 +14,7 @@ use crate::app::{App, Message};
 use crate::icons::Icon;
 use crate::keys_view::{ServerKeys, ServerList};
 use crate::theme::Palette;
-use crate::view::spacing::{MD, SM, TIGHT, XXS};
+use crate::view::spacing::{MD, SM, XS};
 
 const NAME_CELLS: usize = 20;
 const COMMENT_CELLS: usize = 22;
@@ -104,7 +104,7 @@ fn key_row<'a>(key: &'a LocalKey, comment: bool, palette: &Palette) -> Element<'
         action(Icon::Upload, tr("Install on server\u{2026}"), Some(install), palette),
         action(Icon::Link, tr("Use for connection\u{2026}"), use_it, palette),
     ]
-    .spacing(XXS);
+    .spacing(XS);
     let name = cell(bold_label(fit(&key.name, NAME_CELLS), palette.fg_bright), NAME_WIDTH);
     let mut cells = vec![
         name,
@@ -215,7 +215,7 @@ fn server_panel<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
     let picker = pick_list(connections, chosen, Message::KeyServerChosen)
         .placeholder(tr("Choose a connection"))
         .text_size(13.0)
-        .padding([TIGHT, SM])
+        .padding([SM, SM])
         .style(crate::view::dropdown::style(palette))
         .menu_style(crate::view::dropdown::menu_style(palette))
         .width(Length::Fixed(PICKER_WIDTH));

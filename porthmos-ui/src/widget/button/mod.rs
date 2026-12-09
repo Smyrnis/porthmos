@@ -144,7 +144,7 @@ impl<M: Clone> Button<M> {
     where
         M: 'a,
     {
-        let mut line = row![].spacing(spacing::TIGHT).align_y(alignment::Vertical::Center);
+        let mut line = row![].spacing(spacing::SM).align_y(alignment::Vertical::Center);
         if let Some(icon) = self.icon {
             let opacity = if self.press.is_some() { 1.0 } else { DISABLED_ICON };
             let tint = (self.kind == Kind::Primary && self.press.is_some()).then_some(palette.bg);

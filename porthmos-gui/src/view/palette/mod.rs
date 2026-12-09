@@ -1,5 +1,5 @@
 use crate::view::radius;
-use crate::view::spacing::{MD, SNUG};
+use crate::view::spacing::MD;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, text_input};
 use iced::{Alignment, Border, Element, Length, alignment};
 use porthmos_core::i18n;
@@ -36,7 +36,7 @@ pub fn group_title(group: Group) -> String {
 
 fn heading<'a>(group: Group, palette: &Palette) -> Element<'a, Message> {
     container(label(group_title(group), palette.fg_dim))
-        .padding([0.0, SNUG])
+        .padding([0.0, MD])
         .width(Length::Fill)
         .height(Length::Fixed(ROW_HEIGHT))
         .align_y(alignment::Vertical::Center)
@@ -98,7 +98,7 @@ pub fn body<'a>(app: &'a App, state: &'a PaletteState) -> Element<'a, Message> {
     let footer = container(label(i18n::text("gui.palette.keys"), palette.fg_dim))
         .height(Length::Fixed(ROW_HEIGHT))
         .align_y(alignment::Vertical::Center);
-    column![input, boxed, footer].spacing(SNUG).into()
+    column![input, boxed, footer].spacing(MD).into()
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-use crate::view::spacing::{MD, SM, XS, XXS};
+use crate::view::spacing::{MD, SM, XS};
 use iced::widget::{column, container, row, scrollable, text, text_input};
 use iced::{Element, Length, alignment};
 use porthmos_core::edit::printable;
@@ -90,7 +90,7 @@ fn file_view<'a>(index: usize, file: &FileHash, pane: &PropertiesPane, palette: 
     if !status.is_empty() {
         head = head.push(label(status, status_color));
     }
-    let mut block = column![head].spacing(XXS);
+    let mut block = column![head].spacing(XS);
     if let Some(hex) = pane.digest_text(index) {
         let digest = text(hex)
             .size(DIGEST_SIZE)

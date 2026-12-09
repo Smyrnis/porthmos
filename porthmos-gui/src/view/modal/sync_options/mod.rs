@@ -1,4 +1,4 @@
-use crate::view::spacing::{SM, SNUG, TIGHT};
+use crate::view::spacing::{MD, SM};
 use iced::widget::{column, row};
 use iced::{Element, Length};
 use porthmos_core::i18n::label as tr;
@@ -24,11 +24,11 @@ fn line<'a>(name: &str, choices: Element<'a, Message>, palette: &Palette) -> Ele
 }
 
 fn beside<'a>(choices: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    row(choices).spacing(TIGHT).into()
+    row(choices).spacing(SM).into()
 }
 
 fn stacked<'a>(choices: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    column(choices).spacing(TIGHT).into()
+    column(choices).spacing(SM).into()
 }
 
 fn direction_titles(offer_both: bool) -> Vec<(String, SyncDirection)> {
@@ -68,7 +68,7 @@ pub fn body<'a>(
         line(&tr("Subfolders"), beside(folders), palette),
         line(&tr("Mirror"), beside(mirroring), palette),
     ]
-    .spacing(SNUG);
+    .spacing(MD);
     if !offer_both {
         content = content
             .push(label(tr("Both isn't offered: this connection can't keep modification times"), palette.fg_dim));

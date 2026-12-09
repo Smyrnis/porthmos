@@ -1,4 +1,4 @@
-use crate::view::spacing::{SM, TIGHT};
+use crate::view::spacing::SM;
 use iced::widget::{column, row, text_input};
 use iced::{Alignment, Element, Length};
 use porthmos_core::i18n::label as tr;
@@ -43,7 +43,7 @@ fn browse_buttons<'a>(source: ImportSource, waiting: Option<u64>, palette: &Pale
         let look = if read_enabled(waiting) { Look::Normal } else { Look::Disabled };
         text_button(&title, read_enabled(waiting).then_some(Message::ImportBrowsePressed(folder)), look, palette)
     }))
-    .spacing(TIGHT)
+    .spacing(SM)
     .into()
 }
 
@@ -51,7 +51,7 @@ pub fn body<'a>(
     source: ImportSource, path: &str, error: &Option<String>, waiting: Option<u64>, palette: &Palette,
 ) -> Element<'a, Message> {
     let sources =
-        row(ImportSource::ALL.into_iter().map(|candidate| source_choice(candidate, source, palette))).spacing(TIGHT);
+        row(ImportSource::ALL.into_iter().map(|candidate| source_choice(candidate, source, palette))).spacing(SM);
     let mut input = text_input(&tr("Path of the file or folder"), path)
         .style(crate::view::input::style(palette))
         .id(App::import_input_id())

@@ -1,4 +1,4 @@
-use crate::view::spacing::{TIGHT, XXS};
+use crate::view::spacing::{SM, XS};
 use iced::widget::{container, row, tooltip};
 use iced::{Element, Length, alignment};
 use porthmos_core::Severity;
@@ -102,7 +102,7 @@ pub fn panel_line<'a>(app: &'a App, side: PanelSide, panel: &Panel, cells: usize
         summary = i18n::text_with("gui.status.filter_editing", &[("text", panel.filter().unwrap_or(""))]);
     }
     let mut line = row![container(label(fit(&summary, cells), palette.fg_dim)).width(Length::Fill).clip(true)]
-        .spacing(XXS)
+        .spacing(XS)
         .align_y(alignment::Vertical::Center);
     let actions = footer_actions(panel, app.active_side() == side);
     if let Some(selected) = selection_text(panel) {
@@ -196,7 +196,7 @@ pub fn bar(app: &App) -> Element<'_, Message> {
     let (connected, text) = connection_text(app);
     let (dot, color) = if connected { ("\u{25cf}", palette.ok) } else { ("\u{25cb}", palette.fg_dim) };
     let mut left =
-        row![super::dot(dot, color), label(text, palette.fg_muted)].spacing(TIGHT).align_y(alignment::Vertical::Center);
+        row![super::dot(dot, color), label(text, palette.fg_muted)].spacing(SM).align_y(alignment::Vertical::Center);
     if let Some(protocol) = protocol_text(app) {
         left = left.push(label(protocol, palette.fg_dim));
     }
@@ -204,7 +204,7 @@ pub fn bar(app: &App) -> Element<'_, Message> {
     if let Some(summary) = app.transfer_summary() {
         let press = Message::ActionRequested(Action::ToggleQueue);
         let summary = iced::widget::button(label(summary, palette.accent))
-            .padding([XXS, TIGHT])
+            .padding([XS, SM])
             .on_press(press)
             .style(flat(palette, palette.accent, true));
         line = line.push(summary);
@@ -212,7 +212,7 @@ pub fn bar(app: &App) -> Element<'_, Message> {
     if app.running_tunnels() > 0 {
         let press = Message::ActionRequested(Action::ShowTunnels);
         let tunnels = iced::widget::button(label(app.tunnels_tab_label(), palette.fg_muted))
-            .padding([XXS, TIGHT])
+            .padding([XS, SM])
             .on_press(press)
             .style(flat(palette, palette.fg_muted, true));
         line = line.push(tunnels);
@@ -242,7 +242,7 @@ pub fn bar(app: &App) -> Element<'_, Message> {
         app.drawer().open,
         Message::BottomToggled,
     );
-    let toggles = row![terminal, agent_button(app)].spacing(XXS).align_y(alignment::Vertical::Center);
+    let toggles = row![terminal, agent_button(app)].spacing(XS).align_y(alignment::Vertical::Center);
     container(line.push(toggles))
         .padding([0.0, PADDING])
         .width(Length::Fill)

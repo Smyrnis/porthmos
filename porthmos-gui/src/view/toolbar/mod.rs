@@ -3,7 +3,7 @@ use iced::{Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, flat, tool_button, with_keys};
-use super::spacing::{MD, SM, TIGHT, XS, XXS};
+use super::spacing::{MD, SM, XS};
 use super::{filled, floating, label};
 use crate::app::{App, Message, PanelSide};
 use crate::geometry::TOOLBAR_HEIGHT;
@@ -89,7 +89,7 @@ pub fn bar(app: &App) -> Element<'_, Message> {
         tool(Icon::TwoPanes, "Show one or two panes", false, Action::TwoPanes, connected, panes),
         more,
     ]
-    .spacing(XXS)
+    .spacing(XS)
     .align_y(alignment::Vertical::Center);
     container(line)
         .padding([0.0, SM])
@@ -121,7 +121,7 @@ pub fn more_menu(app: &App) -> Element<'_, Message> {
             line = line.push(label(keys, palette.fg_dim));
         }
         let row_button = button(line)
-            .padding([TIGHT, MD])
+            .padding([SM, MD])
             .width(Length::Fixed(MORE_MENU_WIDTH))
             .on_press_maybe(enabled.then_some(Message::MoreItemChosen(item)))
             .style(flat(&palette, color, enabled));

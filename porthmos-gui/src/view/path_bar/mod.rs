@@ -1,5 +1,5 @@
 use crate::view::radius;
-use crate::view::spacing::{SM, TIGHT, XS, XXS};
+use crate::view::spacing::{SM, XS};
 use iced::widget::{button, container, mouse_area, pick_list, row, space, text_input};
 use iced::{Background, Border, Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
@@ -74,7 +74,7 @@ fn switch<'a>(app: &'a App, side: PanelSide) -> Element<'a, Message> {
     .menu_style(super::dropdown::menu_style(palette))
     .text_size(porthmos_ui::text::BODY)
     .font(SANS_SEMIBOLD)
-    .padding([XXS, SM])
+    .padding([XS, SM])
     .width(Length::Fixed(SWITCH_WIDTH))
     .into()
 }
@@ -114,7 +114,7 @@ fn crumb_strip<'a>(app: &'a App, side: PanelSide, panel: &Panel, width: f32) -> 
     let room = ((width - HEADER_TAKEN).max(0.0) / CHAR_WIDTH) as usize;
     let (clipped, shown) = visible_crumbs(&all, room);
     let last = shown.len().saturating_sub(1);
-    let mut strip = row![].spacing(XXS).align_y(alignment::Vertical::Center);
+    let mut strip = row![].spacing(XS).align_y(alignment::Vertical::Center);
     if clipped {
         strip = strip.push(label("…", palette.fg_dim));
     }
@@ -127,7 +127,7 @@ fn crumb_strip<'a>(app: &'a App, side: PanelSide, panel: &Panel, width: f32) -> 
         };
         let target = crumb.path.clone();
         let item = button(title)
-            .padding([XXS, XS])
+            .padding([XS, XS])
             .on_press(Message::CrumbPressed(side, target))
             .style(flat(&palette, palette.fg, true));
         strip = strip.push(item);
@@ -154,7 +154,7 @@ fn field_frame<'a>(
     let border = frame_border(editing, palette);
     let fill = palette.surface;
     container(content)
-        .padding([0.0, TIGHT])
+        .padding([0.0, SM])
         .width(Length::Fill)
         .height(Length::Fixed(FIELD_HEIGHT))
         .align_y(alignment::Vertical::Center)
@@ -242,7 +242,7 @@ pub fn candidates(app: &App) -> Option<Element<'_, Message>> {
         rows = rows.push(container(label(text, palette.fg_dim)).padding([0.0, SM]).height(Length::Fixed(ROW_HEIGHT)));
     }
     let frame = floating(Level::Elevated, radius::FLOATING, palette);
-    let boxed = container(rows).width(Length::Fixed(width)).padding(XXS).style(move |_| frame);
+    let boxed = container(rows).width(Length::Fixed(width)).padding(XS).style(move |_| frame);
     let top = app.frame().workspace.y + TOOLBAR_HEIGHT + HAIRLINE + PANE_HEADER_HEIGHT + HAIRLINE;
     let left = panel_left(app, edit.side) + CANDIDATE_INSET;
     Some(

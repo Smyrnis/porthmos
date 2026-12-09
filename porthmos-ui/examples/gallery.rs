@@ -147,7 +147,7 @@ fn sample<'a>(size: f32, palette: &Palette) -> Element<'a, Message> {
 
 fn marks<'a>(palette: &Palette) -> Element<'a, Message> {
     let mark = |color, filled, name: &'a str| {
-        row![status_mark(color, filled), text(name).size(13).color(palette.fg)].spacing(spacing::TIGHT)
+        row![status_mark(color, filled), text(name).size(13).color(palette.fg)].spacing(spacing::SM)
     };
     let menu = floating(Level::Elevated, radius::FLOATING, palette);
     let panel = container(

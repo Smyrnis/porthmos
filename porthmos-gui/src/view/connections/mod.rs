@@ -1,4 +1,4 @@
-use crate::view::spacing::{MD, SM, SNUG, TIGHT, XXS};
+use crate::view::spacing::{MD, SM, XS};
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, svg, text_input, tooltip};
 use iced::{Alignment, Element, Length};
 use porthmos_core::ConnectionState;
@@ -84,7 +84,7 @@ fn connection_row<'a>(app: &'a App, row_index: usize, entry_index: usize, depth:
     ]
     .align_y(Alignment::Center);
     if let Some(tier) = entry.tier() {
-        line = line.push(container(super::environment::badge(tier, palette)).padding([0.0, TIGHT]));
+        line = line.push(container(super::environment::badge(tier, palette)).padding([0.0, SM]));
     }
     let background = if selected { palette.row_focus } else { iced::Color::TRANSPARENT };
     let line =
@@ -113,8 +113,7 @@ fn tree<'a>(app: &'a App) -> Element<'a, Message> {
     let mut lines = column![];
     for (index, tree_row) in rows.iter().enumerate() {
         if starts_ungrouped_section(&rows, index) {
-            lines = lines
-                .push(container(label(tr("Ungrouped"), palette.fg_dim)).padding([TIGHT, SNUG]).width(Length::Fill));
+            lines = lines.push(container(label(tr("Ungrouped"), palette.fg_dim)).padding([SM, MD]).width(Length::Fill));
         }
         lines = lines.push(match tree_row {
             TreeRow::Group { path, name, depth, count, expanded } => {
@@ -138,7 +137,7 @@ fn side(app: &App) -> Element<'_, Message> {
         header_button(Icon::Add, tr("Add a connection"), Message::ManagerAddPressed, palette),
         header_button(Icon::Import, tr("Import\u{2026}"), Message::ImportPressed, palette),
     ]
-    .spacing(XXS)
+    .spacing(XS)
     .align_y(Alignment::Center);
     let filter = text_input(&tr("Filter connections"), app.manager().filter())
         .style(crate::view::input::style(palette))
@@ -148,11 +147,11 @@ fn side(app: &App) -> Element<'_, Message> {
         .size(porthmos_ui::text::BODY)
         .font(SANS);
     let list: Element<'_, Message> = match super::side::empty_text(app.manager().entries().len()) {
-        Some(text) => container(wrapped_label(text, palette.fg_dim)).padding([TIGHT, SNUG]).height(Length::Fill).into(),
+        Some(text) => container(wrapped_label(text, palette.fg_dim)).padding([SM, MD]).height(Length::Fill).into(),
         None => container(tree(app)).height(Length::Fill).into(),
     };
     let content = column![
-        container(header).padding([TIGHT, SNUG]),
+        container(header).padding([SM, MD]),
         container(filter).padding([0.0, SM]),
         space().height(Length::Fixed(4.0)),
         list,
@@ -167,7 +166,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
 fn details_body<'a>(app: &'a App, entry: &'a ConnectionEntry) -> Element<'a, Message> {
     let palette = app.palette();
-    let mut lines = column![].spacing(TIGHT);
+    let mut lines = column![].spacing(SM);
     if entry.source == ConnectionSource::SshConfig {
         lines = lines.push(wrapped_label(tr("From ~/.ssh/config"), palette.fg_dim));
     }
@@ -178,7 +177,7 @@ fn details_body<'a>(app: &'a App, entry: &'a ConnectionEntry) -> Element<'a, Mes
         for (name, value) in details_lines(entry, &protocol, app.link_state(&entry.name)) {
             lines = lines.push(
                 row![label(name, palette.fg_dim).width(Length::Fixed(LABEL_WIDTH)), wrapped_label(value, palette.fg)]
-                    .spacing(TIGHT),
+                    .spacing(SM),
             );
         }
     }

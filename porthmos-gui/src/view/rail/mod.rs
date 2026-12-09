@@ -6,7 +6,7 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
 use super::button::{flat, hinted, icon_button, nav_face, with_keys};
-use super::spacing::{SM, TIGHT, XS, XXS};
+use super::spacing::{SM, XS};
 use super::{bold_label, filled, radius};
 use crate::app::{App, Message, PanelSide};
 use crate::geometry::{HAIRLINE, RAIL_WIDTH};
@@ -126,7 +126,7 @@ fn connection<'a>(app: &'a App, index: usize, name: String, healthy: bool, activ
     let dot = container(square(status, DOT_SIZE, DOT_SIZE))
         .width(Length::Fill)
         .align_x(alignment::Horizontal::Right)
-        .padding(XXS);
+        .padding(XS);
     let foot = if production { palette.warn } else { iced::Color::TRANSPARENT };
     let line = container(square(foot, CONNECTION_SIZE, MARK_WIDTH)).height(Length::Fill).align_bottom(Length::Fill);
     let face = iced::widget::stack![letters, dot, line];
@@ -181,7 +181,7 @@ pub fn bar(app: &App) -> Element<'_, Message> {
         .height(Length::Fill);
     let items = column![top, divider, open, item(app, Rail::Settings)].spacing(SM).align_x(Alignment::Center);
     container(items)
-        .padding([TIGHT, 0.0])
+        .padding([SM, 0.0])
         .width(Length::Fixed(RAIL_WIDTH))
         .height(Length::Fill)
         .style(filled(palette.window))

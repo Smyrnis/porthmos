@@ -1,5 +1,5 @@
 use crate::view::radius;
-use crate::view::spacing::{SM, SNUG, XS};
+use crate::view::spacing::{MD, SM, XS};
 use porthmos_ui::SANS;
 use porthmos_ui::button::{self as ui, Kind, Size};
 use porthmos_ui::elevation::{Level, floating};
@@ -134,7 +134,7 @@ pub fn tool_button<'a>(
         let handle = icons::handle(icon, palette.light);
         built = if labelled { built.icon(handle) } else { built.icon_only(handle) };
     }
-    let button = built.padding(if labelled { SNUG } else { SM }).on_press_maybe(press).view(palette);
+    let button = built.padding(if labelled { MD } else { SM }).on_press_maybe(press).view(palette);
     hinted(button, hint, tooltip::Position::Bottom, palette)
 }
 

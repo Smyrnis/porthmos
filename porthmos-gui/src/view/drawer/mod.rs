@@ -18,7 +18,7 @@ use crate::geometry::{DRAWER_HEADER_HEIGHT, ROW_HEIGHT, drawer_height};
 use crate::icons::Icon;
 use crate::shortcuts::Action;
 use crate::theme::{Palette, server_color};
-use crate::view::spacing::{MD, SM, XXS};
+use crate::view::spacing::{MD, SM, XS};
 
 const EDGE_WIDTH: f32 = 2.0;
 pub const RING_WIDTH: f32 = 2.0;
@@ -346,7 +346,7 @@ fn header_actions<'a>(app: &'a App) -> Element<'a, Message> {
             Some(Message::BottomToggled)
         ),
     ]
-    .spacing(XXS)
+    .spacing(XS)
     .padding([0.0, SM])
     .align_y(alignment::Vertical::Center)
     .into()

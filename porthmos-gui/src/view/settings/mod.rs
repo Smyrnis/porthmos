@@ -9,7 +9,7 @@ use porthmos_ui::card::{card, heading};
 use porthmos_ui::form_row::form_row;
 
 use super::button::{Look, hinted, nav_item, text_button};
-use super::spacing::{LG, MD, SM, XXS};
+use super::spacing::{LG, MD, SM, XS};
 use super::{hairline_across, label, page_title};
 use crate::app::{App, Message};
 use crate::refresh;
@@ -123,7 +123,7 @@ fn restart_note() -> Option<String> {
 fn choices<'a, T: PartialEq>(
     options: impl IntoIterator<Item = (T, String)>, current: &T, chosen: fn(T) -> Message, palette: &Palette,
 ) -> Element<'a, Message> {
-    let mut line = row![].spacing(XXS);
+    let mut line = row![].spacing(XS);
     for (value, title) in options {
         let look = if value == *current { Look::Chosen } else { Look::Normal };
         line = line.push(text_button(&title, Some(chosen(value)), look, palette));
@@ -555,7 +555,7 @@ pub fn side(app: &App) -> Option<Element<'_, Message>> {
         .on_input(Message::SettingsSearchTyped)
         .size(porthmos_ui::text::BODY)
         .font(SANS);
-    let mut entries = column![search].spacing(XXS);
+    let mut entries = column![search].spacing(XS);
     for category in SettingsCategory::ALL {
         let selected = state.search.is_empty() && category == state.category;
         let press = Message::SettingsCategoryChosen(category);

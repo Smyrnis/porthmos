@@ -1,4 +1,4 @@
-use crate::view::spacing::{LG, MD, SM, SNUG, TIGHT};
+use crate::view::spacing::{LG, MD, SM};
 use porthmos_core::Caution;
 use porthmos_ui::SANS;
 use porthmos_ui::elevation::{Level, floating};
@@ -100,7 +100,7 @@ fn name_input<'a>(value: &str, palette: &Palette) -> Element<'a, Message> {
 }
 
 fn name_prompt<'a>(value: &str, error: &Option<String>, palette: &Palette) -> Element<'a, Message> {
-    let mut content = column![name_input(value, palette)].spacing(TIGHT);
+    let mut content = column![name_input(value, palette)].spacing(SM);
     if let Some(error) = error {
         content = content.push(label(error.clone(), palette.err));
     }
@@ -143,7 +143,7 @@ fn permissions_grid<'a>(mode: u32, palette: &Palette) -> Element<'a, Message> {
     for (kind, _) in PERMISSION_KINDS {
         header = header.push(cell(label(tr(kind), palette.fg_dim).into()));
     }
-    let mut rows = column![header].spacing(SNUG);
+    let mut rows = column![header].spacing(MD);
     for (class, unit) in PERMISSION_CLASSES {
         let mut line = row![label(tr(class), palette.fg_dim).width(Length::Fixed(PERMISSION_LABEL_WIDTH))]
             .spacing(SM)
@@ -159,7 +159,7 @@ fn permissions_grid<'a>(mode: u32, palette: &Palette) -> Element<'a, Message> {
         }
         rows = rows.push(line);
     }
-    let mut specials = column![].spacing(TIGHT);
+    let mut specials = column![].spacing(SM);
     for (name, bit) in PERMISSION_SPECIALS {
         specials = specials.push(
             checkbox(mode & bit != 0)

@@ -43,8 +43,8 @@ pub mod tunnel_list;
 
 use porthmos_ui::SANS_SEMIBOLD;
 use porthmos_ui::page_header::page_header;
-use porthmos_ui::{elevation, spacing};
 pub use porthmos_ui::text::body as label;
+use porthmos_ui::{elevation, spacing};
 pub use porthmos_ui::{radius, text_fit};
 
 use iced::widget::text::Wrapping;
@@ -58,7 +58,7 @@ use crate::geometry::{GAP, HAIRLINE};
 use crate::panel::Panel;
 use crate::theme::Palette;
 use crate::workspace::{HealthSection, Workspace};
-use spacing::{MD, SM, TIGHT};
+use spacing::{MD, SM};
 
 #[cfg(test)]
 pub fn modal_overlay(app: &App) -> Option<Element<'_, Message>> {
@@ -315,7 +315,7 @@ fn saved_connections<'a>(app: &App, offered: bool) -> Element<'a, Message> {
         .align_x(iced::Alignment::Center)
         .into();
     }
-    let mut list = column![label(tr("Connect to"), palette.fg_dim)].spacing(TIGHT).align_x(iced::Alignment::Center);
+    let mut list = column![label(tr("Connect to"), palette.fg_dim)].spacing(SM).align_x(iced::Alignment::Center);
     for (index, name) in names.into_iter().enumerate() {
         let press = Message::QuickConnectPressed(name.clone());
         list = list.push(button::text_button(&name, Some(press), quick_look(index, offered), palette));
