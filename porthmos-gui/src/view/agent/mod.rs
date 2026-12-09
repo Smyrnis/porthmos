@@ -40,6 +40,7 @@ const TOOL_SUMMARY_CELLS: usize = 34;
 const END_SLACK: f32 = 1.0;
 const SAVED_TITLE_CELLS: usize = 34;
 const POLICY_CELLS: usize = 24;
+const HEADER_NAME_CELLS: usize = 18;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readiness {
@@ -347,7 +348,16 @@ fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'
     let saved = compact_toggle(&tr("Saved"), press, app.agent_saved().is_some(), palette);
     let close = close_button(Message::AgentToggled, tr("Close the agent panel"), palette);
     let title = bold_label(tr("Agent"), palette.fg_bright);
-    let line = row![title, space().width(Length::Fill), saved, new_chat, close]
+    let server = app.agent_name().map(|name| {
+        let color = if app.agent_readiness() == Readiness::Production { palette.err } else { palette.fg_muted };
+        Element::from(label(format!("\u{b7} {}", fit(name, HEADER_NAME_CELLS)), color))
+    });
+    let line = row![title]
+        .extend(server)
+        .push(space().width(Length::Fill))
+        .push(saved)
+        .push(new_chat)
+        .push(close)
         .spacing(SM)
         .align_y(alignment::Vertical::Center);
     container(line)
