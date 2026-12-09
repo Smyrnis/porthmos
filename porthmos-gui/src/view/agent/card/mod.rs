@@ -209,7 +209,8 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
     let heading = lines.next().unwrap_or_default();
     let position = lines.next().unwrap_or_default();
     let question = lines.next().unwrap_or_default();
-    let heading = wrapped_label(heading, palette.fg_bright).font(SANS_SEMIBOLD).wrapping(Wrapping::WordOrGlyph);
+    let heading_color = if shown.approval.production { palette.err } else { palette.fg_bright };
+    let heading = wrapped_label(heading, heading_color).font(SANS_SEMIBOLD).wrapping(Wrapping::WordOrGlyph);
     let top = row![container(heading).width(Length::Fill), label(position, palette.fg_muted)].spacing(SM);
     let mut content = column![top, wrapped_label(question, palette.fg_bright)].spacing(XS);
     let caution = caution_line(&shown.approval.ask);
