@@ -1,9 +1,9 @@
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, row, scrollable, space};
+use iced::widget::{column, container, row, scrollable, space, text_input};
 use iced::{Element, Length, Padding};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{ApprovalAsk, ApprovalCard, CardAnswer, Caution, RunsAs, i18n, size_text};
-use porthmos_ui::{SANS_SEMIBOLD, code_mono};
+use porthmos_ui::{SANS, SANS_SEMIBOLD, code_mono};
 use unicode_width::UnicodeWidthChar;
 
 use super::provider_label;
@@ -204,7 +204,7 @@ pub fn remember_verb(ask: &ApprovalAsk, tool: &str) -> Option<String> {
     })
 }
 
-pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<'a, Message> {
+pub fn view<'a>(shown: &Card, reason: &str, window_height: f32, palette: &Palette) -> Element<'a, Message> {
     let mut lines = summary(&shown.approval, shown.waiting).into_iter();
     let heading = lines.next().unwrap_or_default();
     let position = lines.next().unwrap_or_default();
@@ -246,6 +246,14 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
         let remember = Some(Message::AgentCardAnswered(CardAnswer::Remember));
         let always = text_button(&verb, remember, Look::Normal, palette);
         buttons = buttons.push(row![space().width(Length::Fill), always]);
+    }
+    if matches!(shown.approval.ask, ApprovalAsk::Run { .. }) {
+        let why = text_input(&tr("Reason for declining (optional)"), reason)
+            .style(crate::view::input::style(palette))
+            .on_input(Message::AgentDeclineReasonTyped)
+            .size(porthmos_ui::text::BODY)
+            .font(SANS);
+        buttons = buttons.push(why);
     }
     let scrolled =
         scrollable(content).spacing(XS).id(App::agent_card_body_id()).style(crate::view::scroll::style(palette));

@@ -506,6 +506,7 @@ pub enum Command {
         agent: AgentId,
         card: CardId,
         answer: CardAnswer,
+        reason: Option<String>,
     },
     SetProviderKey {
         provider: porthmos_provider::ProviderId,

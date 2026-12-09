@@ -98,7 +98,7 @@ fn the_tool_host_maps_each_broker_error_to_the_right_failure_kind() {
         let shown = format!("{error:?}");
         let failure = failure_of(error);
         assert_eq!(failure.kind, kind, "{shown}");
-        assert!(!failure.message.is_empty(), "{shown}");
+        assert!(!failure.message.is_empty() || kind == FailureKind::Declined, "{shown}");
     }
 }
 

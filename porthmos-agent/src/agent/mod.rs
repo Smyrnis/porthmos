@@ -493,10 +493,17 @@ impl Shared {
                 }
                 Err(failure) => {
                     approval = failure.approval;
-                    if failure.kind == FailureKind::Failed {
+                    if matches!(failure.kind, FailureKind::Failed | FailureKind::Declined) {
                         reason = reason_text(&failure.message);
                     }
                     let (text, is_error, outcome) = match &reason {
+                        Some(reason) if failure.kind == FailureKind::Declined => (
+                            error_text(&format!(
+                                "The owner declined this call and said: {reason} Do not retry it; follow what they said."
+                            )),
+                            true,
+                            ToolOutcome::Failed(failure.kind),
+                        ),
                         Some(reason) => {
                             (error_text(&format!("The tool failed: {reason}")), true, ToolOutcome::Failed(failure.kind))
                         }

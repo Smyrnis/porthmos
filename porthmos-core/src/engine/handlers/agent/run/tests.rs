@@ -1445,7 +1445,7 @@ fn decide(t: &mut TestEngine, card: &ApprovalCard, allow: bool) {
 }
 
 fn answer_card(t: &mut TestEngine, card: &ApprovalCard, answer: CardAnswer) {
-    t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: card.id, answer });
+    t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: card.id, answer, reason: None });
 }
 
 fn cleared(events: &[Event]) -> bool {
@@ -1632,8 +1632,18 @@ async fn a_stale_or_repeated_answer_approves_nothing() {
     let mut rig = one_read();
     let card = run_card(&mut rig).await;
 
-    rig.t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: card.id + 99, answer: CardAnswer::Allow });
-    rig.t.engine.handle_command(Command::AgentDecide { agent: AGENT + 1, card: card.id, answer: CardAnswer::Allow });
+    rig.t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT,
+        card: card.id + 99,
+        answer: CardAnswer::Allow,
+        reason: None,
+    });
+    rig.t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT + 1,
+        card: card.id,
+        answer: CardAnswer::Allow,
+        reason: None,
+    });
     tokio::time::sleep(Duration::from_millis(50)).await;
     pump(&mut rig.t);
     assert_eq!(rig.runner.calls(), 0);
@@ -1700,7 +1710,12 @@ async fn an_answer_for_one_connection_never_answers_another() {
     let other_card = next_card(&mut rig.t, Some(first_card.id)).await.0;
     assert_eq!(other_card.connection, "other");
 
-    rig.t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: other_card.id, answer: CardAnswer::Allow });
+    rig.t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT,
+        card: other_card.id,
+        answer: CardAnswer::Allow,
+        reason: None,
+    });
     tokio::time::sleep(Duration::from_millis(50)).await;
     let events = pump(&mut rig.t);
 
@@ -2675,4 +2690,34 @@ async fn a_policys_refused_list_applies_on_its_server_and_its_allowed_list_skips
     let events = until_done(&mut rig.t).await;
     assert!(!carded(&events));
     assert_eq!(ran(&rig, CHANGE), 1);
+}
+
+#[tokio::test]
+async fn a_reason_given_when_declining_reaches_the_model() {
+    let mut rig = mode_rig(vec![runs(&[CHANGE]), answer("ok")], None);
+    send(&mut rig.t, rig.session, "restart");
+    let (card, ..) = next_card(&mut rig.t, None).await;
+
+    rig.t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT,
+        card: card.id,
+        answer: CardAnswer::Decline,
+        reason: Some("not during business hours".into()),
+    });
+    until_done(&mut rig.t).await;
+
+    assert_eq!(ran(&rig, CHANGE), 0);
+    let results: Vec<String> = rig.provider.requests()[1]
+        .messages
+        .iter()
+        .flat_map(|message| &message.content)
+        .filter_map(|block| match block {
+            Block::ToolResult { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        results.iter().any(|text| text.contains("declined this call and said: not during business hours")),
+        "{results:?}"
+    );
 }

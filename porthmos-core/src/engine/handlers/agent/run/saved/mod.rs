@@ -50,6 +50,7 @@ impl Engine {
         self.agent_run.agents.insert(
             agent,
             Bound {
+                decline_note: Default::default(),
                 session,
                 generation,
                 provider_epoch: self.agent_run.provider_epoch,

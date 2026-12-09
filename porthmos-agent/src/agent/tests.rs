@@ -235,7 +235,7 @@ async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kin
         (FailureKind::Denied, "error: The policy denied this call."),
         (
             FailureKind::Declined,
-            "error: The owner declined this call. Do not retry it; say what you would do instead and let them choose.",
+            "error: The owner declined this call and said: raw host detail Do not retry it; follow what they said.",
         ),
         (FailureKind::Withheld, "error: The result was withheld because it held secrets."),
         (FailureKind::Failed, "error: The tool failed: raw host detail"),
@@ -264,7 +264,8 @@ async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kin
         assert!(is_error);
         assert!(finished_outcomes(&events).contains(&(name.clone(), ToolOutcome::Failed(kind))));
     }
-    let others = results.iter().filter(|(_, text, _)| !text.starts_with("error: The tool failed"));
+    let others =
+        results.iter().filter(|(_, text, _)| !text.starts_with("error: The tool failed") && !text.contains("declined"));
     assert!(others.into_iter().all(|(_, text, _)| !text.contains("raw host detail")));
 }
 
@@ -1861,4 +1862,20 @@ async fn the_chat_context_is_added_to_the_system_prompt() {
 
     let system = &provider.requests()[0].system;
     assert!(system.starts_with(SYSTEM_PROMPT) && system.ends_with("connection \"web-1\"."), "{system}");
+}
+
+#[tokio::test]
+async fn a_decline_without_a_reason_asks_the_model_for_an_alternative() {
+    let provider = provider(vec![tool_turn(&[("c1", "ls")]), answer("ok")]);
+    let declined = Err(ToolFailure { kind: FailureKind::Declined, message: String::new(), approval: None });
+    let host = FakeToolHost::new(vec![tool("ls")]).with_result("ls", declined);
+    let agent = agent(&provider, &host);
+
+    run(&agent, "go").await;
+
+    let results = result_blocks(&provider.requests()[1].messages[2]);
+    assert_eq!(
+        results[0].1,
+        "error: The owner declined this call. Do not retry it; say what you would do instead and let them choose."
+    );
 }

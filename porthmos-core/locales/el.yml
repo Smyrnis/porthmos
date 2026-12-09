@@ -2254,6 +2254,7 @@ label:
   Ask_the_agent_about_this_log: "Ρώτα τον πράκτορα για αυτό το αρχείο καταγραφής"
   Ask_the_agent_about_the_selected_service: "Ρώτα τον πράκτορα για την επιλεγμένη υπηρεσία"
   What_is_going_wrong_in_this_log_: "Τι πάει στραβά σε αυτό το αρχείο καταγραφής;"
+  Reason_for_declining_optional_: "Λόγος απόρριψης (προαιρετικό)"
   Copy_terminal_selection: "Αντιγραφή επιλογής τερματικού"
   Paste_into_terminal: "Επικόλληση στο τερματικό"
   Search_terminal: "Αναζήτηση στο τερματικό"

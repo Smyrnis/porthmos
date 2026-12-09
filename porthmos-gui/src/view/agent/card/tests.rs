@@ -137,7 +137,7 @@ fn a_replacing_card_shares_no_widget_state_with_the_one_before() {
     let palette = palette_for(&ThemeSettings::default());
     let tree = |alternate| {
         let shown = Card { approval: run("uptime"), waiting: 1, opened: false, shown_at: Instant::now(), alternate };
-        Tree::new(view(&shown, 700.0, &palette))
+        Tree::new(view(&shown, "", 700.0, &palette))
     };
 
     let (first, second) = (tree(false), tree(true));

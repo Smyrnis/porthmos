@@ -598,7 +598,7 @@ impl Engine {
             Command::ListConversations { connection } => self.list_conversations(connection),
             Command::OpenConversation { agent, session, id } => self.open_conversation(agent, session, id),
             Command::DeleteConversation { connection, id } => self.delete_conversation(connection, id),
-            Command::AgentDecide { agent, card, answer } => self.agent_decide(agent, card, answer),
+            Command::AgentDecide { agent, card, answer, reason } => self.agent_decide(agent, card, answer, reason),
             Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
             Command::SetAgentSettings { provider, model } => self.set_agent_settings(provider, &model),
             Command::SetEndpoint { provider, address, runs_here, context_window } => {

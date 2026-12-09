@@ -181,6 +181,7 @@ pub enum Message {
     AuditActorChosen(Option<AuditSide>),
     AgentSavedPressed,
     AgentSavedFilterTyped(String),
+    AgentDeclineReasonTyped(String),
     AgentSavedChosen(String),
     AgentSavedDeletePressed(String),
     AgentRowToggled(String),
@@ -2073,6 +2074,7 @@ impl App {
             | Message::AgentNewChatPressed
             | Message::AgentSavedPressed
             | Message::AgentSavedFilterTyped(_)
+            | Message::AgentDeclineReasonTyped(_)
             | Message::AgentSavedChosen(_)
             | Message::AgentSavedDeletePressed(_)
             | Message::AgentRowToggled(_)

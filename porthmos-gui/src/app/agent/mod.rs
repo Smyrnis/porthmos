@@ -74,6 +74,7 @@ pub struct AgentPanel {
     last_model_request: RequestId,
     pub(in crate::app) escaped: bool,
     queued: HashMap<String, String>,
+    pub(in crate::app) decline_reason: String,
     shown: Option<String>,
     shown_card: Option<CardId>,
     blank: Content,
@@ -396,6 +397,7 @@ impl App {
                 }
             }
             Message::AgentSavedPressed => self.toggle_saved(),
+            Message::AgentDeclineReasonTyped(text) => self.agent.decline_reason = text,
             Message::AgentSavedFilterTyped(text) => {
                 if let Some(saved) = self.agent.saved.as_mut() {
                     saved.filter = text;
@@ -519,8 +521,14 @@ impl App {
             return;
         };
         if let Some((agent, card)) = self.agent.conversations.answer(&name, answer, Instant::now()) {
-            self.core.send(Command::AgentDecide { agent, card, answer });
+            let said = std::mem::take(&mut self.agent.decline_reason);
+            let reason = (answer == CardAnswer::Decline && !said.trim().is_empty()).then_some(said);
+            self.core.send(Command::AgentDecide { agent, card, answer, reason });
         }
+    }
+
+    pub fn agent_decline_reason(&self) -> &str {
+        &self.agent.decline_reason
     }
 
     pub fn agent_queued(&self) -> Option<&str> {

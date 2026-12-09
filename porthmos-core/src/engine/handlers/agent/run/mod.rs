@@ -126,6 +126,8 @@ struct Bound {
     phase: Phase,
     cards: Cards,
     remembered: HashSet<String>,
+    // What the owner said when declining the latest card, handed to the tool host.
+    decline_note: Arc<std::sync::Mutex<Option<String>>>,
     commands: HashSet<String>,
     connection: String,
     saved: Option<String>,
@@ -189,6 +191,8 @@ fn chat_context(plan: &Plan, now: chrono::DateTime<chrono::Utc>) -> String {
     };
     format!("This chat is about the connection \"{name}\".{environment} Today is {} (UTC).", now.format("%Y-%m-%d"))
 }
+
+const MAX_DECLINE_REASON_CHARS: usize = 300;
 
 fn environment_of(tier: Option<Tier>) -> &'static str {
     match tier {
@@ -374,6 +378,7 @@ impl Engine {
             phase: Phase::Idle,
             cards: Cards::default(),
             remembered: HashSet::new(),
+            decline_note: Arc::default(),
             commands: HashSet::new(),
             connection,
             saved: None,
@@ -504,7 +509,8 @@ impl Engine {
                 plan.rules,
                 Arc::new(approver.clone()),
             )
-            .with_desk(desk),
+            .with_desk(desk)
+            .with_decline_note(bound.decline_note.clone()),
         );
         let gate = Arc::new(CoreResultGate::new(plan.tier, plan.mode, sink, plan.connection, environment, approver));
         let provider_epoch = plan.provider_epoch;
@@ -677,10 +683,19 @@ impl Engine {
         self.show_cards(agent, first);
     }
 
-    pub(crate) fn agent_decide(&mut self, agent: AgentId, card: CardId, answer: CardAnswer) {
+    pub(crate) fn agent_decide(&mut self, agent: AgentId, card: CardId, answer: CardAnswer, reason: Option<String>) {
         let Some(bound) = self.agent_run.agents.get_mut(&agent) else {
             return;
         };
+        if answer == CardAnswer::Decline
+            && let Some(reason) = reason
+                .map(|reason| {
+                    redact_prose(reason.trim()).text.chars().take(MAX_DECLINE_REASON_CHARS).collect::<String>()
+                })
+                .filter(|reason| !reason.is_empty())
+        {
+            *bound.decline_note.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason);
+        }
         let Some(remember) = bound.cards.answer(card, answer) else {
             return;
         };

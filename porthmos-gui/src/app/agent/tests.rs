@@ -565,7 +565,7 @@ fn answer(harness: &mut Harness, allow: bool) -> Vec<Command> {
 fn decided(sent: &[Command]) -> Option<(AgentId, CardId, bool)> {
     match sent {
         [] => None,
-        [Command::AgentDecide { agent, card, answer }] => Some((*agent, *card, *answer == CardAnswer::Allow)),
+        [Command::AgentDecide { agent, card, answer, .. }] => Some((*agent, *card, *answer == CardAnswer::Allow)),
         other => panic!("{other:?}"),
     }
 }
@@ -1119,7 +1119,7 @@ fn the_new_card_button_obeys_the_arm_delay_and_no_key_presses_it() {
 
     let sent = harness.sent();
     assert!(
-        matches!(sent.as_slice(), [Command::AgentDecide { agent: to, card: 7, answer: CardAnswer::Remember }] if *to == agent),
+        matches!(sent.as_slice(), [Command::AgentDecide { agent: to, card: 7, answer: CardAnswer::Remember, .. }] if *to == agent),
         "{sent:?}"
     );
 }
