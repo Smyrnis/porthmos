@@ -195,7 +195,7 @@ pub fn verbs(ask: &ApprovalAsk) -> (String, String) {
 }
 
 pub fn remember_verb(ask: &ApprovalAsk) -> Option<String> {
-    matches!(ask, ApprovalAsk::Run { rememberable: true, .. }).then(|| tr("Always allow this command"))
+    matches!(ask, ApprovalAsk::Run { rememberable: true, .. }).then(|| tr("Allow this command in this chat"))
 }
 
 pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<'a, Message> {

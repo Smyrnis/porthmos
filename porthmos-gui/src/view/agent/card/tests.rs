@@ -162,7 +162,7 @@ fn command_card(caution: Option<Caution>, rememberable: bool) -> ApprovalCard {
 
 #[test]
 fn the_card_offers_always_allow_only_when_it_may() {
-    assert_eq!(remember_verb(&command_card(None, true).ask).as_deref(), Some("Always allow this command"));
+    assert_eq!(remember_verb(&command_card(None, true).ask).as_deref(), Some("Allow this command in this chat"));
     assert_eq!(remember_verb(&command_card(None, false).ask), None);
     assert_eq!(remember_verb(&send("one", false).ask), None);
 }
