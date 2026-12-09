@@ -276,3 +276,12 @@ fn the_empty_panel_suggests_three_questions() {
     assert_eq!(suggested.len(), 3);
     assert!(suggested.iter().all(|question| question.ends_with('?')), "{suggested:?}");
 }
+
+#[test]
+fn a_step_reads_as_a_sentence_not_as_a_tool_name_and_json() {
+    use super::step_label;
+    assert_eq!(step_label("get_server_info", "{}"), "Get server info");
+    assert_eq!(step_label("read_file", r#"{"path":"/etc/hosts"}"#), "Read file /etc/hosts");
+    assert_eq!(step_label("read_logs", r#"{"unit":"nginx","lines":50,"x":["a"]}"#), "Read logs 50 nginx");
+    assert_eq!(step_label("odd", "not json"), "Odd");
+}

@@ -504,12 +504,36 @@ pub fn command_detail(entry: &ToolRow) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
 }
 
+/// "read_file" with {"path":"/etc/hosts"} reads as "Read file /etc/hosts".
+pub fn step_label(name: &str, arguments: &str) -> String {
+    let mut words = name.replace('_', " ");
+    if let Some(first) = words.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    let values = serde_json::from_str::<serde_json::Value>(arguments)
+        .ok()
+        .and_then(|value| value.as_object().cloned())
+        .map(|fields| {
+            fields
+                .values()
+                .filter_map(|value| match value {
+                    serde_json::Value::String(text) if !text.is_empty() && text.len() <= 60 => Some(text.clone()),
+                    serde_json::Value::Number(number) => Some(number.to_string()),
+                    _ => None,
+                })
+                .take(2)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if values.is_empty() { words } else { format!("{words} {}", values.join(" ")) }
+}
+
 fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow, status: ToolStatus) -> Element<'a, Message> {
     let marker = if entry.expanded { "▾" } else { "▸" };
     let command = command_text(entry);
     let summary = match command {
         Some(_) => i18n::text("gui.agent.row.command"),
-        None => fit(&format!("{} {}", entry.name, entry.arguments), TOOL_SUMMARY_CELLS),
+        None => fit(&step_label(&entry.name, &entry.arguments), TOOL_SUMMARY_CELLS),
     };
     let line = row![
         label(marker, palette.fg_muted),
