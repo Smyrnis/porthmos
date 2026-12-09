@@ -681,3 +681,16 @@ fn outside_files_the_palette_offers_no_file_command_and_a_file_result_goes_to_fi
     named(&mut harness, Named::Enter);
     assert_eq!(harness.app.workspace(), crate::workspace::Workspace::Files);
 }
+
+#[test]
+fn a_settings_command_opens_settings_on_that_category() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    typed(&mut harness, ">settings: appearance");
+
+    named(&mut harness, Named::Enter);
+
+    assert!(harness.app.tool().is_none());
+    let state = harness.app.settings_state().expect("settings are open");
+    assert_eq!(state.category, crate::settings_view::SettingsCategory::Appearance);
+}

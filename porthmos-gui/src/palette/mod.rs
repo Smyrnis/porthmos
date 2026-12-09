@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 
 use porthmos_core::{Location, SessionId};
 
+use crate::settings_view::SettingsCategory;
 use crate::shortcuts::Action;
 
 pub mod matcher;
@@ -21,6 +22,7 @@ pub enum Group {
 pub enum Target {
     Command(Action),
     ConnectionManager,
+    Settings(SettingsCategory),
     Connect(String),
     Disconnect(SessionId),
     Reopen,

@@ -11,6 +11,7 @@ use porthmos_core::{Command, Location};
 use super::{App, Message, PanelSide};
 use crate::geometry::ROW_HEIGHT;
 use crate::palette::{Entry, Group, PaletteState, Target};
+use crate::settings_view::SettingsCategory;
 use crate::shortcuts::{self, Action, KeyPress};
 use crate::tools::Tool;
 use crate::view::tools::list_height;
@@ -142,6 +143,14 @@ impl App {
             hint: None,
             target: Target::ConnectionManager,
         });
+        for category in SettingsCategory::ALL {
+            entries.push(Entry {
+                group: Group::Commands,
+                label: i18n::text_with("palette.settings_category", &[("name", &category.title())]),
+                hint: None,
+                target: Target::Settings(category),
+            });
+        }
         for profile in self.manager.entries() {
             let open = self.sessions.by_name(&profile.name).is_some_and(|session| session.healthy);
             if !open && matches!(profile.source, ConnectionSource::Profile | ConnectionSource::SshConfig) {
@@ -194,6 +203,11 @@ impl App {
         match target {
             Target::Command(action) => return self.perform(action),
             Target::ConnectionManager => return self.manager_message(Message::ManagerToggled),
+            Target::Settings(category) => {
+                let opening = self.open_settings();
+                let shown = self.settings_message(Message::SettingsCategoryChosen(category));
+                return Task::batch([opening, shown]);
+            }
             Target::Connect(name) => {
                 self.connect_profile(&name);
             }
