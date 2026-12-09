@@ -1262,7 +1262,10 @@ impl App {
             Event::Snippets(rows) => self.snippets_arrived(rows),
             Event::SnippetRan { run, connection, outcome } => self.snippet_outcome_arrived(run, &connection, outcome),
             Event::ToolFinished { .. } | Event::Tools(_) => {}
-            Event::Agent { agent, event } => self.agent.conversations.apply(agent, event),
+            Event::Agent { agent, event } => {
+                self.agent.conversations.apply(agent, event);
+                self.send_queued();
+            }
             Event::AgentRefused { agent, message, needs_settings } => {
                 self.agent_refused(agent, message.to_string(), needs_settings)
             }

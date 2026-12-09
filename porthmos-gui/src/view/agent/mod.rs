@@ -41,6 +41,7 @@ const END_SLACK: f32 = 1.0;
 const SAVED_TITLE_CELLS: usize = 34;
 const POLICY_CELLS: usize = 24;
 const HEADER_NAME_CELLS: usize = 18;
+const QUEUED_CELLS: usize = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readiness {
@@ -251,6 +252,10 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
             counts.push_str(&i18n::text_with("gui.agent.context_used", &[("percent", &percent.to_string())]));
         }
         tokens = tokens.push(container(label(counts, palette.fg_dim)).padding([XS, SM]));
+    }
+    if let Some(waiting) = app.agent_queued() {
+        let line = i18n::text_with("gui.agent.queued", &[("text", &fit(waiting, QUEUED_CELLS))]);
+        tokens = tokens.push(container(label(line, palette.fg_muted)).padding([XS, SM]));
     }
     let mut asking = column![];
     if let Some(shown) = card {

@@ -1300,6 +1300,7 @@ gui:
     apply_address_first: "Apply the new address before saving a key for it"
     sent_to: "Sent to %{provider}, redacted first"
     context_used: " · %{percent}% of context"
+    queued: "Will send when this run ends: %{text}"
     tokens: "%{input} in · %{output} out"
     no_connection: "Connect to a server to ask about it"
     no_tools: "This connection can't run commands, so the agent can't look into it"

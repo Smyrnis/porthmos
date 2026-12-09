@@ -173,7 +173,7 @@ fn sending_issues_agent_send_for_the_active_tabs_session() {
 }
 
 #[test]
-fn a_blank_draft_or_a_running_conversation_sends_nothing() {
+fn a_blank_draft_or_a_running_conversation_sends_nothing_now() {
     let mut harness = ready(&["web"]);
     typed(&mut harness, "   ");
     harness.press(Message::AgentSendPressed);
@@ -184,7 +184,7 @@ fn a_blank_draft_or_a_running_conversation_sends_nothing() {
     harness.press(Message::AgentSendPressed);
 
     assert!(harness.sent().is_empty());
-    assert_eq!(draft(&harness), "two");
+    assert_eq!(harness.app.agent_queued(), Some("two"));
 }
 
 #[test]
@@ -1236,4 +1236,36 @@ fn the_saved_list_is_narrowed_by_title_ignoring_case() {
     };
     let titles: Vec<&str> = saved.shown().map(|info| info.title.as_str()).collect();
     assert_eq!(titles, ["Disk is full"]);
+}
+
+#[test]
+fn a_message_typed_during_a_run_waits_and_is_sent_when_the_run_ends() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "first");
+
+    typed(&mut harness, "second");
+    harness.press(Message::AgentSendPressed);
+
+    assert_eq!(harness.app.agent_queued(), Some("second"));
+    assert_eq!(draft(&harness), "");
+    assert!(harness.sent().is_empty(), "nothing is sent while the run goes on");
+
+    event(&mut harness, agent, AgentEvent::Finished(FinishReason::Answered));
+
+    assert!(matches!(harness.sent().as_slice(), [Command::AgentSend { text, .. }] if text == "second"));
+    assert_eq!(harness.app.agent_queued(), None);
+}
+
+#[test]
+fn stopping_a_run_drops_the_message_waiting_behind_it() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "first");
+    typed(&mut harness, "second");
+    harness.press(Message::AgentSendPressed);
+
+    harness.press(Message::AgentStopPressed);
+    event(&mut harness, agent, AgentEvent::Finished(FinishReason::Cancelled));
+
+    assert_eq!(harness.app.agent_queued(), None);
+    assert!(!harness.sent().iter().any(|command| matches!(command, Command::AgentSend { .. })));
 }

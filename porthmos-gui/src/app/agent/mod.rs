@@ -72,6 +72,7 @@ pub struct AgentPanel {
     model_requests: HashMap<ProviderId, RequestId>,
     last_model_request: RequestId,
     pub(in crate::app) escaped: bool,
+    queued: HashMap<String, String>,
     shown: Option<String>,
     shown_card: Option<CardId>,
     blank: Content,
@@ -372,6 +373,9 @@ impl App {
                     .and_then(|name| self.agent.conversations.get(name))
                     .and_then(|conversation| conversation.running_agent());
                 if let Some(agent) = running {
+                    if let Some(name) = self.agent_name().map(str::to_string) {
+                        self.agent.queued.remove(&name);
+                    }
                     self.core.send(Command::AgentCancel { agent });
                 }
             }
@@ -478,6 +482,21 @@ impl App {
         }
     }
 
+    pub fn agent_queued(&self) -> Option<&str> {
+        self.agent.queued.get(self.agent_name()?).map(String::as_str)
+    }
+
+    /// Sends the message held while a run was going, once that run has ended.
+    pub(in crate::app) fn send_queued(&mut self) {
+        let Some(name) = self.agent_name().map(str::to_string) else {
+            return;
+        };
+        let idle = self.agent.conversations.get(&name).is_some_and(|conversation| !conversation.running);
+        if idle && let Some(text) = self.agent.queued.remove(&name) {
+            self.send_to_agent(text);
+        }
+    }
+
     fn send_to_agent(&mut self, text: String) {
         if !self.agent_readiness().can_send() {
             return;
@@ -485,6 +504,13 @@ impl App {
         let Some((session, name)) = self.sessions.active().map(|session| (session.id, session.name.clone())) else {
             return;
         };
+        let running = self.agent.conversations.get(&name).is_some_and(|conversation| conversation.running);
+        if running && !text.is_empty() {
+            // Held until the run ends, then sent as the next message.
+            self.agent.queued.insert(name.clone(), text);
+            self.agent.drafts.remove(&name);
+            return;
+        }
         let mode = self.agent_mode();
         let Some(agent) = self.agent.conversations.send(&name, session, &text) else {
             return;
