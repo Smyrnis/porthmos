@@ -1,11 +1,12 @@
 use chrono::Local;
 use iced::widget::{column, container, pick_list, row, scrollable, tooltip};
-use iced::{Color, Element, Length};
+use iced::{Alignment, Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{AuditActor, AuditOutcome, AuditRecord, AuditStatus};
+use porthmos_ui::table::{column_header, table_row};
 
-use super::button::{Look, hinted, text_button};
+use super::button::{Look, hinted_if, text_button};
 use super::text_fit::fit;
 use super::{bold_label, hairline_across, label, wrapped_label};
 use crate::app::{App, AuditSide, Message};
@@ -19,6 +20,8 @@ const CONNECTION_WIDTH: f32 = 180.0;
 const CONNECTION_CELLS: usize = 24;
 const ACTOR_FILTER_WIDTH: f32 = 120.0;
 const SUMMARY_CELLS: usize = 100;
+const OUTCOME_WIDTH: f32 = 96.0;
+const DETAIL_INDENT: f32 = TIME_WIDTH + ACTOR_WIDTH + CONNECTION_WIDTH + 3.0 * SM;
 const FILTER_WIDTH: f32 = 220.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,25 +105,35 @@ fn cell<'a>(text: String, width: Length, color: Color) -> Element<'a, Message> {
     container(shown).width(width).clip(true).into()
 }
 
+fn head<'a>(palette: &Palette) -> Element<'a, Message> {
+    let dim = palette.fg_dim;
+    let titles = row![
+        cell(tr("Time"), Length::Fixed(TIME_WIDTH), dim),
+        cell(tr("Who"), Length::Fixed(ACTOR_WIDTH), dim),
+        cell(tr("Connection"), Length::Fixed(CONNECTION_WIDTH), dim),
+        cell(tr("Action"), Length::Fill, dim),
+        cell(tr("Result"), Length::Fixed(OUTCOME_WIDTH), dim),
+    ]
+    .spacing(SM);
+    column_header(titles, palette)
+}
+
 fn entry<'a>(record: &AuditRecord, palette: &Palette) -> Element<'a, Message> {
     let [when, who, place, action] = columns(record);
-    let head = row![
+    let line = row![
         cell(when, Length::Fixed(TIME_WIDTH), palette.fg_muted),
         cell(who, Length::Fixed(ACTOR_WIDTH), palette.fg),
         cell(fit(&place, CONNECTION_CELLS), Length::Fixed(CONNECTION_WIDTH), palette.fg),
         cell(fit(&action, ACTION_CELLS), Length::Fill, palette.fg_bright),
-        label(outcome_text(record.outcome), outcome_color(record.outcome, palette)),
+        cell(outcome_text(record.outcome), Length::Fixed(OUTCOME_WIDTH), outcome_color(record.outcome, palette)),
     ]
-    .spacing(SM);
+    .spacing(SM)
+    .align_y(Alignment::Center);
     let short = fit(&record.summary, SUMMARY_CELLS);
-    let cut = short != record.summary;
-    let summary = label(short, palette.fg_dim);
-    let summary: Element<'a, Message> = if cut {
-        hinted(summary.into(), record.summary.clone(), tooltip::Position::Bottom, palette)
-    } else {
-        summary.into()
-    };
-    column![head, container(summary).width(Length::Fill).clip(true)].spacing(XS).into()
+    let hint = (short != record.summary).then(|| record.summary.clone());
+    let summary = hinted_if(label(short, palette.fg_dim).into(), hint, tooltip::Position::Bottom, palette);
+    let indent = iced::Padding { left: DETAIL_INDENT + SM, bottom: XS, ..iced::Padding::ZERO };
+    column![table_row(line, false, palette), container(summary).padding(indent).width(Length::Fill).clip(true)].into()
 }
 
 pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
@@ -148,15 +161,17 @@ pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
 pub fn view(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let state = app.audit();
-    let mut list = column![].spacing(MD).padding(MD).width(Length::Fill);
+    let mut list = column![].padding([0.0, MD]).width(Length::Fill);
     if state.records.is_empty() {
         let nothing = if state.loading { tr("Loading\u{2026}") } else { i18n::text("gui.audit.empty") };
-        list = list.push(bold_label(nothing, palette.fg_dim));
+        list = list.push(container(bold_label(nothing, palette.fg_dim)).padding(MD));
     }
     for record in state.shown() {
         list = list.push(entry(record, palette));
     }
     let list = scrollable(list).height(Length::Fill).style(crate::view::scroll::style(palette));
+    let titles = (!state.records.is_empty()).then(|| head(palette));
+    let list = column![].push(titles).push(list);
     match &state.status {
         Some(status) => {
             let note = wrapped_label(status_text(status), status_color(status, palette));
