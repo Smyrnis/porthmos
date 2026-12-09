@@ -72,7 +72,7 @@ fn mono_box<'a>(content: String, palette: &Palette) -> Element<'a, Message> {
     let face = porthmos_ui::card::face(palette);
     let shown = text(content)
         .size(porthmos_ui::text::BODY)
-        .font(porthmos_ui::MONO)
+        .font(porthmos_ui::code_mono())
         .color(palette.fg_bright)
         .wrapping(text::Wrapping::Glyph);
     container(shown).padding(SM).width(Length::Fill).style(move |_| face).into()

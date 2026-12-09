@@ -111,6 +111,8 @@ fn opening_shows_the_saved_editor() {
         row_density: crate::settings_view::RowDensity::Regular,
         date_format: Default::default(),
         start_folder: Default::default(),
+        terminal_font: None,
+        code_font: None,
         language: None,
         agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),

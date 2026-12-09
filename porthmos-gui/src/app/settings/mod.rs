@@ -18,19 +18,26 @@ use porthmos_core::{
 use super::{App, Message};
 use crate::dialogs::Typed;
 use crate::refresh;
-use crate::settings_view::RuleList;
 use crate::settings_view::{
-    ChatGptSignIn, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage, SettingsState, StartFolder,
-    TypedField, compare_limit_from_text, editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text,
-    logs_range_text, refresh_seconds_from_text, search_depth_from_text, search_results_from_text,
-    start_folder_from_text,
+    ChatGptSignIn, FontProblem, FontRole, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage,
+    SettingsState, StartFolder, TypedField, compare_limit_from_text, editor_from_text, logs_initial_lines_from_text,
+    logs_max_lines_from_text, logs_range_text, refresh_seconds_from_text, search_depth_from_text,
+    search_results_from_text, start_folder_from_text,
 };
+use crate::settings_view::{RuleList, check_font};
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
 use crate::theme::{ThemeSettings, palette_for};
 use crate::view::settings::{ChatGptState, KeyState};
 use crate::workspace::Workspace;
 use porthmos_core::config::file_edit::{self, Edit};
 use porthmos_core::{AgentMode, AgentPolicies, AgentPolicy, CommandRules, policy_name};
+
+fn font_problem_text(problem: FontProblem) -> String {
+    match problem {
+        FontProblem::NotInstalled => tr("That font is not installed on this computer."),
+        FontProblem::NotMonospaced => tr("That font is not monospaced, so text would not line up."),
+    }
+}
 
 fn start_folder_text() -> String {
     tr("Enter the full path of a folder that exists, or leave it empty.")
@@ -80,6 +87,7 @@ fn typed_field(message: &Message) -> Option<TypedField> {
         Message::SettingsSearchResultsTyped(_) => TypedField::SearchResults,
         Message::SettingsTerminalTyped(_) => TypedField::Terminal,
         Message::SettingsStartTyped(_) => TypedField::StartFolder,
+        Message::SettingsFontTyped(role, _) => TypedField::Font(*role),
         Message::SettingsRefreshTyped(tab, _) => TypedField::Refresh(*tab),
         Message::SettingsLogsTyped(field, _) => TypedField::Logs(*field),
         _ => return None,
@@ -94,6 +102,7 @@ fn applied_field(message: &Message) -> Option<TypedField> {
         Message::SettingsSearchResultsApplied => TypedField::SearchResults,
         Message::SettingsTerminalApplied => TypedField::Terminal,
         Message::SettingsStartApplied => TypedField::StartFolder,
+        Message::SettingsFontApplied(role) => TypedField::Font(*role),
         Message::SettingsRefreshApplied(tab) => TypedField::Refresh(*tab),
         Message::SettingsLogsApplied(field) => TypedField::Logs(*field),
         _ => return None,
@@ -757,6 +766,7 @@ impl App {
             TypedField::SearchResults => Message::SettingsSearchResultsApplied,
             TypedField::Terminal => Message::SettingsTerminalApplied,
             TypedField::StartFolder => Message::SettingsStartApplied,
+            TypedField::Font(role) => Message::SettingsFontApplied(role),
             TypedField::Refresh(tab) => Message::SettingsRefreshApplied(tab),
             TypedField::Logs(field) => Message::SettingsLogsApplied(field),
         };
@@ -999,6 +1009,36 @@ impl App {
                 match start_folder_from_text(&state.start_folder_text) {
                     Some(choice) => self.save_start_folder(choice),
                     None => self.show_settings_message(Some(SettingsMessage::Error(start_folder_text()))),
+                }
+            }
+            Message::SettingsFontTyped(role, text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    match role {
+                        FontRole::Terminal => state.terminal_font_text = text,
+                        FontRole::Code => state.code_font_text = text,
+                    }
+                }
+            }
+            Message::SettingsFontApplied(role) => {
+                let Some(state) = self.settings_state.as_ref() else {
+                    return Task::none();
+                };
+                let text = match role {
+                    FontRole::Terminal => &state.terminal_font_text,
+                    FontRole::Code => &state.code_font_text,
+                };
+                let name = Some(text.trim()).filter(|name| !name.is_empty()).map(str::to_string);
+                match name.as_deref().and_then(check_font) {
+                    Some(problem) => {
+                        self.show_settings_message(Some(SettingsMessage::Error(font_problem_text(problem))))
+                    }
+                    None => {
+                        let edit = Edit::SetGuiText { key: role.key(), value: name.clone() };
+                        self.core_setting_saved(edit, |settings| match role {
+                            FontRole::Terminal => settings.terminal_font = name,
+                            FontRole::Code => settings.code_font = name,
+                        });
+                    }
                 }
             }
             Message::SettingsSearchTyped(text) => {

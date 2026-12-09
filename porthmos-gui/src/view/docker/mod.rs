@@ -4,7 +4,7 @@ use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Privilege, Resource, ResourceKind, ResourceList, ResourceVerb};
-use porthmos_ui::MONO;
+use porthmos_ui::code_mono;
 
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM};
@@ -153,7 +153,7 @@ fn detail<'a>(pane: &DockerPane, kind: ResourceKind, palette: &Palette) -> Optio
                 container(label(name, palette.fg_dim)).width(LABEL_WIDTH),
                 wrapped_label(printable(&value), palette.fg)
                     .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                    .font(MONO)
+                    .font(code_mono())
                     .width(Length::Fill),
             ]
             .spacing(SM)

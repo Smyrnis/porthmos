@@ -6,7 +6,7 @@ use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::properties::text::{contents_line, progress_line, size_line, skipped_line};
 use porthmos_core::size_text;
-use porthmos_ui::MONO;
+use porthmos_ui::code_mono;
 
 use super::{body_text, button, primary_button};
 use crate::app::Message;
@@ -94,7 +94,7 @@ fn file_view<'a>(index: usize, file: &FileHash, pane: &PropertiesPane, palette: 
     if let Some(hex) = pane.digest_text(index) {
         let digest = text(hex)
             .size(DIGEST_SIZE)
-            .font(MONO)
+            .font(code_mono())
             .color(palette.fg_bright)
             .width(Length::Fill)
             .wrapping(text::Wrapping::WordOrGlyph);
@@ -112,7 +112,7 @@ fn expected_view<'a>(pane: &PropertiesPane, palette: &Palette) -> Element<'a, Me
         .style(crate::view::input::style(palette))
         .on_input(Message::PropertiesExpectedTyped)
         .size(porthmos_ui::text::BODY)
-        .font(MONO);
+        .font(code_mono());
     let mut block = column![input].spacing(XS);
     if let Some((word, matched)) = verdict_line(pane) {
         block = block.push(label(word, if matched { palette.ok } else { palette.err }));

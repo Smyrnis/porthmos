@@ -5,7 +5,7 @@ use porthmos_core::i18n::label as tr;
 use porthmos_core::{
     InitSystem, ServiceVerb, ServicesSnapshot, ServicesState as ServicesEvent, SessionId, StatusFilter, Unit, UnitName,
 };
-use porthmos_ui::{MONO, SANS};
+use porthmos_ui::{SANS, code_mono};
 
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM};
@@ -168,7 +168,7 @@ fn status_panel<'a>(state: &ServicesState, palette: &Palette) -> Option<Element<
     let (unit, content) = state.status_text.as_ref()?;
     (state.selected.as_ref() == Some(unit)).then(|| {
         let shown =
-            text(content.clone()).size(porthmos_ui::text::BODY).font(MONO).color(palette.fg).width(Length::Fill);
+            text(content.clone()).size(porthmos_ui::text::BODY).font(code_mono()).color(palette.fg).width(Length::Fill);
         scrollable(container(shown).padding([SM, MD]).width(Length::Fill))
             .style(super::scroll::style(palette))
             .width(Length::Fill)

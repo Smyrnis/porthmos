@@ -14,8 +14,8 @@ use super::{hairline_across, label, page_title};
 use crate::app::{App, Message};
 use crate::refresh;
 use crate::settings_view::{
-    AgentPage, DateFormat, LogsField, RowDensity, SettingsCategory, SettingsMessage, SettingsSection, SettingsState,
-    StartFolder, TEXT_SIZES, logs_bounds, setting_matches,
+    AgentPage, DateFormat, FontRole, LogsField, RowDensity, SettingsCategory, SettingsMessage, SettingsSection,
+    SettingsState, StartFolder, TEXT_SIZES, logs_bounds, setting_matches,
 };
 use crate::shortcuts::{Action, Platform, Shortcuts};
 use crate::theme::Palette;
@@ -327,6 +327,24 @@ fn appearance_groups<'a>(app: &'a App) -> Vec<Group<'a>> {
         palette,
     );
     let state = app.settings_state();
+    let terminal_font = field(
+        "IBM Plex Mono",
+        state.map_or("", |state| &state.terminal_font_text),
+        TEXT_FIELD_WIDTH,
+        |text| Message::SettingsFontTyped(FontRole::Terminal, text),
+        Message::SettingsFontApplied(FontRole::Terminal),
+        palette,
+    );
+    let code_font = field(
+        "IBM Plex Mono",
+        state.map_or("", |state| &state.code_font_text),
+        TEXT_FIELD_WIDTH,
+        |text| Message::SettingsFontTyped(FontRole::Code, text),
+        Message::SettingsFontApplied(FontRole::Code),
+        palette,
+    );
+    let font_help =
+        tr("An installed monospaced font. Leave empty for the bundled one. Takes effect when Porthmos starts.");
     vec![
         group(
             tr("Theme"),
@@ -341,6 +359,13 @@ fn appearance_groups<'a>(app: &'a App) -> Vec<Group<'a>> {
                 item(tr("Interface text size"), Some(tr("Scales the whole window.")), sizes),
                 item(tr("Row density"), Some(tr("Height of the rows in the file list.")), density),
                 item(tr("Date format"), Some(tr("How modified times are shown in lists.")), dates),
+            ],
+        ),
+        group(
+            tr("Fonts"),
+            vec![
+                item(tr("Terminal font"), Some(font_help.clone()), terminal_font),
+                item(tr("Code font"), Some(font_help), code_font),
             ],
         ),
     ]

@@ -265,6 +265,8 @@ pub enum Message {
     SettingsStartChosen(crate::settings_view::StartFolder),
     SettingsStartTyped(String),
     SettingsStartApplied,
+    SettingsFontTyped(crate::settings_view::FontRole, String),
+    SettingsFontApplied(crate::settings_view::FontRole),
     SystemThemeChanged(iced::theme::Mode),
     SettingsCategoryChosen(crate::settings_view::SettingsCategory),
     SettingsAgentPageChosen(crate::settings_view::AgentPage),
@@ -1695,6 +1697,8 @@ impl App {
             | Message::SettingsStartChosen(_)
             | Message::SettingsStartTyped(_)
             | Message::SettingsStartApplied
+            | Message::SettingsFontTyped(..)
+            | Message::SettingsFontApplied(_)
             | Message::SettingsCategoryChosen(_)
             | Message::SettingsAgentPageChosen(_)
             | Message::SettingsAgentProviderChosen(_)

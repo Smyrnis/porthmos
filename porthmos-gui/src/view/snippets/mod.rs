@@ -3,7 +3,7 @@ use iced::{Alignment, Color, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Snippet, SnippetResult};
-use porthmos_ui::{MONO, SANS};
+use porthmos_ui::{SANS, code_mono};
 
 use super::button::{Look, compact_button, compact_toggle, flat, text_button};
 use super::text_fit::fit;
@@ -145,7 +145,7 @@ fn output_block<'a>(
     block = block.push(
         text(content.to_string())
             .size(porthmos_ui::text::BODY)
-            .font(MONO)
+            .font(code_mono())
             .color(color)
             .wrapping(iced::widget::text::Wrapping::None),
     );
@@ -233,7 +233,7 @@ fn group_block<'a>(group: &OutputGroup<'_>, base: Option<&SnippetResult>, palett
                 block = block.push(
                     text(marked_line(mark, line))
                         .size(porthmos_ui::text::BODY)
-                        .font(MONO)
+                        .font(code_mono())
                         .color(color)
                         .wrapping(iced::widget::text::Wrapping::None),
                 );

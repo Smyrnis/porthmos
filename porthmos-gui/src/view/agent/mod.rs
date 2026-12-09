@@ -1,6 +1,6 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
-use porthmos_ui::{MONO, SANS};
+use porthmos_ui::{SANS, code_mono};
 use std::ops::Range;
 
 use chrono::Local;
@@ -507,7 +507,7 @@ fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow, status: ToolStatus
         .on_press(Message::AgentRowToggled(entry.id.clone()));
     let mut shown = column![head].spacing(XS);
     if let Some(command) = &command {
-        shown = shown.push(block(command, palette.fg, MONO));
+        shown = shown.push(block(command, palette.fg, code_mono()));
         if let Some(detail) = command_detail(entry) {
             shown = shown.push(label(detail, palette.fg_muted));
         }
@@ -515,10 +515,10 @@ fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow, status: ToolStatus
     if entry.expanded {
         if command.is_none() {
             let arguments = format!("{} {}", entry.name, entry.arguments);
-            shown = shown.push(block(&arguments, palette.fg_muted, MONO));
+            shown = shown.push(block(&arguments, palette.fg_muted, code_mono()));
         }
         if let Some(output) = &entry.output {
-            let output = container(block(output.as_str(), palette.fg, MONO))
+            let output = container(block(output.as_str(), palette.fg, code_mono()))
                 .padding(SM)
                 .width(Length::Fill)
                 .style(filled(palette.surface));

@@ -43,6 +43,8 @@ pub struct GuiSettings {
     pub row_density: RowDensity,
     pub date_format: DateFormat,
     pub start_folder: StartFolder,
+    pub terminal_font: Option<String>,
+    pub code_font: Option<String>,
     pub language: Option<String>,
     pub agent_provider: ProviderId,
     pub agent_model: String,
@@ -74,6 +76,8 @@ impl Default for GuiSettings {
             row_density: RowDensity::Regular,
             date_format: DateFormat::Iso,
             start_folder: StartFolder::Last,
+            terminal_font: None,
+            code_font: None,
             language: None,
             agent_provider: ProviderKind::Anthropic.into(),
             agent_model: String::new(),
@@ -191,6 +195,7 @@ pub enum TypedField {
     SearchResults,
     Terminal,
     StartFolder,
+    Font(FontRole),
     Refresh(porthmos_core::RefreshTab),
     Logs(LogsField),
 }
@@ -214,6 +219,8 @@ pub struct SettingsState {
     pub search_results_text: String,
     pub terminal_text: String,
     pub start_folder_text: String,
+    pub terminal_font_text: String,
+    pub code_font_text: String,
     pub refresh_text: [String; 3],
     pub logs_max_text: String,
     pub logs_initial_text: String,
@@ -250,6 +257,8 @@ impl SettingsState {
             search_depth_text: settings.search_max_depth.to_string(),
             search_results_text: settings.search_max_results.to_string(),
             terminal_text: settings.terminal.clone().unwrap_or_default(),
+            terminal_font_text: settings.terminal_font.clone().unwrap_or_default(),
+            code_font_text: settings.code_font.clone().unwrap_or_default(),
             start_folder_text: match &settings.start_folder {
                 StartFolder::Fixed(path) => path.clone(),
                 _ => String::new(),
@@ -387,6 +396,87 @@ pub fn start_folder_from_frontend(frontend: &toml::Table) -> (StartFolder, Optio
             (StartFolder::Last, Some("gui start_folder must be last, home or an absolute path; using last".to_string()))
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FontRole {
+    Terminal,
+    Code,
+}
+
+impl FontRole {
+    pub fn key(self) -> &'static str {
+        match self {
+            FontRole::Terminal => "terminal_font",
+            FontRole::Code => "code_font",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FontProblem {
+    NotInstalled,
+    NotMonospaced,
+}
+
+const BUNDLED_MONO: &str = "IBM Plex Mono";
+
+/// Why `name` cannot be used as a terminal or code font, given every installed face as
+/// (family names, is monospaced). The bundled font always works.
+pub fn font_problem(name: &str, faces: &[(Vec<String>, bool)]) -> Option<FontProblem> {
+    if name.eq_ignore_ascii_case(BUNDLED_MONO) {
+        return None;
+    }
+    let mut found =
+        faces.iter().filter(|(families, _)| families.iter().any(|family| family.eq_ignore_ascii_case(name)));
+    match found.next() {
+        None => Some(FontProblem::NotInstalled),
+        Some(_)
+            if faces.iter().any(|(families, mono)| *mono && families.iter().any(|f| f.eq_ignore_ascii_case(name))) =>
+        {
+            None
+        }
+        Some(_) => Some(FontProblem::NotMonospaced),
+    }
+}
+
+/// Checks `name` against the fonts installed on this computer.
+pub fn check_font(name: &str) -> Option<FontProblem> {
+    if name.eq_ignore_ascii_case(BUNDLED_MONO) {
+        return None;
+    }
+    let mut system = iced::advanced::graphics::text::font_system().write().ok()?;
+    let faces: Vec<(Vec<String>, bool)> = system
+        .raw()
+        .db()
+        .faces()
+        .map(|face| (face.families.iter().map(|(family, _)| family.clone()).collect(), face.monospaced))
+        .collect();
+    font_problem(name, &faces)
+}
+
+/// The fonts named in the `[gui]` table that this computer can use, with a warning for each that it cannot.
+pub fn fonts_from_frontend(frontend: &toml::Table) -> (Option<String>, Option<String>, Vec<String>) {
+    let gui = frontend.get("gui").and_then(toml::Value::as_table);
+    let mut warnings = Vec::new();
+    let mut pick = |role: FontRole| {
+        let name = gui.and_then(|gui| gui.get(role.key())).and_then(toml::Value::as_str)?.trim();
+        if name.is_empty() {
+            return None;
+        }
+        match check_font(name) {
+            None => Some(name.to_string()),
+            Some(_) => {
+                warnings.push(format!(
+                    "gui {} \"{name}\" is not an installed monospaced font; using the default",
+                    role.key()
+                ));
+                None
+            }
+        }
+    };
+    let (terminal, code) = (pick(FontRole::Terminal), pick(FontRole::Code));
+    (terminal, code, warnings)
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

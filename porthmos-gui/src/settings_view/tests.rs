@@ -28,6 +28,8 @@ fn settings(editor: Option<&str>) -> GuiSettings {
         row_density: crate::settings_view::RowDensity::Regular,
         date_format: Default::default(),
         start_folder: Default::default(),
+        terminal_font: None,
+        code_font: None,
         language: None,
         agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),
@@ -262,4 +264,26 @@ fn the_start_folder_is_read_from_the_gui_table() {
     let bad = start_folder_from_frontend(&table("[gui]\nstart_folder = \"relative\""));
     assert_eq!(bad.0, StartFolder::Last);
     assert!(bad.1.is_some());
+}
+
+fn face(families: &[&str], monospaced: bool) -> (Vec<String>, bool) {
+    (families.iter().map(|family| family.to_string()).collect(), monospaced)
+}
+
+#[test]
+fn a_font_must_be_installed_and_monospaced_and_the_bundled_one_always_works() {
+    use super::{FontProblem, font_problem};
+
+    let faces = [
+        face(&["DejaVu Sans Mono"], true),
+        face(&["DejaVu Sans"], false),
+        face(&["Mixed"], false),
+        face(&["Mixed"], true),
+    ];
+
+    assert_eq!(font_problem("dejavu sans mono", &faces), None);
+    assert_eq!(font_problem("DejaVu Sans", &faces), Some(FontProblem::NotMonospaced));
+    assert_eq!(font_problem("Comic Neue", &faces), Some(FontProblem::NotInstalled));
+    assert_eq!(font_problem("Mixed", &faces), None);
+    assert_eq!(font_problem("ibm plex mono", &[]), None);
 }

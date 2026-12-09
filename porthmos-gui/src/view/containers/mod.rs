@@ -6,7 +6,7 @@ use porthmos_core::i18n::label as tr;
 use porthmos_core::{
     Container, ContainerFilter, ContainerVerb, ContainersSnapshot, ContainersState as ContainersEvent, Privilege,
 };
-use porthmos_ui::{MONO, SANS};
+use porthmos_ui::{SANS, code_mono};
 
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::services::{picker, shows_session_picker};
@@ -182,7 +182,7 @@ fn detail_body<'a>(state: &ContainersState, palette: &Palette) -> Element<'a, Me
                     cell(name, LABEL_WIDTH, palette.fg_dim),
                     wrapped_label(printable(&value), palette.fg)
                         .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                        .font(MONO)
+                        .font(code_mono())
                         .width(Length::Fill),
                 ]
                 .spacing(SM)

@@ -1,4 +1,4 @@
-use porthmos_ui::{MONO, SANS};
+use porthmos_ui::{SANS, code_mono};
 use std::ops::Range;
 
 use std::collections::HashSet;
@@ -280,7 +280,7 @@ fn filter_row<'a>(state: &LogsState, palette: &Palette) -> Element<'a, Message> 
 fn mono<'a>(content: String, color: Color) -> Element<'a, Message> {
     text(content)
         .size(porthmos_ui::text::BODY)
-        .font(MONO)
+        .font(code_mono())
         .color(color)
         .wrapping(iced::widget::text::Wrapping::None)
         .into()

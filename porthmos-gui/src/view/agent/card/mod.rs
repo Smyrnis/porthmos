@@ -3,7 +3,7 @@ use iced::widget::{column, container, row, scrollable, space};
 use iced::{Element, Length, Padding};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{ApprovalAsk, ApprovalCard, CardAnswer, Caution, RunsAs, i18n, size_text};
-use porthmos_ui::{MONO, SANS_SEMIBOLD};
+use porthmos_ui::{SANS_SEMIBOLD, code_mono};
 use unicode_width::UnicodeWidthChar;
 
 use super::provider_label;
@@ -211,8 +211,9 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
         let color = if caution.as_ref() == Some(&line) { palette.warn } else { palette.fg_muted };
         content = content.push(wrapped_label(line, color));
     }
-    let text =
-        wrapped_label(body(&shown.approval, shown.opened), palette.fg).font(MONO).wrapping(Wrapping::WordOrGlyph);
+    let text = wrapped_label(body(&shown.approval, shown.opened), palette.fg)
+        .font(code_mono())
+        .wrapping(Wrapping::WordOrGlyph);
     content = content.push(container(text).padding(SM).width(Length::Fill).style(filled(palette.bg)));
     for (title, claim) in claims(&shown.approval.ask) {
         content = content.push(wrapped_label(title, palette.fg_muted));

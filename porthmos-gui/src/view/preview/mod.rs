@@ -6,7 +6,7 @@ use porthmos_core::TokenKind;
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
-use porthmos_ui::MONO;
+use porthmos_ui::code_mono;
 
 use super::button::{Look, text_button};
 use super::spacing::MD;
@@ -52,17 +52,18 @@ pub fn single_plain(pieces: &[Piece]) -> Option<&str> {
 fn code_row<'a>(number: usize, gutter: f32, pieces: Vec<Piece>, palette: &Palette) -> Element<'a, Message> {
     let line: Element<'a, Message> = match single_plain(&pieces) {
         Some(plain) => {
-            text(plain.to_string()).size(FONT_SIZE).font(MONO).color(palette.fg).wrapping(Wrapping::None).into()
+            text(plain.to_string()).size(FONT_SIZE).font(code_mono()).color(palette.fg).wrapping(Wrapping::None).into()
         }
         None => {
             let spans: Vec<_> = pieces
                 .into_iter()
                 .map(|piece| span::<(), Font>(piece.text).color(kind_color(piece.kind, palette)))
                 .collect();
-            rich_text::<(), Message, _, _>(spans).size(FONT_SIZE).font(MONO).wrapping(Wrapping::None).into()
+            rich_text::<(), Message, _, _>(spans).size(FONT_SIZE).font(code_mono()).wrapping(Wrapping::None).into()
         }
     };
-    let number = text(number.to_string()).size(FONT_SIZE).font(MONO).color(palette.fg_dim).wrapping(Wrapping::None);
+    let number =
+        text(number.to_string()).size(FONT_SIZE).font(code_mono()).color(palette.fg_dim).wrapping(Wrapping::None);
     let number = container(number).width(Length::Fixed(gutter)).align_x(iced::alignment::Horizontal::Right);
     row![number, space().width(Length::Fixed(GUTTER_GAP)), line]
         .height(Length::Fixed(ROW_HEIGHT))

@@ -82,12 +82,17 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
     let (text_size, row_density, mut interface_warnings) = interface_from_frontend(&settings.frontend);
     let (date_format, date_warning) = crate::settings_view::date_format_from_frontend(&settings.frontend);
     let (start_folder, start_warning) = crate::settings_view::start_folder_from_frontend(&settings.frontend);
+    let (terminal_font, code_font, font_warnings) = crate::settings_view::fonts_from_frontend(&settings.frontend);
+    porthmos_ui::set_mono_fonts(terminal_font.as_deref(), code_font.as_deref());
+    interface_warnings.extend(font_warnings);
     interface_warnings.extend(date_warning);
     interface_warnings.extend(start_warning);
     let gui_settings = GuiSettings {
         accent: config_accent,
         date_format,
         start_folder,
+        terminal_font,
+        code_font,
         text_size,
         row_density,
         editor: settings.edit.editor.clone(),
