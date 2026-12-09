@@ -21,6 +21,12 @@ pub const ROW_HEIGHT: f32 = 18.0;
 const FONT_SIZE: f32 = 13.0;
 const CHARACTER_WIDTH: f32 = 8.0;
 const SIDE_PADDING: f32 = 8.0;
+const GUTTER_GAP: f32 = 12.0;
+
+/// Width of the line-number column for a file of `total` rows (monospace cells).
+pub fn gutter_width(total: usize) -> f32 {
+    total.max(1).to_string().len() as f32 * CHARACTER_WIDTH
+}
 
 pub fn kind_color(kind: TokenKind, palette: &Palette) -> Color {
     match kind {
@@ -43,7 +49,7 @@ pub fn single_plain(pieces: &[Piece]) -> Option<&str> {
     }
 }
 
-fn code_row<'a>(pieces: Vec<Piece>, palette: &Palette) -> Element<'a, Message> {
+fn code_row<'a>(number: usize, gutter: f32, pieces: Vec<Piece>, palette: &Palette) -> Element<'a, Message> {
     let line: Element<'a, Message> = match single_plain(&pieces) {
         Some(plain) => {
             text(plain.to_string()).size(FONT_SIZE).font(MONO).color(palette.fg).wrapping(Wrapping::None).into()
@@ -56,7 +62,12 @@ fn code_row<'a>(pieces: Vec<Piece>, palette: &Palette) -> Element<'a, Message> {
             rich_text::<(), Message, _, _>(spans).size(FONT_SIZE).font(MONO).wrapping(Wrapping::None).into()
         }
     };
-    container(line).height(Length::Fixed(ROW_HEIGHT)).padding([0.0, SIDE_PADDING]).into()
+    let number = text(number.to_string()).size(FONT_SIZE).font(MONO).color(palette.fg_dim).wrapping(Wrapping::None);
+    let number = container(number).width(Length::Fixed(gutter)).align_x(iced::alignment::Horizontal::Right);
+    row![number, space().width(Length::Fixed(GUTTER_GAP)), line]
+        .height(Length::Fixed(ROW_HEIGHT))
+        .padding([0.0, SIDE_PADDING])
+        .into()
 }
 
 struct Scrolling {
@@ -71,12 +82,13 @@ fn rows_view<'a>(
     let total = state.row_count();
     let (first, count) = visible_window(scrolling.offset, viewport, total, ROW_HEIGHT);
     let mut lines = column![space().height(Length::Fixed(first as f32 * ROW_HEIGHT))];
-    for line in state.rows(first, count) {
-        lines = lines.push(code_row(line, palette));
+    let gutter = gutter_width(total);
+    for (offset, line) in state.rows(first, count).into_iter().enumerate() {
+        lines = lines.push(code_row(first + offset + 1, gutter, line, palette));
     }
     let below = total.saturating_sub(first + count);
     lines = lines.push(space().height(Length::Fixed(below as f32 * ROW_HEIGHT)));
-    let width = state.columns() as f32 * CHARACTER_WIDTH + 2.0 * SIDE_PADDING;
+    let width = state.columns() as f32 * CHARACTER_WIDTH + gutter + GUTTER_GAP + 2.0 * SIDE_PADDING;
     let content = container(lines).width(Length::Fixed(width));
     scrollable(content)
         .style(crate::view::scroll::style(palette))

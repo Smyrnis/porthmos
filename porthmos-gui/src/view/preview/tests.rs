@@ -1,6 +1,7 @@
 use iced::Size;
 use porthmos_core::TokenKind;
 
+use super::{CHARACTER_WIDTH, gutter_width};
 use crate::geometry::ROW_HEIGHT as LIST_ROW_HEIGHT;
 use crate::preview_view::Piece;
 use crate::preview_view::PreviewState;
@@ -117,4 +118,12 @@ fn a_coloured_or_split_row_takes_the_rich_text_path() {
     assert_eq!(single_plain(&[piece("fn", TokenKind::Keyword)]), None);
     assert_eq!(single_plain(&[piece("a", TokenKind::Plain), piece("b", TokenKind::Plain)]), None);
     assert_eq!(single_plain(&[]), None);
+}
+
+#[test]
+fn the_gutter_grows_with_the_number_of_digits_in_the_last_line() {
+    assert_eq!(gutter_width(0), CHARACTER_WIDTH);
+    assert_eq!(gutter_width(9), CHARACTER_WIDTH);
+    assert_eq!(gutter_width(10), 2.0 * CHARACTER_WIDTH);
+    assert_eq!(gutter_width(12_345), 5.0 * CHARACTER_WIDTH);
 }
