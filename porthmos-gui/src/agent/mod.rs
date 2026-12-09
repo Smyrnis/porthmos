@@ -247,6 +247,9 @@ impl Conversation {
                     }
                 }
             }
+            AgentEvent::Compacted { removed } => {
+                self.notice(i18n::plural("gui.agent.compacted", removed), false, false);
+            }
             AgentEvent::Usage { run_input_last, run_output, .. } => self.usage = Some((run_input_last, run_output)),
             AgentEvent::Finished(reason) => {
                 self.stop();

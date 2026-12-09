@@ -1810,3 +1810,35 @@ fn content_of(messages: &[Message]) -> String {
     });
     shown.collect::<Vec<_>>().join("\n")
 }
+
+#[tokio::test]
+async fn a_full_context_shortens_the_oldest_results_and_the_run_goes_on() {
+    let big = "x".repeat(5000);
+    let provider = provider(vec![
+        tool_turn(&[("c1", "ls")]),
+        tool_turn(&[("c2", "ls")]),
+        tool_turn(&[("c3", "ls")]),
+        failing_turn(ErrorKind::ContextTooLong),
+        answer("done"),
+    ]);
+    let host = host_with_results("ls", vec![ok(&big), ok(&big), ok(&big)]);
+    let agent = agent(&provider, &host);
+
+    let events = run(&agent, "go").await;
+
+    assert_eq!(events.last(), Some(&AgentEvent::Finished(FinishReason::Answered)));
+    assert!(events.contains(&AgentEvent::Compacted { removed: 1 }));
+    let messages = agent.messages();
+    let results: Vec<String> = messages
+        .iter()
+        .flat_map(|message| &message.content)
+        .filter_map(|block| match block {
+            Block::ToolResult { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(results[0].starts_with("[This earlier result was removed"), "{}", results[0]);
+    assert_eq!(results[1], big);
+    assert_eq!(results[2], big);
+    assert_no_orphan_tool_use(&messages);
+}

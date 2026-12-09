@@ -1279,6 +1279,9 @@ gui:
     saved_empty: "No saved conversations for this connection yet."
     delete_question: "Delete the conversation \"%{title}\"? This can't be undone."
     context_dropped: "The agent can't remember what is above, because the model service is different. Your message starts a new conversation."
+    compacted:
+      one: "%{count} older result was removed to make room for the conversation."
+      other: "%{count} older results were removed to make room for the conversation."
     steps:
       one: "%{count} step"
       other: "%{count} steps"

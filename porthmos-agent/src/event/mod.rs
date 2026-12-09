@@ -54,6 +54,9 @@ pub enum AgentEvent {
     ToolResultHeld {
         id: String,
     },
+    Compacted {
+        removed: usize,
+    },
     ToolFinished {
         id: String,
         outcome: ToolOutcome,
@@ -77,6 +80,7 @@ impl std::fmt::Debug for AgentEvent {
             Self::ToolStarted { id, name, .. } => {
                 formatter.debug_struct("ToolStarted").field("id", id).field("name", name).finish_non_exhaustive()
             }
+            Self::Compacted { removed } => formatter.debug_struct("Compacted").field("removed", removed).finish(),
             Self::ToolResultHeld { id } => formatter.debug_struct("ToolResultHeld").field("id", id).finish(),
             Self::ToolFinished { id, outcome, status, approval, reason } => formatter
                 .debug_struct("ToolFinished")
