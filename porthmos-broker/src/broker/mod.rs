@@ -27,6 +27,7 @@ mod summary;
 use summary::{environment, label, readable, safe_error, summary};
 
 pub const CALLS_PER_CONNECTION: usize = 4;
+const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(10);
 const ERROR_OUTPUT_BYTES: usize = 8 * 1024;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -469,6 +470,9 @@ impl Broker {
         tokio::pin!(cancel);
         let mut approved = if by_rule { ApprovedBy::Rule } else { ApprovedBy::AllowMode };
         if decision == Decision::NeedsConsent {
+            let context = ToolContext { runner, rules: call.rules, desk: call.desk };
+            let described =
+                timeout(DESCRIBE_TIMEOUT, tool.describe_change(&context, &call.arguments)).await.ok().flatten();
             let request = ConsentRequest {
                 elevated,
                 follow_up: tool.follow_up(&call.arguments),
@@ -476,7 +480,9 @@ impl Broker {
                 connection: call.connection.to_string(),
                 tier: call.tier.unwrap_or(Tier::Prod),
                 arguments: redact_text(&call.arguments.to_string()).text,
-                command: if executes || is_short_command(&command) {
+                command: if let Some(change) = described {
+                    change
+                } else if executes || is_short_command(&command) {
                     command
                 } else {
                     readable(call.tool, &call.arguments)

@@ -69,6 +69,10 @@ pub trait Tool: Send + Sync {
     fn elevated(&self, arguments: &Value) -> bool {
         self.preview(arguments).is_ok_and(|shown| elevates(&shown))
     }
+    /// What the call would change, worked out from the server as it is now, for the approval card.
+    async fn describe_change(&self, _context: &ToolContext<'_>, _arguments: &Value) -> Option<String> {
+        None
+    }
     async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError>;
 }
 

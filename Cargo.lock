@@ -4978,6 +4978,7 @@ dependencies = [
  "porthmos-redact",
  "porthmos-vfs",
  "serde_json",
+ "similar",
  "tempfile",
  "tokio",
 ]

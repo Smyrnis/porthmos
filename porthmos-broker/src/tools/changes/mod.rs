@@ -176,6 +176,34 @@ impl Tool for ExecInContainer {
     }
 }
 
+const CURRENT_FILE_BYTES: usize = 65536;
+const DIFF_CONTEXT_LINES: usize = 2;
+const DIFF_MAX_LINES: usize = 200;
+
+/// "Creates /x (3 lines)" or "Overwrites /x (+2 -1)" followed by the changed lines.
+fn change_text(path: &str, current: &str, content: &str, exists: bool) -> String {
+    let content = if content.ends_with('\n') { content.to_string() } else { format!("{content}\n") };
+    if !exists {
+        let body: String = content.lines().take(DIFF_MAX_LINES).map(|line| format!("+{line}\n")).collect();
+        return format!("Creates {path} ({} lines)\n{body}", content.lines().count());
+    }
+    let diff = similar::TextDiff::from_lines(current, content.as_str());
+    let (mut added, mut removed) = (0, 0);
+    for change in diff.iter_all_changes() {
+        match change.tag() {
+            similar::ChangeTag::Insert => added += 1,
+            similar::ChangeTag::Delete => removed += 1,
+            similar::ChangeTag::Equal => {}
+        }
+    }
+    if added + removed == 0 {
+        return format!("Overwrites {path} with identical content\n");
+    }
+    let unified = diff.unified_diff().context_radius(DIFF_CONTEXT_LINES).to_string();
+    let shown: Vec<&str> = unified.lines().skip(2).take(DIFF_MAX_LINES).collect();
+    format!("Overwrites {path} (+{added} -{removed})\n{}\n", shown.join("\n"))
+}
+
 struct Write<'a> {
     path: &'a str,
     content: &'a str,
@@ -233,6 +261,27 @@ impl Tool for WriteFile {
 
     fn elevated(&self, arguments: &Value) -> bool {
         write_arguments(arguments).is_ok_and(|write| write.sudo)
+    }
+
+    async fn describe_change(&self, context: &ToolContext<'_>, arguments: &Value) -> Option<String> {
+        let write = write_arguments(arguments).ok()?;
+        let read = super::resolve::read_resolved(context, write.path, |quoted| {
+            format!("head -c {} -- {quoted}", CURRENT_FILE_BYTES + 1)
+        })
+        .await;
+        let (current, exists) = match read {
+            Ok(read) if read.path != write.path => return None,
+            Ok(read) if read.output.status == Some(0) => {
+                let text = String::from_utf8(read.output.stdout).ok()?;
+                if text.len() > CURRENT_FILE_BYTES {
+                    return None;
+                }
+                (text, true)
+            }
+            Ok(_) => (String::new(), false),
+            Err(_) => return None,
+        };
+        Some(change_text(write.path, &current, write.content, exists))
     }
 
     async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError> {

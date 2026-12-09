@@ -113,3 +113,13 @@ fn a_service_change_uses_the_servers_own_service_manager() {
     assert!(restart(json!({"unit": "nginx"})).is_err());
     assert!(restart(json!({"unit": "nginx", "init": "upstart"})).is_err());
 }
+
+#[test]
+fn a_write_is_described_as_a_creation_or_a_diff() {
+    use super::change_text;
+    assert_eq!(change_text("/a", "", "x\ny", false), "Creates /a (2 lines)\n+x\n+y\n");
+    let diff = change_text("/a", "one\ntwo\n", "one\n2\n", true);
+    assert!(diff.starts_with("Overwrites /a (+1 -1)\n"), "{diff}");
+    assert!(diff.contains("-two") && diff.contains("+2"), "{diff}");
+    assert_eq!(change_text("/a", "same\n", "same", true), "Overwrites /a with identical content\n");
+}
