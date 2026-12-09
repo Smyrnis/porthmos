@@ -285,3 +285,10 @@ fn a_step_reads_as_a_sentence_not_as_a_tool_name_and_json() {
     assert_eq!(step_label("read_logs", r#"{"unit":"nginx","lines":50,"x":["a"]}"#), "Read logs 50 nginx");
     assert_eq!(step_label("odd", "not json"), "Odd");
 }
+
+#[test]
+fn every_mode_has_a_hint_of_its_own() {
+    use super::mode_hint;
+    let hints: Vec<String> = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].into_iter().map(mode_hint).collect();
+    assert!(hints.iter().all(|hint| !hint.contains("gui.agent")) && hints[0] != hints[1] && hints[1] != hints[2]);
+}

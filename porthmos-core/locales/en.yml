@@ -1315,6 +1315,9 @@ gui:
       ask: "Always ask"
       auto: "Auto"
       allow: "Allow"
+      ask_hint: "Asks before every tool and before sending every result to the model."
+      auto_hint: "Reads and safe commands run on their own; everything that changes the server asks first."
+      allow_hint: "Everything runs without asking, except destructive commands and sudo."
       warning: "Commands run without asking, except destructive ones and those run with sudo. There is no undo."
     row:
       command: "Command"

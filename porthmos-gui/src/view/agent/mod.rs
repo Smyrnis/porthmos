@@ -301,6 +301,14 @@ pub fn mode_label(mode: AgentMode) -> String {
     })
 }
 
+pub fn mode_hint(mode: AgentMode) -> String {
+    i18n::text(match mode {
+        AgentMode::Ask => "gui.agent.mode.ask_hint",
+        AgentMode::Auto => "gui.agent.mode.auto_hint",
+        AgentMode::Allow => "gui.agent.mode.allow_hint",
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ModeChoice(AgentMode);
 
@@ -336,7 +344,8 @@ fn mode_selector(app: &App) -> Element<'_, Message> {
     } else {
         label(mode_label(chosen), palette.fg_muted).into()
     };
-    row![selector].push(policy).spacing(SM).align_y(alignment::Vertical::Center).into()
+    let described = hinted(selector, mode_hint(chosen), tooltip::Position::Top, palette);
+    row![described].push(policy).spacing(SM).align_y(alignment::Vertical::Center).into()
 }
 
 fn header<'a>(app: &'a App, conversation: Option<&'a Conversation>) -> Element<'a, Message> {
