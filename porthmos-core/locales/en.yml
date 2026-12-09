@@ -1357,6 +1357,7 @@ gui:
       cut: "done, cut"
       withheld: "withheld"
       declined: "declined"
+      denied: "refused by policy"
       failed: "failed"
       timed_out: "timed out"
       stopped: "stopped"

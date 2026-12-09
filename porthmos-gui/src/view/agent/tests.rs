@@ -109,10 +109,19 @@ fn every_tool_status_has_its_own_translated_word() {
 
     assert_eq!(unique.len(), words.len(), "{words:?}");
     assert!(words.iter().all(|word| !word.starts_with("gui.")), "{words:?}");
-    assert_eq!(
+    assert_ne!(
         status_text(ToolStatus::Failed(FailureKind::Denied)),
-        status_text(ToolStatus::Failed(FailureKind::Declined))
+        status_text(ToolStatus::Failed(FailureKind::Declined)),
+        "a policy refusal must not read as the owner saying no"
     );
+}
+
+#[test]
+fn a_command_that_exited_with_an_error_is_not_shown_as_done() {
+    let done = ToolStatus::Done { truncated: false };
+    assert_eq!(shown_status(&command_row(done, Some(1), None, "make"), None), ToolStatus::Failed(FailureKind::Failed));
+    assert_eq!(shown_status(&command_row(done, Some(0), None, "make"), None), done);
+    assert_eq!(shown_status(&command_row(done, None, None, "make"), None), done);
 }
 
 #[test]

@@ -134,7 +134,8 @@ pub fn status_text(status: ToolStatus) -> String {
         ToolStatus::Done { truncated: false } => "gui.agent.status.done",
         ToolStatus::Done { truncated: true } => "gui.agent.status.cut",
         ToolStatus::Withheld | ToolStatus::Failed(FailureKind::Withheld) => "gui.agent.status.withheld",
-        ToolStatus::Failed(FailureKind::Declined | FailureKind::Denied) => "gui.agent.status.declined",
+        ToolStatus::Failed(FailureKind::Declined) => "gui.agent.status.declined",
+        ToolStatus::Failed(FailureKind::Denied) => "gui.agent.status.denied",
         ToolStatus::Failed(FailureKind::TimedOut) => "gui.agent.status.timed_out",
         ToolStatus::Failed(FailureKind::OutcomeUnknown) => "gui.agent.status.unknown",
         ToolStatus::Failed(FailureKind::NotRun) => "gui.agent.status.not_run",
@@ -181,7 +182,12 @@ pub fn shown_status(row: &ToolRow, card: Option<&Card>) -> ToolStatus {
         }
         ApprovalAsk::Send { .. } => false,
     });
-    if asked && row.status == ToolStatus::Running { ToolStatus::Waiting } else { row.status }
+    match row.status {
+        ToolStatus::Running if asked => ToolStatus::Waiting,
+        // A command that ran but exited with an error did not do what was asked.
+        ToolStatus::Done { .. } if row.exit.is_some_and(|exit| exit != 0) => ToolStatus::Failed(FailureKind::Failed),
+        status => status,
+    }
 }
 
 pub fn steps_open(rows: &[&ToolRow], card: Option<&Card>, toggled: bool) -> bool {
