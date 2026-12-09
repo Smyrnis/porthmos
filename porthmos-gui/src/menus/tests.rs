@@ -55,9 +55,9 @@ fn entries_menu_lists_all_actions_when_a_connection_exists() {
             MenuItem::Rename,
             MenuItem::Permissions,
             MenuItem::Properties,
-            MenuItem::Delete,
             MenuItem::NewFolder,
-            MenuItem::Refresh
+            MenuItem::Refresh,
+            MenuItem::Delete
         ]
     );
     assert_eq!(enabled(&items).len(), 11);
@@ -276,4 +276,15 @@ fn outside_files_the_file_items_are_greyed() {
     assert!(!enabled(MoreItem::Preview));
     assert!(enabled(MoreItem::Search));
     assert!(enabled(MoreItem::Palette));
+}
+
+#[test]
+fn delete_is_the_last_item_and_the_only_destructive_one() {
+    use super::{MenuItem, MenuTarget, context_items};
+
+    let items =
+        context_items(&MenuTarget::Entries { count: 1, only_parent: false, file: true, follow_log: true }, true);
+
+    assert_eq!(items.last().map(|(item, _)| *item), Some(MenuItem::Delete));
+    assert_eq!(items.iter().filter(|(item, _)| item.destructive()).count(), 1);
 }

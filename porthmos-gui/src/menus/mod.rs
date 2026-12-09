@@ -118,6 +118,10 @@ impl MenuItem {
         }
     }
 
+    pub fn destructive(self) -> bool {
+        self == MenuItem::Delete
+    }
+
     pub fn action(self) -> Option<Action> {
         Some(match self {
             MenuItem::Open => Action::Open,
@@ -163,9 +167,9 @@ pub fn context_items(target: &MenuTarget, other_panel: bool) -> Vec<(MenuItem, b
                 (MenuItem::Rename, *count == 1 && real),
                 (MenuItem::Permissions, real),
                 (MenuItem::Properties, real),
-                (MenuItem::Delete, real),
                 (MenuItem::NewFolder, true),
                 (MenuItem::Refresh, true),
+                (MenuItem::Delete, real),
             ];
             if *follow_log && let Some(edit) = items.iter().position(|(item, _)| *item == MenuItem::Edit) {
                 items.insert(edit + 1, (MenuItem::FollowAsLog, true));
