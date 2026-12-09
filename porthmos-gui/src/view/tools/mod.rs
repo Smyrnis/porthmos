@@ -7,7 +7,7 @@ use porthmos_ui::elevation::{Level, floating};
 
 use super::button::{Look, text_button};
 use super::file_list::CELL_WIDTH;
-use super::spacing::{DIALOG_GAP, DIALOG_PADDING, MD, SM};
+use super::spacing::{LG, MD, SM};
 use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
 use crate::bookmarks::{BookmarksState, row_text};
@@ -142,7 +142,7 @@ fn bookmarks_body<'a>(app: &'a App, state: &'a BookmarksState) -> Element<'a, Me
         ]
         .spacing(SM),
     ]
-    .spacing(DIALOG_GAP)
+    .spacing(MD)
     .into()
 }
 
@@ -158,7 +158,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
     };
     let frame = floating(Level::Modal, radius::FLOATING, palette);
     let boxed = container(content)
-        .padding(DIALOG_PADDING)
+        .padding(LG)
         .width(Length::Fixed(size.width))
         .height(Length::Fixed(size.height))
         .style(move |_| frame);

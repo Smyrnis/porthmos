@@ -9,7 +9,7 @@ use porthmos_ui::SANS;
 
 use super::button::{Look, text_button};
 use super::format::size;
-use super::spacing::{DIALOG_GAP, MD, SM, XS};
+use super::spacing::{MD, SM, XS};
 use super::tools::{frame_size, sync_list_height};
 use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
@@ -264,7 +264,7 @@ pub fn body<'a>(app: &'a App, view: &'a SyncView) -> Element<'a, Message> {
         hairline_across(palette),
         buttons,
     ]
-    .spacing(DIALOG_GAP)
+    .spacing(MD)
     .into()
 }
 

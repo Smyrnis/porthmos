@@ -9,7 +9,7 @@ use porthmos_core::i18n::label as tr;
 use porthmos_ui::MONO;
 
 use super::button::{Look, text_button};
-use super::spacing::{DIALOG_GAP, MD};
+use super::spacing::MD;
 use super::tools::preview_list_height;
 use super::{bold_label, hairline_across, label};
 use crate::app::{App, Message};
@@ -156,7 +156,7 @@ pub fn body<'a>(app: &'a App, state: &'a PreviewState) -> Element<'a, Message> {
         hairline_across(palette),
         row![space().width(Length::Fill), text_button(&tr("Close"), Some(Message::ToolClosed), Look::Primary, palette)],
     ]
-    .spacing(DIALOG_GAP)
+    .spacing(MD)
     .into()
 }
 

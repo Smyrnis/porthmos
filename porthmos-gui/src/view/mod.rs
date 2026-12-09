@@ -44,6 +44,7 @@ pub mod tunnel_list;
 use porthmos_ui::SANS_SEMIBOLD;
 use porthmos_ui::page_header::page_header;
 use porthmos_ui::{elevation, spacing};
+pub use porthmos_ui::text::body as label;
 pub use porthmos_ui::{radius, text_fit};
 
 use iced::widget::text::Wrapping;
@@ -62,10 +63,6 @@ use spacing::{MD, SM, TIGHT};
 #[cfg(test)]
 pub fn modal_overlay(app: &App) -> Option<Element<'_, Message>> {
     modal::overlay(app)
-}
-
-pub fn label<'a>(content: impl Into<String>, color: Color) -> iced::widget::Text<'a> {
-    porthmos_ui::text::body(content, color)
 }
 
 pub fn wrapped_label<'a>(content: impl Into<String>, color: Color) -> iced::widget::Text<'a> {
