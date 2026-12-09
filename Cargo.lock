@@ -5280,6 +5280,7 @@ name = "porthmos-ui"
 version = "2026.5.0-dev.4"
 dependencies = [
  "iced",
+ "porthmos-core",
  "unicode-width",
 ]
 

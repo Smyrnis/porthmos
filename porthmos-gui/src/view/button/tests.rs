@@ -1,9 +1,10 @@
 use iced::Color;
 use iced::widget::button::Status;
 
-use super::{Look, face, flat};
+use super::flat;
 use crate::theme::{Palette, ThemeSettings, palette_for};
 use porthmos_core::theme::{ColorScheme, Rgb};
+use porthmos_ui::button::{Kind, face};
 
 fn palette() -> Palette {
     palette_for(&ThemeSettings::default())
@@ -17,44 +18,72 @@ fn background(style: &iced::widget::button::Style) -> Color {
 }
 
 #[test]
-fn disabled_faces_use_the_dim_text_and_ignore_hover() {
-    let palette = palette();
-
-    let hovered = face(&palette, Look::Disabled, Status::Hovered);
-    let active = face(&palette, Look::Disabled, Status::Active);
-
-    assert_eq!(hovered.text_color, palette.fg_dim);
-    assert_eq!(background(&hovered), background(&active));
-}
-
-#[test]
-fn hovered_normal_is_lighter_than_active() {
-    let palette = palette();
-
-    let active = background(&face(&palette, Look::Normal, Status::Active));
-    let hovered = background(&face(&palette, Look::Normal, Status::Hovered));
-    let pressed = background(&face(&palette, Look::Normal, Status::Pressed));
-
-    assert!(hovered.r > active.r);
-    assert!(pressed.r > hovered.r);
-}
-
-#[test]
-fn primary_has_an_accent_border_and_accent_text() {
-    let palette = palette();
-
-    let style = face(&palette, Look::Primary, Status::Active);
-
-    assert_eq!(style.border.color, palette.accent);
-    assert_eq!(style.text_color, palette.accent);
-}
-
-#[test]
-fn every_other_button_has_a_line_strong_border() {
+fn only_a_chosen_button_has_an_outline() {
     let palette = palette();
 
     for status in [Status::Active, Status::Hovered, Status::Pressed] {
-        assert_eq!(face(&palette, Look::Normal, status).border.color, palette.line_strong);
+        for kind in [Kind::Ghost, Kind::Subtle, Kind::Primary, Kind::Danger] {
+            assert_eq!(face(&palette, kind, status).border.width, 0.0, "{kind:?} {status:?}");
+        }
+        assert_eq!(face(&palette, Kind::Chosen, status).border.width, 1.0);
+        assert_eq!(face(&palette, Kind::Chosen, status).border.color, palette.accent);
+    }
+}
+
+#[test]
+fn a_ghost_button_has_no_fill_until_hovered() {
+    let palette = palette();
+
+    assert_eq!(background(&face(&palette, Kind::Ghost, Status::Active)), Color::TRANSPARENT);
+    assert!(background(&face(&palette, Kind::Ghost, Status::Hovered)).a > 0.0);
+    assert!(
+        background(&face(&palette, Kind::Ghost, Status::Pressed)).a
+            > background(&face(&palette, Kind::Ghost, Status::Hovered)).a
+    );
+}
+
+#[test]
+fn the_fills_tell_the_kinds_apart_and_deepen_on_hover_and_press() {
+    let palette = palette();
+    let rest = |kind| background(&face(&palette, kind, Status::Active));
+
+    assert_eq!(rest(Kind::Subtle), palette.raised);
+    assert_eq!(rest(Kind::Primary), palette.accent);
+    for kind in [Kind::Subtle, Kind::Primary, Kind::Chosen] {
+        let hovered = background(&face(&palette, kind, Status::Hovered));
+        let pressed = background(&face(&palette, kind, Status::Pressed));
+        assert_ne!(hovered, rest(kind), "{kind:?}");
+        assert_ne!(pressed, hovered, "{kind:?}");
+    }
+    assert_eq!(face(&palette, Kind::Danger, Status::Active).text_color, palette.err);
+}
+
+#[test]
+fn a_disabled_button_is_dim_and_never_looks_primary() {
+    let palette = palette();
+
+    for kind in [Kind::Ghost, Kind::Subtle, Kind::Primary, Kind::Danger, Kind::Chosen] {
+        let style = face(&palette, kind, Status::Disabled);
+        assert_eq!(style.text_color, palette.fg_dim);
+        assert_ne!(background(&style), palette.accent);
+    }
+}
+
+#[test]
+fn button_text_is_readable_on_every_fill_of_every_scheme() {
+    let to_rgb = |color: Color| {
+        Rgb((color.r * 255.0).round() as u8, (color.g * 255.0).round() as u8, (color.b * 255.0).round() as u8)
+    };
+
+    for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
+        let palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
+        for kind in [Kind::Subtle, Kind::Primary, Kind::Danger, Kind::Chosen] {
+            for status in [Status::Active, Status::Hovered, Status::Pressed] {
+                let style = face(&palette, kind, status);
+                let ratio = to_rgb(style.text_color).contrast(to_rgb(background(&style)));
+                assert!(ratio >= 4.5, "{kind:?} {status:?} light={} is {ratio:.2}", palette.light);
+            }
+        }
     }
 }
 
@@ -79,77 +108,6 @@ fn palette_with_surface(surface: Rgb) -> Palette {
 }
 
 #[test]
-fn a_resting_button_is_filled_with_the_surface_colour() {
-    let palette = palette_with_surface(Rgb(0x30, 0x10, 0x50));
-
-    for look in [Look::Normal, Look::Primary, Look::Disabled] {
-        assert_eq!(background(&face(&palette, look, Status::Active)), palette.surface);
-    }
-}
-
-#[test]
-fn a_disabled_button_stays_on_the_surface_colour_when_hovered() {
-    let palette = palette();
-
-    assert_eq!(background(&face(&palette, Look::Disabled, Status::Hovered)), palette.surface);
-}
-
-#[test]
-fn hover_and_press_move_the_surface_towards_bright_text() {
-    let palette = palette_with_surface(Rgb(0x30, 0x10, 0x50));
-
-    let hovered = background(&face(&palette, Look::Normal, Status::Hovered));
-    let pressed = background(&face(&palette, Look::Normal, Status::Pressed));
-
-    assert!(hovered.b > palette.surface.b && hovered.g > palette.surface.g);
-    assert!(pressed.g > hovered.g);
-    assert!(pressed.g < palette.fg_bright.g);
-}
-
-#[test]
-fn a_chosen_button_is_filled_with_a_tint_of_the_accent() {
-    let palette = palette();
-
-    let chosen = background(&face(&palette, Look::Chosen, Status::Active));
-
-    assert_ne!(chosen, palette.surface);
-    assert!(chosen.b > palette.surface.b);
-    assert!(chosen.b < palette.accent.b);
-}
-
-#[test]
-fn a_chosen_button_has_an_accent_border_and_readable_accent_text() {
-    let palette = palette();
-
-    let style = face(&palette, Look::Chosen, Status::Active);
-
-    assert_eq!(style.border.color, palette.accent);
-    assert_eq!(style.text_color, palette.fg_focus);
-}
-
-#[test]
-fn a_chosen_button_is_distinct_from_a_primary_one() {
-    let palette = palette();
-
-    let chosen = background(&face(&palette, Look::Chosen, Status::Active));
-    let primary = background(&face(&palette, Look::Primary, Status::Active));
-
-    assert_ne!(chosen, primary);
-}
-
-#[test]
-fn hover_and_press_deepen_a_chosen_button() {
-    let palette = palette();
-
-    let active = background(&face(&palette, Look::Chosen, Status::Active));
-    let hovered = background(&face(&palette, Look::Chosen, Status::Hovered));
-    let pressed = background(&face(&palette, Look::Chosen, Status::Pressed));
-
-    assert!(hovered.b > active.b);
-    assert!(pressed.b > hovered.b);
-}
-
-#[test]
 fn the_flat_hover_fill_comes_from_the_palette() {
     let palette = palette_with_surface(Rgb(0x30, 0x10, 0x50));
     let style = flat(&palette, Color::WHITE, true);
@@ -157,19 +115,6 @@ fn the_flat_hover_fill_comes_from_the_palette() {
     let hovered = background(&style(&iced::Theme::Dark, Status::Hovered));
 
     assert!(hovered.b > palette.surface.b);
-}
-
-#[test]
-fn chosen_text_is_readable_on_every_chosen_fill_in_the_default_scheme() {
-    let palette = palette();
-    let to_rgb = |color: Color| {
-        Rgb((color.r * 255.0).round() as u8, (color.g * 255.0).round() as u8, (color.b * 255.0).round() as u8)
-    };
-
-    for status in [Status::Active, Status::Hovered, Status::Pressed] {
-        let style = face(&palette, Look::Chosen, status);
-        assert!(to_rgb(style.text_color).contrast(to_rgb(background(&style))) >= 4.5, "{status:?}");
-    }
 }
 
 mod nav {
@@ -228,16 +173,6 @@ mod nav {
             assert_eq!(nav_face(&palette, selected, Status::Active).border.width, 0.0);
         }
     }
-}
-
-#[test]
-fn a_disabled_button_has_a_fainter_edge_than_one_that_can_be_pressed() {
-    let palette = palette();
-
-    for status in [Status::Active, Status::Hovered, Status::Pressed] {
-        assert_eq!(face(&palette, Look::Disabled, status).border.color, palette.line);
-    }
-    assert_ne!(palette.line, palette.line_strong);
 }
 
 #[test]

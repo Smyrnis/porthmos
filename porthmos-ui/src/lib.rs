@@ -2,10 +2,11 @@ pub mod elevation;
 pub mod font;
 pub mod palette;
 pub mod radius;
+pub mod size;
 pub mod spacing;
 pub mod text;
 mod widget;
 
 pub use font::{MONO, SANS, SANS_MEDIUM, SANS_SEMIBOLD, fonts};
 pub use palette::{Palette, mix};
-pub use widget::{status, text_fit};
+pub use widget::{button, status, text_fit};

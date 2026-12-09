@@ -161,9 +161,12 @@ fn buttons<'a>(accept: &str, decline: &str, palette: &Palette) -> Element<'a, Me
 }
 
 fn cautious_buttons<'a>(accept: &str, decline: &str, palette: &Palette) -> Element<'a, Message> {
-    row![button(accept, Message::ModalAccepted, palette), primary_button(decline, Message::ModalDeclined, palette)]
-        .spacing(SM)
-        .into()
+    row![
+        text_button(accept, Some(Message::ModalAccepted), Look::Danger, palette),
+        primary_button(decline, Message::ModalDeclined, palette)
+    ]
+    .spacing(SM)
+    .into()
 }
 
 fn conflict_explanation() -> String {

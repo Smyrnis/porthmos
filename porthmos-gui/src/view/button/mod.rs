@@ -1,95 +1,48 @@
 use crate::view::radius;
-use crate::view::spacing::{LG, SM, SNUG, TIGHT, XS};
+use crate::view::spacing::{SM, SNUG, XS};
 use porthmos_ui::SANS;
+use porthmos_ui::button::{self as ui, Kind, Size};
 use porthmos_ui::elevation::{Level, floating};
 use std::time::Duration;
 
 use iced::widget::button::{self, Status};
-use iced::widget::{button as button_widget, container, row, svg, text, tooltip};
-use iced::{Background, Border, Color, Element, Length, Padding, alignment};
+use iced::widget::{button as button_widget, container, svg, text, tooltip};
+use iced::{Background, Border, Color, Element, Length, Padding};
 
 use crate::app::Message;
 use crate::icons::{self, Icon};
 use crate::shortcuts::{Action, Shortcuts};
 use crate::theme::{Palette, mix};
 
-const BUTTON_PADDING: f32 = 5.0;
-const COMPACT_PADDING: f32 = 1.0;
 const TOOLTIP_DELAY: Duration = Duration::from_millis(500);
-const ICON_SIZE: f32 = 16.0;
 const DISABLED_OPACITY: f32 = 0.4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
     Normal,
     Primary,
+    Danger,
     Chosen,
     Disabled,
+}
+
+fn kind(look: Look) -> Kind {
+    match look {
+        Look::Normal | Look::Disabled => Kind::Subtle,
+        Look::Primary => Kind::Primary,
+        Look::Danger => Kind::Danger,
+        Look::Chosen => Kind::Chosen,
+    }
 }
 
 const NAV_ITEM_HEIGHT: f32 = 30.0;
 const ROUND_SIZE: f32 = 28.0;
 const HOVER_LIFT: f32 = 0.07;
-const PRESS_LIFT: f32 = 0.13;
-const CHOSEN_TINT: f32 = 0.22;
-const CHOSEN_HOVER_TINT: f32 = 0.30;
-const CHOSEN_PRESS_TINT: f32 = 0.38;
 
 const NAV_PADDING: f32 = 12.0;
 
 fn lifted(palette: &Palette, amount: f32) -> Color {
     mix(palette.surface, palette.fg_bright, amount)
-}
-
-fn tinted(palette: &Palette, amount: f32) -> Color {
-    mix(palette.surface, palette.accent, amount)
-}
-
-pub fn face(palette: &Palette, look: Look, status: Status) -> button::Style {
-    let fill = match (look, status) {
-        (Look::Disabled, _) => palette.surface,
-        (Look::Chosen, Status::Active | Status::Disabled) => tinted(palette, CHOSEN_TINT),
-        (Look::Chosen, Status::Hovered) => tinted(palette, CHOSEN_HOVER_TINT),
-        (Look::Chosen, Status::Pressed) => tinted(palette, CHOSEN_PRESS_TINT),
-        (_, Status::Active | Status::Disabled) => palette.surface,
-        (_, Status::Hovered) => lifted(palette, HOVER_LIFT),
-        (_, Status::Pressed) => lifted(palette, PRESS_LIFT),
-    };
-    let (text_color, border_color) = match look {
-        Look::Normal => (palette.fg_bright, palette.line_strong),
-        Look::Primary => (palette.accent, palette.accent),
-        Look::Chosen => (palette.fg_focus, palette.accent),
-        Look::Disabled => (palette.fg_dim, palette.line),
-    };
-    button::Style {
-        background: Some(Background::Color(fill)),
-        text_color,
-        border: Border { color: border_color, width: 1.0, radius: radius::CONTROL.into() },
-        ..button::Style::default()
-    }
-}
-
-fn content<'a>(icon: Option<Icon>, title: &str, show_title: bool, look: Look, light: bool) -> Element<'a, Message> {
-    let mut line = row![].spacing(TIGHT).align_y(alignment::Vertical::Center);
-    if let Some(icon) = icon {
-        let opacity = if look == Look::Disabled { DISABLED_OPACITY } else { 1.0 };
-        line = line.push(svg(icons::handle(icon, light)).width(ICON_SIZE).height(ICON_SIZE).opacity(opacity));
-    }
-    if show_title || icon.is_none() {
-        line = line.push(text(title.to_string()).size(porthmos_ui::text::BODY).font(SANS));
-    }
-    line.into()
-}
-
-fn pressable<'a>(
-    body: Element<'a, Message>, padding: Padding, press: Option<Message>, look: Look, palette: &Palette,
-) -> Element<'a, Message> {
-    let palette = *palette;
-    button_widget(body)
-        .padding(padding)
-        .on_press_maybe(press)
-        .style(move |_, status| face(&palette, look, status))
-        .into()
 }
 
 pub fn nav_face(palette: &Palette, selected: bool, status: Status) -> button::Style {
@@ -175,14 +128,13 @@ pub fn tool_button<'a>(
     icon: Option<Icon>, title: &str, show_title: bool, hint: String, press: Option<Message>, look: Look,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let look = if press.is_none() { Look::Disabled } else { look };
-    let padding = if show_title || icon.is_none() {
-        Padding::from([BUTTON_PADDING, SNUG])
-    } else {
-        Padding::from([BUTTON_PADDING, SM])
-    };
-    let body = content(icon, title, show_title, look, palette.light);
-    let button = pressable(body, padding, press, look, palette);
+    let labelled = show_title || icon.is_none();
+    let mut built = ui::button(title).kind(if look == Look::Normal { Kind::Ghost } else { kind(look) });
+    if let Some(icon) = icon {
+        let handle = icons::handle(icon, palette.light);
+        built = if labelled { built.icon(handle) } else { built.icon_only(handle) };
+    }
+    let button = built.padding(if labelled { SNUG } else { SM }).on_press_maybe(press).view(palette);
     hinted(button, hint, tooltip::Position::Bottom, palette)
 }
 
@@ -222,9 +174,7 @@ pub fn round_button<'a>(glyph: &'a str, press: Option<Message>, palette: &Palett
 }
 
 pub fn text_button<'a>(title: &str, press: Option<Message>, look: Look, palette: &Palette) -> Element<'a, Message> {
-    let look = if press.is_none() { Look::Disabled } else { look };
-    let body = container(content(None, title, true, look, palette.light)).width(Length::Shrink);
-    pressable(body.into(), Padding::from([BUTTON_PADDING, LG]), press, look, palette)
+    ui::button(title).kind(kind(look)).on_press_maybe(press).view(palette)
 }
 
 pub const SMALL_ICON: f32 = 12.0;
@@ -244,19 +194,12 @@ pub fn remove_button<'a>(press: Message, hint: String, palette: &Palette) -> Ele
 }
 
 pub fn compact_toggle<'a>(title: &str, press: Option<Message>, on: bool, palette: &Palette) -> Element<'a, Message> {
-    let look = match press {
-        None => Look::Disabled,
-        Some(_) if on => Look::Chosen,
-        Some(_) => Look::Normal,
-    };
-    let body = content(None, title, true, look, palette.light);
-    pressable(body, Padding::from([COMPACT_PADDING, SM]), press, look, palette)
+    let look = if on && press.is_some() { Look::Chosen } else { Look::Normal };
+    ui::button(title).kind(kind(look)).size(Size::Small).on_press_maybe(press).view(palette)
 }
 
 pub fn compact_button<'a>(title: &str, press: Option<Message>, palette: &Palette) -> Element<'a, Message> {
-    let look = if press.is_none() { Look::Disabled } else { Look::Normal };
-    let body = content(None, title, true, look, palette.light);
-    pressable(body, Padding::from([COMPACT_PADDING, SM]), press, look, palette)
+    ui::button(title).kind(Kind::Subtle).size(Size::Small).on_press_maybe(press).view(palette)
 }
 
 #[cfg(test)]
