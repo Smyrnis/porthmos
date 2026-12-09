@@ -1513,3 +1513,14 @@ fn only_a_short_one_line_command_is_shown_exactly_on_a_card() {
     assert!(!is_short_command("m() { printf x; }\nm"));
     assert!(!is_short_command(&"x".repeat(201)));
 }
+
+#[tokio::test]
+async fn a_deny_rule_named_tool_colon_name_switches_that_tool_off() {
+    let commands = commands(Script::Answer(true), None);
+    commands.broker.set_command_rules(crate::CommandRules { allow: Vec::new(), deny: vec!["tool:run_command".into()] });
+
+    let outcome = commands.run("uptime", Some(Mode::Allow), None).await;
+
+    assert!(matches!(outcome, Err(BrokerError::Denied(DenyReason::ToolDenied))), "{outcome:?}");
+    assert!(commands.asked().is_empty());
+}

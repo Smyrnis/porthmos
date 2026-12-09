@@ -436,6 +436,10 @@ impl Broker {
         if let Decision::Deny(reason) = decision {
             return Err(trail.denied(BrokerError::Denied(reason)));
         }
+        // A deny rule written as tool:<name> switches a whole tool off.
+        if self.rule(call.connection, &format!("tool:{}", call.tool)) == Ruling::Denied {
+            return Err(trail.denied(BrokerError::Denied(DenyReason::ToolDenied)));
+        }
         let executes = tool.risk() == Risk::Execute;
         let ruling = if executes { self.rule(call.connection, &command) } else { Ruling::Unlisted };
         let nested = executes.then(|| tool.nested(&call.arguments)).flatten();

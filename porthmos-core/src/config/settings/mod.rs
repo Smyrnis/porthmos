@@ -519,7 +519,7 @@ fn policy_from_file(name: &str, value: toml::Value, warnings: &mut Vec<String>) 
     let mode = match table.remove("mode") {
         None => Mode::Allow,
         Some(value) => value.as_str().and_then(parse_mode).unwrap_or_else(|| {
-            warnings.push(format!("agent.policies.{name}.mode must be \"ask\", \"auto\" or \"allow\""));
+            warnings.push(format!("agent.policies.{name}.mode must be \"read-only\", \"ask\", \"auto\" or \"allow\""));
             Mode::Ask
         }),
     };
