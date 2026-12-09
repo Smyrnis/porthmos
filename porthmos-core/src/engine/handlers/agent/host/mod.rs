@@ -14,7 +14,6 @@ use tokio::sync::oneshot;
 
 use super::record::agent;
 
-const TOOL_FAILED: &str = "the tool failed";
 pub(crate) struct CoreToolHost {
     broker: Arc<Broker>,
     connection: String,
@@ -79,7 +78,8 @@ fn failure_of(error: BrokerError) -> ToolFailure {
         }
     };
     let message = match error {
-        BrokerError::Failed(_) => TOOL_FAILED.to_string(),
+        BrokerError::Failed(reason) => porthmos_redact::redact_text(&reason).text,
+        BrokerError::BadArguments(error) => porthmos_redact::redact_text(&error.to_string()).text,
         other => other.to_string(),
     };
     ToolFailure { kind, message, approval: None }

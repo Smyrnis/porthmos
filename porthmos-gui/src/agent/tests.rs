@@ -21,7 +21,7 @@ fn started(id: &str) -> AgentEvent {
 
 fn released(id: &str, output: &str) -> AgentEvent {
     let outcome = ToolOutcome::Released { text: ReleasedText::new(output), truncated: true };
-    AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None }
+    AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None, reason: None }
 }
 
 fn finished(reason: FinishReason) -> AgentEvent {
@@ -97,7 +97,10 @@ fn withheld_and_failed_rows_keep_no_output() {
     let agent = sent(&mut state, "web");
     for (id, outcome) in [("c1", ToolOutcome::Withheld), ("c2", ToolOutcome::Failed(FailureKind::Declined))] {
         state.apply(agent, started(id));
-        state.apply(agent, AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None });
+        state.apply(
+            agent,
+            AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None, reason: None },
+        );
     }
 
     let rows: Vec<(ToolStatus, bool)> = entries(&state, "web")
@@ -355,7 +358,10 @@ fn a_command_row_keeps_the_command_exit_status_and_approval() {
     let outcome = ToolOutcome::Released { text: ReleasedText::new("ok"), truncated: false };
 
     let approval = Some(Approval::AllowMode);
-    state.apply(agent, AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(2), approval });
+    state.apply(
+        agent,
+        AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(2), approval, reason: None },
+    );
 
     let row = row(&state, "web");
     assert_eq!((row.command.as_deref(), row.exit, row.approval), (Some(SECRET), Some(2), approval));
@@ -421,7 +427,10 @@ fn a_card_that_arrives_before_the_previous_command_finishes_still_reads_stopped(
     state.apply(agent, command_started("c1"));
     state.approval(agent, Some(run_card(true)), 1);
     let outcome = ToolOutcome::Released { text: ReleasedText::new("ok"), truncated: false };
-    state.apply(agent, AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(0), approval: None });
+    state.apply(
+        agent,
+        AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(0), approval: None, reason: None },
+    );
     state.apply(agent, command_started("c2"));
 
     state.apply(agent, finished(FinishReason::Cancelled));

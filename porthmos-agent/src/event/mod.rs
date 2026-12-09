@@ -46,10 +46,26 @@ pub enum FinishReason {
 #[derive(Clone, PartialEq, Eq)]
 pub enum AgentEvent {
     TextDelta(String),
-    ToolStarted { id: String, name: String, arguments: serde_json::Value },
-    ToolResultHeld { id: String },
-    ToolFinished { id: String, outcome: ToolOutcome, status: Option<u32>, approval: Option<Approval> },
-    Usage { turn: Usage, run_input_last: u64, run_output: u64 },
+    ToolStarted {
+        id: String,
+        name: String,
+        arguments: serde_json::Value,
+    },
+    ToolResultHeld {
+        id: String,
+    },
+    ToolFinished {
+        id: String,
+        outcome: ToolOutcome,
+        status: Option<u32>,
+        approval: Option<Approval>,
+        reason: Option<String>,
+    },
+    Usage {
+        turn: Usage,
+        run_input_last: u64,
+        run_output: u64,
+    },
     Finished(FinishReason),
     Failed(ProviderError),
 }
@@ -62,12 +78,13 @@ impl std::fmt::Debug for AgentEvent {
                 formatter.debug_struct("ToolStarted").field("id", id).field("name", name).finish_non_exhaustive()
             }
             Self::ToolResultHeld { id } => formatter.debug_struct("ToolResultHeld").field("id", id).finish(),
-            Self::ToolFinished { id, outcome, status, approval } => formatter
+            Self::ToolFinished { id, outcome, status, approval, reason } => formatter
                 .debug_struct("ToolFinished")
                 .field("id", id)
                 .field("outcome", outcome)
                 .field("status", status)
                 .field("approval", approval)
+                .field("reason", reason)
                 .finish(),
             Self::Usage { turn, run_input_last, run_output } => formatter
                 .debug_struct("Usage")

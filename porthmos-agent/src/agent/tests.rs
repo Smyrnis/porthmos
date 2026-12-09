@@ -230,12 +230,12 @@ async fn an_unknown_tool_is_an_error_result_and_never_reaches_the_host() {
 }
 
 #[tokio::test]
-async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kind() {
+async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kind_and_a_failed_tool_adds_its_reason() {
     let table = [
         (FailureKind::Denied, "error: The policy denied this call."),
         (FailureKind::Declined, "error: The owner declined this call."),
         (FailureKind::Withheld, "error: The result was withheld because it held secrets."),
-        (FailureKind::Failed, "error: The tool failed."),
+        (FailureKind::Failed, "error: The tool failed: raw host detail"),
         (FailureKind::Busy, "error: The connection is busy; try again later."),
         (FailureKind::TimedOut, "error: The tool timed out."),
         (FailureKind::Cancelled, "error: The call was cancelled."),
@@ -261,7 +261,28 @@ async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kin
         assert!(is_error);
         assert!(finished_outcomes(&events).contains(&(name.clone(), ToolOutcome::Failed(kind))));
     }
-    assert!(results.iter().all(|(_, text, _)| !text.contains("raw host detail")));
+    let others = results.iter().filter(|(_, text, _)| !text.starts_with("error: The tool failed"));
+    assert!(others.into_iter().all(|(_, text, _)| !text.contains("raw host detail")));
+}
+
+#[tokio::test]
+async fn the_reason_a_tool_failed_reaches_the_model_and_the_event_on_one_capped_line() {
+    let long = format!("no such file\n{}", "x".repeat(1000));
+    let provider = provider(vec![tool_turn(&[("c1", "ls")]), answer("ok")]);
+    let host = FakeToolHost::new(vec![tool("ls")])
+        .with_result("ls", Err(ToolFailure { kind: FailureKind::Failed, message: long, approval: None }));
+    let agent = agent(&provider, &host);
+
+    let events = run(&agent, "go").await;
+
+    let results = result_blocks(&provider.requests()[1].messages[2]);
+    assert!(results[0].1.starts_with("error: The tool failed: no such file xxx"));
+    assert!(!results[0].1.contains('\n') && results[0].1.chars().count() < 450);
+    let reason = events.iter().find_map(|event| match event {
+        AgentEvent::ToolFinished { reason, .. } => reason.clone(),
+        _ => None,
+    });
+    assert!(reason.is_some_and(|reason| reason.starts_with("no such file xxx")));
 }
 
 #[tokio::test]
@@ -417,6 +438,7 @@ async fn the_held_event_precedes_the_finished_event() {
             outcome: ToolOutcome::Released { text: ReleasedText::new("x"), truncated: false },
             status: None,
             approval: None,
+            reason: None,
         },
     );
     assert!(started < held && held < finished);
@@ -578,7 +600,7 @@ async fn a_panicking_host_call_becomes_a_failed_result_and_the_other_calls_survi
     assert_eq!(
         result_blocks(&provider.requests()[1].messages[2]),
         vec![
-            ("c1".to_owned(), "error: The tool failed.".to_owned(), true),
+            ("c1".to_owned(), "error: The tool failed: the tool stopped unexpectedly".to_owned(), true),
             ("c2".to_owned(), "slow result".to_owned(), false),
         ]
     );
@@ -1265,7 +1287,10 @@ async fn three_identical_failing_calls_stop_the_run() {
     assert_eq!(host.calls().len(), 3);
     let messages = agent.messages();
     assert_eq!(messages.len(), 1 + 3 * 2);
-    assert_eq!(result_blocks(&messages[6]), vec![("c3".to_owned(), "error: The tool failed.".to_owned(), true)]);
+    assert_eq!(
+        result_blocks(&messages[6]),
+        vec![("c3".to_owned(), "error: The tool failed: raw host detail".to_owned(), true)]
+    );
 }
 
 #[tokio::test]

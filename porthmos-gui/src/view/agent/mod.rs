@@ -517,6 +517,9 @@ fn tool<'a>(palette: &Palette, index: usize, entry: &ToolRow, status: ToolStatus
             let arguments = format!("{} {}", entry.name, entry.arguments);
             shown = shown.push(block(&arguments, palette.fg_muted, code_mono()));
         }
+        if let Some(reason) = &entry.reason {
+            shown = shown.push(block(reason, palette.err, SANS));
+        }
         if let Some(output) = &entry.output {
             let output = container(block(output.as_str(), palette.fg, code_mono()))
                 .padding(SM)

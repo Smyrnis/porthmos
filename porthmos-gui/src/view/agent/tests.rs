@@ -156,6 +156,7 @@ fn command_row(status: ToolStatus, exit: Option<u32>, approval: Option<Approval>
         exit,
         approval,
         output: None,
+        reason: None,
         expanded: false,
     }
 }
@@ -186,6 +187,7 @@ fn tool_entry(id: &str, command: Option<&str>, status: ToolStatus) -> Entry {
         exit: None,
         approval: None,
         output: None,
+        reason: None,
         expanded: false,
     })
 }

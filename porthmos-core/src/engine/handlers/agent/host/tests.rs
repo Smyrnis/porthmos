@@ -99,8 +99,16 @@ fn the_tool_host_maps_each_broker_error_to_the_right_failure_kind() {
         let failure = failure_of(error);
         assert_eq!(failure.kind, kind, "{shown}");
         assert!(!failure.message.is_empty(), "{shown}");
-        assert!(!failure.message.contains(&reason), "{shown}");
     }
+}
+
+#[test]
+fn a_failed_tool_hands_on_its_reason_with_secrets_removed() {
+    let failure = failure_of(BrokerError::Failed("cannot open /srv/app: password=hunter2hunter2 refused".to_string()));
+
+    assert_eq!(failure.kind, FailureKind::Failed);
+    assert!(failure.message.contains("cannot open /srv/app"));
+    assert!(!failure.message.contains("hunter2hunter2"), "{}", failure.message);
 }
 
 #[test]

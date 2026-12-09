@@ -429,6 +429,7 @@ impl Shared {
         channel.emit(AgentEvent::ToolStarted { id: id.into(), name: name.into(), arguments: arguments.clone() }).await;
         let mut status = None;
         let mut approval = None;
+        let mut reason = None;
         let (text, is_error, outcome) = if !known {
             (error_text(UNKNOWN_TOOL), true, ToolOutcome::Failed(FailureKind::Failed))
         } else if skipped {
@@ -450,7 +451,15 @@ impl Shared {
                 }
                 Err(failure) => {
                     approval = failure.approval;
-                    let (text, is_error, outcome) = failed(failure.kind);
+                    if failure.kind == FailureKind::Failed {
+                        reason = reason_text(&failure.message);
+                    }
+                    let (text, is_error, outcome) = match &reason {
+                        Some(reason) => {
+                            (error_text(&format!("The tool failed: {reason}")), true, ToolOutcome::Failed(failure.kind))
+                        }
+                        None => failed(failure.kind),
+                    };
                     if failure.kind == FailureKind::Withheld && self.tools.exclusive(name) {
                         (error_text(WITHHELD_COMMAND), is_error, outcome)
                     } else {
@@ -461,7 +470,9 @@ impl Shared {
         };
         let result = result_block(id, (text, is_error, outcome.clone()));
         self.note_result(&result);
-        channel.emit(AgentEvent::ToolFinished { id: id.into(), outcome: outcome.clone(), status, approval }).await;
+        channel
+            .emit(AgentEvent::ToolFinished { id: id.into(), outcome: outcome.clone(), status, approval, reason })
+            .await;
         ToolRun { result, outcome }
     }
 
@@ -481,6 +492,15 @@ impl Shared {
             GateDecision::Withhold => (error_text(WITHHELD_RESULT), true, ToolOutcome::Withheld),
         }
     }
+}
+
+const MAX_REASON_CHARS: usize = 400;
+
+// The reason a tool gave for failing, on one line and short enough to be cheap in the model's context.
+fn reason_text(message: &str) -> Option<String> {
+    let line = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line: String = line.chars().take(MAX_REASON_CHARS).collect();
+    (!line.is_empty()).then_some(line)
 }
 
 fn error_text(sentence: &str) -> String {

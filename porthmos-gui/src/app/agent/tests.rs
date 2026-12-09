@@ -406,7 +406,7 @@ fn copy_takes_the_answer_or_the_tool_output() {
     );
     assert_eq!(harness.app.agent_copy_text(2), None);
     let outcome = ToolOutcome::Released { text: ReleasedText::new("raw\u{1b}[0m output"), truncated: false };
-    event(&mut harness, agent, AgentEvent::ToolFinished { id, outcome, status: None, approval: None });
+    event(&mut harness, agent, AgentEvent::ToolFinished { id, outcome, status: None, approval: None, reason: None });
 
     assert_eq!(harness.app.agent_copy_text(1).as_deref(), Some("the answer"));
     assert_eq!(harness.app.agent_copy_text(2).as_deref(), Some("raw\u{1b}[0m output"));

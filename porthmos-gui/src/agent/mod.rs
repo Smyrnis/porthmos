@@ -77,6 +77,7 @@ pub struct ToolRow {
     pub exit: Option<u32>,
     pub approval: Option<Approval>,
     pub output: Option<ReleasedText>,
+    pub reason: Option<String>,
     pub expanded: bool,
 }
 
@@ -128,6 +129,7 @@ fn restored(step: SavedStep) -> Entry {
                 status,
                 exit: None,
                 approval: None,
+                reason: None,
                 output: output.filter(|_| !failed),
                 expanded: false,
             })
@@ -219,6 +221,7 @@ impl Conversation {
                     exit: None,
                     approval: None,
                     output: None,
+                    reason: None,
                     expanded: false,
                 }));
             }
@@ -227,13 +230,13 @@ impl Conversation {
                     row.status = ToolStatus::Waiting;
                 }
             }
-            AgentEvent::ToolFinished { id, outcome, status, approval } => {
+            AgentEvent::ToolFinished { id, outcome, status, approval, reason } => {
                 let next_waits = self.card.as_ref().is_some_and(|card| asks_to_run(&card.approval));
                 if !next_waits && self.row(&id).is_some_and(|row| row.command.is_some()) {
                     self.unsent_command = false;
                 }
                 if let Some(row) = self.row(&id) {
-                    (row.exit, row.approval) = (status, approval);
+                    (row.exit, row.approval, row.reason) = (status, approval, reason);
                     match outcome {
                         ToolOutcome::Released { text, truncated } => {
                             row.status = ToolStatus::Done { truncated };
