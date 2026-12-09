@@ -335,9 +335,6 @@ fn picker<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
 fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     let state = app.ports();
     let mut line = row![].spacing(SM).align_y(Alignment::Center);
-    if shows_session_picker(app) {
-        line = line.push(picker(app, palette));
-    }
     line = line
         .push(pane_button(tr("Listening"), PortsPane::Listening, state.pane, palette))
         .push(pane_button(tr("Connections"), PortsPane::Connections, state.pane, palette))
@@ -355,9 +352,21 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     } else {
         line = line.push(container(iced::widget::space()).width(Length::Fill));
     }
-    let refresh = state.started.filter(|_| state.pane != PortsPane::Checks).map(|_| Message::PortsRefresh);
-    let line = line.push(text_button(&tr("Refresh"), refresh, Look::Normal, palette));
     container(line).padding([SM, MD]).width(Length::Fill).into()
+}
+
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
+    let palette = app.palette();
+    if app.health_target().is_none() {
+        return Vec::new();
+    }
+    let mut controls = Vec::new();
+    if shows_session_picker(app) {
+        controls.push(picker(app, palette));
+    }
+    let refresh = app.ports().started.filter(|_| app.ports().pane != PortsPane::Checks).map(|_| Message::PortsRefresh);
+    controls.push(text_button(&tr("Refresh"), refresh, Look::Normal, palette));
+    controls
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {

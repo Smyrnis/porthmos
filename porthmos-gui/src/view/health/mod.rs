@@ -445,15 +445,18 @@ fn picker<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
         .into()
 }
 
-fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
-    let mut line = row![].spacing(SM).align_y(Alignment::Center);
-    if shows_session_picker(app) {
-        line = line.push(picker(app, palette));
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
+    let palette = app.palette();
+    if app.health_target().is_none() {
+        return Vec::new();
     }
-    let refresh =
-        text_button(&tr("Refresh"), app.health().started.map(|_| Message::HealthRefresh), Look::Normal, palette);
-    line = line.push(container(space()).width(Length::Fill)).push(refresh);
-    container(line).padding([SM, MD]).width(Length::Fill).into()
+    let mut controls = Vec::new();
+    if shows_session_picker(app) {
+        controls.push(picker(app, palette));
+    }
+    let refresh = app.health().started.map(|_| Message::HealthRefresh);
+    controls.push(text_button(&tr("Refresh"), refresh, Look::Normal, palette));
+    controls
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {
@@ -461,12 +464,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     if app.health_target().is_none() {
         return centered(label(tr("Connect to a server first"), palette.fg_dim));
     }
-    column![
-        header(app, palette),
-        hairline_across(palette),
-        container(body(app, palette)).width(Length::Fill).height(Length::Fill),
-    ]
-    .into()
+    column![container(body(app, palette)).width(Length::Fill).height(Length::Fill),].into()
 }
 
 #[cfg(test)]

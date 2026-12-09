@@ -302,6 +302,18 @@ fn result_panel<'a>(view: &'a RunView, palette: &Palette) -> Element<'a, Message
     .into()
 }
 
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
+    let palette = app.palette();
+    let import = Some(Message::ActionRequested(Action::ImportSnippets));
+    let export = (!app.snippets().rows.is_empty()).then_some(Message::ActionRequested(Action::ExportSnippets));
+    let new = Some(Message::SnippetFormRequested(None));
+    vec![
+        text_button(&tr("Import\u{2026}"), import, Look::Normal, palette),
+        text_button(&tr("Export\u{2026}"), export, Look::Normal, palette),
+        text_button(&tr("New snippet\u{2026}"), new, Look::Primary, palette),
+    ]
+}
+
 pub fn view(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let state = app.snippets();
@@ -311,14 +323,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .size(porthmos_ui::text::BODY)
         .font(SANS)
         .width(Length::Fill);
-    let new =
-        text_button(&tr("New snippet\u{2026}"), Some(Message::SnippetFormRequested(None)), Look::Primary, palette);
-    let import = Message::ActionRequested(Action::ImportSnippets);
-    let import = text_button(&tr("Import\u{2026}"), Some(import), Look::Normal, palette);
-    let export = (!state.rows.is_empty()).then_some(Message::ActionRequested(Action::ExportSnippets));
-    let export = text_button(&tr("Export\u{2026}"), export, Look::Normal, palette);
-    let bar = row![search, import, export, new].spacing(SM).align_y(Alignment::Center);
-    let top = container(bar).padding([SM, MD]).width(Length::Fill);
+    let top = container(search).padding([SM, MD]).width(Length::Fill);
     let mut page = column![top, container(list(app, palette)).height(Length::FillPortion(LIST_PORTION))];
     if let Some(run) = &state.run {
         page = page.push(container(result_panel(run, palette)).height(Length::FillPortion(RESULT_PORTION)));

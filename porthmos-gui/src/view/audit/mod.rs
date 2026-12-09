@@ -1,6 +1,6 @@
 use chrono::Local;
-use iced::widget::{column, container, pick_list, row, scrollable, space, tooltip};
-use iced::{Alignment, Color, Element, Length};
+use iced::widget::{column, container, pick_list, row, scrollable, tooltip};
+use iced::{Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{AuditActor, AuditOutcome, AuditRecord, AuditStatus};
@@ -123,7 +123,7 @@ fn entry<'a>(record: &AuditRecord, palette: &Palette) -> Element<'a, Message> {
     column![head, container(summary).width(Length::Fill).clip(true)].spacing(XS).into()
 }
 
-pub fn view(app: &App) -> Element<'_, Message> {
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
     let palette = app.palette();
     let state = app.audit();
     let mut choices = vec![Filter(None)];
@@ -142,14 +142,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .style(crate::view::dropdown::style(palette))
         .menu_style(crate::view::dropdown::menu_style(palette));
     let refresh = (!state.loading).then_some(Message::AuditRefreshPressed);
-    let bar =
-        row![filter, actor, space().width(Length::Fill), text_button(&tr("Refresh"), refresh, Look::Normal, palette)]
-            .spacing(SM)
-            .align_y(Alignment::Center);
-    let mut top = column![bar].spacing(SM);
-    if let Some(status) = &state.status {
-        top = top.push(wrapped_label(status_text(status), status_color(status, palette)));
-    }
+    vec![filter.into(), actor.into(), text_button(&tr("Refresh"), refresh, Look::Normal, palette)]
+}
+
+pub fn view(app: &App) -> Element<'_, Message> {
+    let palette = app.palette();
+    let state = app.audit();
     let mut list = column![].spacing(MD).padding(MD).width(Length::Fill);
     if state.records.is_empty() {
         let nothing = if state.loading { tr("Loading\u{2026}") } else { i18n::text("gui.audit.empty") };
@@ -158,12 +156,14 @@ pub fn view(app: &App) -> Element<'_, Message> {
     for record in state.shown() {
         list = list.push(entry(record, palette));
     }
-    column![
-        container(top).padding(MD),
-        hairline_across(palette),
-        scrollable(list).height(Length::Fill).style(crate::view::scroll::style(palette)),
-    ]
-    .into()
+    let list = scrollable(list).height(Length::Fill).style(crate::view::scroll::style(palette));
+    match &state.status {
+        Some(status) => {
+            let note = wrapped_label(status_text(status), status_color(status, palette));
+            column![container(note).padding(MD), hairline_across(palette), list].into()
+        }
+        None => list.into(),
+    }
 }
 
 #[cfg(test)]

@@ -161,19 +161,20 @@ fn server_panel<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
     column![hairline_across(palette), container(header).padding([SM, MD]).width(Length::Fill), body].into()
 }
 
-pub fn view(app: &App) -> Element<'_, Message> {
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
     let palette = app.palette();
     let generating = app.keys().generating;
     let title = if generating { tr("Generating\u{2026}") } else { tr("Generate key\u{2026}") };
-    let generate = text_button(&title, (!generating).then_some(Message::KeyGenerateRequested), Look::Primary, palette);
-    let import = text_button(&tr("Import key\u{2026}"), Some(Message::KeyImportRequested), Look::Normal, palette);
-    let refresh = text_button(&tr("Refresh"), Some(Message::KeysViewSelected), Look::Normal, palette);
-    let top =
-        container(row![generate, import, refresh, space().width(Length::Fill)].spacing(SM).align_y(Alignment::Center))
-            .padding([SM, MD])
-            .width(Length::Fill);
+    vec![
+        text_button(&tr("Refresh"), Some(Message::KeysViewSelected), Look::Normal, palette),
+        text_button(&tr("Import key\u{2026}"), Some(Message::KeyImportRequested), Look::Normal, palette),
+        text_button(&title, (!generating).then_some(Message::KeyGenerateRequested), Look::Primary, palette),
+    ]
+}
+
+pub fn view(app: &App) -> Element<'_, Message> {
+    let palette = app.palette();
     column![
-        top,
         container(local_list(app, palette)).height(Length::FillPortion(LIST_PORTION)),
         container(server_panel(app, palette)).height(Length::FillPortion(SERVER_PORTION)),
     ]

@@ -3,6 +3,7 @@ use iced::{Background, Color, Element, Length};
 use porthmos_core::theme::{ColorScheme, Rgb};
 use porthmos_ui::button::{Kind, Size, button};
 use porthmos_ui::elevation::{Level, floating};
+use porthmos_ui::page_header::page_header;
 use porthmos_ui::status::status_mark;
 use porthmos_ui::{MONO, Palette, SANS, SANS_SEMIBOLD, radius, spacing};
 
@@ -167,6 +168,12 @@ fn marks<'a>(palette: &Palette) -> Element<'a, Message> {
     .into()
 }
 
+fn header<'a>(palette: &Palette) -> Element<'a, Message> {
+    let action = |title, kind| button(title).kind(kind).on_press_maybe(Some(Message::Pressed)).view(palette);
+    let controls = vec![action("Refresh", Kind::Subtle), action("New tunnel\u{2026}", Kind::Primary)];
+    page_header("Tunnels".to_string(), Some("1 of 3 running".to_string()), controls, palette)
+}
+
 fn view(gallery: &Gallery) -> Element<'_, Message> {
     let palette = palette(scheme(gallery.chosen));
     let choices = row(SCHEMES.map(|name| {
@@ -176,6 +183,8 @@ fn view(gallery: &Gallery) -> Element<'_, Message> {
     .spacing(spacing::SM);
     let page = column![
         choices,
+        caption("Page header", &palette),
+        header(&palette),
         caption("Colour roles", &palette),
         swatches(&palette),
         caption("Buttons: large, medium, small, with icon, icon only, disabled", &palette),

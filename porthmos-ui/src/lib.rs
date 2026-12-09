@@ -9,4 +9,4 @@ mod widget;
 
 pub use font::{MONO, SANS, SANS_MEDIUM, SANS_SEMIBOLD, fonts};
 pub use palette::{Palette, mix};
-pub use widget::{button, status, text_fit};
+pub use widget::{button, page_header, status, text_fit};

@@ -42,6 +42,7 @@ mod transfer_queue;
 pub mod tunnel_list;
 
 use porthmos_ui::SANS_SEMIBOLD;
+use porthmos_ui::page_header::page_header;
 use porthmos_ui::{elevation, spacing};
 pub use porthmos_ui::{radius, text_fit};
 
@@ -138,19 +139,28 @@ fn files(app: &App) -> Element<'_, Message> {
     column![toolbar::bar(app), hairline_across(palette), panels].into()
 }
 
-fn titled<'a>(app: &'a App, title: String, body: Element<'a, Message>) -> Element<'a, Message> {
-    let heading = container(page_title(title, app.palette())).padding([SM, MD]).width(Length::Fill);
-    column![heading, body].width(Length::Fill).height(Length::Fill).into()
+fn titled<'a>(
+    app: &'a App, title: String, summary: Option<String>, controls: Vec<Element<'a, Message>>,
+    body: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let palette = app.palette();
+    let heading = page_header(title, summary, controls, palette);
+    column![heading, hairline_across(palette), body].width(Length::Fill).height(Length::Fill).into()
+}
+
+pub fn server_summary(app: &App) -> Option<String> {
+    let target = app.health_target()?;
+    app.sessions().names().into_iter().find(|tab| tab.id == target).map(|tab| tab.name)
 }
 
 fn health_page(app: &App, section: HealthSection) -> Element<'_, Message> {
-    let body = match section {
-        HealthSection::Overview => health::view(app),
-        HealthSection::Services => services::view(app),
-        HealthSection::Ports => ports::view(app),
-        HealthSection::Containers => containers::view(app),
+    let (controls, body) = match section {
+        HealthSection::Overview => (health::controls(app), health::view(app)),
+        HealthSection::Services => (services::controls(app), services::view(app)),
+        HealthSection::Ports => (ports::controls(app), ports::view(app)),
+        HealthSection::Containers => (containers::controls(app), containers::view(app)),
     };
-    titled(app, section.title(), body)
+    titled(app, section.title(), server_summary(app), controls, body)
 }
 
 fn workspace(app: &App) -> Element<'_, Message> {
@@ -159,15 +169,33 @@ fn workspace(app: &App) -> Element<'_, Message> {
     let body = match app.workspace() {
         Workspace::Files => files(app),
         Workspace::Connections => connections::view(app),
-        Workspace::Tunnels => titled(app, side::page_title(Workspace::Tunnels), tunnel_list::view(app)),
-        Workspace::Transfers => titled(app, side::page_title(Workspace::Transfers), transfer_queue::view(app)),
         Workspace::Settings => settings::page(app).unwrap_or_else(|| blank(app)),
         Workspace::Search => search::page(app).unwrap_or_else(|| blank(app)),
+        Workspace::Tunnels => {
+            let title = side::page_title(Workspace::Tunnels);
+            titled(app, title, tunnel_list::summary(app), tunnel_list::controls(app), tunnel_list::view(app))
+        }
+        Workspace::Transfers => {
+            let title = side::page_title(Workspace::Transfers);
+            titled(app, title, app.transfer_summary(), Vec::new(), transfer_queue::view(app))
+        }
         Workspace::Health(section) => health_page(app, section),
-        Workspace::Logs => titled(app, side::page_title(Workspace::Logs), logs::view(app)),
-        Workspace::Keys => titled(app, side::page_title(Workspace::Keys), keys::view(app)),
-        Workspace::Snippets => titled(app, side::page_title(Workspace::Snippets), snippets::view(app)),
-        Workspace::Audit => titled(app, side::page_title(Workspace::Audit), audit::view(app)),
+        Workspace::Logs => {
+            let title = side::page_title(Workspace::Logs);
+            titled(app, title, server_summary(app), Vec::new(), logs::view(app))
+        }
+        Workspace::Keys => {
+            let title = side::page_title(Workspace::Keys);
+            titled(app, title, None, keys::controls(app), keys::view(app))
+        }
+        Workspace::Snippets => {
+            let title = side::page_title(Workspace::Snippets);
+            titled(app, title, None, snippets::controls(app), snippets::view(app))
+        }
+        Workspace::Audit => {
+            let title = side::page_title(Workspace::Audit);
+            titled(app, title, None, audit::controls(app), audit::view(app))
+        }
     };
     content = content.push(container(body).width(Length::Fill).height(Length::Fill).clip(true));
     if app.workspace().shows_bottom_panel()

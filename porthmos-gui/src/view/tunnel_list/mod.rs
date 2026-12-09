@@ -1,4 +1,4 @@
-use iced::widget::{column, container, row, scrollable, space, tooltip};
+use iced::widget::{column, container, row, scrollable, tooltip};
 use iced::{Alignment, Color, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
@@ -145,12 +145,19 @@ fn tunnel_row<'a>(app: &'a App, info: &'a TunnelInfo, palette: &Palette) -> Elem
         .into()
 }
 
+pub fn summary(app: &App) -> Option<String> {
+    let total = app.tunnels().rows.len();
+    let running = app.running_tunnels().to_string();
+    (total > 0).then(|| i18n::text_with("gui.tunnels.summary", &[("running", &running), ("total", &total.to_string())]))
+}
+
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
+    let press = Some(Message::TunnelFormRequested(None));
+    vec![text_button(&tr("New tunnel\u{2026}"), press, Look::Primary, app.palette())]
+}
+
 pub fn view(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
-    let new = text_button(&tr("New tunnel\u{2026}"), Some(Message::TunnelFormRequested(None)), Look::Primary, palette);
-    let top = container(row![space().width(Length::Fill), new].align_y(Alignment::Center))
-        .padding([SM, MD])
-        .width(Length::Fill);
     let rows = &app.tunnels().rows;
     let body: Element<Message> = if rows.is_empty() {
         container(wrapped_label(i18n::text("gui.tunnels.empty"), palette.fg_dim).center())
@@ -167,7 +174,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         }
         scrollable(list).style(super::scroll::style(palette)).width(Length::Fill).height(Length::Fill).into()
     };
-    column![top, body].into()
+    body
 }
 
 #[cfg(test)]

@@ -294,9 +294,6 @@ fn filter_choice<'a>(
 fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     let state = app.containers();
     let mut line = row![].spacing(SM).align_y(Alignment::Center);
-    if shows_session_picker(app) {
-        line = line.push(picker(app, palette));
-    }
     let containers = state.docker.kind.is_none();
     if containers {
         line = line
@@ -313,12 +310,25 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
             .font(SANS)
             .width(Length::Fill),
     );
-    let refresh = text_button(&tr("Refresh"), state.started.map(|_| Message::ContainersRefresh), Look::Normal, palette);
-    let mut page = column![line.push(refresh)].spacing(SM);
+    let mut page = column![line].spacing(SM);
     if containers && let Some(note) = sudo_line(app) {
         page = page.push(wrapped_label(note, palette.fg_dim));
     }
     container(page).padding([SM, MD]).width(Length::Fill).into()
+}
+
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
+    let palette = app.palette();
+    if app.health_target().is_none() {
+        return Vec::new();
+    }
+    let mut controls = Vec::new();
+    if shows_session_picker(app) {
+        controls.push(picker(app, palette));
+    }
+    let refresh = app.containers().started.map(|_| Message::ContainersRefresh);
+    controls.push(text_button(&tr("Refresh"), refresh, Look::Normal, palette));
+    controls
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {

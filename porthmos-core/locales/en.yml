@@ -1460,6 +1460,7 @@ gui:
     detail_compose: "Compose project"
     detail_env_names: "Variables (names)"
   tunnels:
+    summary: "%{running} of %{total} running"
     via: "via %{connection}"
     via_jump: "via %{jump} → %{connection}"
     counts: "%{connections} connections · %{errors} failed · %{refused} refused"
