@@ -53,8 +53,8 @@ use iced::{Background, Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
-use crate::app::{App, Message, PanelSide, offer_label};
-use crate::geometry::{GAP, HAIRLINE};
+use crate::app::{App, Message, PanelSide, Resize, offer_label};
+use crate::geometry::{DRAWER_HANDLE, GAP, HAIRLINE};
 use crate::panel::Panel;
 use crate::theme::Palette;
 use crate::workspace::{HealthSection, Workspace};
@@ -203,7 +203,10 @@ fn workspace(app: &App) -> Element<'_, Message> {
     if app.workspace().shows_bottom_panel()
         && let Some(drawer) = drawer::view(app)
     {
-        content = content.push(hairline_across(palette)).push(drawer);
+        let handle = mouse_area(container(hairline_across(palette)).height(DRAWER_HANDLE).center_y(DRAWER_HANDLE))
+            .on_press(Message::ResizeStarted(Resize::Drawer))
+            .interaction(iced::mouse::Interaction::ResizingVertically);
+        content = content.push(handle).push(drawer);
     }
     container(content).padding(HAIRLINE).width(Length::Fill).height(Length::Fill).style(panel_frame(palette)).into()
 }
@@ -217,8 +220,17 @@ pub fn root(app: &App) -> Element<'_, Message> {
         body = body.push(side::panel(app, frame.side));
     }
     body = body.push(container(workspace(app)).padding(top).width(Length::Fill));
-    body = body.push(space().width(Length::Fixed(GAP)));
-    if let Some(agent) = agent::panel(app) {
+    let agent = agent::panel(app);
+    let gap: Element<Message> = if agent.is_some() {
+        mouse_area(space().width(Length::Fixed(GAP)).height(Length::Fill))
+            .on_press(Message::ResizeStarted(Resize::Agent))
+            .interaction(iced::mouse::Interaction::ResizingHorizontally)
+            .into()
+    } else {
+        space().width(Length::Fixed(GAP)).into()
+    };
+    body = body.push(gap);
+    if let Some(agent) = agent {
         body = body.push(container(agent).padding(top)).push(space().width(Length::Fixed(GAP)));
     }
     let page = column![body, status::bar(app)];

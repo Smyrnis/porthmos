@@ -96,7 +96,7 @@ fn every_action_starts_with_reset_disabled() {
 #[test]
 fn the_smallest_window_stacks_the_shortcut_buttons_and_the_default_one_does_not() {
     let side = true;
-    let workspace = |width, height| crate::geometry::frame(iced::Size::new(width, height), side, false).workspace;
+    let workspace = |width, height| crate::geometry::frame(iced::Size::new(width, height), side, false, None).workspace;
 
     assert!(super::stacks_shortcut_buttons(workspace(640.0, 420.0).width));
     assert!(!super::stacks_shortcut_buttons(workspace(1280.0, 800.0).width));

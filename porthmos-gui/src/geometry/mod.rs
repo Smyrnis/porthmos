@@ -22,6 +22,7 @@ pub const GAP: f32 = 8.0;
 pub const WORKSPACE_MIN_WIDTH: f32 = 440.0;
 pub const PANEL_AGENT_WIDTH: f32 = 372.0;
 pub const PANEL_AGENT_MIN_WIDTH: f32 = 300.0;
+pub const DRAWER_HANDLE: f32 = 5.0;
 pub const STATUS_BAR_HEIGHT: f32 = 26.0;
 pub const CHROME_HEIGHT: f32 = GAP + 2.0 * HAIRLINE + LIST_TOP_INNER + HAIRLINE + STATUS_HEIGHT + STATUS_BAR_HEIGHT;
 
@@ -36,13 +37,17 @@ pub fn agent_needs(side: f32) -> f32 {
     RAIL_WIDTH + side + WORKSPACE_MIN_WIDTH + 2.0 * GAP + PANEL_AGENT_MIN_WIDTH
 }
 
-pub fn frame(window: Size, side: bool, agent: bool) -> Frame {
+pub fn frame(window: Size, side: bool, agent: bool, wanted: Option<f32>) -> Frame {
     if !window.width.is_finite() || !window.height.is_finite() {
         return Frame { side: 0.0, workspace: Rectangle::with_size(Size::ZERO), agent: 0.0 };
     }
     let side = if side { SIDE_WIDTH } else { 0.0 };
     let room = window.width - RAIL_WIDTH - side - WORKSPACE_MIN_WIDTH - 2.0 * GAP;
-    let agent = if agent && room >= PANEL_AGENT_MIN_WIDTH { PANEL_AGENT_WIDTH.min(room) } else { 0.0 };
+    let agent = if agent && room >= PANEL_AGENT_MIN_WIDTH {
+        wanted.filter(|w| w.is_finite()).unwrap_or(PANEL_AGENT_WIDTH).max(PANEL_AGENT_MIN_WIDTH).min(room)
+    } else {
+        0.0
+    };
     let beside = if agent > 0.0 { agent + GAP } else { 0.0 };
     let width = window.width - RAIL_WIDTH - side - GAP - beside - 2.0 * HAIRLINE;
     let height = window.height - GAP - STATUS_BAR_HEIGHT - 2.0 * HAIRLINE;
@@ -55,25 +60,26 @@ pub fn frame(window: Size, side: bool, agent: bool) -> Frame {
     Frame { side, workspace, agent }
 }
 
-pub fn drawer_height(window_height: f32) -> f32 {
+pub fn drawer_height(window_height: f32, wanted: Option<f32>) -> f32 {
     if !window_height.is_finite() {
         return DRAWER_MIN_HEIGHT;
     }
-    let room = window_height - CHROME_HEIGHT - HAIRLINE - ROW_HEIGHT;
-    (window_height * DRAWER_WINDOW_SHARE).max(DRAWER_MIN_HEIGHT).min(room).max(DRAWER_HEADER_HEIGHT + HAIRLINE)
+    let room = window_height - CHROME_HEIGHT - HAIRLINE - ROW_HEIGHT - DRAWER_HANDLE;
+    let height = wanted.filter(|h| h.is_finite()).unwrap_or(window_height * DRAWER_WINDOW_SHARE);
+    (height).max(DRAWER_MIN_HEIGHT).min(room).max(DRAWER_HEADER_HEIGHT + HAIRLINE)
 }
 
-pub fn drawer_top(frame: &Frame, window_height: f32) -> f32 {
-    frame.workspace.y + frame.workspace.height - drawer_height(window_height)
+pub fn drawer_top(frame: &Frame, drawer: f32) -> f32 {
+    frame.workspace.y + frame.workspace.height - drawer
 }
 
-pub fn drawer_contains(frame: &Frame, window_height: f32, point: Point) -> bool {
+pub fn drawer_contains(frame: &Frame, drawer: f32, point: Point) -> bool {
     let left = frame.workspace.x;
     if !point.x.is_finite() || !point.y.is_finite() || point.x < left || point.x >= left + frame.workspace.width {
         return false;
     }
-    let top = drawer_top(frame, window_height);
-    point.y >= top && point.y < top + drawer_height(window_height)
+    let top = drawer_top(frame, drawer);
+    point.y >= top && point.y < top + drawer
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

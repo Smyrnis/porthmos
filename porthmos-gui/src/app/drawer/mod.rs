@@ -711,7 +711,7 @@ impl App {
 
     pub(in crate::app) fn drop_into_terminal(&mut self, at: iced::Point, paths: &[std::path::PathBuf]) -> bool {
         let shown = self.drawer.open && self.workspace.shows_files();
-        if !shown || !drawer_contains(&self.frame(), self.window_size.height, at) {
+        if !shown || !drawer_contains(&self.frame(), self.drawer_px(), at) {
             return false;
         }
         if self.drawer.view != DrawerView::Terminals {

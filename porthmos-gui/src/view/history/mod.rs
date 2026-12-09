@@ -11,7 +11,7 @@ use super::spacing::{MD, SM};
 use super::text_fit::fit;
 use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
-use crate::geometry::{COLUMN_HEADER_HEIGHT, DRAWER_HEADER_HEIGHT, HAIRLINE, ROW_HEIGHT, drawer_height};
+use crate::geometry::{COLUMN_HEADER_HEIGHT, DRAWER_HEADER_HEIGHT, HAIRLINE, ROW_HEIGHT};
 use crate::history_view::{HistoryState, row_text, row_time};
 
 pub const BAR_HEIGHT: f32 = 36.0;
@@ -46,8 +46,8 @@ pub fn history_hint(visible: usize, total: usize) -> Option<String> {
     }
 }
 
-pub fn list_height(window_height: f32) -> f32 {
-    (drawer_height(window_height) - DRAWER_HEADER_HEIGHT - BAR_HEIGHT - 2.0 * HAIRLINE).max(ROW_HEIGHT)
+pub fn list_height(drawer: f32) -> f32 {
+    (drawer - DRAWER_HEADER_HEIGHT - BAR_HEIGHT - 2.0 * HAIRLINE).max(ROW_HEIGHT)
 }
 
 fn history_row<'a>(app: &App, index: usize, entry: &HistoryEntry, selected: bool) -> Element<'a, Message> {

@@ -449,9 +449,8 @@ async fn a_file_dropped_on_the_history_view_is_not_typed_into_the_hidden_shell()
     };
     harness.app.start_local_terminal(wanted);
     harness.press(Message::HistoryViewSelected);
-    let size = harness.app.window_size();
     let frame = harness.app.frame();
-    let top = crate::geometry::drawer_top(&frame, size.height);
+    let top = crate::geometry::drawer_top(&frame, harness.app.drawer_px());
     let at = iced::Point::new(frame.workspace.x + frame.workspace.width / 2.0, top + 10.0);
     let dropped = scratch.path().join("zzz-dropped-marker");
 

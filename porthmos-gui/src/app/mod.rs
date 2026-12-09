@@ -33,7 +33,7 @@ use crate::drag::{
 };
 use crate::drawer::DrawerView;
 use crate::entries::entries_from_paths;
-use crate::geometry::{Hit, drawer_height, hit_test, list_viewport, scroll_to_show};
+use crate::geometry::{DRAWER_HANDLE, GAP, Hit, drawer_height, hit_test, list_viewport, scroll_to_show};
 use crate::history_view::HistoryState;
 use crate::menus::PanelActions;
 use crate::menus::{ContextMenu, MenuItem, MenuTarget, MoreItem};
@@ -108,6 +108,12 @@ impl PanelSide {
             PanelSide::Remote => Id::new("remote-list"),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resize {
+    Agent,
+    Drawer,
 }
 
 #[derive(Debug, Clone)]
@@ -467,6 +473,7 @@ pub enum Message {
     ConflictApplyToRestToggled,
     RowPressed(PanelSide, usize),
     CursorMoved(Point),
+    ResizeStarted(Resize),
     MouseReleased,
     Desktop(DesktopEvent),
     DesktopDropFlush,
@@ -519,6 +526,9 @@ pub struct App {
     filtering: Option<PanelSide>,
     filter_text: String,
     window_size: Size,
+    wanted_agent_width: Option<f32>,
+    wanted_drawer_height: Option<f32>,
+    resizing: Option<Resize>,
     agent: agent::AgentPanel,
     workspace: Workspace,
     main_window: window::Id,
@@ -624,6 +634,9 @@ impl App {
             filtering: None,
             filter_text: String::new(),
             window_size: Size::new(1100.0, 700.0),
+            wanted_agent_width: None,
+            wanted_drawer_height: None,
+            resizing: None,
             agent: agent::AgentPanel::default(),
             workspace: Workspace::default(),
             main_window: window::Id::unique(),
@@ -867,7 +880,21 @@ impl App {
     }
 
     fn drawer_extra(&self) -> f32 {
-        if self.drawer.open { drawer_height(self.window_size.height) + 1.0 } else { 0.0 }
+        if self.drawer.open { self.drawer_px() + DRAWER_HANDLE } else { 0.0 }
+    }
+
+    pub fn drawer_px(&self) -> f32 {
+        drawer_height(self.window_size.height, self.wanted_drawer_height)
+    }
+
+    fn resize_to(&mut self, edge: Resize, point: Point) {
+        match edge {
+            Resize::Agent => self.wanted_agent_width = Some(self.window_size.width - GAP - point.x),
+            Resize::Drawer => {
+                let frame = self.frame();
+                self.wanted_drawer_height = Some(frame.workspace.y + frame.workspace.height - point.y);
+            }
+        }
     }
 
     pub fn list_height(&self) -> f32 {
@@ -1876,8 +1903,13 @@ impl App {
                 self.leave_bottom_panel();
                 self.press_row(side, row);
             }
+            Message::ResizeStarted(edge) => self.resizing = Some(edge),
             Message::CursorMoved(point) => {
                 self.pointer = Some(point);
+                if let Some(edge) = self.resizing {
+                    self.resize_to(edge, point);
+                    return Task::none();
+                }
                 self.drag.moved(point);
                 if !Rectangle::with_size(self.window_size).contains(point) {
                     self.leave_window();
@@ -1892,6 +1924,9 @@ impl App {
                 }
             }
             Message::MouseReleased => {
+                if self.resizing.take().is_some() {
+                    return Task::none();
+                }
                 let release = self.drag.release();
                 let pending = self.pending_click.take();
                 match (release, pending) {

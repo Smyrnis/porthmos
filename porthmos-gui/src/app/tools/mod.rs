@@ -142,7 +142,7 @@ impl App {
         let viewport = if self.workspace == Workspace::Transfers {
             page_list_height(self.frame().workspace.height)
         } else {
-            history_list_height(self.window_size.height)
+            history_list_height(self.drawer_px())
         };
         let target = scroll_to_show(row, self.history_scroll, viewport, ROW_HEIGHT);
         if target == self.history_scroll {

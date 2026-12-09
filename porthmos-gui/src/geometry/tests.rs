@@ -6,6 +6,7 @@ use super::{
     drawer_contains, drawer_height, drawer_top, frame, hit_test, list_viewport, scroll_to_show, visible_range,
 };
 use crate::app::PanelSide;
+use crate::geometry::{GAP, PANEL_AGENT_MIN_WIDTH, PANEL_AGENT_WIDTH, RAIL_WIDTH, WORKSPACE_MIN_WIDTH};
 
 #[test]
 fn visible_range_covers_the_viewport_plus_overscan() {
@@ -75,7 +76,7 @@ fn the_list_viewport_is_the_window_minus_the_fixed_chrome() {
 }
 
 fn wide() -> Frame {
-    frame(Size::new(1280.0, 800.0), false, true)
+    frame(Size::new(1280.0, 800.0), false, true, None)
 }
 
 const LIST_TOP: f32 = 116.0;
@@ -162,15 +163,15 @@ fn an_open_bottom_panel_takes_the_bottom_of_the_list() {
 
 #[test]
 fn the_drawer_takes_a_share_of_the_window_but_never_less_than_its_minimum() {
-    assert_eq!(drawer_height(1000.0), 1000.0 * DRAWER_WINDOW_SHARE);
-    assert_eq!(drawer_height(400.0), DRAWER_MIN_HEIGHT);
-    assert_eq!(drawer_height(f32::NAN), DRAWER_MIN_HEIGHT);
+    assert_eq!(drawer_height(1000.0, None), 1000.0 * DRAWER_WINDOW_SHARE);
+    assert_eq!(drawer_height(400.0, None), DRAWER_MIN_HEIGHT);
+    assert_eq!(drawer_height(f32::NAN, None), DRAWER_MIN_HEIGHT);
 }
 
 #[test]
 fn the_drawer_always_leaves_room_for_the_chrome_and_one_file_row() {
     for window in [320.0_f32, 360.0, 420.0, 480.0, 700.0, 1200.0] {
-        let height = drawer_height(window);
+        let height = drawer_height(window, None);
         assert!(CHROME_HEIGHT + height + HAIRLINE + ROW_HEIGHT <= window, "{window}: {height}");
         assert!(height > DRAWER_HEADER_HEIGHT, "{window}: {height}");
     }
@@ -178,17 +179,17 @@ fn the_drawer_always_leaves_room_for_the_chrome_and_one_file_row() {
 
 #[test]
 fn the_bottom_panel_starts_where_it_is_drawn() {
-    assert_eq!(drawer_top(&wide(), 800.0), 493.0);
-    assert!(drawer_contains(&wide(), 800.0, Point::new(LEFT, 493.0)));
-    assert!(drawer_contains(&wide(), 800.0, Point::new(LEFT, 772.5)));
-    assert!(!drawer_contains(&wide(), 800.0, Point::new(LEFT, 492.5)));
-    assert!(!drawer_contains(&wide(), 800.0, Point::new(LEFT, 773.0)));
+    assert_eq!(drawer_top(&wide(), drawer_height(800.0, None)), 493.0);
+    assert!(drawer_contains(&wide(), drawer_height(800.0, None), Point::new(LEFT, 493.0)));
+    assert!(drawer_contains(&wide(), drawer_height(800.0, None), Point::new(LEFT, 772.5)));
+    assert!(!drawer_contains(&wide(), drawer_height(800.0, None), Point::new(LEFT, 492.5)));
+    assert!(!drawer_contains(&wide(), drawer_height(800.0, None), Point::new(LEFT, 773.0)));
 }
 
 #[test]
 fn the_drawer_region_rejects_points_beside_it_and_nonsense() {
     for (x, y) in [(48.0, 500.0), (1000.0, 500.0), (f32::NAN, 500.0), (-1.0, 500.0)] {
-        assert!(!drawer_contains(&wide(), 800.0, Point::new(x, y)), "{x},{y}");
+        assert!(!drawer_contains(&wide(), drawer_height(800.0, None), Point::new(x, y)), "{x},{y}");
     }
 }
 
@@ -199,21 +200,21 @@ mod frames {
 
     #[test]
     fn a_wide_window_has_sub_navigation_and_agent() {
-        let f = frame(Size::new(1280.0, 800.0), true, true);
+        let f = frame(Size::new(1280.0, 800.0), true, true, None);
         assert_eq!((f.side, f.agent), (208.0, 372.0));
         assert_eq!(f.workspace, Rectangle { x: 257.0, y: 9.0, width: 634.0, height: 764.0 });
     }
 
     #[test]
     fn the_agent_gives_way_before_the_sub_navigation() {
-        let f = frame(Size::new(1000.0, 700.0), true, true);
+        let f = frame(Size::new(1000.0, 700.0), true, true, None);
         assert_eq!((f.side, f.agent, f.workspace.width), (208.0, 0.0, 734.0));
     }
 
     #[test]
     fn nonsense_sizes_never_go_negative() {
         for size in [Size::new(0.0, 0.0), Size::new(f32::NAN, 600.0), Size::new(100.0, f32::INFINITY)] {
-            let f = frame(size, true, true);
+            let f = frame(size, true, true, None);
             assert!(f.workspace.width >= 0.0 && f.workspace.height >= 0.0 && f.agent >= 0.0, "{size:?}");
         }
     }
@@ -221,8 +222,8 @@ mod frames {
     #[test]
     fn the_agent_needs_this_much() {
         assert_eq!((agent_needs(208.0), agent_needs(0.0)), (1012.0, 804.0));
-        assert_eq!(frame(Size::new(1012.0, 700.0), true, true).agent, 300.0);
-        assert_eq!(frame(Size::new(1011.0, 700.0), true, true).agent, 0.0);
+        assert_eq!(frame(Size::new(1012.0, 700.0), true, true, None).agent, 300.0);
+        assert_eq!(frame(Size::new(1011.0, 700.0), true, true, None).agent, 0.0);
     }
 }
 
@@ -236,4 +237,21 @@ fn a_single_pane_takes_the_whole_width() {
         let beside = hit_test(&wide(), Point::new(48.0, LIST_TOP), (0.0, 0.0), (100, 100), 0.0, Some(side), ROW_HEIGHT);
         assert_eq!(beside, None);
     }
+}
+
+#[test]
+fn a_wanted_agent_width_is_kept_within_its_limits() {
+    let window = Size::new(1280.0, 800.0);
+    assert_eq!(frame(window, false, true, Some(500.0)).agent, 500.0);
+    assert_eq!(frame(window, false, true, Some(10.0)).agent, PANEL_AGENT_MIN_WIDTH);
+    let room = 1280.0 - RAIL_WIDTH - WORKSPACE_MIN_WIDTH - 2.0 * GAP;
+    assert_eq!(frame(window, false, true, Some(5000.0)).agent, room);
+    assert_eq!(frame(window, false, true, Some(f32::NAN)).agent, PANEL_AGENT_WIDTH);
+}
+
+#[test]
+fn a_wanted_drawer_height_is_kept_within_its_limits() {
+    assert_eq!(drawer_height(800.0, Some(400.0)), 400.0);
+    assert_eq!(drawer_height(800.0, Some(10.0)), DRAWER_MIN_HEIGHT);
+    assert!(drawer_height(800.0, Some(5000.0)) + CHROME_HEIGHT + ROW_HEIGHT < 800.0);
 }

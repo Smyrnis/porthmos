@@ -1985,7 +1985,7 @@ async fn hover_moves_are_reported_to_a_program_that_asked_for_all_motion() {
 
 fn drop_on_drawer(harness: &mut Harness, paths: Vec<std::path::PathBuf>) {
     let frame = harness.app.frame();
-    let top = crate::geometry::drawer_top(&frame, harness.app.window_size().height);
+    let top = crate::geometry::drawer_top(&frame, harness.app.drawer_px());
     let at = iced::Point::new(frame.workspace.x + 100.0, top + 10.0);
     harness.press(Message::Desktop(crate::native::DesktopEvent::Dropped { paths, at: Some(at) }));
     harness.press(Message::DesktopDropFlush);
@@ -3293,4 +3293,20 @@ async fn the_panel_header_names_the_server_of_the_shown_terminal() {
 
     harness.press(Message::HistoryViewSelected);
     assert!(crate::view::drawer::header_connection(&harness.app).is_none());
+}
+
+#[tokio::test]
+async fn dragging_the_edge_resizes_the_drawer_until_the_button_is_released() {
+    let mut harness = Harness::new();
+    harness.app.toggle_terminal();
+    let before = harness.app.drawer_px();
+
+    harness.press(Message::ResizeStarted(crate::app::Resize::Drawer));
+    harness.press(Message::CursorMoved(iced::Point::new(300.0, 300.0)));
+    let dragged = harness.app.drawer_px();
+    harness.press(Message::MouseReleased);
+    harness.press(Message::CursorMoved(iced::Point::new(300.0, 500.0)));
+
+    assert!(dragged > before);
+    assert_eq!(harness.app.drawer_px(), dragged);
 }

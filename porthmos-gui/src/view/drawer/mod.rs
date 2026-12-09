@@ -14,7 +14,7 @@ use crate::drawer::layout::{Direction, Layout};
 use crate::drawer::links::Link;
 use crate::drawer::search::search_status;
 use crate::drawer::{Drawer, DrawerView, ServerMark, TerminalPane, TerminalSource, TerminalTab};
-use crate::geometry::{DRAWER_HEADER_HEIGHT, ROW_HEIGHT, drawer_height};
+use crate::geometry::{DRAWER_HEADER_HEIGHT, ROW_HEIGHT};
 use crate::icons::Icon;
 use crate::shortcuts::Action;
 use crate::theme::{Palette, server_color};
@@ -435,7 +435,7 @@ pub fn view(app: &App) -> Option<Element<'_, Message>> {
     Some(
         container(page)
             .width(Length::Fill)
-            .height(Length::Fixed(drawer_height(app.window_size().height)))
+            .height(Length::Fixed(app.drawer_px()))
             .style(filled(palette.terminal))
             .into(),
     )

@@ -13,11 +13,11 @@ impl App {
     }
 
     pub fn frame(&self) -> Frame {
-        frame(self.window_size, self.has_sub_navigation(), self.agent_open())
+        frame(self.window_size, self.has_sub_navigation(), self.agent_open(), self.wanted_agent_width)
     }
 
     pub(in crate::app) fn agent_fits(&self) -> Result<(), f32> {
-        let with_agent = frame(self.window_size, self.has_sub_navigation(), true);
+        let with_agent = frame(self.window_size, self.has_sub_navigation(), true, self.wanted_agent_width);
         if with_agent.agent > 0.0 { Ok(()) } else { Err(agent_needs(with_agent.side)) }
     }
 
