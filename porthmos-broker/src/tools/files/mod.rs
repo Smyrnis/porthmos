@@ -11,10 +11,11 @@ use crate::quote::shell_quote;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
 
-const READ_SCHEMA: &str = r#"{"type":"object","properties":{"path":{"type":"string","maxLength":4096},"max_bytes":{"type":"integer","minimum":1,"maximum":262144}},"required":["path"],"additionalProperties":false}"#;
+const READ_SCHEMA: &str = r#"{"type":"object","properties":{"path":{"type":"string","maxLength":4096},"max_bytes":{"type":"integer","minimum":1,"maximum":262144},"offset":{"type":"integer","minimum":0}},"required":["path"],"additionalProperties":false}"#;
 const LIST_SCHEMA: &str = r#"{"type":"object","properties":{"path":{"type":"string","maxLength":4096}},"required":["path"],"additionalProperties":false}"#;
 const DEFAULT_MAX_BYTES: u64 = 65536;
 const MAX_BYTES: u64 = 262144;
+const MAX_OFFSET: u64 = 1 << 40;
 const MAX_ENTRIES: usize = 1000;
 const REDACTION_MARGIN: usize = 1024;
 const WITHHELD_MARK: &str = " [withheld]";
@@ -32,19 +33,24 @@ fn path_argument(arguments: &Value) -> Result<&str, ArgumentError> {
     parsed.text("path", PATH_CHARS)
 }
 
-fn read_arguments(arguments: &Value) -> Result<(&str, usize), ArgumentError> {
+fn read_arguments(arguments: &Value) -> Result<(&str, usize, u64), ArgumentError> {
     let parsed = Arguments::new(arguments)?;
-    parsed.reject_unknown(&["path", "max_bytes"])?;
+    parsed.reject_unknown(&["path", "max_bytes", "offset"])?;
     let max = parsed.number("max_bytes", 1..=MAX_BYTES)?.unwrap_or(DEFAULT_MAX_BYTES);
+    let offset = parsed.number("offset", 0..=MAX_OFFSET)?.unwrap_or(0);
     let path = parsed.text("path", PATH_CHARS)?;
     if path.ends_with('/') {
         return Err(ArgumentError::Invalid("path".to_string()));
     }
-    Ok((path, max as usize))
+    Ok((path, max as usize, offset))
 }
 
-fn read_script(quoted_path: &str, max: usize) -> String {
-    format!("head -c {} -- {quoted_path}", max + REDACTION_MARGIN + 1)
+fn read_script(quoted_path: &str, max: usize, offset: u64) -> String {
+    let head = max + REDACTION_MARGIN + 1;
+    if offset == 0 {
+        return format!("head -c {head} -- {quoted_path}");
+    }
+    format!("tail -c +{} -- {quoted_path} | head -c {head}", offset + 1)
 }
 
 fn list_script(quoted_directory: &str) -> String {
@@ -76,7 +82,7 @@ impl Tool for ReadFile {
     }
 
     fn description(&self) -> &'static str {
-        "Read a text file on the connected server. The optional max_bytes (default 65536, at most 262144) limits how much is returned and the result says when it was cut. Files that commonly hold secrets, such as .env files and private keys, are never returned."
+        "Read a text file on the connected server. The optional max_bytes (default 65536, at most 262144) limits how much is returned and the result says when it was cut; the optional offset (bytes to skip from the start, default 0) reads further into a long file. Files that commonly hold secrets, such as .env files and private keys, are never returned."
     }
 
     fn risk(&self) -> Risk {
@@ -88,13 +94,13 @@ impl Tool for ReadFile {
     }
 
     fn preview(&self, arguments: &Value) -> Result<String, ArgumentError> {
-        let (path, max) = read_arguments(arguments)?;
-        Ok(preview(path, |quoted| read_script(quoted, max)))
+        let (path, max, offset) = read_arguments(arguments)?;
+        Ok(preview(path, |quoted| read_script(quoted, max, offset)))
     }
 
     async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError> {
-        let (path, max) = read_arguments(arguments).map_err(bad_arguments)?;
-        let read = read_resolved(context, path, |quoted| read_script(quoted, max)).await?;
+        let (path, max, offset) = read_arguments(arguments).map_err(bad_arguments)?;
+        let read = read_resolved(context, path, |quoted| read_script(quoted, max, offset)).await?;
         exited_cleanly(read.output.status)?;
         let (bytes, truncated) = clip(read.output.stdout, max + REDACTION_MARGIN);
         Ok(ToolOutput { limit: Some(max), ..report(plain_text(bytes)?, truncated) })

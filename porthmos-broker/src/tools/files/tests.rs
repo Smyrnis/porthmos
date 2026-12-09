@@ -390,7 +390,7 @@ fn schemas_name_exactly_the_arguments_each_tool_accepts() {
 
     assert_eq!(
         properties(&ReadFile),
-        (vec!["max_bytes".to_string(), "path".to_string()], json!(["path"]), json!(false))
+        (vec!["max_bytes".to_string(), "offset".to_string(), "path".to_string()], json!(["path"]), json!(false))
     );
     assert_eq!(properties(&ListDirectory), (vec!["path".to_string()], json!(["path"]), json!(false)));
     assert_eq!(ReadFile.risk(), Risk::Read);
@@ -483,4 +483,11 @@ async fn comparing_never_reads_a_file_that_holds_secrets() {
 
     assert_eq!(CompareFiles.call(&context, &arguments).await.unwrap_err(), ToolError::Withheld);
     assert!(runner.commands().is_empty());
+}
+
+#[tokio::test]
+async fn read_file_with_an_offset_skips_that_many_bytes_first() {
+    let runner = resolving("/srv/a.txt", b"rest", &[]);
+    run(&ReadFile, &runner, json!({"path": "a.txt", "max_bytes": 100, "offset": 8192})).await.unwrap();
+    assert_eq!(runner.commands()[1], "tail -c +8193 -- '/srv/a.txt' | head -c 1125");
 }
