@@ -417,7 +417,11 @@ fn stream<'a>(palette: &Palette, conversation: Option<&'a Conversation>, asks: b
     }
     for part in grouped(entries) {
         shown = shown.push(match part {
-            Block::Message(index) => message(palette, index, &entries[index]),
+            Block::Message(index) => {
+                // A line said between tool steps is narration, not an answer worth copying.
+                let interim = matches!(entries.get(index + 1), Some(Entry::Tool(_)));
+                message(palette, index, &entries[index], interim)
+            }
             Block::Steps(range) => steps(palette, conversation, range),
         });
     }
@@ -429,13 +433,14 @@ fn stream<'a>(palette: &Palette, conversation: Option<&'a Conversation>, asks: b
         .into()
 }
 
-fn message<'a>(palette: &Palette, index: usize, entry: &'a Entry) -> Element<'a, Message> {
+fn message<'a>(palette: &Palette, index: usize, entry: &'a Entry, interim: bool) -> Element<'a, Message> {
     match entry {
         Entry::User(text) => container(block(text, palette.fg_bright, SANS))
             .padding(SM)
             .width(Length::Fill)
             .style(boxed(palette.surface, palette.surface))
             .into(),
+        Entry::Answer(text) if interim => markdown::view(text, palette),
         Entry::Answer(text) => column![markdown::view(text, palette), copy_button(index, palette)].spacing(XS).into(),
         Entry::Tool(row) => tool(palette, index, row, row.status),
         Entry::Notice(notice) => notice_line(palette, notice),
