@@ -1,3 +1,4 @@
+use crate::app::PanelSide;
 use std::time::Duration;
 
 use iced::keyboard::{Key, Modifiers, key::Named};
@@ -3237,6 +3238,21 @@ async fn harmless_pastes_and_pastes_off_production_are_not_held_back() {
             !matches!(harness.app.modal(), Some(crate::modal::Modal::ConfirmPaste { production: Some(_), .. })),
             "{environment:?} {text:?}"
         );
+    }
+}
+
+#[tokio::test]
+async fn only_the_remote_pane_of_a_production_server_warns_before_deleting() {
+    for (environment, side, warned) in [
+        (Some("prod"), PanelSide::Remote, true),
+        (Some("prod"), PanelSide::Local, false),
+        (Some("staging"), PanelSide::Remote, false),
+    ] {
+        let mut harness = Harness::new();
+        labelled(&mut harness, environment, None);
+        opened_and_ready(&mut harness).await;
+
+        assert_eq!(harness.app.production_server(side).is_some(), warned, "{environment:?} {side:?}");
     }
 }
 

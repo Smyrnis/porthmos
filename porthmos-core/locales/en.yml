@@ -1185,6 +1185,12 @@ protocol:
     description: "aws, r2, minio, b2"
     limits_note: "no permissions or symlinks · rename is copy + delete"
 gui:
+  trust:
+    title: "Trust %{name}?"
+    host: "This is the first connection to %{host}:%{port}. Compare the fingerprint with one from the server's owner before you trust it. Trusting adds it to ~/.ssh/known_hosts."
+    certificate: "%{host}:%{port} presented a certificate that isn't trusted.\nSubject: %{subject}\nExpires: %{expires}\nTrusting it remembers it."
+  delete:
+    production: "%{name} is a Production connection"
   panes:
     check_destination: "Both panes are shown now. Check the destination, then move again"
     copying_to: "Copying to %{path}"
@@ -1993,6 +1999,7 @@ label:
   Action: "Action"
   Result: "Result"
   Finished: "Finished"
+  Trust_and_connect: "Trust and connect"
   This_computer: "This computer"
   Open_a_connection: "Open a connection"
   Close_the_connection: "Close the connection"

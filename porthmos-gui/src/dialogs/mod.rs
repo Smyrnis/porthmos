@@ -1,3 +1,4 @@
+use porthmos_core::i18n;
 use porthmos_core::{Question, RequestId};
 
 #[derive(Clone, Default)]
@@ -25,7 +26,7 @@ impl std::fmt::Debug for Typed {
 
 #[derive(Debug, Clone)]
 pub enum Dialog {
-    Confirm { request_id: RequestId, title: String, body: String, risky: bool },
+    Confirm { request_id: RequestId, title: String, body: String, fingerprint: String, risky: bool },
     Password { request_id: RequestId, title: String, prompt: String, text: Typed, save: Option<bool> },
 }
 
@@ -43,20 +44,19 @@ impl Dialog {
             Question::TrustHostKey { name, host, port, key_type, fingerprint } => Dialog::Confirm {
                 request_id,
                 risky,
-                title: "Unknown host".to_string(),
-                body: format!(
-                    "{name} ({host}:{port}) is not a known host.\n{key_type} {fingerprint}\n\
-                     Trust this key and add it to ~/.ssh/known_hosts?"
-                ),
+                title: i18n::text_with("gui.trust.title", &[("name", &name)]),
+                body: i18n::text_with("gui.trust.host", &[("host", &host), ("port", &port.to_string())]),
+                fingerprint: format!("{key_type}\n{fingerprint}"),
             },
             Question::TrustCertificate { name, host, port, fingerprint, subject, expires } => Dialog::Confirm {
                 request_id,
                 risky,
-                title: "Untrusted certificate".to_string(),
-                body: format!(
-                    "{name} ({host}:{port}) presented a certificate that isn't trusted.\n\
-                     Subject: {subject}   Expires: {expires}\n{fingerprint}\nTrust it and remember it?"
+                title: i18n::text_with("gui.trust.title", &[("name", &name)]),
+                body: i18n::text_with(
+                    "gui.trust.certificate",
+                    &[("host", &host), ("port", &port.to_string()), ("subject", &subject), ("expires", &expires)],
                 ),
+                fingerprint,
             },
         }
     }
@@ -69,7 +69,7 @@ impl Dialog {
 }
 
 pub fn asking_again(prompt: String, retry: bool) -> String {
-    if retry { format!("{}\n{prompt}", porthmos_core::i18n::text("gui.password.rejected")) } else { prompt }
+    if retry { format!("{}\n{prompt}", i18n::text("gui.password.rejected")) } else { prompt }
 }
 
 #[cfg(test)]

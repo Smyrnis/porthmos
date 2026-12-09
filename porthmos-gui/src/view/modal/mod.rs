@@ -68,6 +68,26 @@ pub(super) fn body_text<'a>(content: String, palette: &Palette) -> Element<'a, M
     text(content).size(porthmos_ui::text::BODY).font(SANS).color(palette.fg).into()
 }
 
+fn mono_box<'a>(content: String, palette: &Palette) -> Element<'a, Message> {
+    let face = porthmos_ui::card::face(palette);
+    let shown = text(content)
+        .size(porthmos_ui::text::BODY)
+        .font(porthmos_ui::MONO)
+        .color(palette.fg_bright)
+        .wrapping(text::Wrapping::Glyph);
+    container(shown).padding(SM).width(Length::Fill).style(move |_| face).into()
+}
+
+fn production_banner<'a>(server: &str, palette: &Palette) -> Element<'a, Message> {
+    let color = palette.warn;
+    let words = porthmos_core::i18n::text_with("gui.delete.production", &[("name", &fit(server, NAME_CELLS))]);
+    container(wrapped_label(words, color))
+        .padding(SM)
+        .width(Length::Fill)
+        .style(move |_| crate::view::environment::chip_face(color))
+        .into()
+}
+
 fn name_input<'a>(value: &str, palette: &Palette) -> Element<'a, Message> {
     text_input(&tr("Name"), value)
         .style(crate::view::input::style(palette))
@@ -224,9 +244,11 @@ pub fn vertical_place(modal: Option<&Modal>) -> alignment::Vertical {
 pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
     let palette = app.palette();
     let (title, content, buttons) = match app.modal()? {
-        Modal::Question(Dialog::Confirm { title, body, .. }) => {
-            (title.clone(), body_text(body.clone(), palette), cautious_buttons(&tr("Yes"), &tr("No"), palette))
-        }
+        Modal::Question(Dialog::Confirm { title, body, fingerprint, .. }) => (
+            title.clone(),
+            column![body_text(body.clone(), palette), mono_box(fingerprint.clone(), palette)].spacing(SM).into(),
+            cautious_buttons(&tr("Trust and connect"), &tr("Cancel"), palette),
+        ),
         Modal::Question(Dialog::Password { title, prompt, text: typed, save, .. }) => {
             let input = text_input("", typed.as_str())
                 .style(crate::view::input::style(palette))
@@ -481,9 +503,13 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             health::renice_body(name, *pid, text, error, palette),
             buttons(&tr("Change"), &tr("Cancel"), palette),
         ),
-        Modal::ConfirmDelete { entries, place, count, .. } => {
+        Modal::ConfirmDelete { side, entries, place, count } => {
             let lines = delete_lines(entries, place, count.as_ref()).join("\n");
-            (tr("Delete"), body_text(lines, palette), cautious_buttons(&tr("Delete"), &tr("Cancel"), palette))
+            let mut content = column![body_text(lines, palette)].spacing(SM);
+            if let Some(server) = app.production_server(*side) {
+                content = content.push(production_banner(&server, palette));
+            }
+            (tr("Delete"), content.into(), cautious_buttons(&tr("Delete"), &tr("Cancel"), palette))
         }
     };
     let width = match app.modal() {

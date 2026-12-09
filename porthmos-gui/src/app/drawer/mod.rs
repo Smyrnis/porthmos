@@ -1,3 +1,4 @@
+use crate::app::PanelSide;
 use iced::{Subscription, Task};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Caution, EnvironmentTier, Severity, caution, to_os_path};
@@ -617,6 +618,14 @@ impl App {
         let production = entry.tier() == Some(EnvironmentTier::Prod);
         let color = entry.server_color();
         (production || color.is_some()).then_some(ServerMark { name, production, color })
+    }
+
+    pub fn production_server(&self, side: PanelSide) -> Option<String> {
+        if side != PanelSide::Remote {
+            return None;
+        }
+        let session = self.sessions.active()?.id;
+        self.server_mark(TerminalSource::Remote(session)).filter(|mark| mark.production).map(|mark| mark.name)
     }
 
     fn destructive_on_production(&self, source: TerminalSource, text: &str) -> Option<(String, Caution)> {
