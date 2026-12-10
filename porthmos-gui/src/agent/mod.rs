@@ -461,6 +461,15 @@ impl Conversations {
         }
     }
 
+    /// This chat moved to another provider: its mode is forgotten and what came before is marked as left behind.
+    pub fn provider_changed_for(&mut self, name: &str) {
+        self.modes.remove(name);
+        if let Some(conversation) = self.by_name.get_mut(name) {
+            conversation.stale = true;
+            conversation.entries.retain(|entry| !matches!(entry, Entry::Notice(notice) if notice.open_settings));
+        }
+    }
+
     pub fn reset(&mut self, name: &str) -> Option<AgentId> {
         if self.by_name.get(name)?.running {
             return None;

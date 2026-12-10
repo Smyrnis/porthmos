@@ -76,6 +76,8 @@ pub struct AgentPanel {
     last_model_request: RequestId,
     pub(in crate::app) escaped: bool,
     queued: HashMap<String, String>,
+    // A model picked for one connection's chat; the Settings choice is only the default.
+    model_for: HashMap<String, (ProviderId, String)>,
     pub(in crate::app) decline_reason: String,
     shown: Option<String>,
     shown_card: Option<CardId>,
@@ -101,7 +103,7 @@ impl App {
     }
 
     pub fn agent_provider(&self) -> ProviderKind {
-        self.gui_settings.agent_provider.kind()
+        self.agent_chosen().provider.kind()
     }
 
     pub fn agent_provider_ids(&self) -> Vec<ProviderId> {
@@ -125,9 +127,22 @@ impl App {
         choices
     }
 
+    /// The model the Settings page names as the default for every chat.
+    pub fn agent_default_choice(&self) -> PanelModel {
+        self.panel_model(self.gui_settings.agent_provider.clone(), self.gui_settings.agent_model.clone())
+    }
+
+    /// The model this connection's chat uses: its own pick, or the default.
     pub fn agent_chosen(&self) -> PanelModel {
-        let provider = self.gui_settings.agent_provider.clone();
-        let saved = self.gui_settings.agent_model.as_str();
+        let own = self.agent_name().and_then(|name| self.agent.model_for.get(name));
+        match own {
+            Some((provider, model)) => self.panel_model(provider.clone(), model.clone()),
+            None => self.agent_default_choice(),
+        }
+    }
+
+    fn panel_model(&self, provider: ProviderId, saved: String) -> PanelModel {
+        let saved = saved.as_str();
         let model = if saved.is_empty() { default_agent_model(provider.kind()) } else { saved };
         let listed =
             self.agent_choices().into_iter().find(|choice| choice.provider == provider && choice.model == model);
@@ -195,8 +210,14 @@ impl App {
     pub(in crate::app) fn agent_model_picked(&mut self, provider: ProviderId, model: String) {
         let chosen = self.agent_chosen();
         let unchanged = chosen.provider == provider && chosen.model == model;
-        if self.agent_selector_enabled() && !unchanged {
-            self.use_agent_model(provider, model);
+        if self.agent_selector_enabled()
+            && !unchanged
+            && let Some(name) = self.agent_name().map(str::to_string)
+        {
+            if provider != chosen.provider {
+                self.agent.conversations.provider_changed_for(&name);
+            }
+            self.agent.model_for.insert(name, (provider, model));
         }
     }
 
@@ -301,7 +322,7 @@ impl App {
         let entry = session.and_then(|session| {
             self.manager().entries().iter().find(|entry| entry.name == session.name && !entry.source.is_orphan_labels())
         });
-        readiness(session, entry, self.gui_settings.providers.runs_locally(&self.gui_settings.agent_provider))
+        readiness(session, entry, self.gui_settings.providers.runs_locally(&self.agent_chosen().provider))
     }
 
     /// The whole chat as plain text, for pasting into a ticket or a note.
@@ -591,7 +612,8 @@ impl App {
         }
         self.agent.shown = None;
         self.agent.saved = None;
-        self.core.send(Command::AgentSend { agent, session, text, mode });
+        let model = self.agent.model_for.get(&name).cloned();
+        self.core.send(Command::AgentSend { agent, session, text, mode, model });
     }
 }
 

@@ -851,9 +851,9 @@ fn picking_a_model_in_the_panel_sets_provider_and_model() {
 
     pick(&mut harness, OpenAi, "gpt-a");
 
-    assert!(matches!(harness.sent().as_slice(),
-        [Command::SetAgentSettings { provider, model }] if *provider == OpenAi.into() && model == "gpt-a"));
+    assert!(harness.sent().is_empty(), "the default in Settings is not changed by a pick in one chat");
     assert_eq!(harness.app.agent_chosen().to_string(), "OpenAI \u{b7} gpt-a");
+    assert_eq!(harness.app.agent_default_choice().provider, porthmos_core::ProviderKind::Anthropic.into());
 }
 
 #[test]
@@ -922,18 +922,6 @@ fn a_pick_is_ignored_while_a_card_is_waiting() {
     pick(&mut harness, porthmos_core::ProviderKind::OpenAi, "gpt-a");
 
     assert!(harness.sent().is_empty());
-}
-
-#[test]
-fn a_pick_that_cannot_be_saved_says_so() {
-    let mut harness = ready(&["web"]);
-    std::fs::create_dir(harness.scratch().join("config.toml")).unwrap();
-    let before = harness.app.notices().len();
-
-    pick(&mut harness, porthmos_core::ProviderKind::OpenAi, "gpt-a");
-
-    assert!(harness.sent().is_empty());
-    assert!(harness.app.notices().len() > before);
 }
 
 #[test]
@@ -1288,4 +1276,17 @@ fn nothing_is_offered_to_the_agent_from_an_empty_log_or_without_a_selected_servi
     let harness = ready(&["web"]);
     assert_eq!(harness.app.agent_log_question(), None);
     assert_eq!(harness.app.agent_service_question(), None);
+}
+
+#[test]
+fn a_pick_in_one_chat_is_sent_with_that_chats_messages_only() {
+    use porthmos_core::ProviderKind::OpenAi;
+    let mut harness = ready(&["web", "db"]);
+    pick(&mut harness, OpenAi, "gpt-a");
+
+    typed(&mut harness, "hello");
+    harness.press(Message::AgentSendPressed);
+
+    assert!(matches!(harness.sent().as_slice(),
+        [Command::AgentSend { model: Some((provider, model)), .. }] if *provider == OpenAi.into() && model == "gpt-a"));
 }

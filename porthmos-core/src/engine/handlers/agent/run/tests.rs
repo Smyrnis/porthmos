@@ -131,7 +131,7 @@ fn send(t: &mut TestEngine, session: SessionId, text: &str) {
 }
 
 fn send_in(t: &mut TestEngine, session: SessionId, text: &str, mode: AgentMode) {
-    t.engine.handle_command(Command::AgentSend { agent: AGENT, session, text: text.to_string(), mode });
+    t.engine.handle_command(Command::AgentSend { agent: AGENT, session, text: text.to_string(), mode, model: None });
 }
 
 fn ends(event: &Event) -> bool {
@@ -1706,6 +1706,7 @@ async fn an_answer_for_one_connection_never_answers_another() {
         session: second,
         text: "go".to_string(),
         mode: AgentMode::Auto,
+        model: None,
     });
     let other_card = next_card(&mut rig.t, Some(first_card.id)).await.0;
     assert_eq!(other_card.connection, "other");
@@ -2591,6 +2592,7 @@ async fn a_finished_conversation_is_saved_redacted_and_can_be_carried_on() {
         session: rig.session,
         text: "and now?".to_string(),
         mode: AgentMode::Auto,
+        model: None,
     };
     rig.t.engine.handle_command(command);
     until_done(&mut rig.t).await;
@@ -2614,8 +2616,13 @@ async fn a_conversation_from_another_destination_is_not_sent_again() {
     rig.t.engine.handle_command(Command::AgentReset { agent: AGENT });
     open(&mut rig.t, REOPENED, rig.session, &id);
 
-    let command =
-        Command::AgentSend { agent: REOPENED, session: rig.session, text: "again".to_string(), mode: AgentMode::Auto };
+    let command = Command::AgentSend {
+        agent: REOPENED,
+        session: rig.session,
+        text: "again".to_string(),
+        mode: AgentMode::Auto,
+        model: None,
+    };
     rig.t.engine.handle_command(command);
     let mut events = until_done(&mut rig.t).await;
     rig.t.settle().await;
@@ -2720,4 +2727,24 @@ async fn a_reason_given_when_declining_reaches_the_model() {
         results.iter().any(|text| text.contains("declined this call and said: not during business hours")),
         "{results:?}"
     );
+}
+
+#[tokio::test]
+async fn a_model_chosen_for_one_chat_is_used_for_that_send_only() {
+    let mut rig = rig(vec![answer("one"), answer("two")]);
+    let picked = Some((ProviderKind::Anthropic.into(), "claude-other".to_string()));
+    rig.t.engine.handle_command(Command::AgentSend {
+        agent: AGENT,
+        session: rig.session,
+        text: "first".into(),
+        mode: AgentMode::Auto,
+        model: picked,
+    });
+    until_done(&mut rig.t).await;
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+
+    let models: Vec<String> = rig.provider.requests().iter().map(|request| request.model.clone()).collect();
+    assert_eq!(models[0], "claude-other");
+    assert_ne!(models[1], "claude-other");
 }

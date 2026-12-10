@@ -483,6 +483,8 @@ pub enum Command {
         session: SessionId,
         text: String,
         mode: porthmos_broker::Mode,
+        // The provider and model picked for this chat; None uses the default from Settings.
+        model: Option<(porthmos_provider::ProviderId, String)>,
     },
     AgentCancel {
         agent: AgentId,

@@ -231,7 +231,7 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     }
     if card.is_none() {
         let sent_to =
-            i18n::text_with("gui.agent.sent_to", &[("provider", &provider_label(&app.gui_settings().agent_provider))]);
+            i18n::text_with("gui.agent.sent_to", &[("provider", &provider_label(&app.agent_chosen().provider))]);
         let mut disclosure = row![container(wrapped_label(sent_to, palette.fg_dim)).width(Length::Fill)].spacing(SM);
         if app.agent_provider() == ProviderKind::ChatGpt {
             let manage = compact_button(&tr("Manage usage"), Some(Message::ChatGptUsagePressed), palette);

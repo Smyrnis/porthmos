@@ -313,7 +313,9 @@ impl Engine {
         stricter(mode, ceiling)
     }
 
-    fn plan_agent_send(&self, agent: AgentId, session: SessionId, text: &str, mode: Mode) -> Result<Plan, Refused> {
+    fn plan_agent_send(
+        &self, agent: AgentId, session: SessionId, text: &str, mode: Mode, model: Option<(ProviderId, String)>,
+    ) -> Result<Plan, Refused> {
         if let Some(bound) = self.agent_run.agents.get(&agent) {
             if bound.session != session {
                 return Err(refused("agent.session_mismatch"));
@@ -326,7 +328,10 @@ impl Engine {
         let runner = live.fs.runner().ok_or_else(|| refused("agent.no_runner"))?;
         let connection = live.name.clone();
         let local_only = self.local_model_only(&connection);
-        let provider = self.agent_settings.provider.clone();
+        let (provider, chosen_model) = match model {
+            Some((provider, model)) => (provider, Some(model)),
+            None => (self.agent_settings.provider.clone(), None),
+        };
         if self.provider_account(&provider).is_some()
             && local_only
             && self.provider_locality(&provider) == Locality::Cloud
@@ -336,7 +341,10 @@ impl Engine {
         if self.provider_account(&provider).is_none() {
             return Err(Refused { message: no_address(&provider), needs_settings: true });
         }
-        let config = self.agent_settings.config();
+        let mut config = self.agent_settings.config();
+        if let Some(model) = chosen_model.map(|model| model.trim().to_string()).filter(|model| !model.is_empty()) {
+            config.model = model;
+        }
         if config.model.is_empty() {
             return Err(Refused { message: refusal("agent.no_model"), needs_settings: true });
         }
@@ -358,8 +366,10 @@ impl Engine {
         })
     }
 
-    pub(crate) fn agent_send(&mut self, agent: AgentId, session: SessionId, text: String, mode: Mode) {
-        let plan = match self.plan_agent_send(agent, session, &text, mode) {
+    pub(crate) fn agent_send(
+        &mut self, agent: AgentId, session: SessionId, text: String, mode: Mode, model: Option<(ProviderId, String)>,
+    ) {
+        let plan = match self.plan_agent_send(agent, session, &text, mode, model) {
             Ok(plan) => plan,
             Err(refused) => return self.refuse_agent(agent, refused),
         };

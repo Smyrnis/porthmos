@@ -592,7 +592,9 @@ impl Engine {
             }
             Command::CancelTool { call } => self.cancel_tool(call),
             Command::ListTools { actor } => self.list_tools(&actor),
-            Command::AgentSend { agent, session, text, mode } => self.agent_send(agent, session, text, mode),
+            Command::AgentSend { agent, session, text, mode, model } => {
+                self.agent_send(agent, session, text, mode, model)
+            }
             Command::AgentCancel { agent } => self.agent_cancel(agent),
             Command::AgentReset { agent } => self.agent_reset(agent),
             Command::ListConversations { connection } => self.list_conversations(connection),

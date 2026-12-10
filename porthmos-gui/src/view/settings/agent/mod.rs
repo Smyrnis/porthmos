@@ -304,7 +304,7 @@ fn model_list<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message
         Some(ModelList::Ready(models)) => {
             let choices = model_choices(models);
             let active = state.agent_viewed == app.gui_settings().agent_provider;
-            let chosen = chosen_choice(&choices, active, &app.agent_chosen().model);
+            let chosen = chosen_choice(&choices, active, &app.agent_default_choice().model);
             pick_list(choices, chosen, |choice: ModelChoice| Message::SettingsAgentModelChosen(choice.id))
                 .placeholder(tr("Choose a model"))
                 .text_size(13.0)
