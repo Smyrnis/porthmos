@@ -2263,6 +2263,7 @@ label:
   Ask_the_agent_about_the_selected_file: "Ask the agent about the selected file"
   Show_every_step: "Show every step"
   Group_steps: "Group steps"
+  sudo_password_used_once_never_shown_to_the_agent_: "sudo password (used once, never shown to the agent)"
   Copy_terminal_selection: "Copy terminal selection"
   Paste_into_terminal: "Paste into terminal"
   Search_terminal: "Search terminal"

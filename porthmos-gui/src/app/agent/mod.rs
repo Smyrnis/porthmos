@@ -79,6 +79,7 @@ pub struct AgentPanel {
     // A model picked for one connection's chat; the Settings choice is only the default.
     model_for: HashMap<String, (ProviderId, String)>,
     pub(in crate::app) decline_reason: String,
+    sudo_password: String,
     shown: Option<String>,
     shown_card: Option<CardId>,
     blank: Content,
@@ -440,6 +441,7 @@ impl App {
                     self.core.send(Command::RenameConversation { connection, id, title });
                 }
             }
+            Message::AgentSudoPasswordTyped(text) => self.agent.sudo_password = text,
             Message::AgentDeclineReasonTyped(text) => self.agent.decline_reason = text,
             Message::AgentSavedFilterTyped(text) => {
                 if let Some(saved) = self.agent.saved.as_mut() {
@@ -590,8 +592,15 @@ impl App {
         if let Some((agent, card)) = self.agent.conversations.answer(&name, answer, Instant::now()) {
             let said = std::mem::take(&mut self.agent.decline_reason);
             let reason = (answer == CardAnswer::Decline && !said.trim().is_empty()).then_some(said);
-            self.core.send(Command::AgentDecide { agent, card, answer, reason });
+            let password = std::mem::take(&mut self.agent.sudo_password);
+            let sudo_password = (answer != CardAnswer::Decline && !password.is_empty())
+                .then(|| porthmos_core::Passphrase::new(password));
+            self.core.send(Command::AgentDecide { agent, card, answer, reason, sudo_password });
         }
+    }
+
+    pub fn agent_sudo_password(&self) -> &str {
+        &self.agent.sudo_password
     }
 
     pub fn agent_decline_reason(&self) -> &str {

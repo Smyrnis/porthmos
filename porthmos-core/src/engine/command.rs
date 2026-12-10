@@ -514,6 +514,7 @@ pub enum Command {
         card: CardId,
         answer: CardAnswer,
         reason: Option<String>,
+        sudo_password: Option<Passphrase>,
     },
     SetProviderKey {
         provider: porthmos_provider::ProviderId,

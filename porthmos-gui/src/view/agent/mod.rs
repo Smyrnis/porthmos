@@ -259,9 +259,15 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
     }
     let mut asking = column![];
     if let Some(shown) = card {
-        let raised = container(card::view(shown, app.agent_decline_reason(), app.window_size().height, palette))
-            .width(Length::Fill)
-            .style(boxed(palette.surface, palette.line_strong));
+        let raised = container(card::view(
+            shown,
+            app.agent_decline_reason(),
+            app.agent_sudo_password(),
+            app.window_size().height,
+            palette,
+        ))
+        .width(Length::Fill)
+        .style(boxed(palette.surface, palette.line_strong));
         asking = asking.push(container(raised).padding([XS, SM]));
     }
     let content = column![

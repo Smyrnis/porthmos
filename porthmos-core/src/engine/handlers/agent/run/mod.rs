@@ -128,6 +128,8 @@ struct Bound {
     remembered: HashSet<String>,
     // What the owner said when declining the latest card, handed to the tool host.
     decline_note: Arc<std::sync::Mutex<Option<String>>>,
+    // A sudo password the owner gave with the latest approval, for that one command.
+    sudo_password: super::host::sudo::Password,
     commands: HashSet<String>,
     connection: String,
     saved: Option<String>,
@@ -137,6 +139,7 @@ struct Bound {
 impl Bound {
     fn settle(&mut self) {
         self.phase = Phase::Idle;
+        *self.sudo_password.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         if let Some(agent) = self.agent.take() {
             self.history = agent.messages();
         }
@@ -389,6 +392,7 @@ impl Engine {
             cards: Cards::default(),
             remembered: HashSet::new(),
             decline_note: Arc::default(),
+            sudo_password: Arc::default(),
             commands: HashSet::new(),
             connection,
             saved: None,
@@ -515,7 +519,7 @@ impl Engine {
                 plan.connection.clone(),
                 plan.tier,
                 plan.mode,
-                plan.runner,
+                Arc::new(super::host::sudo::SudoRunner::new(plan.runner, bound.sudo_password.clone())),
                 plan.rules,
                 Arc::new(approver.clone()),
             )
@@ -693,7 +697,10 @@ impl Engine {
         self.show_cards(agent, first);
     }
 
-    pub(crate) fn agent_decide(&mut self, agent: AgentId, card: CardId, answer: CardAnswer, reason: Option<String>) {
+    pub(crate) fn agent_decide(
+        &mut self, agent: AgentId, card: CardId, answer: CardAnswer, reason: Option<String>,
+        sudo_password: Option<crate::Passphrase>,
+    ) {
         let Some(bound) = self.agent_run.agents.get_mut(&agent) else {
             return;
         };
@@ -706,7 +713,12 @@ impl Engine {
         {
             *bound.decline_note.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason);
         }
+        // Placed before the answer goes out, because the command may start the moment it does.
+        let given = sudo_password.filter(|password| answer != CardAnswer::Decline && !password.as_str().is_empty());
+        let place = |value| *bound.sudo_password.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = value;
+        place(given);
         let Some(remember) = bound.cards.answer(card, answer) else {
+            place(None);
             return;
         };
         bound.remembered.extend(remember.map(|command| command.as_str().to_string()));

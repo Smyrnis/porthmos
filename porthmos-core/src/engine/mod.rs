@@ -601,7 +601,9 @@ impl Engine {
             Command::OpenConversation { agent, session, id } => self.open_conversation(agent, session, id),
             Command::DeleteConversation { connection, id } => self.delete_conversation(connection, id),
             Command::RenameConversation { connection, id, title } => self.rename_conversation(connection, id, title),
-            Command::AgentDecide { agent, card, answer, reason } => self.agent_decide(agent, card, answer, reason),
+            Command::AgentDecide { agent, card, answer, reason, sudo_password } => {
+                self.agent_decide(agent, card, answer, reason, sudo_password)
+            }
             Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
             Command::SetAgentSettings { provider, model } => self.set_agent_settings(provider, &model),
             Command::SetEndpoint { provider, address, runs_here, context_window } => {

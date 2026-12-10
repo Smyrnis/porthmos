@@ -51,6 +51,7 @@ impl Engine {
             agent,
             Bound {
                 decline_note: Default::default(),
+                sudo_password: Default::default(),
                 session,
                 generation,
                 provider_epoch: self.agent_run.provider_epoch,

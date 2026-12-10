@@ -204,7 +204,9 @@ pub fn remember_verb(ask: &ApprovalAsk, tool: &str) -> Option<String> {
     })
 }
 
-pub fn view<'a>(shown: &Card, reason: &str, window_height: f32, palette: &Palette) -> Element<'a, Message> {
+pub fn view<'a>(
+    shown: &Card, reason: &str, sudo_password: &str, window_height: f32, palette: &Palette,
+) -> Element<'a, Message> {
     let mut lines = summary(&shown.approval, shown.waiting).into_iter();
     let heading = lines.next().unwrap_or_default();
     let position = lines.next().unwrap_or_default();
@@ -246,6 +248,15 @@ pub fn view<'a>(shown: &Card, reason: &str, window_height: f32, palette: &Palett
         let remember = Some(Message::AgentCardAnswered(CardAnswer::Remember));
         let always = text_button(&verb, remember, Look::Normal, palette);
         buttons = buttons.push(row![space().width(Length::Fill), always]);
+    }
+    if matches!(shown.approval.ask, ApprovalAsk::Run { privilege: RunsAs::Elevated, .. }) {
+        let password = text_input(&tr("sudo password (used once, never shown to the agent)"), sudo_password)
+            .secure(true)
+            .style(crate::view::input::style(palette))
+            .on_input(Message::AgentSudoPasswordTyped)
+            .size(porthmos_ui::text::BODY)
+            .font(SANS);
+        buttons = buttons.push(password);
     }
     if matches!(shown.approval.ask, ApprovalAsk::Run { .. }) {
         let why = text_input(&tr("Reason for declining (optional)"), reason)

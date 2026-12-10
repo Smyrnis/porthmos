@@ -14,6 +14,8 @@ use tokio::sync::oneshot;
 
 use super::record::agent;
 
+pub(crate) mod sudo;
+
 pub(crate) struct CoreToolHost {
     broker: Arc<Broker>,
     connection: String,

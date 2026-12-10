@@ -1445,7 +1445,13 @@ fn decide(t: &mut TestEngine, card: &ApprovalCard, allow: bool) {
 }
 
 fn answer_card(t: &mut TestEngine, card: &ApprovalCard, answer: CardAnswer) {
-    t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: card.id, answer, reason: None });
+    t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT,
+        card: card.id,
+        answer,
+        reason: None,
+        sudo_password: None,
+    });
 }
 
 fn cleared(events: &[Event]) -> bool {
@@ -1637,12 +1643,14 @@ async fn a_stale_or_repeated_answer_approves_nothing() {
         card: card.id + 99,
         answer: CardAnswer::Allow,
         reason: None,
+        sudo_password: None,
     });
     rig.t.engine.handle_command(Command::AgentDecide {
         agent: AGENT + 1,
         card: card.id,
         answer: CardAnswer::Allow,
         reason: None,
+        sudo_password: None,
     });
     tokio::time::sleep(Duration::from_millis(50)).await;
     pump(&mut rig.t);
@@ -1716,6 +1724,7 @@ async fn an_answer_for_one_connection_never_answers_another() {
         card: other_card.id,
         answer: CardAnswer::Allow,
         reason: None,
+        sudo_password: None,
     });
     tokio::time::sleep(Duration::from_millis(50)).await;
     let events = pump(&mut rig.t);
@@ -2710,6 +2719,7 @@ async fn a_reason_given_when_declining_reaches_the_model() {
         card: card.id,
         answer: CardAnswer::Decline,
         reason: Some("not during business hours".into()),
+        sudo_password: None,
     });
     until_done(&mut rig.t).await;
 
