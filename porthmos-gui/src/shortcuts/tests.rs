@@ -198,7 +198,7 @@ fn label_for_shows_the_first_binding() {
     let command = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
 
     assert_eq!(shortcuts.label_for(Action::Copy), Some("F5".to_string()));
-    assert_eq!(shortcuts.label_for(Action::ToggleQueue), Some("Ctrl+T".to_string()));
+    assert_eq!(shortcuts.label_for(Action::ToggleQueue), Some(super::platform_label("Ctrl+T")));
     assert_eq!(shortcuts.label_for(Action::Delete), Some("Delete".to_string()));
     assert_eq!(shortcuts.label_for(Action::Quit), Some(format!("{command}+Q")));
 }
@@ -223,7 +223,7 @@ fn label_for_spells_modifier_combinations_in_a_fixed_order() {
     let (shortcuts, warnings) = Shortcuts::from_frontend(&config("[gui.keys]\nrename = \"ctrl+alt+x\"\n"));
 
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(shortcuts.label_for(Action::Rename), Some("Ctrl+Alt+X".to_string()));
+    assert_eq!(shortcuts.label_for(Action::Rename), Some(super::platform_label("Ctrl+Alt+X")));
 }
 
 #[test]
@@ -320,7 +320,7 @@ fn ctrl_p_and_the_palette_name_round_trip() {
     assert_eq!(lookup(&defaults, character("p"), Modifiers::CTRL), Some(Action::Palette));
     assert_eq!(lookup(&defaults, character("p"), Modifiers::empty()), Some(Action::Preview));
     assert_eq!(lookup(&defaults, character("k"), Modifiers::CTRL), Some(Action::Palette));
-    assert_eq!(defaults.label_for(Action::Palette).as_deref(), Some("Ctrl+K"));
+    assert_eq!(defaults.label_for(Action::Palette).as_deref(), Some(super::platform_label("Ctrl+K").as_str()));
 
     let (rebound, warnings) = Shortcuts::from_frontend(&config("[gui.keys]\npalette = \"ctrl+o\"\n"));
 
@@ -750,7 +750,10 @@ fn ctrl_shift_a_toggles_the_agent_and_collides_with_no_other_default() {
     assert_eq!(lookup(&defaults, character("a"), both), Some(Action::ToggleAgent));
     assert_eq!(lookup(&defaults, character("A"), both), Some(Action::ToggleAgent));
     assert_eq!(defaults.chords_for(Action::ToggleAgent), [chord(character("a"), both)]);
-    assert_eq!(defaults.label_for(Action::ToggleAgent).as_deref(), Some("Ctrl+Shift+A"));
+    assert_eq!(
+        defaults.label_for(Action::ToggleAgent).as_deref(),
+        Some(super::platform_label("Ctrl+Shift+A").as_str())
+    );
     assert_eq!(chord_of(&press_of(character("a"), character("A"), both)), None);
     assert!(!is_reserved(&chord(character("a"), both)));
     assert!(is_reserved(&chord(character("a"), both | Modifiers::LOGO)) || cfg!(target_os = "macos"));

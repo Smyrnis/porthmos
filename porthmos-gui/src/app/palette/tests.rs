@@ -450,8 +450,8 @@ fn hints_show_the_bound_shortcut() {
     let entries = state(&harness).hits();
     let hint_of = |label: &str| entries.iter().find(|entry| entry.label == label).map(|entry| entry.hint.clone());
 
-    assert_eq!(hint_of("Bookmarks…"), Some(Some("Ctrl+B".to_string())));
-    assert_eq!(hint_of("Search…"), Some(Some("Ctrl+F".to_string())));
+    assert_eq!(hint_of("Bookmarks…"), Some(Some(crate::shortcuts::platform_label("Ctrl+B"))));
+    assert_eq!(hint_of("Search…"), Some(Some(crate::shortcuts::platform_label("Ctrl+F"))));
     assert_eq!(hint_of("Connection manager"), Some(None));
 }
 

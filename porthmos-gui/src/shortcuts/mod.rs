@@ -394,6 +394,18 @@ pub enum Platform {
     Mac,
 }
 
+/// A chord label written with Linux names ("Ctrl+Shift+A"), spelled the way this platform shows it.
+#[cfg(test)]
+pub(crate) fn platform_label(linux: &str) -> String {
+    let names = Platform::Linux.modifier_names();
+    let own = Platform::current().modifier_names();
+    linux
+        .split('+')
+        .map(|part| names.iter().position(|name| *name == part).map_or(part, |i| own[i]))
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
 impl Platform {
     pub const ALL: [Platform; 3] = [Platform::Linux, Platform::Windows, Platform::Mac];
 

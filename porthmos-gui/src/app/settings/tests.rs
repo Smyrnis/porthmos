@@ -548,7 +548,10 @@ fn the_palette_lists_settings_and_runs_it() {
 fn settings_can_be_rebound_by_name() {
     let defaults = crate::shortcuts::Shortcuts::default();
 
-    assert_eq!(defaults.label_for(Action::Settings).as_deref(), Some("Ctrl+,"));
+    assert_eq!(
+        defaults.label_for(Action::Settings).as_deref(),
+        Some(crate::shortcuts::platform_label("Ctrl+,").as_str())
+    );
     assert_eq!(Action::Settings.name(), "settings");
 }
 

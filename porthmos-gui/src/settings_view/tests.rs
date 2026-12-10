@@ -259,8 +259,9 @@ fn the_start_folder_is_read_from_the_gui_table() {
     let table = |text: &str| text.parse::<toml::Table>().unwrap();
     assert_eq!(start_folder_from_frontend(&table("")).0, StartFolder::Last);
     assert_eq!(start_folder_from_frontend(&table("[gui]\nstart_folder = \"home\"")).0, StartFolder::Home);
-    let fixed = start_folder_from_frontend(&table("[gui]\nstart_folder = \"/srv/work\""));
-    assert_eq!(fixed, (StartFolder::Fixed("/srv/work".to_string()), None));
+    let work = std::env::temp_dir().to_string_lossy().replace('\\', "/");
+    let fixed = start_folder_from_frontend(&table(&format!("[gui]\nstart_folder = \"{work}\"")));
+    assert_eq!(fixed, (StartFolder::Fixed(work), None));
     let bad = start_folder_from_frontend(&table("[gui]\nstart_folder = \"relative\""));
     assert_eq!(bad.0, StartFolder::Last);
     assert!(bad.1.is_some());

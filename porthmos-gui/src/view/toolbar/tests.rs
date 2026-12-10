@@ -4,7 +4,10 @@ use super::{more_keys, shows_labels};
 fn the_more_menu_shows_the_keys_of_an_action_that_has_them() {
     let shortcuts = crate::shortcuts::Shortcuts::default();
 
-    assert_eq!(more_keys(&shortcuts, crate::menus::MoreItem::Palette).as_deref(), Some("Ctrl+K"));
+    assert_eq!(
+        more_keys(&shortcuts, crate::menus::MoreItem::Palette).as_deref(),
+        Some(crate::shortcuts::platform_label("Ctrl+K").as_str())
+    );
     assert_eq!(more_keys(&shortcuts, crate::menus::MoreItem::Reopen), None);
 }
 

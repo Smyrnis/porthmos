@@ -459,7 +459,12 @@ fn a_systemd_directory_without_a_systemctl_binary_is_no_systemd() {
     let _ = std::fs::remove_dir_all(&directory);
     let Ok(output) = output else { return };
 
-    assert!(matches!(parse_services(&output.stdout, &token), ParsedServices::NoInit));
+    // Other init systems found on the host (a CI image with /etc/init.d, say) are a different answer.
+    let parsed = parse_services(&output.stdout, &token);
+    assert!(
+        !matches!(&parsed, ParsedServices::Linux(snapshot) if format!("{:?}", snapshot.init).contains("Systemd")),
+        "{parsed:?}"
+    );
 }
 
 fn listed(init: &str, units: &str, files: &str) -> ServicesSnapshot {
