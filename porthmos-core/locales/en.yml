@@ -2120,6 +2120,7 @@ label:
   Continue: "Continue"
   Please_continue_: "Please continue."
   Allow_reads_in_this_chat: "Allow reads in this chat"
+  Always_allow_this_command: "Always allow this command"
   Allow_this_command_in_this_chat: "Allow this command in this chat"
   Decline: "Decline"
   Withhold: "Withhold"

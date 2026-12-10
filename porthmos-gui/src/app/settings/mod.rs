@@ -488,7 +488,7 @@ impl App {
         }
     }
 
-    fn use_command_rules(&mut self, rules: CommandRules) -> bool {
+    pub(in crate::app) fn use_command_rules(&mut self, rules: CommandRules) -> bool {
         if !self.save_setting(Edit::SetCommandRules(rules.clone())) {
             return false;
         }

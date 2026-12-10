@@ -171,8 +171,20 @@ fn command_card(caution: Option<Caution>, rememberable: bool) -> ApprovalCard {
 fn the_card_offers_always_allow_only_when_it_may() {
     assert_eq!(
         remember_verb(&command_card(None, true).ask, "run_command").as_deref(),
-        Some("Allow this command in this chat")
+        Some("Always allow this command")
     );
+    let wildcard = card(
+        "run_command",
+        ApprovalAsk::Run {
+            command: CardText::new("rm /tmp/*.log"),
+            caution: None,
+            rememberable: true,
+            privilege: porthmos_core::RunsAs::Unknown,
+            verify: None,
+            undo: None,
+        },
+    );
+    assert_eq!(remember_verb(&wildcard.ask, "run_command").as_deref(), Some("Allow this command in this chat"));
     assert_eq!(
         remember_verb(&command_card(None, true).ask, "get_server_info").as_deref(),
         Some("Allow reads in this chat")

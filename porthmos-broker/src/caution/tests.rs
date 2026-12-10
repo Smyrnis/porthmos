@@ -480,3 +480,18 @@ fn stopping_remote_access_is_caught_under_every_service_manager() {
         assert_eq!(caution(command), None, "{command}");
     }
 }
+
+#[test]
+fn a_remembered_command_becomes_rules_that_allow_exactly_it() {
+    use rules::{CommandRules, Ruling};
+
+    let patterns = CommandRules::allowing("systemctl restart nginx && nginx -t").unwrap();
+    assert_eq!(patterns, ["systemctl restart nginx", "nginx -t"]);
+    let rules = CommandRules { allow: patterns, deny: Vec::new() };
+    assert_eq!(rules.judge("systemctl restart nginx && nginx -t"), Ruling::Allowed);
+    assert_eq!(rules.judge("systemctl restart sshd"), Ruling::Unlisted);
+
+    assert_eq!(CommandRules::allowing("rm /tmp/*.log"), None);
+    assert_eq!(CommandRules::allowing("echo $HOME"), None);
+    assert_eq!(CommandRules::allowing(""), None);
+}

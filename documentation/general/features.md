@@ -279,9 +279,12 @@ message box (hover a mode to read what it does):
 - **Declining** a command can come with a reason, which is sent to the model so
   it follows what you said instead of retrying. Without one the model is told
   to say what it would do instead.
-- **Remembering:** on a card you can allow that command, or all reads, for the
-  rest of this chat. This is not saved and ends with the chat. A command that
-  must always ask, and anything on a Production server, ignores it.
+- **Remembering:** on a card you can allow all reads for the rest of this chat,
+  which is kept with the chat. For a command, the button is "Always allow this
+  command": it adds the command to the list of commands that run without asking
+  in Auto mode (Settings, Agent, Rules), where you can remove it again. A command
+  with `*` in it can only be allowed for the chat. A command that must always
+  ask, and anything on a Production server, ignores it.
 - **`sudo` always asks.** On a card for a command that uses `sudo` you
   can type the `sudo` password for that one command. It goes only to Porthmos
   and the server, is never shown to the model, is removed from the output and
