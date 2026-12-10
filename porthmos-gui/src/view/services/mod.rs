@@ -129,19 +129,17 @@ pub fn status_press(state: &ServicesState, snapshot: &ServicesSnapshot) -> (Opti
     (reason.is_none().then_some(Message::ServiceStatusRequested), reason)
 }
 
-pub fn logs_press(state: &ServicesState) -> (Option<Message>, Option<String>) {
+pub fn logs_press(state: &ServicesState, init: InitSystem) -> (Option<Message>, Option<String>) {
     match state.selected.as_deref() {
         None => (None, Some(i18n::text("gui.services.select_first"))),
-        Some(name) if UnitName::new(name).is_some() => (Some(Message::ServiceLogsRequested), None),
-        Some(name) if UnitName::for_init(InitSystem::OpenRc, name).is_some() => {
-            (None, Some(i18n::text("gui.services.no_journal")))
-        }
-        Some(_) => (None, Some(i18n::text("gui.services.unsafe_name"))),
+        Some(name) if UnitName::for_init(init, name).is_none() => (None, Some(i18n::text("gui.services.unsafe_name"))),
+        Some(_) if init != InitSystem::Systemd => (None, Some(i18n::text("gui.services.no_journal"))),
+        Some(_) => (Some(Message::ServiceLogsRequested), None),
     }
 }
 
-fn logs_button<'a>(state: &ServicesState, palette: &Palette) -> Element<'a, Message> {
-    let (press, reason) = logs_press(state);
+fn logs_button<'a>(state: &ServicesState, init: InitSystem, palette: &Palette) -> Element<'a, Message> {
+    let (press, reason) = logs_press(state, init);
     with_reason(text_button(&tr("View logs"), press, Look::Normal, palette), reason, palette)
 }
 
@@ -180,7 +178,8 @@ fn status_panel<'a>(state: &ServicesState, palette: &Palette) -> Option<Element<
 fn detail<'a>(state: &ServicesState, snapshot: &ServicesSnapshot, palette: &Palette) -> Option<Element<'a, Message>> {
     let selected = state.selected.as_deref()?;
     let unit = snapshot.units.iter().find(|unit| unit.name == selected)?;
-    let mut buttons = row![status_button(state, snapshot, palette), logs_button(state, palette)].spacing(SM);
+    let mut buttons =
+        row![status_button(state, snapshot, palette), logs_button(state, snapshot.init, palette)].spacing(SM);
     for verb in ALL_VERBS {
         buttons = buttons.push(verb_button(state, snapshot, verb, palette));
     }
