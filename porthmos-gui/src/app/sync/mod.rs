@@ -77,6 +77,8 @@ impl App {
             subfolders: true,
             mirror: false,
             error: None,
+            local_dir: self.local.panel.path().to_string(),
+            remote_dir: session.pane.panel.path().to_string(),
         });
     }
 

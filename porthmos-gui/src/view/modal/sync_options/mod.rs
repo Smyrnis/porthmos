@@ -44,7 +44,7 @@ fn direction_titles(offer_both: bool) -> Vec<(String, SyncDirection)> {
 
 pub fn body<'a>(
     direction: SyncDirection, by: SyncBy, subfolders: bool, mirror: bool, offer_both: bool, error: &Option<String>,
-    palette: &Palette,
+    folders_compared: (&str, &str), palette: &Palette,
 ) -> Element<'a, Message> {
     let directions: Vec<_> = direction_titles(offer_both)
         .into_iter()
@@ -63,6 +63,8 @@ pub fn body<'a>(
         choice(&tr("Delete files missing from the source"), mirror, SyncChoice::Mirror(true), palette),
     ];
     let mut content = column![
+        line(&tr("This computer"), label(folders_compared.0.to_string(), palette.fg).into(), palette),
+        line(&tr("Remote folder"), label(folders_compared.1.to_string(), palette.fg).into(), palette),
         line(&tr("Direction"), stacked(directions), palette),
         line(&tr("Compare by"), beside(comparisons), palette),
         line(&tr("Subfolders"), beside(folders), palette),

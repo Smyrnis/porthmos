@@ -361,9 +361,29 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             body_text(quit_text(*transfers, *edits), palette),
             cautious_buttons(&tr("Quit"), &tr("Cancel"), palette),
         ),
-        Modal::SyncOptions { name, offer_both, direction, by, subfolders, mirror, error, .. } => (
+        Modal::SyncOptions {
+            name,
+            offer_both,
+            direction,
+            by,
+            subfolders,
+            mirror,
+            error,
+            local_dir,
+            remote_dir,
+            ..
+        } => (
             porthmos_core::i18n::text_with("sync.form_title", &[("name", &fit(&printable(name), NAME_CELLS))]),
-            sync_options::body(*direction, *by, *subfolders, *mirror, *offer_both, error, palette),
+            sync_options::body(
+                *direction,
+                *by,
+                *subfolders,
+                *mirror,
+                *offer_both,
+                error,
+                (local_dir, remote_dir),
+                palette,
+            ),
             buttons(&tr("Start"), &tr("Cancel"), palette),
         ),
         Modal::ConfirmSyncDelete { message, .. } => {

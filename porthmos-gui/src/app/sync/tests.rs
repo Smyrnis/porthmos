@@ -194,6 +194,8 @@ fn size_with_both_shows_the_core_message_and_keeps_the_dialog() {
         subfolders: true,
         mirror: false,
         error: None,
+        local_dir: String::new(),
+        remote_dir: String::new(),
     });
 
     harness.press(Message::ModalAccepted);
@@ -219,6 +221,8 @@ fn changing_a_choice_clears_the_error() {
         subfolders: true,
         mirror: false,
         error: Some("old".to_string()),
+        local_dir: String::new(),
+        remote_dir: String::new(),
     });
 
     harness.press(Message::SyncOptionChosen(SyncChoice::By(SyncBy::Time)));

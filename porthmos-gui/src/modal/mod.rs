@@ -120,6 +120,8 @@ pub enum Modal {
         subfolders: bool,
         mirror: bool,
         error: Option<String>,
+        local_dir: String,
+        remote_dir: String,
     },
     ConfirmSyncDelete {
         sync_id: u64,
