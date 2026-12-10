@@ -1,8 +1,9 @@
 # Features
 
-- **Dual-panel browser** — the local filesystem on one side, the active
-  connection on the other. Several connections can stay open at once and you
-  switch between them with `Ctrl+N`. Entries show size, modification time, owner and link targets, and
+- **File panels** — the local filesystem and the active connection. One panel
+  is shown at a time; `Ctrl+\` shows both side by side, and the window
+  remembers the choice. Several connections can stay open at once and you
+  switch between them with `Ctrl+N` or from the strip on the left. Entries show size, modification time, owner and link targets, and
   the remote panel shows free space.
 - **Protocols** — SFTP and SCP (over SSH), FTP and FTPS, WebDAV, and S3 and
   S3-compatible stores (AWS, R2, MinIO, B2). SCP is for SSH servers without
@@ -15,7 +16,9 @@
   breadcrumbs to jump to it.
 - **Saved connections** — host, port, username, identity file, start folder
   and optional password, alongside the hosts read from `~/.ssh/config`.
-  Connections can be grouped and tagged, and the list can be filtered. Saved
+  Connections can be grouped and tagged, and the list can be filtered. "Test
+  connection" tries a connection without opening it, and asks you the same
+  question as connecting does when the server's host key is not known yet. Saved
   passwords and secrets go to the system keyring when there is one; without a
   keyring they are kept only until Porthmos quits.
 - **Import connections** — bring saved sites in from FileZilla
@@ -25,11 +28,9 @@
   imported, so you type each one on first connect. A PuTTY or WinSCP session
   that connects through a SOCKS4, SOCKS5 or HTTP proxy comes in with that
   proxy and its user name (not its password, which you type in as well); other
-  proxy types are left out and the row says so. In the terminal app press `i`
-  on the Connections screen, or choose "Import connections" in the command
-  palette (`Ctrl+P`), and press `Ctrl+T` to complete the path; in the window app
-  press the Import… button above the connection list, where Browse… opens a file
-  chooser.
+  proxy types are left out and the row says so. Press the Import… button above
+  the connection list, or choose "Import connections" in the command palette
+  (`Ctrl+P`); Browse… opens a file chooser.
 - **Jump hosts** — an SFTP or SCP connection can reach a server that is only
   reachable through one or more bastion hosts. Fill in the connection's "Jump
   host" (`[user@]host[:port]`, comma-separated for several hops, or `none` to
@@ -54,7 +55,7 @@
   proxy, when the proxy has a login or is combined with a jump host, or when
   `nc` is the wrong version. See [Proxies](configuration.md#proxies).
 - **Reconnect** — off by default. With `[connection] reconnect = true` (also in
-  the window app's Settings) a dropped connection is retried after 2, 5, 10, 20
+  Settings) a dropped connection is retried after 2, 5, 10, 20
   and 40 seconds and the remote panel returns to the folder it was in. It stops
   at once if a password is refused.
 - **Background transfers** — copy and move, files or whole folders, queued
@@ -97,16 +98,15 @@
   modification time (2 seconds apart is equal), then size, and does not look
   inside subfolders. Press `=` again to turn it off.
 - **Sorting** — by name, size, modification time or type (the file extension),
-  ascending or descending. `Ctrl+S` cycles through them; in the window app the
-  column headers are clickable too.
+  ascending or descending. `Ctrl+S` cycles through them, and the column headers
+  are clickable.
 - **Search** — recursive filename search on either side, and a live filter
   (`/`) for the folder you are in. With `[search] preview` turned on (a
-  checkbox in the window app's Settings), a pane below the results shows the
+  checkbox in Settings), a pane below the results shows the
   start of the file under the cursor. A search reads up to `[search] max_depth`
   folder levels and keeps `[search] max_results` matches, then says the list
   was cut short. When it could not read some folders it says how many, because
-  the results may be missing files. In the window app, Search shows in the main
-  window: the arrows step through the results and `Enter` shows the one you
+  the results may be missing files. Search shows in the main window: the arrows step through the results and `Enter` shows the one you
   chose in the files. `Ctrl+F` from the same folder brings the list back;
   `Esc` or Close in Search discards it.
 - **History** — a log of past transfers.
@@ -115,28 +115,218 @@
   disconnect by name. Start the query with `>` to see only actions, `@` for
   only hosts, or `#` to search the files in the open folders.
 - **Reopen last connections** — off by default. Turn it on with `[startup]
-  reopen` in `config.toml` (the window app also has it in Settings). With
+  reopen` in `config.toml` or in Settings. With
   `"ask"`, the empty remote panel and the command palette offer "Reopen last
   connections"; with `"auto"`, the connections open when the app starts, and
   the tab that was active comes back active. See
   [Configuration](configuration.md#reopening-connections).
-- **The window app** — one window. A rail on the left switches between Files,
-  Connections, Terminal, Health, Logs, Tunnels, Keys, Snippets and Settings; the
-  side panel, the bottom panel and the agent can each be hidden. The window
-  comes back at the size and position it had when you last quit, maximized if
-  it was (on Wayland, only the size). A new connection makes its remote panel
-  the active one. Settings also lets you rebind the shortcuts.
-- **Language** — every menu, dialog and message of both apps is available in
-  English and Greek (Ελληνικά). The language comes from `[general] language`
-  in `config.toml`, or from `PORTHMOS_LANG`, `LC_ALL` or `LANG` when that is
-  `"auto"`, and anything unknown falls back to English. The window app also
-  has a Language choice in Settings that applies at once. See
+- **One window** — a strip of icons on the left switches between Files,
+  Connections, Server, Activity and Settings, and a menu beside it lists the
+  pages of the one you chose: Saved connections, Tunnels and Keys; Overview,
+  Services, Ports, Containers, Logs and Snippets; Transfers and Audit. Under
+  the icons are "This computer" and one button for each open connection. The
+  terminal opens in a bottom panel (`Ctrl+J`) and the agent in a panel on the
+  right (`Ctrl+Shift+A`). Drag the edge of either to resize it; the sizes are
+  remembered. The bottom panel and the agent can each be hidden. The window comes
+  back at the size and position it had when you last quit, maximized if it was
+  (on Wayland, only the size). A new connection makes its remote panel the
+  active one. Settings also lets you rebind the shortcuts.
+- **Settings** — pages for General (language, startup, updates, refresh, logs),
+  Appearance, Files and editing, Terminal, Connections, Shortcuts and Agent. A
+  change is saved as soon as you make it: a typed value when you press `Enter`,
+  do something else in Settings or leave the page; `Esc` leaves without saving
+  it. The address and context size of your own model server are saved with their
+  Apply button. `Ctrl+P` can jump straight to a page.
+- **Appearance** — a colour theme (system, dark, light or high contrast), an
+  accent colour, the interface text size (any whole number from 9 to 32), the
+  height of the rows in lists (compact, regular or roomy), how modified times
+  are shown (ISO, local or relative), and the fonts of the terminal and of
+  code. The folder the local panel starts in (the last one, your home folder or
+  a folder you name) is set under General, Startup. Shortcuts that differ from
+  their default are marked on the Shortcuts page.
+- **Language** — every menu, dialog and message is available in English and
+  Greek (Ελληνικά). The language comes from `[general] language` in
+  `config.toml`, or from `PORTHMOS_LANG`, `LC_ALL` or `LANG` when that is
+  `"auto"`, and anything unknown falls back to English. Settings also has a
+  Language choice that applies at once. See
   [Configuration](configuration.md#language).
-- **Terminal hand-off** — `F4` follows the panel you are in. On the local panel
-  it opens your shell (`$SHELL`, or PowerShell on Windows) in that folder. On
-  the remote panel of an SFTP or SCP connection it opens a full `ssh` session
-  in the folder you are looking at. A saved password is passed to `ssh`
-  automatically when `ssh` is OpenSSH 8.4 or newer (or when `sshpass` is
-  installed); otherwise `ssh` asks for it. It opens a separate terminal, which
-  you can choose with `[terminal] command` in `config.toml`, from the
-  keyboard or from the terminal button in a panel's path bar.
+
+## Terminal
+
+- **Terminals in the window** — `F4` opens a terminal in the bottom panel: your
+  shell in the local folder, or an SSH session in the remote folder of an SFTP
+  or SCP connection. Terminals have tabs, can be split right or down, and can be
+  searched. `Ctrl+Shift+Space` moves the keyboard between the terminal and the
+  rest of the window; see [Keybindings](keybindings.md#terminal).
+- **An outside terminal** — "Open external terminal here" (or every `F4` with
+  `[terminal] embedded = false`) uses your own terminal program, chosen with
+  `[terminal] command`. A saved password is passed to `ssh` automatically when
+  `ssh` is OpenSSH 8.4 or newer (or when `sshpass` is installed); otherwise
+  `ssh` asks for it.
+- **Safer pasting** — a paste with several lines is shown to you first when the
+  shell would run it straight away.
+- **Input methods** — the terminal accepts text from input methods (IME), used
+  to type languages such as Chinese, Japanese or Korean, and accented letters.
+
+## Telling servers apart
+
+Give a connection an **environment** (Development, Staging or Production) and a
+**colour** in its form, or as labels for a `~/.ssh/config` host. A terminal on
+such a server carries the colour on its tab. It also shows a banner with the
+server's name when the server is Production, or when one split holds terminals
+of different servers. On a Production server, pasting several lines that can
+remove files, damage a disk, turn the server off or lock you out asks first,
+even in a shell that would not run them at once. This check covers pasting
+only, not what you type.
+
+## Working with servers
+
+These work over SFTP and SCP connections, which can run commands. Monitoring
+expects a Linux server. FreeBSD, macOS, OpenBSD, NetBSD and Windows servers are
+not supported yet.
+
+- **Health** — CPU, load, memory, swap, disks and network, with a process list
+  you can filter. Terminate, force kill or change the priority of a process.
+  Small graphs show recent CPU, memory and network use. They appear from the
+  second reading and hold up to 60, taken since you opened the overview: each
+  Refresh adds one, and automatic refresh (in Settings) fills them by itself.
+- **Services** — list, start, stop, restart, enable and disable services, read
+  their status and open their logs. Porthmos works with systemd, OpenRC, runit,
+  SysV init and OpenWrt's procd. Without systemd there is no journal to follow,
+  with OpenRC enable and disable apply to the `default` runlevel, and with runit
+  a service's state can be unknown unless you are root. Porthmos uses `sudo`
+  without a password when it is not root; `doas` is not supported.
+- **Ports** — listening sockets, open connections and network interfaces. The
+  Checks tab tests a port, pings a host or looks up a name from the server, not
+  from your computer.
+- **Containers** — Docker containers with live CPU and memory use. Start, stop,
+  restart or remove them, read their output, open a shell inside, or browse and
+  change their files in a normal file panel. Images, volumes, networks and
+  Compose projects are listed under Containers in the side panel: pull an image,
+  remove unused images, volumes or networks, bring a project up (also from a
+  Compose file on the server) or take it down.
+- **Logs** — follow a file or the systemd journal, pause it, and filter by text
+  or regular expression.
+- **Tunnels** — local, remote and dynamic (SOCKS) port forwarding over a saved
+  connection. A tunnel listens on the loopback address only, unless you opt in
+  to other addresses. Each row says which connection carries it, and through
+  which jump hosts.
+- **Snippets** — save commands you run often, in folders and with tags. Write
+  `{{name}}` for a value that is asked for each time. Run one on several
+  connections at once (eight at a time, each given 60 seconds) and see every
+  result, or send a one-line command to a terminal. "Compare output" groups the
+  servers that returned the same thing and marks how the others differ from the
+  largest group. Snippets can be imported and exported. They are stored as
+  plain text, so do not put passwords in them.
+- **SSH keys** — generate Ed25519 or RSA keys, import OpenSSH and PuTTY `.ppk`
+  keys, install a public key on a server, choose the key a connection uses, and
+  view or remove the keys a server accepts.
+
+## Agent
+
+The agent panel (`Ctrl+Shift+A`) lets an AI model look into the server you are
+connected to. You choose the model service and bring your own key or account:
+Claude, OpenAI, a ChatGPT account, or a server of your own (Ollama, LM Studio,
+llama.cpp or any OpenAI-compatible address). Your messages and the results of
+its tools are redacted, then sent to that service. Redaction is pattern based,
+so it can miss a secret.
+
+Its tools are of three kinds:
+
+- **Reading** — server details, metrics, processes, services, ports, network
+  interfaces and connections, logs (also following one for up to 15 seconds),
+  folders, files (also comparing two), containers and the tunnel list.
+- **Commands** — running a shell command; starting, stopping and restarting a
+  service; restarting a container or running a command inside it; writing a
+  file; and testing a port, pinging a host or looking up a name from the server.
+- **Through Porthmos** — copying a file between this computer and the server,
+  and creating a tunnel.
+
+Which of these ask you first depends on the mode, which you choose beside the
+message box (hover a mode to read what it does):
+
+| Mode | Reading tools | Commands |
+| --- | --- | --- |
+| Read-only | run | refused |
+| Always ask | ask | ask |
+| Auto (the default) | run | ask, except read-only commands |
+| Allow | run | run |
+
+- **Read-only commands in Auto:** commands that only report the state of the
+  machine (`ls`, `df`, `du`, `free`, `uptime`, `ps`, `ss`, `ip addr`,
+  `systemctl status`, `docker ps` and the like, alone or piped into `head`,
+  `tail`, `wc`, `sort`, `uniq` or `grep`) run without a card. A command that
+  reads the contents of a file or a log, writes, uses variables or changes
+  anything still asks.
+
+- **Always asked, in every mode:** commands that can remove many files, destroy
+  a disk, turn the server off, lock you out or change many things at once, and
+  commands Porthmos cannot read in full.
+- **Also always asked:** writing a file, copying a file and creating a tunnel.
+  A copied file goes through your transfer queue and never replaces one that is
+  there; downloads go to your Downloads folder. A file whose name suggests it
+  holds secrets is not uploaded. A tunnel it creates is saved with your others,
+  where you can stop or delete it, and listens on this computer only.
+- **Production servers:** you approve every tool the agent uses, and also every
+  result before it is sent to the model. A Production card has a coloured
+  heading.
+- **The approval card** shows the exact command that will run and whether it
+  uses `sudo` or which user runs it. A long script the agent generated is
+  described in words, and a file write shows a diff against the current file.
+  When the agent says how it will check the result or undo it, that is shown
+  too, as the agent's own claim. A card with no answer for 20 minutes is
+  refused.
+- **Declining** a command can come with a reason, which is sent to the model so
+  it follows what you said instead of retrying. Without one the model is told
+  to say what it would do instead.
+- **Remembering:** on a card you can allow that command, or all reads, for the
+  rest of this chat. This is not saved and ends with the chat. A command that
+  must always ask, and anything on a Production server, ignores it.
+- **`sudo` always asks.** On a card for a command that uses `sudo` you
+  can type the `sudo` password for that one command. It goes only to Porthmos
+  and the server, is never shown to the model, is removed from the output and
+  is not stored.
+- **Your command lists** — in Settings, list commands that are always refused,
+  and commands that run without asking in Auto mode. `*` matches any text. The
+  second list never applies to a Production server or to a command from the
+  "always asked" group.
+- **Policies** — in Settings under Agent, give a policy a name, the highest mode
+  it allows and its own two command lists, then choose it for a connection. Your
+  general lists still apply. A connection whose policy was removed or cannot be
+  read is held to Always ask. Removing a policy asks first.
+- **Cloud or local** — mark a connection "Never send to a cloud model" to limit
+  it to a model on your own computer.
+- **Model per chat** — the model picker beside the message box applies to that
+  chat only. The model chosen in Settings is the default for new chats. Models
+  that cannot use tools are not offered.
+- **The panel** names the server the chat is about, and the model is told which
+  server and what day it is. Answers are shown with headings, lists, code and
+  bold. A meter shows how much of the model's context the chat has used; when a
+  chat outgrows it, the oldest tool results are shortened to make room. A run
+  that was cut off has a Continue button, and `Esc` stops a run. A message typed
+  while the agent works is queued and sent when it finishes.
+- **Ask the agent** — in the command palette: ask about the selection in the
+  terminal, about a log, a service, a process, or the file or folder under the
+  cursor. The question is put in the message box for you to read and send.
+  "Copy the agent conversation" copies the whole chat as text.
+- **Conversations** are saved on your computer, 50 per connection. The list can
+  be searched by title, and a chat can be renamed, continued or deleted.
+  Continuing one sends it to the model again.
+
+The agent's file tools refuse files that commonly hold secrets (`.env`, private
+keys, credential files and most of `~/.ssh`). A shell command is not limited by
+this, so read a command before you approve it. Add your own patterns in
+Settings under Agent > Privacy, for all connections or for one; see
+[Configuration](configuration.md#files-the-agent-never-sends).
+
+## Audit log
+
+The Audit view lists, in columns, what the agent did and what you changed on
+servers. It can be filtered by connection, by who did it and by result, copied
+as text, and by default shows each call once, on the row that says how it
+ended; "Show every step" lists the asked and approved rows too. It records
+snippet runs, process, service, container and Docker actions, SSH key changes,
+and files you upload, edit, rename, delete or change permissions on. What you
+type in a terminal is not recorded. Each record is chained to the one before it,
+so a change to the log is noticed. The log starts a new file at 10 MB and keeps
+the five before it. It stays on your computer.

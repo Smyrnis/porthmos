@@ -23,9 +23,31 @@ The repository is a Cargo workspace:
   `porthmos-core/locales`). A frontend drives it by sending commands and
   receiving events. Each protocol
   is a cargo feature, all on by default, as is `keyring`.
+- `porthmos-agent` — the agent loop: turns, limits and the system prompt.
+- `porthmos-provider` — the model services the agent can talk to.
+- `porthmos-broker` — the tools the agent may use, the permission modes and the
+  command checks. Everything the agent does on a server goes through it.
+- `porthmos-redact` — removes secrets from text and keeps secret files out.
+- `porthmos-audit` — the hash-chained audit log.
+- `porthmos-monitor` — builds the monitoring, service, port, log and Docker
+  commands and reads their output. It runs nothing itself.
+- `porthmos-term` — the terminal emulator behind the terminals in the window.
+- `porthmos-tunnel` — port forwarding.
+- `porthmos-keys` — SSH key generation, import and `authorized_keys`.
+- `porthmos-highlight` — syntax colouring for file previews.
+- `porthmos-ui` — the design tokens of the window: colours, type scale, spacing
+  and corner radii, and the bundled IBM Plex fonts.
 - `porthmos-gui` — the window interface, built as the `porthmos-gui`
   binary. It drives the `porthmos-core` engine.
 - `porthmos-update` — the release manifest, signatures and digests shared by
   the release tool and the updater.
 - `porthmos-release` — the tool that packages, signs and verifies release
   assets.
+
+Besides the crates:
+
+- `installer/` — the Windows installer script and its build and check scripts.
+- `scripts/install`, `scripts/release`, `scripts/icons` — the Linux and macOS
+  install and uninstall scripts, the release helpers, and the icon builder.
+- `assets/` — the icon and the screenshots used in the documentation.
+- `config/` — `config.example.toml`, every setting with its default.

@@ -8,30 +8,39 @@
 [![Release](https://img.shields.io/github/v/release/Smyrnis/porthmos?label=release)](https://github.com/Smyrnis/porthmos/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A dual-panel file manager: local files
-in one panel, a remote connection in the other, with saved connection
-profiles, background transfers, search, folder sync and in-place editing. It
-talks SFTP, SCP, FTP and FTPS, WebDAV and S3-compatible storage.
+A desktop app for working with your servers: a file manager with local files
+on one side and a remote connection on the other, a terminal in the same
+window, tools to look after a Linux server, and an AI agent that investigates
+a server for you and asks before it changes anything. It talks SFTP, SCP, FTP
+and FTPS, WebDAV and S3-compatible storage, and needs nothing installed on
+the server.
 
 > [!WARNING]
 > Porthmos is under development.
 
 ## Highlights
 
-- Dual-panel browser with several connections open at once
-- SFTP, SCP, FTP/FTPS, WebDAV and S3-compatible storage
+- File panels with several connections open at once: SFTP, SCP, FTP/FTPS,
+  WebDAV and S3-compatible storage
 - Background transfers that queue, run in parallel and resume
 - Folder sync (with mirroring), folder compare, remote editing in your own
   editor, search and a command palette
-- Jump hosts, imports from FileZilla, WinSCP and PuTTY, and SHA-256 checksums
-- Go to a typed path, and optionally reopen the connections you had open last time
+- A terminal in the window, with tabs and splits, and a colour and banner for
+  Production servers
+- Server tools for Linux, with nothing to install: health and processes,
+  services, ports, logs, Docker containers and Compose, tunnels, SSH keys and
+  snippets you can run on several servers
+- An agent that uses your own Claude, OpenAI, ChatGPT or local model: it shows
+  each command before it runs, redacts secrets, and every change is written to a
+  tamper-evident audit log on your computer
+- Jump hosts, proxies, imports from FileZilla, WinSCP and PuTTY, English and Greek
 
 <p align="center"><img src="assets/screenshots/transfers.png" alt="Porthmos with local and SFTP file panels and the transfer queue" width="900"></p>
 
 <table>
   <tr>
     <td width="50%"><a href="assets/screenshots/terminal.png"><img src="assets/screenshots/terminal.png" alt="Terminal on the server below the file panels"></a><br><p align="center">Terminal</p></td>
-    <td width="50%"><a href="assets/screenshots/server-health.png"><img src="assets/screenshots/server-health.png" alt="Server health overview with a process list"></a><br><p align="center">Server health</p></td>
+    <td width="50%"><a href="assets/screenshots/server-overview.png"><img src="assets/screenshots/server-overview.png" alt="Server health overview with a process list"></a><br><p align="center">Server health</p></td>
   </tr>
   <tr>
     <td width="50%"><a href="assets/screenshots/agent-approval.png"><img src="assets/screenshots/agent-approval.png" alt="The agent asking before it runs a command"></a><br><p align="center">Agent: you approve each command</p></td>
