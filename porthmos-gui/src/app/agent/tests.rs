@@ -1303,3 +1303,15 @@ fn nothing_is_offered_about_a_process_or_a_file_when_none_is_selected() {
     let harness = ready(&["web"]);
     assert_eq!(harness.app.agent_process_question(), None);
 }
+
+#[test]
+fn the_mode_menu_remembers_whether_it_is_open() {
+    let mut harness = ready(&["web"]);
+    assert!(!harness.app.agent_mode_menu_open());
+
+    harness.press(Message::AgentModeMenu(true));
+    assert!(harness.app.agent_mode_menu_open());
+
+    harness.press(Message::AgentModeMenu(false));
+    assert!(!harness.app.agent_mode_menu_open());
+}

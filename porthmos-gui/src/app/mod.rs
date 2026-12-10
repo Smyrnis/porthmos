@@ -293,6 +293,7 @@ pub enum Message {
     AgentSelectorOpened,
     AgentModelPicked(porthmos_core::ProviderId, String),
     AgentModePicked(porthmos_core::AgentMode),
+    AgentModeMenu(bool),
     SettingsAgentModelTyped(String),
     SettingsAgentModelApplied,
     SettingsRuleTyped(RuleList, String),
@@ -2074,6 +2075,7 @@ impl App {
             Message::AgentSelectorOpened => self.agent_selector_opened(),
             Message::AgentModelPicked(provider, model) => self.agent_model_picked(provider, model),
             Message::AgentModePicked(mode) => self.agent_mode_picked(mode),
+            Message::AgentModeMenu(open) => self.agent_mode_menu_toggled(open),
             message @ (Message::AgentComposer(_)
             | Message::AgentComposerKey(_)
             | Message::AgentComposerEscaped

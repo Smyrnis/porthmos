@@ -6,7 +6,7 @@ use porthmos_ui::elevation::{Level, floating};
 use std::time::Duration;
 
 use iced::widget::button::{self, Status};
-use iced::widget::{button as button_widget, container, svg, text, tooltip};
+use iced::widget::{button as button_widget, container, space, svg, text, tooltip};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
 use crate::app::Message;
@@ -141,10 +141,21 @@ pub fn tool_button<'a>(
 pub fn hinted<'a>(
     body: Element<'a, Message>, hint: String, position: tooltip::Position, palette: &Palette,
 ) -> Element<'a, Message> {
+    hinted_unless(body, hint, position, false, palette)
+}
+
+pub fn hinted_unless<'a>(
+    body: Element<'a, Message>, hint: String, position: tooltip::Position, hidden: bool, palette: &Palette,
+) -> Element<'a, Message> {
     let frame = floating(Level::Elevated, radius::FLOATING, palette);
-    let tip = container(text(hint).size(porthmos_ui::text::SMALL).color(palette.fg_bright))
-        .padding([XS, SM])
-        .style(move |_| frame);
+    let tip: Element<'a, Message> = if hidden {
+        container(space()).into()
+    } else {
+        container(text(hint).size(porthmos_ui::text::SMALL).color(palette.fg_bright))
+            .padding([XS, SM])
+            .style(move |_| frame)
+            .into()
+    };
     tooltip(body, tip, position).delay(TOOLTIP_DELAY).into()
 }
 
