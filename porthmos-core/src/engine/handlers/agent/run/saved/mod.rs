@@ -20,7 +20,9 @@ impl Engine {
         }
         let now = self.now();
         let id = bound.saved.get_or_insert_with(|| format!("{}-{}", now.timestamp_millis(), bound.generation));
-        let saved = Saved::new(&bound.connection, now, destination, bound.history.clone());
+        let mut saved = Saved::new(&bound.connection, now, destination, bound.history.clone());
+        saved.remembered = bound.remembered.iter().cloned().collect();
+        saved.remembered.sort();
         if let Err(error) = conversations::save(&self.host.paths.conversations_dir(), id, &saved) {
             let reason = format!("{error:#}");
             self.report(Severity::Warning, i18n::text_with("agent.not_saved", &[("reason", &reason)]));
@@ -61,7 +63,7 @@ impl Engine {
                 history: saved.messages,
                 phase: Phase::Idle,
                 cards: Default::default(),
-                remembered: HashSet::new(),
+                remembered: saved.remembered.into_iter().collect(),
                 commands: HashSet::new(),
                 connection: connection.clone(),
                 saved: Some(id),

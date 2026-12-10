@@ -36,11 +36,13 @@ pub struct Saved {
     // A name the owner gave; otherwise the title comes from the first message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remembered: Vec<String>,
 }
 
 impl Saved {
     pub fn new(connection: &str, updated: DateTime<Utc>, destination: Destination, messages: Vec<Message>) -> Self {
-        Self { version: VERSION, connection: connection.to_string(), updated, destination, messages, title: None }
+        Self { version: VERSION, connection: connection.to_string(), updated, destination, messages, title: None, remembered: Vec::new() }
     }
 }
 
