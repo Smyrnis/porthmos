@@ -37,7 +37,7 @@ fn the_list_area_of_each_tool_never_shrinks_below_one_row() {
 
 #[test]
 fn the_empty_hint_points_at_the_add_action() {
-    assert_eq!(bookmarks_hint(0), Some("No bookmarks yet. Use Bookmark this folder.".to_string()));
+    assert_eq!(bookmarks_hint(0), Some("No bookmarks yet. Press the bookmark button in the toolbar to save the folder you are in.".to_string()));
     assert_eq!(bookmarks_hint(2), None);
 }
 

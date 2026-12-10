@@ -1583,7 +1583,7 @@ gui:
     no_match: "No transfers match."
   bookmarks:
     connect_first: "Connect to %{host} first"
-    empty: "No bookmarks yet. Use Bookmark this folder."
+    empty: "No bookmarks yet. Press the bookmark button in the toolbar to save the folder you are in."
   file:
     unreadable_target: "→ unreadable target"
   preview:
