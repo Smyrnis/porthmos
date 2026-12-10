@@ -485,3 +485,14 @@ fn without_a_failure_the_blocking_reason_is_the_unit_specific_one() {
     );
     assert_eq!(status_blocked(&state, &snapshot), None);
 }
+
+#[test]
+fn a_service_without_a_suffix_is_usable_on_a_non_systemd_host() {
+    let mut snapshot = snapshot();
+    snapshot.init = porthmos_core::InitSystem::SysV;
+    snapshot.units = vec![unit("ssh", ActiveState::Active, "running", Some(BootState::Enabled))];
+    let name = Some("ssh");
+
+    assert!(status_allowed(&snapshot, name));
+    assert_eq!(action_state(&snapshot, name, ServiceVerb::Restart), ActionState::Allowed);
+}

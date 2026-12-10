@@ -125,20 +125,20 @@ fn selected_unit<'a>(snapshot: &'a ServicesSnapshot, selected: Option<&str>) -> 
     snapshot.units.iter().find(|unit| unit.name == name)
 }
 
-fn name_is_safe(unit: &Unit) -> bool {
-    UnitName::new(&unit.name).is_some()
+fn name_is_safe(snapshot: &ServicesSnapshot, unit: &Unit) -> bool {
+    UnitName::for_init(snapshot.init, &unit.name).is_some()
 }
 
 pub fn action_state(snapshot: &ServicesSnapshot, selected: Option<&str>, verb: ServiceVerb) -> ActionState {
     match selected_unit(snapshot, selected) {
         None => ActionState::NoSelection,
-        Some(unit) if name_is_safe(unit) && verb_allowed(unit, verb) => ActionState::Allowed,
+        Some(unit) if name_is_safe(snapshot, unit) && verb_allowed(unit, verb) => ActionState::Allowed,
         Some(_) => ActionState::NotAvailable,
     }
 }
 
 pub fn status_allowed(snapshot: &ServicesSnapshot, selected: Option<&str>) -> bool {
-    selected_unit(snapshot, selected).is_some_and(name_is_safe)
+    selected_unit(snapshot, selected).is_some_and(|unit| name_is_safe(snapshot, unit))
 }
 
 pub fn status_reason(snapshot: &ServicesSnapshot, selected: Option<&str>) -> Option<String> {
@@ -154,7 +154,7 @@ pub fn unavailable_reason(snapshot: &ServicesSnapshot, selected: Option<&str>, v
     let key = match (selected_unit(snapshot, selected), action_state(snapshot, selected, verb)) {
         (_, ActionState::Allowed) => return None,
         (None, _) => "select_first",
-        (Some(unit), _) if !name_is_safe(unit) => "unsafe_name",
+        (Some(unit), _) if !name_is_safe(snapshot, unit) => "unsafe_name",
         (Some(unit), _) if unit.boot == Some(BootState::Masked) || unit.load == "masked" => "masked",
         (Some(unit), _) if unit.load != "loaded" => "not_loaded",
         _ => "no_boot_change",
