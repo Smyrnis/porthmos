@@ -2120,6 +2120,7 @@ label:
   Continue: "Συνέχεια"
   Please_continue_: "Συνέχισε, παρακαλώ."
   Allow_reads_in_this_chat: "Να επιτρέπονται οι αναγνώσεις σε αυτή τη συνομιλία"
+  Always_allow_this_command: "Να επιτρέπεται πάντα αυτή η εντολή"
   Allow_this_command_in_this_chat: "Να επιτρέπεται αυτή η εντολή σε αυτή τη συνομιλία"
   Decline: "Απόρριψη"
   Withhold: "Παρακράτηση"

@@ -598,7 +598,27 @@ impl App {
         let Some(name) = self.agent_name().map(str::to_string) else {
             return;
         };
+        let always = (answer == CardAnswer::Remember)
+            .then(|| self.agent.conversations.card_mut(&name))
+            .flatten()
+            .and_then(|card| match &card.approval.ask {
+                porthmos_core::ApprovalAsk::Run { command, rememberable: true, .. }
+                    if porthmos_core::changes_server(&card.approval.tool) =>
+                {
+                    porthmos_core::CommandRules::allowing(command.as_str())
+                }
+                _ => None,
+            });
         if let Some((agent, card)) = self.agent.conversations.answer(&name, answer, Instant::now()) {
+            if let Some(patterns) = always {
+                let mut rules = self.gui_settings().command_rules.clone();
+                for pattern in patterns {
+                    if !rules.allow.contains(&pattern) {
+                        rules.allow.push(pattern);
+                    }
+                }
+                self.use_command_rules(rules);
+            }
             let said = std::mem::take(&mut self.agent.decline_reason);
             let reason = (answer == CardAnswer::Decline && !said.trim().is_empty()).then_some(said);
             let password = std::mem::take(&mut self.agent.sudo_password);

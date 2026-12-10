@@ -23,6 +23,22 @@ pub enum Ruling {
 }
 
 impl CommandRules {
+    pub fn allowing(command: &str) -> Option<Vec<String>> {
+        let segments = lex::segments(command)?;
+        let mut patterns: Vec<String> = Vec::new();
+        for segment in &segments {
+            let pattern = joined(segment.words.iter().map(|word| word.text.as_str()));
+            if pattern.is_empty() || pattern.contains('*') {
+                return None;
+            }
+            if !patterns.contains(&pattern) {
+                patterns.push(pattern);
+            }
+        }
+        let trial = Self { allow: patterns.clone(), deny: Vec::new() };
+        (trial.judge(command) == Ruling::Allowed).then_some(patterns)
+    }
+
     pub fn judge(&self, command: &str) -> Ruling {
         if command.len() > MAX_COMMAND_BYTES {
             return Ruling::Unlisted;

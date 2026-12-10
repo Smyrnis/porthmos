@@ -195,12 +195,15 @@ pub fn verbs(ask: &ApprovalAsk) -> (String, String) {
 }
 
 pub fn remember_verb(ask: &ApprovalAsk, tool: &str) -> Option<String> {
-    matches!(ask, ApprovalAsk::Run { rememberable: true, .. }).then(|| {
-        if porthmos_core::changes_server(tool) {
-            tr("Allow this command in this chat")
-        } else {
-            tr("Allow reads in this chat")
-        }
+    let ApprovalAsk::Run { command, rememberable: true, .. } = ask else {
+        return None;
+    };
+    Some(if !porthmos_core::changes_server(tool) {
+        tr("Allow reads in this chat")
+    } else if porthmos_core::CommandRules::allowing(command.as_str()).is_some() {
+        tr("Always allow this command")
+    } else {
+        tr("Allow this command in this chat")
     })
 }
 
