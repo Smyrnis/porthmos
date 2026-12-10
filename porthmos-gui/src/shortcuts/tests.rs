@@ -195,7 +195,7 @@ fn control_t_toggles_the_queue() {
 #[test]
 fn label_for_shows_the_first_binding() {
     let shortcuts = Shortcuts::default();
-    let command = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+    let command = if cfg!(target_os = "macos") { "\u{2318}" } else { "Ctrl" };
 
     assert_eq!(shortcuts.label_for(Action::Copy), Some("F5".to_string()));
     assert_eq!(shortcuts.label_for(Action::ToggleQueue), Some(super::platform_label("Ctrl+T")));
@@ -679,7 +679,7 @@ fn assigned_chords_survive_a_config_round_trip() {
 #[test]
 fn labels_spell_the_page_keys_in_camel_case() {
     assert_eq!(chord(named(Named::PageUp), Modifiers::empty()).label(), "PageUp");
-    assert_eq!(chord(named(Named::PageDown), Modifiers::ALT).label(), "Alt+PageDown");
+    assert_eq!(chord(named(Named::PageDown), Modifiers::ALT).label(), super::platform_label("Alt+PageDown"));
     assert_eq!(chord(named(Named::Escape), Modifiers::empty()).label(), "Escape");
     assert_eq!(chord(named(Named::F5), Modifiers::empty()).label(), "F5");
 }
