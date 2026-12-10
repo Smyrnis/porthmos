@@ -151,6 +151,22 @@ impl Cards {
         Some(remember)
     }
 
+    pub(crate) fn answer_remembered(&mut self, remembered: &std::collections::HashSet<String>) {
+        let waiting = std::mem::take(&mut self.waiting);
+        for card in waiting {
+            let key = match &card.question.body {
+                Body::Run { rememberable: true, .. } if reads(&card.question.tool) => Some(READS_KEY),
+                Body::Run { command, rememberable: true, .. } => Some(command.as_str()),
+                _ => None,
+            };
+            if key.is_some_and(|key| remembered.contains(key)) {
+                let _ = card.reply.send(ConsentAnswer::Remembered);
+            } else {
+                self.waiting.push_back(card);
+            }
+        }
+    }
+
     pub(crate) fn discard(&mut self) {
         self.closed = true;
         self.timer = None;

@@ -95,3 +95,18 @@ fn remembering_a_command_that_changes_something_remembers_that_command_only() {
     assert_eq!(remembered.as_str(), "make");
     assert_eq!(answer.try_recv(), Ok(ConsentAnswer::Approved));
 }
+
+#[test]
+fn allowing_reads_answers_the_reads_already_waiting_and_keeps_the_rest() {
+    let mut cards = Cards::default();
+    let (_, mut first) = push(&mut cards, 2);
+    let (_, mut second) = push(&mut cards, 2);
+    let (_, mut other) = push(&mut cards, 3);
+
+    cards.answer_remembered(&std::collections::HashSet::from([super::READS_KEY.to_string()]));
+
+    assert_eq!(first.try_recv(), Ok(ConsentAnswer::Remembered));
+    assert_eq!(second.try_recv(), Ok(ConsentAnswer::Remembered));
+    assert_eq!(other.try_recv(), Err(TryRecvError::Empty));
+    assert_eq!(cards.len(), 1);
+}

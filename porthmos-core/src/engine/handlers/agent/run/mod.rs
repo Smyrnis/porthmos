@@ -722,6 +722,7 @@ impl Engine {
             return;
         };
         bound.remembered.extend(remember.map(|command| command.as_str().to_string()));
+        bound.cards.answer_remembered(&bound.remembered);
         self.show_cards(agent, true);
     }
 
