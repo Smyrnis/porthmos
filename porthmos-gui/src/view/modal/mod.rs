@@ -374,14 +374,10 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             ..
         } => (
             porthmos_core::i18n::text_with("sync.form_title", &[("name", &fit(&printable(name), NAME_CELLS))]),
-            sync_options::body(
-                *direction,
-                *by,
-                *subfolders,
-                *mirror,
-                *offer_both,
-                error,
-                (local_dir, remote_dir),
+            sync_options::with_folders(
+                local_dir,
+                remote_dir,
+                sync_options::body(*direction, *by, *subfolders, *mirror, *offer_both, error, palette),
                 palette,
             ),
             buttons(&tr("Start"), &tr("Cancel"), palette),
