@@ -187,6 +187,12 @@ pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
         filter.into(),
         actor.into(),
         outcome.into(),
+        text_button(
+            &if state.every_step { tr("Group steps") } else { tr("Show every step") },
+            Some(Message::AuditFoldToggled),
+            Look::Normal,
+            palette,
+        ),
         text_button(&tr("Copy"), copy, Look::Normal, palette),
         text_button(&tr("Refresh"), refresh, Look::Normal, palette),
     ]

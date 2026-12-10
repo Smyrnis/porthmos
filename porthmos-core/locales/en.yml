@@ -2261,6 +2261,8 @@ label:
   Any_result: "Any result"
   Ask_the_agent_about_the_selected_process: "Ask the agent about the selected process"
   Ask_the_agent_about_the_selected_file: "Ask the agent about the selected file"
+  Show_every_step: "Show every step"
+  Group_steps: "Group steps"
   Copy_terminal_selection: "Copy terminal selection"
   Paste_into_terminal: "Paste into terminal"
   Search_terminal: "Search terminal"

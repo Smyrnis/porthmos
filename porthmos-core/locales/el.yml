@@ -2261,6 +2261,8 @@ label:
   Any_result: "Οποιοδήποτε αποτέλεσμα"
   Ask_the_agent_about_the_selected_process: "Ρώτα τον πράκτορα για την επιλεγμένη διεργασία"
   Ask_the_agent_about_the_selected_file: "Ρώτα τον πράκτορα για το επιλεγμένο αρχείο"
+  Show_every_step: "Εμφάνιση κάθε βήματος"
+  Group_steps: "Ομαδοποίηση βημάτων"
   Copy_terminal_selection: "Αντιγραφή επιλογής τερματικού"
   Paste_into_terminal: "Επικόλληση στο τερματικό"
   Search_terminal: "Αναζήτηση στο τερματικό"

@@ -26,6 +26,8 @@ pub struct AuditState {
     pub connection: Option<String>,
     pub actor: Option<AuditSide>,
     pub outcome: Option<AuditOutcome>,
+    /// Show every row, instead of folding a call's asked and approved rows into the row that ends it.
+    pub every_step: bool,
     pub loading: bool,
 }
 
@@ -41,11 +43,38 @@ impl AuditState {
     pub fn shown(&self) -> impl Iterator<Item = &AuditRecord> {
         let chosen = self.connection.as_deref();
         let (actor, outcome) = (self.actor, self.outcome);
+        let folded: std::collections::HashSet<u64> =
+            if !self.every_step { self.finished_steps() } else { Default::default() };
         self.records
             .iter()
+            .filter(move |record| !folded.contains(&record.seq))
             .filter(move |record| chosen.is_none_or(|name| record.connection == name))
             .filter(move |record| actor.is_none_or(|side| side.did(&record.actor)))
             .filter(move |record| outcome.is_none_or(|wanted| record.outcome == wanted))
+    }
+
+    // The asked and approved rows that a later row of the same call already answers.
+    fn finished_steps(&self) -> std::collections::HashSet<u64> {
+        let by_seq: std::collections::HashMap<u64, &AuditRecord> =
+            self.records.iter().map(|record| (record.seq, record)).collect();
+        let same_call = |first: &AuditRecord, later: &AuditRecord| {
+            first.action == later.action && first.connection == later.connection && first.actor == later.actor
+        };
+        let ended = |outcome: AuditOutcome| !matches!(outcome, AuditOutcome::Requested | AuditOutcome::Approved);
+        self.records
+            .iter()
+            .filter(|record| matches!(record.outcome, AuditOutcome::Requested | AuditOutcome::Approved))
+            .filter(|record| {
+                (1..=2).any(|ahead| {
+                    by_seq.get(&(record.seq + ahead)).is_some_and(|later| {
+                        same_call(record, later)
+                            && (ended(later.outcome)
+                                || record.outcome == AuditOutcome::Requested && later.outcome == AuditOutcome::Approved)
+                    })
+                })
+            })
+            .map(|record| record.seq)
+            .collect()
     }
 
     /// The rows on screen as tab-separated text, for a ticket or a spreadsheet.
@@ -82,6 +111,10 @@ impl App {
 
     pub(in crate::app) fn choose_audit_actor(&mut self, actor: Option<AuditSide>) {
         self.audit_state.actor = actor;
+    }
+
+    pub(in crate::app) fn toggle_audit_folding(&mut self) {
+        self.audit_state.every_step = !self.audit_state.every_step;
     }
 
     pub(in crate::app) fn choose_audit_outcome(&mut self, outcome: Option<AuditOutcome>) {
