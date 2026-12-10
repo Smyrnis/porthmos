@@ -245,7 +245,8 @@ file, so check each command before you approve it.
 
 Health, Services and Ports refresh when you press Refresh. Set `auto = true` in
 `[refresh.health]`, `[refresh.services]` or `[refresh.ports]` to refresh while
-the view is open, every `interval_seconds` (2 to 300).
+the view is open, every `interval_seconds` (2 to 300). The Live control on the
+Overview page sets `[refresh.health]` to off, 2 or 10 seconds.
 
 `[logs] max_lines` (1000 to 200000, default 20000) is how many lines the log
 viewer keeps, and `initial_lines` (0 to 5000, default 500) how many it loads

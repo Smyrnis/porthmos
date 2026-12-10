@@ -63,6 +63,16 @@ Porthmos and cannot be changed:
 | `Ctrl+Shift+arrows` | Move between split panes |
 | `Ctrl+Shift+W` | Close the pane |
 
+## Server pages
+
+| Key | Action |
+| --- | --- |
+| `Up` / `Down` | Move through the services |
+| `Enter` | Show the selected service's status, or check the selected port |
+| `R` | Restart the selected service |
+| `L` | Open the selected service's logs |
+| `Delete` | Terminate the selected process on the Overview page |
+
 ## Changing shortcuts
 
 "Previous connection tab", "Check for updates", the actions that open a page

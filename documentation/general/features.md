@@ -185,20 +185,29 @@ These work over SFTP and SCP connections, which can run commands. Monitoring
 expects a Linux server. FreeBSD, macOS, OpenBSD, NetBSD and Windows servers are
 not supported yet.
 
-- **Health** — CPU, load, memory, swap, disks and network, with a process list
-  you can filter. Terminate, force kill or change the priority of a process.
-  Small graphs show recent CPU, memory and network use. They appear from the
-  second reading and hold up to 60, taken since you opened the overview: each
-  Refresh adds one, and automatic refresh (in Settings) fills them by itself.
-- **Services** — list, start, stop, restart, enable and disable services, read
-  their status and open their logs. Porthmos works with systemd, OpenRC, runit,
-  SysV init and OpenWrt's procd. Without systemd there is no journal to follow,
-  with OpenRC enable and disable apply to the `default` runlevel, and with runit
-  a service's state can be unknown unless you are root. Porthmos uses `sudo`
-  without a password when it is not root; `doas` is not supported.
-- **Ports** — listening sockets, open connections and network interfaces. The
-  Checks tab tests a port, pings a host or looks up a name from the server, not
-  from your computer.
+- **Overview** — a warning strip when a disk is 90% full or more or a service
+  has failed, then cards for CPU, load, memory and network with a graph of the
+  last 60 readings each. Below them are the disks, the network interfaces, an
+  at-a-glance list that opens Services, Ports, Containers or Tunnels, and the
+  process list. Empty mounts, idle interfaces and kernel threads are hidden
+  until you ask for them. Select a process to terminate it, force kill it or
+  change its priority; `Delete` terminates it. The Live control (Off, 2 s,
+  10 s) refreshes the page by itself and is off until you choose it.
+- **Services** — filter by All, Running, Stopped or Failed, with counts, in
+  groups: failed, running, stopped but starting at boot, stopped and off at
+  boot. Select a service to see its details, restart, reload, start or stop it,
+  turn it on or off at boot, read its status, open its logs or ask the agent
+  about it. `R` restarts and `L` opens the logs. Porthmos works with systemd,
+  OpenRC, runit, SysV init and OpenWrt's procd. Without systemd there is no
+  journal to follow, with OpenRC enable and disable apply to the `default`
+  runlevel, and with runit a service's state can be unknown unless you are
+  root. Porthmos uses `sudo` without a password when it is not root; `doas` is
+  not supported.
+- **Ports** — listening ports grouped as open to the network or this machine
+  only, with the usual use of each port number, plus open connections and
+  network interfaces. Select a port to check it, open a tunnel to it or copy its
+  address. The Checks tab tests a port, pings a host or looks up a name from the
+  server, not from your computer.
 - **Containers** — Docker containers with live CPU and memory use. Start, stop,
   restart or remove them, read their output, open a shell inside, or browse and
   change their files in a normal file panel. Images, volumes, networks and
