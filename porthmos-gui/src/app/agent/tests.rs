@@ -532,8 +532,14 @@ fn send_ask(text: &str) -> ApprovalAsk {
 }
 
 fn asks(harness: &mut Harness, agent: AgentId, id: CardId, ask: ApprovalAsk, waiting: usize) {
-    let card =
-        ApprovalCard { id, connection: "web".to_string(), tool: "read_file".to_string(), production: false, ask };
+    let card = ApprovalCard {
+        id,
+        connection: "web".to_string(),
+        tool: "read_file".to_string(),
+        production: false,
+        ask,
+        queued: Vec::new(),
+    };
     harness.feed(Event::AgentApproval { agent, card: Some(card), waiting });
 }
 
@@ -647,6 +653,7 @@ fn a_new_card_is_shown_from_its_first_line() {
             tool: "read_file".to_string(),
             production: false,
             ask: run_ask(),
+            queued: Vec::new(),
         };
         Message::Core(Event::AgentApproval { agent, card: Some(card), waiting })
     };
@@ -1295,4 +1302,16 @@ fn a_pick_in_one_chat_is_sent_with_that_chats_messages_only() {
 fn nothing_is_offered_about_a_process_or_a_file_when_none_is_selected() {
     let harness = ready(&["web"]);
     assert_eq!(harness.app.agent_process_question(), None);
+}
+
+#[test]
+fn the_mode_menu_remembers_whether_it_is_open() {
+    let mut harness = ready(&["web"]);
+    assert!(!harness.app.agent_mode_menu_open());
+
+    harness.press(Message::AgentModeMenu(true));
+    assert!(harness.app.agent_mode_menu_open());
+
+    harness.press(Message::AgentModeMenu(false));
+    assert!(!harness.app.agent_mode_menu_open());
 }

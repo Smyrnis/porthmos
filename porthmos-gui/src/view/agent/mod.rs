@@ -16,7 +16,8 @@ use porthmos_core::{
 };
 
 use super::button::{
-    Look, close_button, compact_button, compact_toggle, flat, hinted, remove_button, round_button, text_button,
+    Look, close_button, compact_button, compact_toggle, flat, hinted, hinted_unless, remove_button, round_button,
+    text_button,
 };
 use super::file_list::TEXT_SIZE;
 use super::format;
@@ -179,11 +180,14 @@ pub fn grouped(entries: &[Entry]) -> Vec<Block> {
 }
 
 pub fn shown_status(row: &ToolRow, card: Option<&Card>) -> ToolStatus {
-    let asked = card.is_some_and(|card| match &card.approval.ask {
-        ApprovalAsk::Run { command, .. } => {
-            card.approval.tool == row.name && row.command.as_deref().is_none_or(|own| own == command.as_str())
-        }
-        ApprovalAsk::Send { .. } => false,
+    let matches =
+        |tool: &str, command: &str| tool == row.name && row.command.as_deref().is_none_or(|own| own == command);
+    let asked = card.is_some_and(|card| {
+        let head = match &card.approval.ask {
+            ApprovalAsk::Run { command, .. } => matches(&card.approval.tool, command.as_str()),
+            ApprovalAsk::Send { .. } => false,
+        };
+        head || card.approval.queued.iter().any(|(tool, command)| matches(tool, command))
     });
     match row.status {
         ToolStatus::Running if asked => ToolStatus::Waiting,
@@ -359,13 +363,16 @@ fn mode_selector(app: &App) -> Element<'_, Message> {
             .collect();
         pick_list(choices, Some(ModeChoice(chosen)), |picked: ModeChoice| Message::AgentModePicked(picked.0))
             .text_size(13.0)
+            .on_open(Message::AgentModeMenu(true))
+            .on_close(Message::AgentModeMenu(false))
             .style(crate::view::dropdown::style(palette))
             .menu_style(crate::view::dropdown::menu_style(palette))
             .into()
     } else {
         label(mode_label(chosen), palette.fg_muted).into()
     };
-    let described = hinted(selector, mode_hint(chosen), tooltip::Position::Top, palette);
+    let described =
+        hinted_unless(selector, mode_hint(chosen), tooltip::Position::Top, app.agent_mode_menu_open(), palette);
     row![described].push(policy).spacing(SM).align_y(alignment::Vertical::Center).into()
 }
 

@@ -188,7 +188,16 @@ impl Cards {
         };
         let (connection, tool) = (head.question.connection.clone(), head.question.tool.clone());
         let production = head.question.production;
-        Some(ApprovalCard { id: head.id, connection, tool, production, ask })
+        let queued = self
+            .waiting
+            .iter()
+            .skip(1)
+            .filter_map(|card| match &card.question.body {
+                Body::Run { command, .. } => Some((card.question.tool.clone(), command.as_str().to_string())),
+                Body::Send { .. } => None,
+            })
+            .collect();
+        Some(ApprovalCard { id: head.id, connection, tool, production, ask, queued })
     }
 }
 

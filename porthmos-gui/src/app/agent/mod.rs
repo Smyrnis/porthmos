@@ -80,6 +80,7 @@ pub struct AgentPanel {
     model_for: HashMap<String, (ProviderId, String)>,
     pub(in crate::app) decline_reason: String,
     sudo_password: String,
+    mode_menu_open: bool,
     shown: Option<String>,
     shown_card: Option<CardId>,
     blank: Content,
@@ -181,6 +182,14 @@ impl App {
 
     pub fn agent_mode_ceiling(&self) -> AgentMode {
         mode_ceiling(&self.gui_settings.policies, self.agent_policy())
+    }
+
+    pub fn agent_mode_menu_open(&self) -> bool {
+        self.agent.mode_menu_open
+    }
+
+    pub fn agent_mode_menu_toggled(&mut self, open: bool) {
+        self.agent.mode_menu_open = open;
     }
 
     pub fn agent_mode_selectable(&self) -> bool {

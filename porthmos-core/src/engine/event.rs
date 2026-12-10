@@ -148,6 +148,7 @@ pub struct ApprovalCard {
     pub tool: String,
     pub production: bool,
     pub ask: ApprovalAsk,
+    pub queued: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

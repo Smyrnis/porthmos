@@ -214,7 +214,14 @@ fn asking_to_run(command: &str) -> Card {
         verify: None,
         undo: None,
     };
-    let approval = ApprovalCard { id: 1, connection: "web".into(), tool: "run_command".into(), production: false, ask };
+    let approval = ApprovalCard {
+        id: 1,
+        connection: "web".into(),
+        tool: "run_command".into(),
+        production: false,
+        ask,
+        queued: Vec::new(),
+    };
     Card { approval, waiting: 1, opened: false, shown_at: std::time::Instant::now(), alternate: false }
 }
 
@@ -300,4 +307,15 @@ fn the_context_meter_is_a_percentage_capped_at_full_and_absent_without_a_limit()
         (context_percent(1200, 4800), context_percent(9000, 4800), context_percent(5, 0)),
         (Some(25), Some(100), None)
     );
+}
+
+#[test]
+fn a_step_queued_behind_the_shown_card_also_says_waiting() {
+    let running =
+        [tool_entry("a", Some("rm x"), ToolStatus::Running), tool_entry("b", Some("ls"), ToolStatus::Running)];
+    let mut card = asking_to_run("rm x");
+    card.approval.queued = vec![("run_command".to_string(), "ls".to_string())];
+
+    assert_eq!(shown_status(rows(&running)[0], Some(&card)), ToolStatus::Waiting);
+    assert_eq!(shown_status(rows(&running)[1], Some(&card)), ToolStatus::Waiting);
 }
