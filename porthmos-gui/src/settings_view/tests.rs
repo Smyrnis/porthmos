@@ -198,12 +198,12 @@ fn the_refresh_fields_start_from_the_saved_intervals() {
 }
 
 #[test]
-fn a_refresh_interval_must_be_a_whole_number_from_five_to_three_hundred() {
+fn a_refresh_interval_must_be_a_whole_number_from_two_to_three_hundred() {
     use super::refresh_seconds_from_text;
 
-    assert_eq!(refresh_seconds_from_text("5"), Some(5));
+    assert_eq!(refresh_seconds_from_text("2"), Some(2));
     assert_eq!(refresh_seconds_from_text(" 300 "), Some(300));
-    for text in ["", "   ", "4", "301", "x", "-3", "1.5"] {
+    for text in ["", "   ", "1", "301", "x", "-3", "1.5"] {
         assert_eq!(refresh_seconds_from_text(text), None, "{text:?}");
     }
 }

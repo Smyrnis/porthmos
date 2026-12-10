@@ -102,6 +102,11 @@ impl App {
         Some((session, pid, process.name.clone(), process.nice))
     }
 
+    pub(in crate::app) fn show_mount(&mut self, path: String) {
+        self.show_view(crate::workspace::Workspace::Files);
+        self.go_to_typed(crate::app::PanelSide::Remote, path);
+    }
+
     pub(in crate::app) fn health_signal_requested(&mut self, signal: ProcessSignal) {
         if let Some((session, pid, name, _)) = self.health_selection() {
             self.modals.push(Modal::ConfirmSignal { session, pid, name, signal });

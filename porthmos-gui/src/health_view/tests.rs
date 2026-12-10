@@ -1,4 +1,4 @@
-use porthmos_core::{Cpu, Disk, HealthProcess, HealthSnapshot, Host, Memory, MonitorState};
+use porthmos_core::{Cpu, Disk, HealthProcess, HealthSnapshot, Host, Interface, MonitorState};
 
 use super::*;
 
@@ -47,25 +47,6 @@ fn percent_and_uptime_text_cover_unknown_zero_and_huge_values() {
     assert_eq!(uptime_text(3600 * 5 + 60 * 12), "5h 12m");
     assert_eq!(uptime_text(86_400 * 3 + 3600 * 4 + 60), "3d 4h");
     assert!(uptime_text(u64::MAX).ends_with('h'));
-}
-
-#[test]
-fn disk_and_memory_text_never_divide_by_zero_or_overflow() {
-    let disk = Disk { mount: "/".into(), device: "/dev/vda1".into(), total: 2048, used: 1024 };
-    assert_eq!(disk_text(&disk), "1.0 KB / 2.0 KB (50%)");
-    let empty = Disk { total: 0, used: 0, ..disk.clone() };
-    assert!(disk_text(&empty).ends_with("(0%)"));
-    let overfull = Disk { total: 100, used: 400, ..disk };
-    assert!(disk_text(&overfull).ends_with("(100%)"));
-
-    let memory = Memory { total: 1000, available: 400, swap_total: 0, swap_free: 0 };
-    assert!(memory_text(&memory).ends_with("(60%)"), "{}", memory_text(&memory));
-    assert_eq!(swap_text(&memory), None);
-    let with_swap = Memory { swap_total: 1000, swap_free: 250, ..memory };
-    assert!(swap_text(&with_swap).unwrap().ends_with("(75%)"));
-    let odd = Memory { total: 10, available: 99, swap_total: 5, swap_free: 50 };
-    assert!(memory_text(&odd).ends_with("(0%)"));
-    assert!(swap_text(&odd).unwrap().ends_with("(0%)"));
 }
 
 #[test]
@@ -170,4 +151,69 @@ fn a_reading_without_network_rates_is_unknown_rather_than_zero() {
     taken.interfaces.clear();
 
     assert_eq!(sample(&taken, std::time::Instant::now()).network, None);
+}
+
+fn disk(mount: &str, total: u64, used: u64) -> Disk {
+    Disk { mount: mount.into(), device: "dev".into(), total, used }
+}
+
+fn interface(name: &str, down: Option<u64>, up: Option<u64>) -> Interface {
+    Interface { name: name.into(), rx_per_second: down, tx_per_second: up }
+}
+
+#[test]
+fn a_full_disk_and_failed_services_are_the_only_warnings() {
+    let mut snapshot = snapshot(&[1]);
+    snapshot.disks = vec![disk("/", 1000, 100), disk("/data", 1000, 900), disk("/empty", 0, 0)];
+    assert_eq!(warnings(&snapshot, 0), vec![Warning::DiskFull { mount: "/data".into(), used: 900, total: 1000 }]);
+    assert_eq!(warnings(&snapshot, 2).last(), Some(&Warning::FailedServices(2)));
+    snapshot.disks.clear();
+    assert!(warnings(&snapshot, 0).is_empty());
+}
+
+#[test]
+fn kernel_threads_are_the_bracketed_commands() {
+    let mut kernel = process(2);
+    kernel.command = "[kworker/0:1]".into();
+    let mut user = process(3);
+    user.command = "sshd: tester [priv]".into();
+    assert!(is_kernel_thread(&kernel));
+    assert!(!is_kernel_thread(&user));
+}
+
+#[test]
+fn empty_mounts_and_idle_interfaces_hide_until_asked_for() {
+    let disks = [disk("/", 100, 10), disk("/sys", 0, 0), disk("/proc", 0, 0)];
+    let (shown, hidden) = disks_shown(&disks, false);
+    assert_eq!((shown.len(), hidden), (1, 2));
+    let (shown, hidden) = disks_shown(&disks, true);
+    assert_eq!((shown.len(), hidden), (3, 0));
+
+    let interfaces =
+        [interface("lo", Some(5), Some(5)), interface("eth0", Some(0), None), interface("eth1", None, None)];
+    let (shown, hidden) = interfaces_shown(&interfaces, false);
+    assert_eq!((shown.len(), hidden), (1, 2));
+    assert_eq!(interfaces_shown(&interfaces, true).0.len(), 3);
+}
+
+#[test]
+fn an_ended_process_leaves_the_list_and_the_selection_at_once() {
+    let mut state = HealthState::default();
+    state.begin(3);
+    state.apply(3, MonitorState::Snapshot(Box::new(snapshot(&[10, 20]))));
+    state.selected = Some(20);
+    state.forget(4, 20);
+    assert_eq!(state.snapshot().unwrap().processes.len(), 2);
+    state.forget(3, 20);
+    assert_eq!(state.snapshot().unwrap().processes.len(), 1);
+    assert_eq!(state.selected, None);
+}
+
+#[test]
+fn each_reveal_flips_only_its_own_flag() {
+    let mut state = HealthState::default();
+    state.toggle(Reveal::KernelThreads);
+    assert!(state.show_kernel && !state.show_idle && !state.show_empty_mounts);
+    state.toggle(Reveal::KernelThreads);
+    assert!(!state.show_kernel);
 }

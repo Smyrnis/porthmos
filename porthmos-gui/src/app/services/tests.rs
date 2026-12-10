@@ -344,7 +344,7 @@ fn the_confirmation_carries_sudo_exactly_when_the_user_is_not_root() {
         watching(&mut harness, uid);
         harness.press(Message::ServiceSelected("nginx.service".into()));
 
-        harness.press(Message::ServiceActionRequested(ServiceVerb::Start));
+        harness.press(Message::ServiceActionRequested(ServiceVerb::Restart));
 
         match harness.app.modal() {
             Some(Modal::ConfirmServiceAction { privilege, .. }) => assert_eq!(*privilege, expected, "uid {uid}"),

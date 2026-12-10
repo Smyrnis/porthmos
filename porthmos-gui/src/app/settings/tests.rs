@@ -1081,14 +1081,14 @@ fn typing_an_interval_edits_only_that_tabs_field() {
 
 #[test]
 fn an_invalid_interval_shows_the_error_and_saves_nothing() {
-    for text in ["", "4", "301", "abc", "-3"] {
+    for text in ["", "1", "301", "abc", "-3"] {
         let mut harness = Harness::new();
         open(&mut harness);
 
         harness.press(Message::SettingsRefreshTyped(RefreshTab::Health, text.to_string()));
         harness.press(Message::SettingsRefreshApplied(RefreshTab::Health));
 
-        assert_eq!(error_of(&harness), "Enter a whole number from 5 to 300.", "{text:?}");
+        assert_eq!(error_of(&harness), "Enter a whole number from 2 to 300.", "{text:?}");
         assert_eq!(config_text(&harness), "", "{text:?}");
         assert_eq!(harness.app.gui_settings().refresh.health.interval_seconds, 10, "{text:?}");
     }

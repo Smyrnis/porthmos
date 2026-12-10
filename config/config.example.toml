@@ -95,7 +95,7 @@ reconnect = false
 
 # The Health, Services and Ports views refresh by hand (the Refresh button).
 # With auto = true a view also refreshes by itself while it is open. The interval
-# is in seconds, from 5 to 300. Settings has these too.
+# is in seconds, from 2 to 300. Settings has these too.
 [refresh.health]
 auto = false
 interval_seconds = 10

@@ -367,3 +367,62 @@ fn the_subscription_builds_while_the_timer_runs() {
     assert_eq!(harness.app.ports_tick_interval(), Some(Duration::from_secs(10)));
     let _ = harness.app.subscription();
 }
+
+fn watching(harness: &mut Harness) {
+    connect(harness, 3, "alpha");
+    harness.press(Message::HealthSectionChosen(HealthSection::Ports));
+    harness.feed(Event::Ports { session: 3, state: PortsEvent::Snapshot(Box::new(snapshot())) });
+    harness.sent();
+}
+
+fn first_port(harness: &Harness) -> (String, String) {
+    let socket = &harness.app.ports().snapshot().expect("the list").listening[0];
+    (crate::ports_view::socket_key(socket), crate::ports_view::port_of(&socket.local).unwrap().to_string())
+}
+
+#[test]
+fn check_on_a_selected_port_opens_the_check_page_filled_in_and_starts_it() {
+    let mut harness = Harness::new();
+    watching(&mut harness);
+    let (key, port) = first_port(&harness);
+    harness.press(Message::PortSelected(key));
+
+    harness.press(Message::PortCheckRequested);
+
+    let state = harness.app.ports();
+    assert_eq!(state.pane, PortsPane::Checks);
+    assert_eq!((state.checks.host.as_str(), state.checks.port.as_str()), ("127.0.0.1", port.as_str()));
+    assert!(harness.sent().iter().any(|command| matches!(command, Command::CheckConnectivity { session: 3, .. })));
+}
+
+#[test]
+fn tunnel_here_opens_the_new_tunnel_dialog_pointing_at_the_selected_port() {
+    let mut harness = Harness::new();
+    watching(&mut harness);
+    let (key, port) = first_port(&harness);
+    harness.press(Message::PortSelected(key));
+
+    harness.press(Message::PortTunnelRequested);
+
+    match harness.app.modal() {
+        Some(crate::modal::Modal::Tunnel { draft, .. }) => {
+            assert_eq!(draft.connection, "alpha");
+            assert_eq!((draft.target_host.as_str(), draft.target_port.as_str()), ("127.0.0.1", port.as_str()));
+            assert_eq!(draft.listen_port, port);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn nothing_happens_for_check_or_tunnel_without_a_selected_port() {
+    let mut harness = Harness::new();
+    watching(&mut harness);
+
+    harness.press(Message::PortCheckRequested);
+    harness.press(Message::PortTunnelRequested);
+
+    assert_eq!(harness.app.ports().pane, PortsPane::Listening);
+    assert!(harness.app.modal().is_none());
+    assert!(harness.sent().is_empty());
+}

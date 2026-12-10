@@ -2,7 +2,8 @@ use std::{collections::VecDeque, time::Instant};
 
 use porthmos_core::i18n;
 use porthmos_core::{
-    Disk, HealthSnapshot, Memory, MonitorState, PROCESS_ACTION_MAX_AGE, ProcessSort, SessionId, may_signal, size_text,
+    Disk, HealthProcess, HealthSnapshot, Interface, Memory, MonitorState, PROCESS_ACTION_MAX_AGE, ProcessSort,
+    SessionId, may_signal,
 };
 
 const UNKNOWN: &str = "\u{2026}";
@@ -17,7 +18,7 @@ const LOOPBACK: &str = "lo";
 pub struct Sample {
     pub at: Instant,
     pub cpu: Option<f32>,
-    pub memory: Option<f32>,
+    pub load: Option<f32>,
     pub network: Option<u64>,
 }
 
@@ -31,7 +32,10 @@ pub fn sample(snapshot: &HealthSnapshot, at: Instant) -> Sample {
     Sample {
         at,
         cpu: snapshot.cpu.percent.map(|percent| (percent / 100.0).clamp(0.0, 1.0)),
-        memory: snapshot.memory.map(|memory| fraction(memory_used(&memory), memory.total)),
+        load: snapshot
+            .load
+            .zip(snapshot.cpu.cores)
+            .map(|(load, cores)| (load.one / cores.max(1) as f32).clamp(0.0, 1.0)),
         network,
     }
 }
@@ -48,6 +52,9 @@ pub struct HealthState {
     pub filter: String,
     pub selected: Option<u32>,
     pub history: VecDeque<Sample>,
+    pub show_empty_mounts: bool,
+    pub show_idle: bool,
+    pub show_kernel: bool,
 }
 
 impl HealthState {
@@ -91,6 +98,18 @@ impl HealthState {
         self.state = Some(state);
     }
 
+    pub fn forget(&mut self, session: SessionId, pid: u32) {
+        if self.session != Some(session) {
+            return;
+        }
+        if let Some(MonitorState::Snapshot(snapshot)) = &mut self.state {
+            snapshot.processes.retain(|process| process.pid != pid);
+        }
+        if self.selected == Some(pid) {
+            self.selected = None;
+        }
+    }
+
     pub fn snapshot(&self) -> Option<&HealthSnapshot> {
         match &self.state {
             Some(MonitorState::Snapshot(snapshot)) => Some(snapshot),
@@ -106,6 +125,66 @@ impl HealthState {
     pub fn failing(&self) -> bool {
         matches!(self.state, Some(MonitorState::Failing(_)))
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reveal {
+    EmptyMounts,
+    IdleInterfaces,
+    KernelThreads,
+}
+
+impl HealthState {
+    pub fn toggle(&mut self, reveal: Reveal) {
+        let flag = match reveal {
+            Reveal::EmptyMounts => &mut self.show_empty_mounts,
+            Reveal::IdleInterfaces => &mut self.show_idle,
+            Reveal::KernelThreads => &mut self.show_kernel,
+        };
+        *flag = !*flag;
+    }
+}
+
+pub const DISK_ALERT: f32 = 0.9;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Warning {
+    DiskFull { mount: String, used: u64, total: u64 },
+    FailedServices(usize),
+}
+
+pub fn warnings(snapshot: &HealthSnapshot, failed_services: usize) -> Vec<Warning> {
+    let mut found: Vec<Warning> = snapshot
+        .disks
+        .iter()
+        .filter(|disk| disk.total > 0 && fraction(disk.used, disk.total) >= DISK_ALERT)
+        .map(|disk| Warning::DiskFull { mount: disk.mount.clone(), used: disk.used, total: disk.total })
+        .collect();
+    if failed_services > 0 {
+        found.push(Warning::FailedServices(failed_services));
+    }
+    found
+}
+
+pub fn is_kernel_thread(process: &HealthProcess) -> bool {
+    let name = process.command.trim();
+    name.starts_with('[') && name.ends_with(']')
+}
+
+pub fn disks_shown(disks: &[Disk], all: bool) -> (Vec<&Disk>, usize) {
+    let hidden = disks.iter().filter(|disk| disk.total == 0).count();
+    let shown = disks.iter().filter(|disk| all || disk.total > 0).collect();
+    (shown, if all { 0 } else { hidden })
+}
+
+pub fn is_idle(interface: &Interface) -> bool {
+    interface.rx_per_second.unwrap_or(0) == 0 && interface.tx_per_second.unwrap_or(0) == 0
+}
+
+pub fn interfaces_shown(interfaces: &[Interface], all: bool) -> (Vec<&Interface>, usize) {
+    let idle = interfaces.iter().filter(|interface| is_idle(interface)).count();
+    let shown = interfaces.iter().filter(|interface| all || !is_idle(interface)).collect();
+    (shown, if all { 0 } else { idle })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,29 +225,12 @@ pub fn fraction(used: u64, total: u64) -> f32 {
     if total == 0 { 0.0 } else { (used as f64 / total as f64).clamp(0.0, 1.0) as f32 }
 }
 
-fn usage_text(used: u64, total: u64) -> String {
-    let percent = (fraction(used, total) * 100.0).round() as u32;
-    format!("{} / {} ({percent}%)", size_text(used), size_text(total))
-}
-
-pub fn disk_text(disk: &Disk) -> String {
-    usage_text(disk.used, disk.total)
-}
-
 pub fn memory_used(memory: &Memory) -> u64 {
     memory.total.saturating_sub(memory.available)
 }
 
-pub fn memory_text(memory: &Memory) -> String {
-    usage_text(memory_used(memory), memory.total)
-}
-
 pub fn swap_used(memory: &Memory) -> u64 {
     memory.swap_total.saturating_sub(memory.swap_free)
-}
-
-pub fn swap_text(memory: &Memory) -> Option<String> {
-    (memory.swap_total > 0).then(|| usage_text(swap_used(memory), memory.swap_total))
 }
 
 #[cfg(test)]

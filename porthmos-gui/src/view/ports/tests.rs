@@ -137,13 +137,17 @@ fn a_cut_address_or_owner_offers_its_whole_text_as_a_tooltip_and_a_short_one_off
 }
 
 #[test]
-fn an_unknown_process_is_explained() {
+fn an_unknown_process_is_explained_in_one_banner_naming_nobody_when_the_user_is_unknown() {
+    let harness = Harness::new();
     let mut all = snapshot();
-    assert!(hidden_owner_hint(&all).is_some_and(|hint| hint.contains("cannot see")));
+    assert_eq!(
+        hidden_owner_banner(&harness.app, &all).as_deref(),
+        Some("Process names are hidden because this user can't see other users' sockets.")
+    );
 
     for socket in all.listening.iter_mut().chain(all.connections.iter_mut()) {
         socket.owner = Some((1, "x".to_string()));
     }
 
-    assert_eq!(hidden_owner_hint(&all), None);
+    assert_eq!(hidden_owner_banner(&harness.app, &all), None);
 }

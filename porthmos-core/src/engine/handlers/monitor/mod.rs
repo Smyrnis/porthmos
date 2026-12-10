@@ -271,9 +271,15 @@ impl Engine {
         self.tasks.spawn("monitor-change", Scope::Background, move |_| async move {
             let ran = run_change(runner, command).await;
             trail.command("process", &summary, &ran);
+            let signalled = matches!(change, Change::Signal(_));
+            let mut ended = None;
             let (severity, text) = match ran {
-                Ok(output) if output.status == Some(0) => (Severity::Info, success),
+                Ok(output) if output.status == Some(0) => {
+                    ended = signalled.then_some(pid);
+                    (Severity::Info, success)
+                }
                 Ok(output) if String::from_utf8_lossy(&output.stderr).to_lowercase().contains("no such process") => {
+                    ended = Some(pid);
                     (Severity::Info, gone)
                 }
                 Ok(output) => {
@@ -287,7 +293,7 @@ impl Engine {
                 }
             };
             reporter.report(severity, Message::new(text));
-            let _ = internal.send(Internal::ProcessChanged { session });
+            let _ = internal.send(Internal::ProcessChanged { session, ended });
         });
     }
 }

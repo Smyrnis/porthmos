@@ -8,6 +8,7 @@ use crate::logs_view::SourceKind;
 use crate::modal::Modal;
 use crate::refresh;
 use crate::services_view::{ActionState, action_state, status_allowed};
+use crate::shortcuts::Action;
 use crate::workspace::{HealthSection, Workspace};
 
 impl App {
@@ -87,6 +88,65 @@ impl App {
             None => status_allowed(snapshot, Some(&selected)),
         };
         allowed.then_some((session, selected, snapshot.uid))
+    }
+
+    pub(in crate::app) fn services_key_ready(&self, action: Action) -> bool {
+        let Some(ServicesEvent::Snapshot(snapshot)) = &self.services.state else {
+            return false;
+        };
+        if !self.services_visible() {
+            return false;
+        }
+        match action {
+            Action::RestartService => {
+                action_state(snapshot, self.services.selected.as_deref(), ServiceVerb::Restart) == ActionState::Allowed
+            }
+            _ => crate::view::services::logs_press(&self.services, snapshot.init).0.is_some(),
+        }
+    }
+
+    pub(in crate::app) fn page_key(&mut self, action: Action) -> Option<iced::Task<Message>> {
+        use Action::*;
+        let on_services = self.services_visible();
+        let on_overview = self.workspace == Workspace::Health(HealthSection::Overview);
+        let task = match action {
+            RestartService | ShowServiceLogs => {
+                if self.services_key_ready(action) {
+                    if action == RestartService {
+                        self.service_action_requested(ServiceVerb::Restart);
+                    } else {
+                        self.service_logs_requested();
+                    }
+                }
+                iced::Task::none()
+            }
+            MoveUp | MoveDown if on_services => {
+                let step = if action == MoveUp { -1 } else { 1 };
+                if let Some(ServicesEvent::Snapshot(snapshot)) = &self.services.state
+                    && let Some(next) = crate::services_view::selected_after(&self.services, snapshot, step)
+                    && self.services.selected.as_deref() != Some(next.as_str())
+                {
+                    self.services.select(next);
+                }
+                iced::Task::none()
+            }
+            Open if on_services => {
+                self.service_status_requested();
+                iced::Task::none()
+            }
+            Open if self.workspace == Workspace::Health(HealthSection::Ports) => {
+                if self.ports.pane == crate::ports_view::PortsPane::Listening {
+                    self.port_check_requested();
+                }
+                iced::Task::none()
+            }
+            Delete if on_overview => {
+                self.health_signal_requested(porthmos_core::ProcessSignal::Terminate);
+                iced::Task::none()
+            }
+            _ => return None,
+        };
+        Some(task)
     }
 
     pub(in crate::app) fn service_action_requested(&mut self, verb: ServiceVerb) {

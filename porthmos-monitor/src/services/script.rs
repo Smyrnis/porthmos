@@ -50,6 +50,7 @@ pub enum ServiceVerb {
     Start,
     Stop,
     Restart,
+    Reload,
     Enable,
     Disable,
 }
@@ -60,6 +61,7 @@ impl ServiceVerb {
             Self::Start => "start",
             Self::Stop => "stop",
             Self::Restart => "restart",
+            Self::Reload => "reload",
             Self::Enable => "enable",
             Self::Disable => "disable",
         }
@@ -96,6 +98,7 @@ pub fn service_line(init: InitSystem, verb: ServiceVerb, unit: &UnitName, privil
         (InitSystem::Runit, ServiceVerb::Disable) => format!("rm /var/service/{name}"),
         (InitSystem::Runit, ServiceVerb::Start) => format!("sv up /var/service/{name}"),
         (InitSystem::Runit, ServiceVerb::Stop) => format!("sv down /var/service/{name}"),
+        (InitSystem::Runit, ServiceVerb::Reload) => format!("sv hup /var/service/{name}"),
         (InitSystem::Runit, ServiceVerb::Restart) => format!("sv restart /var/service/{name}"),
         (InitSystem::SysV, ServiceVerb::Enable | ServiceVerb::Disable) => format!("update-rc.d {name} {word}"),
         (InitSystem::SysV, _) => format!("service {name} {word}"),

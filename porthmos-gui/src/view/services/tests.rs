@@ -134,11 +134,14 @@ fn once_a_snapshot_arrives_again_every_button_sends_its_message_and_has_no_retry
     let state = harness.app.services();
     let live = state.snapshot().expect("the list");
 
-    for verb in ALL_VERBS {
+    for verb in ALL_VERBS.into_iter().filter(|verb| *verb != ServiceVerb::Start) {
         let (press, tooltip) = verb_press(state, live, verb);
         assert_eq!(pressed(&press), Some(format!("{:?}", Message::ServiceActionRequested(verb))), "{verb:?}");
         assert_eq!(tooltip, None, "{verb:?}");
     }
+    let (press, tooltip) = verb_press(state, live, ServiceVerb::Start);
+    assert!(press.is_none());
+    assert_eq!(tooltip.as_deref(), Some("This service is already running"));
     let (press, tooltip) = status_press(state, live);
     assert_eq!(pressed(&press), Some(format!("{:?}", Message::ServiceStatusRequested)));
     assert_eq!(tooltip, None);
@@ -176,12 +179,12 @@ fn view_logs_is_enabled_only_for_a_unit_name_the_journal_accepts() {
     shown_in(&mut harness, Some(ServicesEvent::Snapshot(Box::new(snapshot()))));
 
     harness.press(Message::ServiceSelected("nginx.service".into()));
-    let (press, hint) = logs_press(harness.app.services());
+    let (press, hint) = logs_press(harness.app.services(), InitSystem::Systemd);
     assert_eq!(pressed(&press), Some(format!("{:?}", Message::ServiceLogsRequested)));
     assert_eq!(hint, None);
 
     harness.press(Message::ServiceSelected("odd\\x2dname.service".into()));
-    let (press, hint) = logs_press(harness.app.services());
+    let (press, hint) = logs_press(harness.app.services(), InitSystem::Systemd);
     assert!(press.is_none());
     assert_eq!(hint.as_deref(), Some("Its name can't be used safely in a command"));
 }
@@ -190,8 +193,30 @@ fn view_logs_is_enabled_only_for_a_unit_name_the_journal_accepts() {
 fn view_logs_needs_a_selected_unit() {
     let state = ServicesState::default();
 
-    let (press, hint) = logs_press(&state);
+    let (press, hint) = logs_press(&state, InitSystem::Systemd);
 
     assert!(press.is_none());
     assert_eq!(hint.as_deref(), Some("Select a service first"));
+}
+
+#[test]
+fn view_logs_checks_the_name_for_the_servers_init_and_needs_the_journal() {
+    let selected = |name: &str| {
+        let mut state = ServicesState::default();
+        state.selected = Some(name.to_string());
+        state
+    };
+
+    let (press, hint) = logs_press(&selected("ssh"), InitSystem::SysV);
+    assert!(press.is_none());
+    assert_eq!(hint.as_deref(), Some("The journal needs systemd, which this server doesn't run"));
+    let (press, hint) = logs_press(&selected("sshd"), InitSystem::OpenRc);
+    assert!(press.is_none());
+    assert_eq!(hint.as_deref(), Some("The journal needs systemd, which this server doesn't run"));
+
+    let (press, hint) = logs_press(&selected("bad name"), InitSystem::SysV);
+    assert!(press.is_none());
+    assert_eq!(hint.as_deref(), Some("Its name can't be used safely in a command"));
+    assert!(logs_press(&selected("nginx.service"), InitSystem::Systemd).0.is_some());
+    assert!(logs_press(&selected("nginx"), InitSystem::Systemd).0.is_none());
 }

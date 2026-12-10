@@ -17,6 +17,7 @@ pub fn title(verb: ServiceVerb) -> String {
         ServiceVerb::Start => tr("Start service"),
         ServiceVerb::Stop => tr("Stop service"),
         ServiceVerb::Restart => tr("Restart service"),
+        ServiceVerb::Reload => tr("Reload service"),
         ServiceVerb::Enable => tr("Enable service"),
         ServiceVerb::Disable => tr("Disable service"),
     }
@@ -27,6 +28,7 @@ pub fn accept(verb: ServiceVerb) -> String {
         ServiceVerb::Start => tr("Start"),
         ServiceVerb::Stop => tr("Stop"),
         ServiceVerb::Restart => tr("Restart"),
+        ServiceVerb::Reload => tr("Reload"),
         ServiceVerb::Enable => tr("Enable"),
         ServiceVerb::Disable => tr("Disable"),
     }
@@ -37,6 +39,7 @@ pub fn question(verb: ServiceVerb, unit: &str) -> String {
         ServiceVerb::Start => "gui.services.start_question",
         ServiceVerb::Stop => "gui.services.stop_question",
         ServiceVerb::Restart => "gui.services.restart_question",
+        ServiceVerb::Reload => "gui.services.reload_question",
         ServiceVerb::Enable => "gui.services.enable_question",
         ServiceVerb::Disable => "gui.services.disable_question",
     };

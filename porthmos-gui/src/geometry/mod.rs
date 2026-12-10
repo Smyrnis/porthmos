@@ -151,3 +151,4 @@ pub fn list_viewport(window_height: f32) -> f32 {
 
 #[cfg(test)]
 mod tests;
+pub const SERVER_HEADER_HEIGHT: f32 = 64.0;

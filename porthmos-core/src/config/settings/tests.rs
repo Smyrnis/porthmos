@@ -663,8 +663,8 @@ fn refresh_reads_each_tab_independently() {
 }
 
 #[test]
-fn refresh_interval_outside_5_to_300_warns_and_uses_that_tabs_default_only() {
-    for seconds in [0, 4, 301, -1] {
+fn refresh_interval_outside_2_to_300_warns_and_uses_that_tabs_default_only() {
+    for seconds in [0, 1, 301, -1] {
         let (settings, warnings) = parsed(&format!(
             "[refresh.health]\ninterval_seconds = 30\n\n[refresh.ports]\ninterval_seconds = {seconds}\nauto = true\n\n[refresh.services]\ninterval_seconds = 120\n"
         ));
@@ -674,7 +674,7 @@ fn refresh_interval_outside_5_to_300_warns_and_uses_that_tabs_default_only() {
         assert_eq!(settings.refresh.services.interval_seconds, 120, "{seconds}");
         assert_eq!(
             warnings,
-            vec!["refresh.ports.interval_seconds must be between 5 and 300, using 10".to_string()],
+            vec!["refresh.ports.interval_seconds must be between 2 and 300, using 10".to_string()],
             "{seconds}"
         );
     }

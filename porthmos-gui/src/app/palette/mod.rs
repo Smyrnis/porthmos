@@ -92,6 +92,8 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::AskAgentAboutService, |app| app.agent_service_question().is_some()),
     (Action::AskAgentAboutProcess, |app| app.agent_process_question().is_some()),
     (Action::AskAgentAboutFile, |app| app.agent_file_question().is_some()),
+    (Action::RestartService, |app| app.services_key_ready(Action::RestartService)),
+    (Action::ShowServiceLogs, |app| app.services_key_ready(Action::ShowServiceLogs)),
     (Action::Quit, |_| true),
 ];
 

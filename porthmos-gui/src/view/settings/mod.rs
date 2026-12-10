@@ -59,7 +59,7 @@ pub fn refresh_unit_label() -> String {
     tr("seconds")
 }
 fn refresh_help() -> String {
-    tr("Seconds between refreshes (5 to 300).")
+    tr("Seconds between refreshes (2 to 300).")
 }
 const COMPARE_LIMIT_FIELD_WIDTH: f32 = 80.0;
 const LOGS_FIELD_WIDTH: f32 = 96.0;

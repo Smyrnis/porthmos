@@ -411,6 +411,9 @@ pub enum Message {
     HealthSessionChosen(String),
     HealthFilterChanged(String),
     HealthSortChosen(porthmos_core::ProcessSort),
+    HealthLiveChosen(Option<u64>),
+    HealthRevealToggled(crate::health_view::Reveal),
+    HealthMountShown(String),
     HealthProcessSelected(u32),
     HealthRefresh,
     HealthRetry,
@@ -461,6 +464,10 @@ pub enum Message {
     ServiceLogsRequested,
     PortsViewChosen(crate::ports_view::PortsPane),
     PortsFilterChanged(String),
+    PortSelected(String),
+    PortCheckRequested,
+    PortTunnelRequested,
+    PortCopyRequested,
     CheckKindChosen(porthmos_core::CheckKind),
     CheckHostChanged(String),
     CheckPortChanged(String),
@@ -1297,6 +1304,7 @@ impl App {
             Event::TunnelStatus { key, status } => self.tunnel_status_arrived(&key, status),
             Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),
             Event::Monitor { session, state } => self.health_arrived(session, state),
+            Event::ProcessEnded { session, pid } => self.health.forget(session, pid),
             Event::Ports { session, state } => self.ports_arrived(session, state),
             Event::ContainerStats { session, stats } => self.container_stats_arrived(session, stats),
             Event::ContainerFilesOpened { .. } => self.show_view(Workspace::Files),
@@ -2042,6 +2050,9 @@ impl App {
             Message::HealthSessionChosen(name) => self.health_session_chosen(name),
             Message::HealthFilterChanged(text) => self.health.filter = text,
             Message::HealthSortChosen(sort) => self.health.sort = sort,
+            Message::HealthLiveChosen(seconds) => self.choose_live_refresh(seconds),
+            Message::HealthRevealToggled(reveal) => self.health.toggle(reveal),
+            Message::HealthMountShown(path) => self.show_mount(path),
             Message::HealthProcessSelected(pid) => {
                 self.health.selected = if self.health.selected == Some(pid) { None } else { Some(pid) };
             }
@@ -2123,6 +2134,10 @@ impl App {
             Message::LogsRegexToggled => self.logs.active_mut().toggle_regex(),
             Message::PortsViewChosen(pane) => self.ports.pane = pane,
             Message::PortsFilterChanged(text) => self.ports.filter = text,
+            Message::PortSelected(key) => self.ports.select(key),
+            Message::PortCheckRequested => self.port_check_requested(),
+            Message::PortTunnelRequested => self.port_tunnel_requested(),
+            Message::PortCopyRequested => return self.port_copy_requested(),
             Message::CheckKindChosen(kind) => self.ports.checks.kind = kind,
             Message::CheckHostChanged(text) => self.ports.checks.host = text,
             Message::CheckPortChanged(text) => self.ports.checks.port = text,
@@ -2899,6 +2914,9 @@ impl App {
     }
 
     fn perform(&mut self, action: Action) -> Task<Message> {
+        if let Some(task) = self.page_key(action) {
+            return task;
+        }
         if action.needs_files() && !self.workspace.shows_files() {
             return Task::none();
         }
@@ -3089,6 +3107,7 @@ impl App {
             Action::CopyAgentConversation => {
                 return self.agent_conversation_text().map_or_else(Task::none, iced::clipboard::write);
             }
+            Action::RestartService | Action::ShowServiceLogs => {}
             Action::Quit => return self.handle(Message::CloseRequested),
         }
         Task::none()

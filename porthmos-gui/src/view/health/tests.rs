@@ -203,15 +203,12 @@ fn the_first_event_of_a_pair_shows_unknown_cpu_and_rates_until_the_second_fills_
     shown_in(&mut harness, Some(MonitorState::Snapshot(Box::new(first))));
     let early = harness.app.health().snapshot().expect("the first event of a pair is shown");
     let unknown = "\u{2026}";
-    assert_eq!(cpu_text(&early.cpu), format!("{unknown} \u{b7} 4 cores"));
-    assert_eq!(rates_text(&early.interfaces[0]), format!("\u{2193} {unknown} \u{b7} \u{2191} {unknown}"));
+    assert_eq!(percent_text(early.cpu.percent), unknown);
     assert_eq!(percent_text(early.processes[0].cpu_percent), unknown);
 
     shown_in(&mut harness, Some(MonitorState::Snapshot(Box::new(full()))));
     let later = harness.app.health().snapshot().expect("the second event");
-    let down = crate::tunnels_view::rate_text(1000);
-    assert_eq!(cpu_text(&later.cpu), "42% \u{b7} 4 cores");
-    assert_eq!(rates_text(&later.interfaces[0]), format!("\u{2193} {down} \u{b7} \u{2191} {unknown}"));
+    assert_eq!(percent_text(later.cpu.percent), "42%");
 }
 
 #[test]
@@ -295,15 +292,11 @@ fn a_failing_update_keeps_the_retry_first_reason_even_when_the_kept_list_is_also
 }
 
 #[test]
-fn load_never_colours_a_metric() {
+fn the_meters_and_sparklines_use_the_accent() {
     for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
         let palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
-        assert_eq!(meter_color(&palette), palette.idle);
+        assert_eq!(meter_color(&palette), palette.accent);
     }
-    assert_eq!(load_word(Gauge::Load, 0.05), None);
-    assert_eq!(load_word(Gauge::Load, 0.99), Some("High".to_string()));
-    assert_eq!(load_word(Gauge::Space, 0.05), None);
-    assert_eq!(load_word(Gauge::Space, 0.99), Some("Full".to_string()));
 }
 
 #[test]
@@ -318,21 +311,11 @@ fn graph_bars_scale_to_the_peak_and_stay_visible() {
     assert_eq!(bar_height(5.0), bar_height(1.0));
     assert_eq!(of_peak(&[Some(50), None, Some(200)]), (200, vec![Some(0.25), None, Some(1.0)]));
     assert_eq!(of_peak(&[Some(0), None]), (0, vec![Some(0.0), None]));
-    assert_eq!(span_text(&Default::default()), None);
 }
 
 #[test]
-fn the_graph_row_fits_the_summary_column() {
-    let peak_text = 14.0 * 8.0;
-    let row = NAME_WIDTH + GRAPH_WIDTH + peak_text + 2.0 * super::SM;
-    assert!(row <= SUMMARY_WIDTH - 2.0 * super::MD, "{row} does not fit {SUMMARY_WIDTH}");
-}
-
-#[test]
-fn the_history_span_is_singular_for_one_second() {
-    let start = std::time::Instant::now();
-    let sample = |at| crate::health_view::Sample { at, cpu: None, memory: None, network: None };
-    let history = [sample(start), sample(start + std::time::Duration::from_secs(1))].into_iter().collect();
-    let text = span_text(&history).unwrap();
-    assert!(!text.contains("seconds"), "{text}");
+fn live_marks_the_interval_in_force_and_off_when_refresh_is_not_automatic() {
+    let harness = Harness::new();
+    let chosen: Vec<bool> = live_choices(&harness.app).into_iter().map(|(_, _, chosen)| chosen).collect();
+    assert_eq!(chosen, [true, false, false]);
 }
