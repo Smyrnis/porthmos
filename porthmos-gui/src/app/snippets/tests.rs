@@ -354,7 +354,7 @@ async fn send_to_terminal_types_the_command_without_a_newline_after_the_terminal
         .expect("an OpenTerminal command");
     let (stream, mut end) = shell_pipe();
     harness.feed(Event::TerminalOpened { id, session: 3, stream: Handover::new(stream) });
-    let expected = format!("cd -- {}\rdf -h", porthmos_ssh::shell_quote("/srv"));
+    let expected = format!("cd -- {} && clear\rdf -h", porthmos_ssh::shell_quote("/srv"));
     let mut bytes = vec![0u8; expected.len()];
     tokio::time::timeout(std::time::Duration::from_secs(2), end.from_client.read_exact(&mut bytes))
         .await
@@ -394,7 +394,7 @@ async fn send_to_terminal_writes_straight_into_an_open_terminal_of_that_connecti
         .expect("an OpenTerminal command");
     let (stream, mut end) = shell_pipe();
     harness.feed(Event::TerminalOpened { id, session: 3, stream: Handover::new(stream) });
-    let cd = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv"));
+    let cd = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv"));
     let mut bytes = vec![0u8; cd.len()];
     end.from_client.read_exact(&mut bytes).await.unwrap();
     harness.press(Message::TransfersViewSelected);

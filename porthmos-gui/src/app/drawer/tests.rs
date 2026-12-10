@@ -78,7 +78,7 @@ async fn a_remote_terminal_starts_in_the_panel_directory_with_a_quoted_cd() {
 
     let (_id, mut end) = open_remote(&mut harness, 3);
 
-    let expected = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/my data/it's"));
+    let expected = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/my data/it's"));
     assert_eq!(read_text(&mut end, expected.len()).await, expected);
     assert!(harness.app.drawer().active_pane().is_some());
     assert!(harness.app.drawer().wanted.is_empty());
@@ -460,7 +460,7 @@ async fn expect_silence(end: &mut ShellEnd) {
 async fn opened_and_ready(harness: &mut Harness) -> (u64, ShellEnd) {
     connect(harness, 3, "alpha", "/srv/data");
     let (id, mut end) = open_remote(harness, 3);
-    let cd = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/data"));
+    let cd = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/data"));
     read_text(&mut end, cd.len()).await;
     (id, end)
 }
@@ -1764,7 +1764,7 @@ async fn change_directory_types_a_quoted_cd_without_enter() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha", "/srv/my data/it's $HOME");
     let (id, mut end) = open_remote(&mut harness, 3);
-    let start = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/my data/it's $HOME"));
+    let start = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/my data/it's $HOME"));
     read_text(&mut end, start.len()).await;
     report_directory(&mut harness, id, "web01", "/srv/app");
 
@@ -2168,7 +2168,7 @@ async fn closing_the_tab_before_accepting_discards_the_paste() {
     harness.press(Message::TerminalTabClosed(first));
     harness.press(Message::ModalAccepted);
 
-    let start = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/data"));
+    let start = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/data"));
     read_text(&mut second_end, start.len()).await;
     expect_silence(&mut second_end).await;
 }
@@ -2526,7 +2526,7 @@ async fn a_split_of_a_local_terminal_starts_immediately() {
 async fn two_panes(harness: &mut Harness) -> (u64, ShellEnd, u64, ShellEnd) {
     let (first, first_end) = opened_and_ready(harness).await;
     let (second, mut second_end) = open_split(harness, Direction::Right);
-    let cd = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/data"));
+    let cd = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/data"));
     read_text(&mut second_end, cd.len()).await;
     (first, first_end, second, second_end)
 }

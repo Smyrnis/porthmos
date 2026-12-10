@@ -105,7 +105,9 @@ fn change_directory_command(directory: &VfsPath, with_enter: bool) -> Option<Vec
     if path.chars().any(|character| character.is_control() || character == char::REPLACEMENT_CHARACTER) {
         return None;
     }
-    let ending = if with_enter { "\r" } else { "" };
+    // On opening, the shell shows what was typed twice (once by the line discipline, once by the prompt), so
+    // the screen is cleared after the move. A command typed for the owner to read is left as it is.
+    let ending = if with_enter { " && clear\r" } else { "" };
     Some(format!("cd -- {}{ending}", porthmos_ssh::shell_quote(&path)).into_bytes())
 }
 

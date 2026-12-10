@@ -67,7 +67,7 @@ async fn opened_remote(harness: &mut Harness) -> ShellEnd {
         .expect("an OpenTerminal command");
     let (stream, mut end) = shell_pipe();
     harness.feed(Event::TerminalOpened { id, session: 3, stream: Handover::new(stream) });
-    let cd = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/data"));
+    let cd = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/data"));
     let mut bytes = vec![0u8; cd.len()];
     tokio::time::timeout(Duration::from_secs(2), end.from_client.read_exact(&mut bytes)).await.unwrap().unwrap();
     end

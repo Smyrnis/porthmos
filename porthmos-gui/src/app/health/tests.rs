@@ -365,7 +365,7 @@ async fn keys_no_longer_reach_a_shell_while_health_is_shown() {
         .expect("an OpenTerminal command");
     let (stream, mut end) = shell_pipe();
     harness.feed(Event::TerminalOpened { id, session: 3, stream: Handover::new(stream) });
-    let cd = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv"));
+    let cd = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv"));
     let mut bytes = vec![0u8; cd.len()];
     tokio::time::timeout(Duration::from_secs(2), end.from_client.read_exact(&mut bytes)).await.unwrap().unwrap();
 
