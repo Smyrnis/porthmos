@@ -486,8 +486,7 @@ fn action_button<'a>(
 fn row_actions<'a>(app: &App, snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Message> {
     let more = super::button::compact_button(
         "\u{2026}",
-        Some(Message::HealthKillRequested)
-            .filter(|_| action_state(snapshot, app.health().selected) == ActionState::Allowed),
+        (action_state(snapshot, app.health().selected) == ActionState::Allowed).then_some(Message::HealthKillRequested),
         palette,
     );
     let more = hinted(more, tr("Force kill"), iced::widget::tooltip::Position::Top, palette);

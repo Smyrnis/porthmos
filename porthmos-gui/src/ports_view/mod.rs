@@ -94,7 +94,7 @@ pub fn host_of(local: &str) -> &str {
     local.rsplit_once(':').map_or(local, |(host, _)| host).trim_matches(['[', ']'])
 }
 
-pub fn listening_groups<'a>(sockets: Vec<&'a Socket>) -> (Vec<&'a Socket>, Vec<&'a Socket>) {
+pub fn listening_groups(sockets: Vec<&Socket>) -> (Vec<&Socket>, Vec<&Socket>) {
     let (mut open, mut local): (Vec<&Socket>, Vec<&Socket>) =
         sockets.into_iter().partition(|socket| reaches_network(&socket.local));
     for group in [&mut open, &mut local] {

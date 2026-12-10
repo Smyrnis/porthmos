@@ -39,7 +39,7 @@ pub fn group_of(unit: &Unit) -> Group {
     }
 }
 
-pub fn grouped<'a>(units: Vec<&'a Unit>) -> Vec<(Group, Vec<&'a Unit>)> {
+pub fn grouped(units: Vec<&Unit>) -> Vec<(Group, Vec<&Unit>)> {
     let mut groups: Vec<(Group, Vec<&Unit>)> = Vec::new();
     for group in [Group::Failed, Group::Running, Group::StoppedAtBoot, Group::StoppedOffBoot] {
         let members: Vec<&Unit> = units.iter().copied().filter(|unit| group_of(unit) == group).collect();
