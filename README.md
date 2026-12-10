@@ -40,7 +40,7 @@ the server.
 <table>
   <tr>
     <td width="50%"><a href="assets/screenshots/terminal.png"><img src="assets/screenshots/terminal.png" alt="Terminal on the server below the file panels"></a><br><p align="center">Terminal</p></td>
-    <td width="50%"><a href="assets/screenshots/server-overview.png"><img src="assets/screenshots/server-overview.png" alt="Server health overview with a process list"></a><br><p align="center">Server health</p></td>
+    <td width="50%"><a href="assets/screenshots/server-overview.png"><img src="assets/screenshots/server-overview.png" alt="Server overview with summary cards and a process list"></a><br><p align="center">Server health</p></td>
   </tr>
   <tr>
     <td width="50%"><a href="assets/screenshots/agent-approval.png"><img src="assets/screenshots/agent-approval.png" alt="The agent asking before it runs a command"></a><br><p align="center">Agent: you approve each command</p></td>

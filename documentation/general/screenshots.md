@@ -27,12 +27,21 @@ connection appears.
 
 ## Server
 
-CPU, load, memory, disks and network next to the process list, with Services,
-Ports and Containers in the side menu.
+A warning strip, cards for CPU, load, memory and network, the disks and
+interfaces, and the process list, with Services, Ports and Containers in the
+side menu.
 
-![Server overview with usage bars and a process list](../../assets/screenshots/server-overview.png)
+![Server overview with summary cards and a process list](../../assets/screenshots/server-overview.png)
 
-![The Services page listing systemd services](../../assets/screenshots/services.png)
+Services in groups, with the details and actions of the selected service on the
+right.
+
+![The Services page with a service selected](../../assets/screenshots/services.png)
+
+Listening ports, split into those open to the network and those on this machine
+only.
+
+![The Ports page listing the listening ports](../../assets/screenshots/ports.png)
 
 ## Agent
 
