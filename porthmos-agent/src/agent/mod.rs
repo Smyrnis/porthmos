@@ -25,7 +25,7 @@ const ELIDED_NOTE: &str = "[This earlier result was removed to make room. Run th
 const TOOL_PANICKED: &str = "the tool stopped unexpectedly";
 const WITHHELD_COMMAND: &str =
     "The command was run, but its output held secrets and was withheld. Check the server before repeating it.";
-const UNKNOWN_TOOL: &str = "There is no tool with that name.";
+const UNKNOWN_TOOL: &str = "There is no tool with that name, or this chat's mode does not allow it.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentError {
@@ -473,7 +473,7 @@ impl Shared {
         let mut approval = None;
         let mut reason = None;
         let (text, is_error, outcome) = if !known {
-            (error_text(UNKNOWN_TOOL), true, ToolOutcome::Failed(FailureKind::Failed))
+            (error_text(UNKNOWN_TOOL), true, ToolOutcome::Failed(FailureKind::Denied))
         } else if skipped {
             failed(FailureKind::NotRun)
         } else {
@@ -499,7 +499,8 @@ impl Shared {
                     let (text, is_error, outcome) = match &reason {
                         Some(reason) if failure.kind == FailureKind::Declined => (
                             error_text(&format!(
-                                "The owner declined this call and said: {reason} Do not retry it; follow what they said."
+                                "The owner declined this call and said: {} Do not retry it; follow what they said.",
+                                ended(reason)
                             )),
                             true,
                             ToolOutcome::Failed(failure.kind),
@@ -554,6 +555,11 @@ fn reason_text(message: &str) -> Option<String> {
 
 fn error_text(sentence: &str) -> String {
     format!("error: {sentence}")
+}
+
+fn ended(reason: &str) -> String {
+    let reason = reason.trim_end();
+    if reason.ends_with(['.', '!', '?']) { reason.to_string() } else { format!("{reason}.") }
 }
 
 fn failed(kind: FailureKind) -> (String, bool, ToolOutcome) {

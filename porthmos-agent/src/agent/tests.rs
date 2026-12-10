@@ -223,9 +223,16 @@ async fn an_unknown_tool_is_an_error_result_and_never_reaches_the_host() {
     let events = run(&agent, "go").await;
 
     assert!(host.calls().is_empty());
-    assert_eq!(finished_outcomes(&events), vec![("c1".to_owned(), ToolOutcome::Failed(FailureKind::Failed))]);
+    assert_eq!(finished_outcomes(&events), vec![("c1".to_owned(), ToolOutcome::Failed(FailureKind::Denied))]);
     let results = result_blocks(&provider.requests()[1].messages[2]);
-    assert_eq!(results, vec![("c1".to_owned(), "error: There is no tool with that name.".to_owned(), true)]);
+    assert_eq!(
+        results,
+        vec![(
+            "c1".to_owned(),
+            "error: There is no tool with that name, or this chat's mode does not allow it.".to_owned(),
+            true
+        )]
+    );
     assert_eq!(events.last(), Some(&AgentEvent::Finished(FinishReason::Answered)));
 }
 
@@ -235,7 +242,7 @@ async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kin
         (FailureKind::Denied, "error: The policy denied this call."),
         (
             FailureKind::Declined,
-            "error: The owner declined this call and said: raw host detail Do not retry it; follow what they said.",
+            "error: The owner declined this call and said: raw host detail. Do not retry it; follow what they said.",
         ),
         (FailureKind::Withheld, "error: The result was withheld because it held secrets."),
         (FailureKind::Failed, "error: The tool failed: raw host detail"),

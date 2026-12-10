@@ -99,11 +99,15 @@ impl RunDialog {
     }
 
     fn saved(&self) -> Vec<String> {
-        self.targets.iter().map(|target| target.name.clone()).collect()
+        self.targets.iter().filter(|target| target.runs_commands).map(|target| target.name.clone()).collect()
     }
 
     fn connected(&self) -> BTreeSet<String> {
-        self.targets.iter().filter(|target| target.connected).map(|target| target.name.clone()).collect()
+        self.targets
+            .iter()
+            .filter(|target| target.connected && target.runs_commands)
+            .map(|target| target.name.clone())
+            .collect()
     }
 
     pub fn chosen(&self) -> Vec<String> {

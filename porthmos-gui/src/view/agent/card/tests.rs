@@ -32,14 +32,14 @@ fn card(tool: &str, ask: ApprovalAsk) -> ApprovalCard {
 fn each_card_says_what_it_approves() {
     let command = format!("cat -- /var/log/{}", "a".repeat(2000));
     let asked = summary(&run(&command), 3);
-    assert_eq!(asked, ["web · Production", "1 of 3", "Run read_file on the server?"]);
+    assert_eq!(asked, ["web · Production", "1 of 3", "Run read file on the server?"]);
     assert_eq!(body(&run(&command), false), command);
     assert_eq!(verbs(&run(&command).ask), ("Decline".to_string(), "Run".to_string()));
 
     let result = send("one\ntwo\n", false);
     assert_eq!(
         summary(&result, 1),
-        ["web · Production", "1 of 1", "Send the result of read_file to Claude?", "2 lines · 8 B"]
+        ["web · Production", "1 of 1", "Send the result of read file to Claude?", "2 lines · 8 B"]
     );
     assert_eq!(verbs(&result.ask), ("Withhold".to_string(), "Send".to_string()));
     assert_eq!(summary(&send("one", true), 1)[3..], ["1 line · 3 B", "Cut to the size limit"]);

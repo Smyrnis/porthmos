@@ -515,3 +515,22 @@ fn a_reopened_chat_keeps_declined_and_denied_steps_as_they_were() {
     assert_eq!(status("error: The policy denied this call."), ToolStatus::Failed(FailureKind::Denied));
     assert_eq!(status("error: The tool failed: x"), ToolStatus::Failed(FailureKind::Failed));
 }
+
+#[test]
+fn a_reopened_chat_remembers_the_exit_status_of_a_command() {
+    let step = |text: &str| SavedStep::Tool {
+        id: "1".into(),
+        name: "run_command".into(),
+        arguments: serde_json::json!({}),
+        output: Some(ReleasedText::new(text)),
+        failed: false,
+    };
+    let exit = |text: &str| match restored(step(text)) {
+        Entry::Tool(row) => row.exit,
+        _ => panic!("a tool row"),
+    };
+    assert_eq!(exit("exit status: 2\nerror output:\nls: no such file\n"), Some(2));
+    assert_eq!(exit("exit status: 0\nfine"), Some(0));
+    assert_eq!(exit("exit status: unknown\n"), None);
+    assert_eq!(exit("plain output"), None);
+}

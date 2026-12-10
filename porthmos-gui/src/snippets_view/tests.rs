@@ -259,11 +259,11 @@ fn dialog(command: &str, choice: TargetChoice) -> RunDialog {
 fn the_dialog_counts_what_will_connect_and_what_cannot_run() {
     let all = dialog("df", TargetChoice::All);
 
-    assert_eq!(all.chosen(), ["a", "b", "c", "ftp"]);
+    assert_eq!(all.chosen(), ["a", "b", "c"]);
     assert_eq!(all.connect_count(), 2);
-    assert_eq!(all.unsupported_count(), 1);
+    assert_eq!(all.unsupported_count(), 0);
     let connected = dialog("df", TargetChoice::Connected);
-    assert_eq!(connected.chosen(), ["a", "ftp"]);
+    assert_eq!(connected.chosen(), ["a"]);
     assert_eq!(connected.connect_count(), 0);
 }
 
@@ -272,19 +272,18 @@ fn switching_the_mode_keeps_what_was_chosen_when_it_becomes_a_hand_picked_set() 
     let mut dialog = dialog("df", TargetChoice::Connected);
 
     dialog.set_mode(TargetMode::Chosen);
-    assert_eq!(dialog.choice, TargetChoice::Chosen(set(&["a", "ftp"])));
+    assert_eq!(dialog.choice, TargetChoice::Chosen(set(&["a"])));
     dialog.toggle("b");
-    dialog.toggle("ftp");
     assert_eq!(dialog.chosen(), ["a", "b"]);
     dialog.set_mode(TargetMode::All);
-    assert_eq!(dialog.chosen().len(), 4);
+    assert_eq!(dialog.chosen().len(), 3);
     assert_eq!(dialog.choice.mode(), TargetMode::All);
 }
 
 #[test]
 fn run_is_blocked_with_the_reason_until_it_makes_sense() {
     assert_eq!(dialog("df", TargetChoice::Chosen(set(&[]))).blocked(), Some(Blocked::NoTarget));
-    assert_eq!(dialog("df", TargetChoice::Chosen(set(&["ftp"]))).blocked(), Some(Blocked::NothingCanRun));
+    assert_eq!(dialog("df", TargetChoice::Chosen(set(&["ftp"]))).blocked(), Some(Blocked::NoTarget));
     assert_eq!(dialog("df", TargetChoice::All).blocked(), None);
     let mut with_variable = dialog("ls {{dir}}", TargetChoice::All);
     assert_eq!(with_variable.blocked(), Some(Blocked::EmptyVariable));
@@ -299,7 +298,7 @@ fn send_to_terminal_needs_exactly_one_connected_target_that_runs_commands() {
     assert_eq!(dialog("df", TargetChoice::Chosen(set(&["b"]))).send_target(), None);
     assert_eq!(dialog("df", TargetChoice::Chosen(set(&["ftp"]))).send_target(), None);
     assert_eq!(dialog("df", TargetChoice::Chosen(set(&["a", "b"]))).send_target(), None);
-    assert_eq!(dialog("df", TargetChoice::Connected).send_target(), None);
+    assert_eq!(dialog("df", TargetChoice::Connected).send_target().as_deref(), Some("a"));
 }
 
 #[test]

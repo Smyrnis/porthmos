@@ -34,7 +34,8 @@ fn saved(connection: &str, second: i64, question: &str) -> Saved {
 #[test]
 fn a_saved_conversation_comes_back_unchanged_and_private() {
     let dir = tempfile::tempdir().unwrap();
-    let original = saved("web", 5, "  \nwhy is it slow?\nmore");
+    let mut original = saved("web", 5, "  \nwhy is it slow?\nmore");
+    original.remembered = vec!["df -h /".to_string()];
 
     save(dir.path(), "5-1", &original).unwrap();
 

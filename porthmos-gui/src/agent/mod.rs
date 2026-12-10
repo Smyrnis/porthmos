@@ -124,13 +124,18 @@ fn restored(step: SavedStep) -> Entry {
                 Some(_) => ToolStatus::Done { truncated: false },
                 None => ToolStatus::Stopped,
             };
+            let exit = output
+                .as_ref()
+                .filter(|_| !failed)
+                .and_then(|text| text.as_str().strip_prefix("exit status: "))
+                .and_then(|rest| rest.lines().next()?.trim().parse().ok());
             Entry::Tool(ToolRow {
                 command: change_preview(&name, &arguments),
                 arguments: arguments.to_string(),
                 id,
                 name,
                 status,
-                exit: None,
+                exit,
                 approval: None,
                 reason: None,
                 output: output.filter(|_| !failed),
@@ -444,6 +449,13 @@ impl Conversations {
             .collect();
         names.sort();
         (self.by_name.values().filter_map(waiting).sum(), names)
+    }
+
+    pub fn pending_for(&self, session: SessionId) -> usize {
+        self.by_name
+            .values()
+            .filter(|conversation| conversation.session == session && conversation.card.is_some())
+            .count()
     }
 
     pub fn disconnected(&mut self, session: SessionId) {

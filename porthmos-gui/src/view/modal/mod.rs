@@ -48,13 +48,14 @@ fn primary_button<'a>(title: &str, message: Message, palette: &Palette) -> Eleme
     text_button(title, Some(message), Look::Primary, palette)
 }
 
-fn disconnect_text(name: &str, tunnels: usize, terminals: usize, transfers: usize) -> String {
+fn disconnect_text(name: &str, tunnels: usize, terminals: usize, transfers: usize, approvals: usize) -> String {
     let name = fit(&printable(name), NAME_CELLS);
     let mut lines = vec![porthmos_core::i18n::text_with("gui.disconnect.question", &[("name", &name)])];
     let stopped = [
         ("gui.disconnect.tunnels", tunnels),
         ("gui.disconnect.terminals", terminals),
         ("gui.disconnect.transfers", transfers),
+        ("gui.disconnect.approvals", approvals),
     ];
     for (key, count) in stopped {
         if count > 0 {
@@ -284,9 +285,9 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             body_text(body.clone(), palette),
             primary_button(&tr("Close"), Message::ModalAccepted, palette),
         ),
-        Modal::ConfirmDisconnect { name, tunnels, terminals, transfers, .. } => (
+        Modal::ConfirmDisconnect { name, tunnels, terminals, transfers, approvals, .. } => (
             tr("Disconnect?"),
-            body_text(disconnect_text(name, *tunnels, *terminals, *transfers), palette),
+            body_text(disconnect_text(name, *tunnels, *terminals, *transfers, *approvals), palette),
             cautious_buttons(&tr("Disconnect"), &tr("Cancel"), palette),
         ),
         Modal::ConfirmClearHistory => (
