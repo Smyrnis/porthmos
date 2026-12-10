@@ -155,7 +155,7 @@ initial_lines = 500
 #   deny_commands = ["rm -rf *"]
 
 # Named policies limit the agent on the connections that use them. "mode" is
-# the highest mode allowed: "ask", "auto" or "allow" (the default). Their lists
+# the highest mode allowed: "read-only", "ask", "auto" or "allow" (the default). Their lists
 # add to the ones above. Settings has these too.
 #
 #   [agent.policies.careful]
@@ -194,8 +194,12 @@ initial_lines = 500
 # The window app also reads these; Settings writes them for you.
 #
 #   [gui]
-#   text_size = 13           # 12, 13, 14 or 15; scales the whole window
+#   text_size = 13           # a whole number from 9 to 32; scales the whole window
 #   row_density = "regular"  # file list rows: "compact", "regular" or "roomy"
+#   date_format = "iso"      # modified times: "iso", "local" or "relative"
+#   start_folder = "last"    # where the local panel opens: "last", "home" or an absolute path
+#   terminal_font = ""       # an installed monospaced font; empty uses the bundled one
+#   code_font = ""           # the same, for previews and logs
 #
 # Colours live in their own file next to this one, theme.toml.
 # It is optional: leave a colour out to keep its default. Colours are written

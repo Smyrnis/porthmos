@@ -35,9 +35,19 @@ The repository is a Cargo workspace:
 - `porthmos-tunnel` — port forwarding.
 - `porthmos-keys` — SSH key generation, import and `authorized_keys`.
 - `porthmos-highlight` — syntax colouring for file previews.
+- `porthmos-ui` — the design tokens of the window: colours, type scale, spacing
+  and corner radii, and the bundled IBM Plex fonts.
 - `porthmos-gui` — the window interface, built as the `porthmos-gui`
   binary. It drives the `porthmos-core` engine.
 - `porthmos-update` — the release manifest, signatures and digests shared by
   the release tool and the updater.
 - `porthmos-release` — the tool that packages, signs and verifies release
   assets.
+
+Besides the crates:
+
+- `installer/` — the Windows installer script and its build and check scripts.
+- `scripts/install`, `scripts/release`, `scripts/icons` — the Linux and macOS
+  install and uninstall scripts, the release helpers, and the icon builder.
+- `assets/` — the icon and the screenshots used in the documentation.
+- `config/` — `config.example.toml`, every setting with its default.

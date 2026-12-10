@@ -14,7 +14,7 @@ macOS, and under `%APPDATA%\porthmos` on Windows:
 - `snippets.toml` — saved snippets, as plain text.
 - `tunnels.toml` — saved tunnels.
 - `known_certificates.toml` — TLS certificates you chose to trust.
-- `theme.toml` — optional colours (a base of `dark`,
+- `theme.toml` — optional colours (a base of `system`, `dark`,
   `high-contrast` or `light`, and any colour you want to change). See the end
   of [`config/config.example.toml`](../../config/config.example.toml). Changes
   are read when the app starts.
@@ -24,7 +24,7 @@ Transfer history and other state live under `$XDG_STATE_HOME/porthmos`
 `%LOCALAPPDATA%\porthmos` on Windows. That folder holds `state.toml`,
 `last_used.toml`, `history.toml`, `unfinished-transfers.toml` (transfers that
 were not finished when you quit), `gui-windows.toml` (the window app's window
-sizes and positions), `audit.jsonl` (the audit log, with older files numbered
+sizes and positions, and the sizes of the agent and terminal panels), `audit.jsonl` (the audit log, with older files numbered
 `.1` to `.5`), `conversations/` (saved agent conversations) and the log.
 
 If you used this app under its old name, TermConnect, your old
@@ -33,6 +33,26 @@ unless a `porthmos` folder already exists (Linux and macOS only).
 
 Logs go to `porthmos.log` in that state folder; set `RUST_LOG` to control
 verbosity.
+
+## The window
+
+Settings has a page for each of these, and writes them for you. They live in a
+`[gui]` table of `config.toml`:
+
+| Key in `[gui]` | Default | What it sets |
+| --- | --- | --- |
+| `text_size` | 13 | Interface text size, a whole number from 9 to 32. It scales the whole window |
+| `row_density` | `"regular"` | Height of file list rows: `"compact"`, `"regular"` or `"roomy"` |
+| `date_format` | `"iso"` | How modified times are shown: `"iso"`, `"local"` or `"relative"` |
+| `start_folder` | `"last"` | Where the local panel opens: `"last"` (the folder you left), `"home"` or an absolute path |
+| `terminal_font` | empty | An installed monospaced font for terminals; empty uses the bundled one |
+| `code_font` | empty | The same, for previews, logs and code |
+
+A value that cannot be used is reported as a warning and the default is kept.
+Fonts are read when Porthmos starts. `[gui.theme] accent = "#rrggbb"` sets the
+accent colour, and `[gui.keys]` rebinds shortcuts (see
+[Keybindings](keybindings.md#changing-shortcuts)). The colour theme itself is
+chosen in Settings, Appearance, or with `base` in `theme.toml`.
 
 ## Terminals
 
@@ -159,8 +179,9 @@ names stay in English.
 
 The model service and model are chosen in Settings, and kept in `[agent]` as
 `provider` (`"anthropic"`, `"openai"`, `"chatgpt"`, `"ollama"`, `"lmstudio"`,
-`"llamacpp"` or `"compatible:<name>"`) and `model`. API keys go to the system
-keyring, never to `config.toml`.
+`"llamacpp"` or `"compatible:<name>"`) and `model`. They are the default for new
+chats: the model picker in a chat changes that chat only and writes nothing to
+`config.toml`. API keys go to the system keyring, never to `config.toml`.
 
 | Key in `[agent]` | Default | What it limits |
 | --- | --- | --- |
@@ -173,13 +194,16 @@ keyring, never to `config.toml`.
 | `deny_commands` | `[]` | Commands that are always refused |
 
 In the two lists `*` matches any text, and a pattern ending in ` *` also matches
-the command with nothing after it. A command joined from several (`a && b`) runs
-without asking only when every part is listed. A refused command is refused even
+the command with nothing after it. Commands that only report the state of the machine
+(`df`, `uptime`, `ps`, `systemctl status` and the like) already run without
+asking in Auto mode, without being listed. A command joined from several
+(`a && b`) runs without asking only when every part is listed. A refused command is refused even
 when it is also listed as allowed. Treat the refused list as a guard against
 mistakes, not as a security boundary: there are many ways to write a command.
 
-A policy is a table `[agent.policies.<name>]` with `mode` (`"ask"`, `"auto"` or
-`"allow"`, the highest mode the policy allows; `"allow"` when left out),
+A policy is a table `[agent.policies.<name>]` with `mode` (`"read-only"`, `"ask"`,
+`"auto"` or `"allow"`, the highest mode the policy allows; `"allow"` when left
+out),
 `allow_commands` and `deny_commands`. A connection names its policy with
 `policy` in `connections.toml`, set in the connection's form. The policy's lists
 add to the two in `[agent]`. A policy with a value that cannot be read, or a
