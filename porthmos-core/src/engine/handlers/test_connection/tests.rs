@@ -104,30 +104,50 @@ async fn a_refused_connection_is_failed_at_connect() {
     }
 }
 
+async fn answer_trust(t: &mut TestEngine, answer: Option<Answer>) {
+    let request_id = loop {
+        if let Event::TestQuestion { request_id, .. } = t.next_event().await {
+            break request_id;
+        }
+    };
+    t.engine.handle_command(Command::Answer { request_id, answer, save: false });
+}
+
 #[tokio::test]
 async fn a_declined_unknown_host_key_is_not_trusted_with_its_fingerprint_and_key_type() {
     let mut t = engine_with(FakeProtocol::new(FakeFs::new()).asking_to_trust_host_key("ssh-ed25519", "SHA256:abc123"));
+    start(&mut t, 1, draft());
 
-    let outcome = outcome_of(&mut t, draft()).await;
+    answer_trust(&mut t, None).await;
 
     assert_eq!(
-        outcome,
+        next_finished(&mut t).await.1,
         TestOutcome::NotTrusted(NotTrusted::HostKey {
             key_type: "ssh-ed25519".to_string(),
             fingerprint: "SHA256:abc123".to_string()
         })
     );
-    assert!(t.drain().iter().all(|event| !matches!(event, Event::Question { .. } | Event::TestQuestion { .. })));
+}
+
+#[tokio::test]
+async fn a_confirmed_host_key_lets_the_test_go_on() {
+    let mut t = engine_with(FakeProtocol::new(FakeFs::new()).asking_to_trust_host_key("ssh-ed25519", "SHA256:abc123"));
+    start(&mut t, 1, draft());
+
+    answer_trust(&mut t, Some(Answer::Confirmed)).await;
+
+    assert!(matches!(next_finished(&mut t).await.1, TestOutcome::Connected(_)));
 }
 
 #[tokio::test]
 async fn a_declined_certificate_is_not_trusted_with_fingerprint_and_subject() {
     let mut t = engine_with(FakeProtocol::new(FakeFs::new()).asking_to_trust_certificate("AA:BB", "CN=files.example"));
+    start(&mut t, 1, draft());
 
-    let outcome = outcome_of(&mut t, draft()).await;
+    answer_trust(&mut t, None).await;
 
     assert_eq!(
-        outcome,
+        next_finished(&mut t).await.1,
         TestOutcome::NotTrusted(NotTrusted::Certificate {
             fingerprint: "AA:BB".to_string(),
             subject: "CN=files.example".to_string()
@@ -530,6 +550,8 @@ mod hardening {
         draft.password = SecretEdit::Clear;
 
         start(&mut t, 1, draft);
+        let request_id = first_question(&mut t).await;
+        t.engine.handle_command(Command::Answer { request_id, answer: None, save: false });
         let outcome = finished_raw(&mut t).await;
 
         assert!(matches!(outcome, TestOutcome::NotTrusted(_)));
