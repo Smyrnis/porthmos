@@ -266,6 +266,7 @@ impl Engine {
         let gone = i18n::text_with("monitor.already_gone", &values);
         let reporter = self.reporter.clone();
         let trail = self.trail_of(session);
+        let internal = self.internal.clone();
         let summary = command.clone();
         self.tasks.spawn("monitor-change", Scope::Background, move |_| async move {
             let ran = run_change(runner, command).await;
@@ -286,6 +287,7 @@ impl Engine {
                 }
             };
             reporter.report(severity, Message::new(text));
+            let _ = internal.send(Internal::ProcessChanged { session });
         });
     }
 }
