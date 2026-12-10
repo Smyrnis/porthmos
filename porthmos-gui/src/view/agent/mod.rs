@@ -656,7 +656,7 @@ fn composer(app: &App, asks: bool, running: bool) -> Element<'_, Message> {
             ("\u{2191}", press, tr("Send"))
         };
         let action = round_button(glyph, press, palette);
-        pickers = pickers.push(hinted(action, hint, tooltip::Position::Top, palette));
+        pickers = pickers.push(hinted(action, hint, tooltip::Position::Left, palette));
     }
     let framed = container(card.push(pickers))
         .padding(SM)
