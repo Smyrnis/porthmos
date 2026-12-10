@@ -212,6 +212,7 @@ impl Engine {
             ServiceVerb::Start => "services.started",
             ServiceVerb::Stop => "services.stopped",
             ServiceVerb::Restart => "services.restarted",
+            ServiceVerb::Reload => "services.reloaded",
             ServiceVerb::Enable => "services.enabled",
             ServiceVerb::Disable => "services.disabled",
         };

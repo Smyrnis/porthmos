@@ -88,9 +88,11 @@ pub enum Action {
     AskAgentAboutService,
     AskAgentAboutProcess,
     AskAgentAboutFile,
+    RestartService,
+    ShowServiceLogs,
 }
 
-const NAMES: [(Action, &str); 84] = [
+const NAMES: [(Action, &str); 86] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -175,6 +177,8 @@ const NAMES: [(Action, &str); 84] = [
     (Action::AskAgentAboutService, "ask_agent_about_service"),
     (Action::AskAgentAboutProcess, "ask_agent_about_process"),
     (Action::AskAgentAboutFile, "ask_agent_about_file"),
+    (Action::RestartService, "restart_service"),
+    (Action::ShowServiceLogs, "show_service_logs"),
 ];
 
 const NAMED_KEYS: [(&str, Named); 30] = [
@@ -299,6 +303,8 @@ impl Action {
             Action::AskAgentAboutService => tr("Ask the agent about the selected service"),
             Action::AskAgentAboutProcess => tr("Ask the agent about the selected process"),
             Action::AskAgentAboutFile => tr("Ask the agent about the selected file"),
+            Action::RestartService => tr("Restart the selected service"),
+            Action::ShowServiceLogs => tr("Show logs of the selected service"),
             Action::TerminalPaste => tr("Paste into terminal"),
             Action::TerminalSearch => tr("Search terminal"),
             Action::TerminalNewTab => tr("New terminal tab"),
@@ -616,6 +622,8 @@ impl Default for Shortcuts {
             (character("p"), Modifiers::SHIFT, Action::Permissions),
             (named(Named::Enter), Modifiers::ALT, Action::Properties),
             (named(Named::Delete), none, Action::Delete),
+            (character("r"), none, Action::RestartService),
+            (character("l"), none, Action::ShowServiceLogs),
             (named(Named::F8), none, Action::Delete),
             (character("q"), Modifiers::COMMAND, Action::Quit),
         ];

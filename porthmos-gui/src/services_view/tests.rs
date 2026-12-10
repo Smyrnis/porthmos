@@ -209,21 +209,25 @@ fn the_status_filter_and_the_text_filter_combine() {
 }
 
 #[test]
-fn every_verb_is_enabled_for_a_loaded_enabled_or_disabled_unit() {
+fn every_verb_that_fits_the_state_is_enabled_for_a_loaded_enabled_or_disabled_unit() {
     let snapshot = snapshot();
 
-    for name in ["nginx.service", "bluetooth.service"] {
+    for (name, unfit) in [
+        ("nginx.service", [ServiceVerb::Start].as_slice()),
+        ("bluetooth.service", [ServiceVerb::Stop, ServiceVerb::Reload].as_slice()),
+    ] {
         for verb in ALL_VERBS {
-            assert_eq!(action_state(&snapshot, Some(name), verb), ActionState::Allowed, "{name} {verb:?}");
+            let expected = if unfit.contains(&verb) { ActionState::NotAvailable } else { ActionState::Allowed };
+            assert_eq!(action_state(&snapshot, Some(name), verb), expected, "{name} {verb:?}");
         }
     }
 }
 
 #[test]
-fn a_static_unit_can_start_stop_and_restart_but_not_change_its_boot_state() {
+fn a_static_unit_can_start_and_restart_but_not_change_its_boot_state() {
     let snapshot = snapshot();
 
-    for verb in [ServiceVerb::Start, ServiceVerb::Stop, ServiceVerb::Restart] {
+    for verb in [ServiceVerb::Start, ServiceVerb::Restart] {
         assert_eq!(action_state(&snapshot, Some("static.service"), verb), ActionState::Allowed);
     }
     for verb in [ServiceVerb::Enable, ServiceVerb::Disable] {
@@ -335,7 +339,7 @@ fn every_active_and_boot_state_has_a_text() {
 }
 
 #[test]
-fn the_row_colour_marks_failed_units_and_quiets_the_inactive_ones() {
+fn state_colours_are_roles_and_every_state_has_a_word_and_a_glyph() {
     use crate::theme::{ThemeSettings, palette_for};
     use porthmos_core::theme::ColorScheme;
     for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
@@ -344,12 +348,91 @@ fn the_row_colour_marks_failed_units_and_quiets_the_inactive_ones() {
         let running = unit("b.service", ActiveState::Active, "running", None);
         let idle = unit("c.service", ActiveState::Inactive, "dead", None);
 
-        assert_eq!(row_color(&failed, false, false, &palette), palette.err);
-        assert_eq!(row_color(&running, false, false, &palette), palette.fg);
-        assert_eq!(row_color(&idle, false, false, &palette), palette.fg_muted);
-        assert_eq!(row_color(&running, true, false, &palette), palette.fg_focus);
-        assert_eq!(row_color(&failed, false, true, &palette), palette.fg_dim);
+        assert_eq!(state_color(&failed, &palette), palette.err);
+        assert_eq!(state_color(&running, &palette), palette.ok);
+        assert_eq!(state_color(&idle, &palette), palette.fg_dim);
     }
+    let text = |active, sub| state_text(&unit("x.service", active, sub, None));
+    assert_eq!(text(ActiveState::Failed, "failed"), "\u{2715} Failed");
+    assert_eq!(text(ActiveState::Active, "running"), "\u{25cf} Running");
+    assert_eq!(text(ActiveState::Inactive, "dead"), "\u{25cb} Stopped");
+}
+
+#[test]
+fn units_group_by_state_and_by_whether_they_start_at_boot() {
+    let units = [
+        unit("up.service", ActiveState::Active, "running", Some(BootState::Enabled)),
+        unit("bad.service", ActiveState::Failed, "failed", Some(BootState::Enabled)),
+        unit("boot.service", ActiveState::Inactive, "dead", Some(BootState::Enabled)),
+        unit("off.service", ActiveState::Inactive, "dead", Some(BootState::Disabled)),
+        unit("none.service", ActiveState::Inactive, "dead", None),
+    ];
+    let groups = grouped(units.iter().collect());
+    let names: Vec<(Group, Vec<&str>)> =
+        groups.iter().map(|(group, units)| (*group, units.iter().map(|u| u.name.as_str()).collect())).collect();
+    assert_eq!(
+        names,
+        vec![
+            (Group::Failed, vec!["bad.service"]),
+            (Group::Running, vec!["up.service"]),
+            (Group::StoppedAtBoot, vec!["boot.service"]),
+            (Group::StoppedOffBoot, vec!["off.service", "none.service"]),
+        ]
+    );
+    let all = ServicesSnapshot { units: units.to_vec(), uid: 0, init: Default::default() };
+    assert_eq!(counts(&all), Counts { all: 5, running: 1, stopped: 3, failed: 1 });
+}
+
+#[test]
+fn start_needs_a_stopped_service_and_stop_and_reload_a_running_one() {
+    let snapshot = ServicesSnapshot {
+        units: vec![
+            unit("up.service", ActiveState::Active, "running", Some(BootState::Enabled)),
+            unit("down.service", ActiveState::Inactive, "dead", Some(BootState::Enabled)),
+        ],
+        uid: 0,
+        init: Default::default(),
+    };
+    let state = |verb, name| action_state(&snapshot, Some(name), verb);
+    assert_eq!(state(ServiceVerb::Start, "up.service"), ActionState::NotAvailable);
+    assert_eq!(state(ServiceVerb::Start, "down.service"), ActionState::Allowed);
+    assert_eq!(state(ServiceVerb::Stop, "down.service"), ActionState::NotAvailable);
+    assert_eq!(state(ServiceVerb::Reload, "down.service"), ActionState::NotAvailable);
+    assert_eq!(state(ServiceVerb::Reload, "up.service"), ActionState::Allowed);
+    assert_eq!(state(ServiceVerb::Restart, "down.service"), ActionState::Allowed);
+    assert_eq!(
+        unavailable_reason(&snapshot, Some("up.service"), ServiceVerb::Start).as_deref(),
+        Some("This service is already running")
+    );
+}
+
+#[test]
+fn the_arrow_keys_walk_the_rows_in_the_order_they_are_shown() {
+    let snapshot = ServicesSnapshot {
+        units: vec![
+            unit("a.service", ActiveState::Inactive, "dead", Some(BootState::Enabled)),
+            unit("b.service", ActiveState::Active, "running", Some(BootState::Enabled)),
+            unit("c.service", ActiveState::Failed, "failed", Some(BootState::Enabled)),
+        ],
+        uid: 0,
+        init: Default::default(),
+    };
+    let mut state = ServicesState::default();
+    assert_eq!(selected_after(&state, &snapshot, 1).as_deref(), Some("c.service"));
+    state.select("c.service".into());
+    assert_eq!(selected_after(&state, &snapshot, 1).as_deref(), Some("b.service"));
+    assert_eq!(selected_after(&state, &snapshot, -1).as_deref(), Some("c.service"));
+    state.select("c.service".into());
+    state.select("a.service".into());
+    assert_eq!(selected_after(&state, &snapshot, 1).as_deref(), Some("a.service"));
+}
+
+#[test]
+fn a_sysv_or_openrc_service_shows_its_init_script() {
+    use porthmos_core::InitSystem;
+    assert_eq!(init_script(InitSystem::SysV, "ssh").as_deref(), Some("/etc/init.d/ssh"));
+    assert_eq!(init_script(InitSystem::OpenRc, "sshd").as_deref(), Some("/etc/init.d/sshd"));
+    assert_eq!(init_script(InitSystem::Systemd, "ssh.service"), None);
 }
 
 #[test]
@@ -456,7 +539,7 @@ fn while_updating_has_failed_every_verb_and_status_is_blocked_with_one_reason() 
     state.apply(3, snapshot_event());
     state.select("nginx.service".into());
     let snapshot = snapshot();
-    for verb in ALL_VERBS {
+    for verb in ALL_VERBS.into_iter().filter(|verb| *verb != ServiceVerb::Start) {
         assert_eq!(verb_blocked(&state, &snapshot, verb), None, "{verb:?}");
     }
     assert_eq!(status_blocked(&state, &snapshot), None);

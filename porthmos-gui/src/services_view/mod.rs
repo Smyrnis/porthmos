@@ -9,8 +9,103 @@ use crate::theme::Palette;
 
 const MISSING: &str = "\u{2014}";
 
-pub const ALL_VERBS: [ServiceVerb; 5] =
-    [ServiceVerb::Start, ServiceVerb::Stop, ServiceVerb::Restart, ServiceVerb::Enable, ServiceVerb::Disable];
+#[cfg(test)]
+pub const ALL_VERBS: [ServiceVerb; 6] = [
+    ServiceVerb::Start,
+    ServiceVerb::Stop,
+    ServiceVerb::Restart,
+    ServiceVerb::Reload,
+    ServiceVerb::Enable,
+    ServiceVerb::Disable,
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    Failed,
+    Running,
+    StoppedAtBoot,
+    StoppedOffBoot,
+}
+
+pub fn group_of(unit: &Unit) -> Group {
+    if unit.active == ActiveState::Failed {
+        Group::Failed
+    } else if unit.sub == "running" {
+        Group::Running
+    } else if unit.boot == Some(BootState::Enabled) {
+        Group::StoppedAtBoot
+    } else {
+        Group::StoppedOffBoot
+    }
+}
+
+pub fn grouped<'a>(units: Vec<&'a Unit>) -> Vec<(Group, Vec<&'a Unit>)> {
+    let mut groups: Vec<(Group, Vec<&Unit>)> = Vec::new();
+    for group in [Group::Failed, Group::Running, Group::StoppedAtBoot, Group::StoppedOffBoot] {
+        let members: Vec<&Unit> = units.iter().copied().filter(|unit| group_of(unit) == group).collect();
+        if !members.is_empty() {
+            groups.push((group, members));
+        }
+    }
+    groups
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Counts {
+    pub all: usize,
+    pub running: usize,
+    pub stopped: usize,
+    pub failed: usize,
+}
+
+pub fn counts(snapshot: &ServicesSnapshot) -> Counts {
+    let in_group = |wanted: fn(Group) -> bool| snapshot.units.iter().filter(|unit| wanted(group_of(unit))).count();
+    Counts {
+        all: snapshot.units.len(),
+        running: in_group(|group| group == Group::Running),
+        stopped: in_group(|group| matches!(group, Group::StoppedAtBoot | Group::StoppedOffBoot)),
+        failed: in_group(|group| group == Group::Failed),
+    }
+}
+
+pub fn state_text(unit: &Unit) -> String {
+    let (glyph, key) = match group_of(unit) {
+        Group::Failed => ("\u{2715}", "gui.services.state_failed"),
+        Group::Running => ("\u{25cf}", "gui.services.state_running"),
+        Group::StoppedAtBoot | Group::StoppedOffBoot => ("\u{25cb}", "gui.services.state_stopped"),
+    };
+    format!("{glyph} {}", i18n::text(key))
+}
+
+pub fn state_color(unit: &Unit, palette: &Palette) -> Color {
+    match group_of(unit) {
+        Group::Failed => palette.err,
+        Group::Running => palette.ok,
+        Group::StoppedAtBoot | Group::StoppedOffBoot => palette.fg_dim,
+    }
+}
+
+pub fn init_script(init: porthmos_core::InitSystem, name: &str) -> Option<String> {
+    use porthmos_core::InitSystem;
+    match init {
+        InitSystem::SysV | InitSystem::OpenRc | InitSystem::Procd => Some(format!("/etc/init.d/{name}")),
+        InitSystem::Runit => Some(format!("/etc/sv/{name}")),
+        InitSystem::Systemd => None,
+    }
+}
+
+pub fn selected_after(state: &ServicesState, snapshot: &ServicesSnapshot, step: isize) -> Option<String> {
+    let order: Vec<&Unit> = grouped(shown_units(state, snapshot)).into_iter().flat_map(|(_, units)| units).collect();
+    if order.is_empty() {
+        return None;
+    }
+    let at = state.selected.as_deref().and_then(|name| order.iter().position(|unit| unit.name == name));
+    let next = match at {
+        None => 0,
+        Some(at) => (at as isize + step).clamp(0, order.len() as isize - 1) as usize,
+    };
+    Some(order[next].name.clone())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionState {
@@ -132,8 +227,19 @@ fn name_is_safe(snapshot: &ServicesSnapshot, unit: &Unit) -> bool {
 pub fn action_state(snapshot: &ServicesSnapshot, selected: Option<&str>, verb: ServiceVerb) -> ActionState {
     match selected_unit(snapshot, selected) {
         None => ActionState::NoSelection,
-        Some(unit) if name_is_safe(snapshot, unit) && verb_allowed(unit, verb) => ActionState::Allowed,
+        Some(unit) if name_is_safe(snapshot, unit) && verb_allowed(unit, verb) && fits_state(unit, verb) => {
+            ActionState::Allowed
+        }
         Some(_) => ActionState::NotAvailable,
+    }
+}
+
+fn fits_state(unit: &Unit, verb: ServiceVerb) -> bool {
+    let running = unit.sub == "running";
+    match verb {
+        ServiceVerb::Start => !running,
+        ServiceVerb::Stop | ServiceVerb::Reload => running,
+        _ => true,
     }
 }
 
@@ -157,6 +263,9 @@ pub fn unavailable_reason(snapshot: &ServicesSnapshot, selected: Option<&str>, v
         (Some(unit), _) if !name_is_safe(snapshot, unit) => "unsafe_name",
         (Some(unit), _) if unit.boot == Some(BootState::Masked) || unit.load == "masked" => "masked",
         (Some(unit), _) if unit.load != "loaded" => "not_loaded",
+        (Some(unit), _) if verb == ServiceVerb::Start && unit.sub == "running" => "already_running",
+        (Some(unit), _) if verb == ServiceVerb::Stop && unit.sub != "running" => "not_running",
+        (Some(unit), _) if verb == ServiceVerb::Reload && unit.sub != "running" => "not_running",
         _ => "no_boot_change",
     };
     Some(i18n::text(&format!("gui.services.{key}")))
@@ -200,20 +309,6 @@ pub fn boot_text(state: Option<BootState>) -> String {
         Some(BootState::Other) | None => return MISSING.to_string(),
     };
     i18n::text(&format!("gui.services.boot_{key}"))
-}
-
-pub fn row_color(unit: &Unit, selected: bool, dimmed: bool, palette: &Palette) -> Color {
-    if dimmed {
-        palette.fg_dim
-    } else if selected {
-        palette.fg_focus
-    } else if unit.active == ActiveState::Failed {
-        palette.err
-    } else if unit.sub == "running" {
-        palette.fg
-    } else {
-        palette.fg_muted
-    }
 }
 
 #[cfg(test)]

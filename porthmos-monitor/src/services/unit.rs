@@ -108,6 +108,7 @@ pub fn verb_allowed(unit: &Unit, verb: super::ServiceVerb) -> bool {
 pub enum StatusFilter {
     All,
     Running,
+    Stopped,
     Failed,
 }
 
@@ -115,6 +116,7 @@ fn shown(unit: &Unit, needle: &str, status: StatusFilter) -> bool {
     let status_ok = match status {
         StatusFilter::All => true,
         StatusFilter::Running => unit.sub == "running",
+        StatusFilter::Stopped => unit.sub != "running" && unit.active != ActiveState::Failed,
         StatusFilter::Failed => unit.active == ActiveState::Failed,
     };
     status_ok

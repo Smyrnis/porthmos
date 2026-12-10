@@ -134,11 +134,14 @@ fn once_a_snapshot_arrives_again_every_button_sends_its_message_and_has_no_retry
     let state = harness.app.services();
     let live = state.snapshot().expect("the list");
 
-    for verb in ALL_VERBS {
+    for verb in ALL_VERBS.into_iter().filter(|verb| *verb != ServiceVerb::Start) {
         let (press, tooltip) = verb_press(state, live, verb);
         assert_eq!(pressed(&press), Some(format!("{:?}", Message::ServiceActionRequested(verb))), "{verb:?}");
         assert_eq!(tooltip, None, "{verb:?}");
     }
+    let (press, tooltip) = verb_press(state, live, ServiceVerb::Start);
+    assert!(press.is_none());
+    assert_eq!(tooltip.as_deref(), Some("This service is already running"));
     let (press, tooltip) = status_press(state, live);
     assert_eq!(pressed(&press), Some(format!("{:?}", Message::ServiceStatusRequested)));
     assert_eq!(tooltip, None);

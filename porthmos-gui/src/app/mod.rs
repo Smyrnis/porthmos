@@ -2906,6 +2906,9 @@ impl App {
     }
 
     fn perform(&mut self, action: Action) -> Task<Message> {
+        if let Some(task) = self.page_key(action) {
+            return task;
+        }
         if action.needs_files() && !self.workspace.shows_files() {
             return Task::none();
         }
@@ -3096,6 +3099,7 @@ impl App {
             Action::CopyAgentConversation => {
                 return self.agent_conversation_text().map_or_else(Task::none, iced::clipboard::write);
             }
+            Action::RestartService | Action::ShowServiceLogs => {}
             Action::Quit => return self.handle(Message::CloseRequested),
         }
         Task::none()
