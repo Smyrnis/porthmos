@@ -77,6 +77,7 @@ pub enum Modal {
         tunnels: usize,
         terminals: usize,
         transfers: usize,
+        approvals: usize,
     },
     OpenLink {
         target: String,

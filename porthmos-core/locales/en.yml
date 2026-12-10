@@ -308,6 +308,9 @@ connection:
   transfers_cancelled:
     one: "%{count} transfer cancelled — session disconnected"
     other: "%{count} transfers cancelled — session disconnected"
+  tunnels_stopped:
+    one: "%{count} tunnel stopped — session disconnected"
+    other: "%{count} tunnels stopped — session disconnected"
   disconnected: "Disconnected from %{name}"
   connect_first: "Connect to a server first"
   no_terminal: "This connection doesn't support a terminal session"
@@ -1712,6 +1715,9 @@ gui:
     transfers:
       one: "%{count} unfinished transfer"
       other: "%{count} unfinished transfers"
+    approvals:
+      one: "%{count} agent request waiting for your answer"
+      other: "%{count} agent requests waiting for your answer"
   password:
     rejected: "That password was not accepted. Try again."
   terminal:
@@ -1736,6 +1742,7 @@ gui:
     open_failed: "Couldn't open a terminal: %{error}"
     empty_unbound: "Open the command palette to open a terminal here"
     ended_keys: "This terminal has ended. Click a file to use the file keys, or close the tab."
+    ended_notice: "This terminal has ended. Open a new terminal to keep working."
     exited_with: "Exited (%{status})"
     empty: "Press %{key} to open a terminal here"
     none_found: "No terminal program found. Set $TERMINAL to your terminal's command."

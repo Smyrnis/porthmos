@@ -446,6 +446,13 @@ impl Conversations {
         (self.by_name.values().filter_map(waiting).sum(), names)
     }
 
+    pub fn pending_for(&self, session: SessionId) -> usize {
+        self.by_name
+            .values()
+            .filter(|conversation| conversation.session == session && conversation.card.is_some())
+            .count()
+    }
+
     pub fn disconnected(&mut self, session: SessionId) {
         self.modes.retain(|_, (chosen_in, _)| *chosen_in != session);
         for conversation in self.by_name.values_mut().filter(|conversation| conversation.session == session) {

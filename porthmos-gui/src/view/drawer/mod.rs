@@ -380,6 +380,17 @@ fn layout_view<'a>(app: &'a App, tab: &'a TerminalTab, layout: &'a Layout, count
                 }
                 None => container(space()).into(),
             };
+            let body: Element<Message> = if pane.exited.is_some() {
+                let notice = container(label(i18n::text("gui.terminal.ended_notice"), palette.warn))
+                    .padding([0.0, SM])
+                    .width(Length::Fill)
+                    .height(ROW_HEIGHT)
+                    .align_y(alignment::Vertical::Center)
+                    .style(filled(palette.surface));
+                column![body, notice].into()
+            } else {
+                body
+            };
             let mark = app.server_mark(pane.source).filter(|_| shows_banner(&tab_sources(drawer, tab)));
             let body: Element<Message> = match mark {
                 Some(mark) => column![banner(mark, palette), body].into(),

@@ -56,10 +56,11 @@ impl App {
         let terminals = open + self.drawer().wanted.iter().filter(|wanted| wanted.source == remote).count();
         let rows = self.transfers.rows().iter();
         let transfers = rows.filter(|row| row.session_id == Some(session) && !row.is_finished()).count();
-        if tunnels + terminals + transfers == 0 {
+        let approvals = self.agent.conversations.pending_for(session);
+        if tunnels + terminals + transfers + approvals == 0 {
             return self.core.send(Command::Disconnect { session });
         }
-        self.modals.push(Modal::ConfirmDisconnect { session, name, tunnels, terminals, transfers });
+        self.modals.push(Modal::ConfirmDisconnect { session, name, tunnels, terminals, transfers, approvals });
     }
 
     pub fn manager(&self) -> &Manager {

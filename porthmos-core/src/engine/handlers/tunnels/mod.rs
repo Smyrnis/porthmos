@@ -295,10 +295,14 @@ impl Engine {
             .filter(|(_, live)| live.session() == session)
             .map(|(key, _)| key.clone())
             .collect();
+        let stopped = keys.len();
         for key in keys {
             if let Some(live) = self.tunnel_run.live.remove(&key) {
                 self.end_live(&key, live, TunnelStatus::Lost);
             }
+        }
+        if stopped > 0 {
+            self.info(i18n::plural("connection.tunnels_stopped", stopped));
         }
         self.publish_tunnels();
     }

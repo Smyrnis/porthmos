@@ -103,7 +103,11 @@ impl RunDialog {
     }
 
     fn connected(&self) -> BTreeSet<String> {
-        self.targets.iter().filter(|target| target.connected && target.runs_commands).map(|target| target.name.clone()).collect()
+        self.targets
+            .iter()
+            .filter(|target| target.connected && target.runs_commands)
+            .map(|target| target.name.clone())
+            .collect()
     }
 
     pub fn chosen(&self) -> Vec<String> {
