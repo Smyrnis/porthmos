@@ -86,9 +86,11 @@ pub enum Action {
     CopyAgentConversation,
     AskAgentAboutLog,
     AskAgentAboutService,
+    AskAgentAboutProcess,
+    AskAgentAboutFile,
 }
 
-const NAMES: [(Action, &str); 82] = [
+const NAMES: [(Action, &str); 84] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -171,6 +173,8 @@ const NAMES: [(Action, &str); 82] = [
     (Action::CopyAgentConversation, "copy_agent_conversation"),
     (Action::AskAgentAboutLog, "ask_agent_about_log"),
     (Action::AskAgentAboutService, "ask_agent_about_service"),
+    (Action::AskAgentAboutProcess, "ask_agent_about_process"),
+    (Action::AskAgentAboutFile, "ask_agent_about_file"),
 ];
 
 const NAMED_KEYS: [(&str, Named); 30] = [
@@ -293,6 +297,8 @@ impl Action {
             Action::CopyAgentConversation => tr("Copy the agent conversation"),
             Action::AskAgentAboutLog => tr("Ask the agent about this log"),
             Action::AskAgentAboutService => tr("Ask the agent about the selected service"),
+            Action::AskAgentAboutProcess => tr("Ask the agent about the selected process"),
+            Action::AskAgentAboutFile => tr("Ask the agent about the selected file"),
             Action::TerminalPaste => tr("Paste into terminal"),
             Action::TerminalSearch => tr("Search terminal"),
             Action::TerminalNewTab => tr("New terminal tab"),

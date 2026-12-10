@@ -539,6 +539,30 @@ impl App {
         Some(format!("{}\n```\n{tail}\n```\n", tr("What is going wrong in this log?")))
     }
 
+    pub fn agent_process_question(&self) -> Option<String> {
+        let pid = self.health.selected?;
+        let active = self.sessions.active()?.id;
+        if self.health.session != Some(active) {
+            return None;
+        }
+        let Some(porthmos_core::MonitorState::Snapshot(snapshot)) = self.health.state.as_ref() else {
+            return None;
+        };
+        let process = snapshot.processes.iter().find(|process| process.pid == pid)?;
+        let name: String = process.name.chars().filter(|character| !character.is_control()).take(80).collect();
+        Some(porthmos_core::i18n::text_with("gui.agent.ask_process", &[("pid", &pid.to_string()), ("name", &name)]))
+    }
+
+    pub fn agent_file_question(&self) -> Option<String> {
+        let entry = self.sessions.active()?.pane.panel.cursor_entry()?;
+        let path = entry.path.to_string_lossy();
+        if path.chars().any(char::is_control) {
+            return None;
+        }
+        let key = if entry.is_dir { "gui.agent.ask_folder" } else { "gui.agent.ask_file" };
+        Some(porthmos_core::i18n::text_with(key, &[("path", &path)]))
+    }
+
     pub fn agent_service_question(&self) -> Option<String> {
         let unit = self.services.selected.as_ref()?;
         (self.health_target() == Some(self.sessions.active()?.id))

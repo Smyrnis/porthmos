@@ -1290,3 +1290,9 @@ fn a_pick_in_one_chat_is_sent_with_that_chats_messages_only() {
     assert!(matches!(harness.sent().as_slice(),
         [Command::AgentSend { model: Some((provider, model)), .. }] if *provider == OpenAi.into() && model == "gpt-a"));
 }
+
+#[test]
+fn nothing_is_offered_about_a_process_or_a_file_when_none_is_selected() {
+    let harness = ready(&["web"]);
+    assert_eq!(harness.app.agent_process_question(), None);
+}

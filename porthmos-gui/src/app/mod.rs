@@ -3074,6 +3074,12 @@ impl App {
             Action::AskAgentAboutService => {
                 return self.agent_service_question().map_or_else(Task::none, |question| self.ask_agent_with(question));
             }
+            Action::AskAgentAboutProcess => {
+                return self.agent_process_question().map_or_else(Task::none, |question| self.ask_agent_with(question));
+            }
+            Action::AskAgentAboutFile => {
+                return self.agent_file_question().map_or_else(Task::none, |question| self.ask_agent_with(question));
+            }
             Action::CopyAgentConversation => {
                 return self.agent_conversation_text().map_or_else(Task::none, iced::clipboard::write);
             }
