@@ -347,7 +347,14 @@ fn run_card(rememberable: bool) -> ApprovalCard {
         verify: None,
         undo: None,
     };
-    ApprovalCard { id: 4, connection: "web".to_string(), tool: "run_command".to_string(), production: false, ask }
+    ApprovalCard {
+        id: 4,
+        connection: "web".to_string(),
+        tool: "run_command".to_string(),
+        production: false,
+        ask,
+        queued: Vec::new(),
+    }
 }
 
 #[test]

@@ -25,7 +25,14 @@ fn send(text: &str, truncated: bool) -> ApprovalCard {
 }
 
 fn card(tool: &str, ask: ApprovalAsk) -> ApprovalCard {
-    ApprovalCard { id: 1, connection: "web".to_string(), tool: tool.to_string(), production: true, ask }
+    ApprovalCard {
+        id: 1,
+        connection: "web".to_string(),
+        tool: tool.to_string(),
+        production: true,
+        ask,
+        queued: Vec::new(),
+    }
 }
 
 #[test]
@@ -216,6 +223,7 @@ fn the_card_says_who_runs_the_command_and_labels_the_agents_claims() {
         tool: "run_command".to_string(),
         production: false,
         ask,
+        queued: Vec::new(),
     };
 
     assert!(summary(&approval, 1).iter().any(|line| line.contains("sudo")));

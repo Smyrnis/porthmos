@@ -179,11 +179,14 @@ pub fn grouped(entries: &[Entry]) -> Vec<Block> {
 }
 
 pub fn shown_status(row: &ToolRow, card: Option<&Card>) -> ToolStatus {
-    let asked = card.is_some_and(|card| match &card.approval.ask {
-        ApprovalAsk::Run { command, .. } => {
-            card.approval.tool == row.name && row.command.as_deref().is_none_or(|own| own == command.as_str())
-        }
-        ApprovalAsk::Send { .. } => false,
+    let matches =
+        |tool: &str, command: &str| tool == row.name && row.command.as_deref().is_none_or(|own| own == command);
+    let asked = card.is_some_and(|card| {
+        let head = match &card.approval.ask {
+            ApprovalAsk::Run { command, .. } => matches(&card.approval.tool, command.as_str()),
+            ApprovalAsk::Send { .. } => false,
+        };
+        head || card.approval.queued.iter().any(|(tool, command)| matches(tool, command))
     });
     match row.status {
         ToolStatus::Running if asked => ToolStatus::Waiting,

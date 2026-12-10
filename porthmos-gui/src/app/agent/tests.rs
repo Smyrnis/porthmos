@@ -532,8 +532,14 @@ fn send_ask(text: &str) -> ApprovalAsk {
 }
 
 fn asks(harness: &mut Harness, agent: AgentId, id: CardId, ask: ApprovalAsk, waiting: usize) {
-    let card =
-        ApprovalCard { id, connection: "web".to_string(), tool: "read_file".to_string(), production: false, ask };
+    let card = ApprovalCard {
+        id,
+        connection: "web".to_string(),
+        tool: "read_file".to_string(),
+        production: false,
+        ask,
+        queued: Vec::new(),
+    };
     harness.feed(Event::AgentApproval { agent, card: Some(card), waiting });
 }
 
@@ -647,6 +653,7 @@ fn a_new_card_is_shown_from_its_first_line() {
             tool: "read_file".to_string(),
             production: false,
             ask: run_ask(),
+            queued: Vec::new(),
         };
         Message::Core(Event::AgentApproval { agent, card: Some(card), waiting })
     };
