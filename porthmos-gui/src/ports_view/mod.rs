@@ -4,6 +4,11 @@ use porthmos_core::{
     SocketProtocol, SocketState,
 };
 
+pub fn reaches_network(local: &str) -> bool {
+    let host = local.rsplit_once(':').map_or(local, |(host, _)| host).trim_matches(['[', ']']);
+    !(host.starts_with("127.") || host == "::1" || host == "localhost")
+}
+
 const MISSING: &str = "\u{2014}";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

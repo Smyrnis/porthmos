@@ -1704,6 +1704,20 @@ gui:
     more: "Εμφανίζονται οι πρώτες %{shown} από %{total} αντιστοιχίες. Συνεχίστε να πληκτρολογείτε για να τις περιορίσετε."
   window:
     main: "Porthmos"
+  server:
+    summary_up: "σε λειτουργία %{time}"
+    summary_init: "init %{init}"
+    summary_cores:
+      one: "%{count} πυρήνας"
+      other: "%{count} πυρήνες"
+    summary_services:
+      one: "%{count} υπηρεσία"
+      other: "%{count} υπηρεσίες"
+    summary_running: "%{count} σε λειτουργία"
+    summary_failed: "%{count} απέτυχαν"
+    summary_listening: "%{count} ακούν"
+    summary_open: "%{count} ανοιχτές στο δίκτυο"
+    summary_local: "%{count} μόνο σε αυτό το μηχάνημα"
   disconnect:
     question: "Η αποσύνδεση από το %{name} σταματά:"
     tunnels:

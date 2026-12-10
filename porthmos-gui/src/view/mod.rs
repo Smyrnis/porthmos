@@ -29,6 +29,7 @@ pub mod preview;
 pub mod rail;
 mod scroll;
 pub mod search;
+pub mod server_header;
 pub mod services;
 pub mod settings;
 mod side;
@@ -157,7 +158,15 @@ fn health_page(app: &App, section: HealthSection) -> Element<'_, Message> {
         HealthSection::Ports => (ports::controls(app), ports::view(app)),
         HealthSection::Containers => (containers::controls(app), containers::view(app)),
     };
-    titled(app, section.title(), server_summary(app), controls, body)
+    let summary = match section {
+        HealthSection::Overview => app.health().snapshot().and_then(server_header::overview_summary),
+        HealthSection::Services => app.services().snapshot().and_then(server_header::services_summary),
+        HealthSection::Ports => app.ports().snapshot().and_then(server_header::ports_summary),
+        HealthSection::Containers => server_summary(app),
+    };
+    let palette = app.palette();
+    let heading = server_header::header(app, section.title(), summary, controls);
+    column![heading, hairline_across(palette), body].width(Length::Fill).height(Length::Fill).into()
 }
 
 fn workspace(app: &App) -> Element<'_, Message> {
