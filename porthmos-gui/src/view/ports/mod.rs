@@ -1,25 +1,35 @@
-use iced::widget::{column, container, pick_list, row, scrollable, text_input};
+use iced::widget::{button, column, container, mouse_area, pick_list, row, scrollable, space, text, text_input};
 use iced::{Alignment, Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
     CheckKind, NetInterface, PortsSnapshot, PortsState as PortsEvent, Socket, arranged_sockets, size_text,
 };
-use porthmos_ui::SANS;
+use porthmos_ui::{SANS, code_mono};
 
 use super::button::{Look, hinted, hinted_if, text_button};
-use super::spacing::{MD, SM};
+use super::server_header::card;
+use super::spacing::{LG, MD, SM, XS};
 use super::text_fit::{fit, full_text_hint};
-use super::{hairline_across, label, wrapped_label};
+use super::{bold_label, filled, hairline_across, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::ports_view::{
-    CheckForm, PortsPane, PortsState, addresses_text, interface_state_text, mac_text, mtu_text, outcome_text,
-    owner_hint, owner_text, protocol_text, socket_state_text, succeeded,
+    CheckForm, PortsPane, PortsState, addresses_text, interface_state_text, listening_groups, mac_text, mtu_text,
+    outcome_text, owner_hint, owner_text, port_of, protocol_text, socket_key, socket_state_text, succeeded,
+    tunnelled_to, usually_text,
 };
 use crate::theme::Palette;
 use porthmos_ui::table::{column_header, table_row};
 
 const PICKER_WIDTH: f32 = 220.0;
+const LISTEN_ROW_HEIGHT: f32 = 30.0;
+const GROUP_HEIGHT: f32 = 32.0;
+const NUMBER_WIDTH: f32 = 88.0;
+const ADDRESS_SHORT_WIDTH: f32 = 176.0;
+const USUALLY_WIDTH: f32 = 160.0;
+const ACTION_WIDTH: f32 = 248.0;
+const FILTER_WIDTH: f32 = 320.0;
+const UNDERLINE: f32 = 2.0;
 const HOST_WIDTH: f32 = 280.0;
 const PORT_WIDTH: f32 = 96.0;
 const PROTOCOL_WIDTH: f32 = 64.0;
@@ -43,13 +53,21 @@ pub fn shows_filter(pane: PortsPane) -> bool {
     matches!(pane, PortsPane::Listening | PortsPane::Connections)
 }
 
-pub fn hidden_owner_hint(snapshot: &PortsSnapshot) -> Option<String> {
-    snapshot
-        .listening
-        .iter()
-        .chain(&snapshot.connections)
-        .any(|socket| socket.owner.is_none())
-        .then(|| i18n::text("gui.ports.hidden_owner"))
+pub fn hidden_owner_banner(app: &App, snapshot: &PortsSnapshot) -> Option<String> {
+    let hidden = snapshot.listening.iter().chain(&snapshot.connections).any(|socket| socket.owner.is_none());
+    if !hidden {
+        return None;
+    }
+    let user = app
+        .health_target()
+        .and_then(|id| app.sessions().by_id(id))
+        .and_then(|session| app.manager().entries().iter().find(|entry| entry.name == session.name))
+        .map(|entry| entry.username.clone())
+        .filter(|name| !name.is_empty());
+    Some(match user {
+        Some(user) => i18n::text_with("gui.ports.hidden_banner", &[("user", &user)]),
+        None => i18n::text("gui.ports.hidden_banner_anon"),
+    })
 }
 
 pub fn shown_listening<'a>(state: &PortsState, snapshot: &'a PortsSnapshot) -> Vec<&'a Socket> {
@@ -176,15 +194,110 @@ fn table<'a>(head: Element<'a, Message>, rows: Vec<Element<'a, Message>>, palett
     .into()
 }
 
-fn tables<'a>(state: &PortsState, snapshot: &PortsSnapshot, dimmed: bool, palette: &Palette) -> Element<'a, Message> {
+fn mono<'a>(content: String, bold: bool, color: Color) -> iced::widget::Text<'a> {
+    let mut font = code_mono();
+    if bold {
+        font.weight = iced::font::Weight::Bold;
+    }
+    text(content).size(porthmos_ui::text::BODY).font(font).color(color)
+}
+
+fn listening_head<'a>(palette: &Palette) -> Element<'a, Message> {
+    let dim = palette.fg_dim;
+    column_header(
+        cells(row![
+            cell(tr("Port"), NUMBER_WIDTH, dim),
+            cell(tr("Protocol"), PROTOCOL_WIDTH, dim),
+            cell(tr("Address"), ADDRESS_SHORT_WIDTH, dim),
+            cell(tr("Usually"), USUALLY_WIDTH, dim),
+            wide_cell(tr("Process"), dim),
+        ]),
+        palette,
+    )
+}
+
+fn host_text(local: &str) -> String {
+    crate::ports_view::host_of(local).to_string()
+}
+
+fn listening_row<'a>(
+    app: &App, socket: &Socket, selected: bool, dimmed: bool, palette: &Palette,
+) -> Element<'a, Message> {
+    let color = if selected && !dimmed { palette.fg_focus } else { row_color(dimmed, palette) };
+    let port = port_of(&socket.local);
+    let process_color = if socket.owner.is_none() { palette.fg_dim } else { color };
+    let usually_color = if usually_text(socket) == "\u{2014}" { palette.fg_dim } else { color };
+    let tail: Element<Message> = if selected && !dimmed {
+        row![
+            super::button::compact_button(&tr("Check"), Some(Message::PortCheckRequested), palette),
+            super::button::compact_button(&tr("Tunnel here\u{2026}"), Some(Message::PortTunnelRequested), palette),
+            super::button::compact_button(&tr("Copy"), Some(Message::PortCopyRequested), palette),
+        ]
+        .spacing(XS)
+        .into()
+    } else if let Some(local_port) = port.and_then(|port| tunnel_for(app, port)) {
+        label(i18n::text_with("gui.ports.tunnelled", &[("port", &local_port.to_string())]), palette.ok).into()
+    } else {
+        space().into()
+    };
+    let line = cells(row![
+        container(mono(port.map_or_else(|| "\u{2014}".to_string(), |port| port.to_string()), true, color))
+            .width(NUMBER_WIDTH),
+        cell(protocol_text(socket.protocol).to_string(), PROTOCOL_WIDTH, color),
+        container(mono(host_text(&socket.local), false, color)).width(ADDRESS_SHORT_WIDTH),
+        cell(usually_text(socket), USUALLY_WIDTH, usually_color),
+        container(label(fit(&owner_text(socket), OWNER_CELLS), process_color)).width(Length::Fill).clip(true),
+        container(tail).width(ACTION_WIDTH).align_x(iced::alignment::Horizontal::Right),
+    ]);
+    mouse_area(table_row(line, selected, palette).height(LISTEN_ROW_HEIGHT))
+        .on_press(Message::PortSelected(socket_key(socket)))
+        .into()
+}
+
+fn tunnel_for(app: &App, port: u16) -> Option<u16> {
+    let connection = app.health_target().and_then(|id| app.sessions().by_id(id)).map(|session| session.name.clone())?;
+    tunnelled_to(&app.tunnels().rows, &connection, port)
+}
+
+fn group_row<'a>(title: String, note: String, palette: &Palette) -> Element<'a, Message> {
+    container(
+        row![bold_label(title, palette.fg_bright), label(note, palette.fg_dim)].spacing(SM).align_y(Alignment::Center),
+    )
+    .padding([0.0, SM])
+    .width(Length::Fill)
+    .height(GROUP_HEIGHT)
+    .align_y(iced::alignment::Vertical::Bottom)
+    .into()
+}
+
+fn listening_rows<'a>(
+    app: &App, state: &PortsState, snapshot: &PortsSnapshot, dimmed: bool, palette: &Palette,
+) -> Vec<Element<'a, Message>> {
+    let (open, local) = listening_groups(shown_listening(state, snapshot));
+    let mut rows = Vec::new();
+    for (title, note, members) in [
+        (i18n::text("gui.ports.group_open"), i18n::text("gui.ports.group_open_note"), open),
+        (i18n::text("gui.ports.group_local"), i18n::text("gui.ports.group_local_note"), local),
+    ] {
+        if members.is_empty() {
+            continue;
+        }
+        rows.push(group_row(title, note, palette));
+        for socket in members {
+            let selected = state.selected.as_deref() == Some(socket_key(socket).as_str());
+            rows.push(listening_row(app, socket, selected, dimmed, palette));
+        }
+    }
+    rows
+}
+
+fn tables<'a>(
+    app: &App, state: &PortsState, snapshot: &PortsSnapshot, dimmed: bool, palette: &Palette,
+) -> Element<'a, Message> {
     let uid = snapshot.uid;
     match state.pane {
         PortsPane::Listening => {
-            let rows = shown_listening(state, snapshot)
-                .into_iter()
-                .map(|socket| socket_row(socket, false, uid, dimmed, palette))
-                .collect();
-            table(socket_head(false, palette), rows, palette)
+            table(listening_head(palette), listening_rows(app, state, snapshot, dimmed, palette), palette)
         }
         PortsPane::Connections => {
             let rows = shown_connections(state, snapshot)
@@ -220,8 +333,13 @@ fn partial<'a>(snapshot: &PortsSnapshot, palette: &Palette) -> Option<Element<'a
     })
 }
 
+fn banner<'a>(text: String, palette: &Palette) -> Element<'a, Message> {
+    let line = row![label("\u{24d8}", palette.fg_dim), label(text, palette.fg)].spacing(SM).align_y(Alignment::Center);
+    container(card(line, palette)).padding([SM, MD]).into()
+}
+
 fn snapshot_page<'a>(
-    state: &PortsState, snapshot: &PortsSnapshot, failure: Option<String>, palette: &Palette,
+    app: &App, state: &PortsState, snapshot: &PortsSnapshot, failure: Option<String>, palette: &Palette,
 ) -> Element<'a, Message> {
     let mut page = column![];
     if let Some(message) = failure {
@@ -230,10 +348,14 @@ fn snapshot_page<'a>(
     if let Some(partial) = partial(snapshot, palette) {
         page = page.push(partial);
     }
-    let hint = hidden_owner_hint(snapshot).filter(|_| state.pane != PortsPane::Interfaces);
-    page = page.push(container(tables(state, snapshot, state.failing(), palette)).height(Length::Fill));
-    if let Some(hint) = hint {
-        page = page.push(container(wrapped_label(hint, palette.fg_dim)).padding([SM, MD]).width(Length::Fill));
+    if state.pane != PortsPane::Interfaces
+        && let Some(text) = hidden_owner_banner(app, snapshot)
+    {
+        page = page.push(banner(text, palette));
+    }
+    page = page.push(container(tables(app, state, snapshot, state.failing(), palette)).height(Length::Fill));
+    if state.pane == PortsPane::Listening {
+        page = page.push(container(wrapped_label(i18n::text("gui.ports.footer"), palette.fg_dim)).padding([SM, LG]));
     }
     page.into()
 }
@@ -303,9 +425,9 @@ fn body<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
     match &state.state {
         None => centered(label(i18n::text("gui.ports.loading"), palette.fg_dim)),
         Some(PortsEvent::Unavailable(message)) => centered(label(message.to_string(), palette.fg_dim)),
-        Some(PortsEvent::Snapshot(snapshot)) => snapshot_page(state, snapshot, None, palette),
+        Some(PortsEvent::Snapshot(snapshot)) => snapshot_page(app, state, snapshot, None, palette),
         Some(PortsEvent::Failing(message)) => match state.snapshot() {
-            Some(snapshot) => snapshot_page(state, snapshot, Some(message.to_string()), palette),
+            Some(snapshot) => snapshot_page(app, state, snapshot, Some(message.to_string()), palette),
             None => centered(
                 column![
                     label(message.to_string(), palette.err),
@@ -318,9 +440,34 @@ fn body<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
     }
 }
 
-fn pane_button<'a>(title: String, pane: PortsPane, current: PortsPane, palette: &Palette) -> Element<'a, Message> {
-    let look = if pane == current { Look::Chosen } else { Look::Normal };
-    text_button(&title, Some(Message::PortsViewChosen(pane)), look, palette)
+fn tab_title(app: &App, pane: PortsPane) -> String {
+    let state = app.ports();
+    let (key, count) = match pane {
+        PortsPane::Listening => ("gui.ports.tab_listening", state.snapshot().map(|s| s.listening.len())),
+        PortsPane::Connections => ("gui.ports.tab_connections", state.snapshot().map(|s| s.connections.len())),
+        PortsPane::Interfaces => ("gui.ports.tab_interfaces", state.snapshot().map(|s| s.interfaces.len())),
+        PortsPane::Checks => ("gui.ports.tab_checks", Some(usize::from(state.checks.result.is_some()))),
+    };
+    match count {
+        Some(count) => i18n::text_with(key, &[("count", &count.to_string())]),
+        None => match pane {
+            PortsPane::Listening => tr("Listening"),
+            PortsPane::Connections => tr("Connections"),
+            PortsPane::Interfaces => tr("Interfaces"),
+            PortsPane::Checks => tr("Checks"),
+        },
+    }
+}
+
+fn pane_tab<'a>(title: String, pane: PortsPane, current: PortsPane, palette: &Palette) -> Element<'a, Message> {
+    let active = pane == current;
+    let text = if active { bold_label(title, palette.fg_bright) } else { label(title, palette.fg_muted) };
+    let tab = button(text)
+        .padding([SM, SM])
+        .style(super::button::flat(palette, palette.fg, true))
+        .on_press(Message::PortsViewChosen(pane));
+    let edge = if active { palette.accent } else { iced::Color::TRANSPARENT };
+    column![tab, container(space()).width(Length::Fill).height(UNDERLINE).style(filled(edge))].into()
 }
 
 fn picker<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
@@ -336,25 +483,25 @@ fn picker<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
 
 fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     let state = app.ports();
-    let mut line = row![].spacing(SM).align_y(Alignment::Center);
-    line = line
-        .push(pane_button(tr("Listening"), PortsPane::Listening, state.pane, palette))
-        .push(pane_button(tr("Connections"), PortsPane::Connections, state.pane, palette))
-        .push(pane_button(tr("Interfaces"), PortsPane::Interfaces, state.pane, palette))
-        .push(pane_button(tr("Checks"), PortsPane::Checks, state.pane, palette));
+    let mut line = row![].spacing(XS).align_y(Alignment::End);
+    for pane in [PortsPane::Listening, PortsPane::Connections, PortsPane::Interfaces, PortsPane::Checks] {
+        line = line.push(pane_tab(tab_title(app, pane), pane, state.pane, palette));
+    }
+    line = line.push(container(space()).width(Length::Fill));
     if shows_filter(state.pane) {
         line = line.push(
-            text_input(&tr("Filter sockets"), &state.filter)
-                .style(super::input::style(palette))
-                .on_input(Message::PortsFilterChanged)
-                .size(porthmos_ui::text::BODY)
-                .font(SANS)
-                .width(Length::Fill),
+            container(
+                text_input(&tr("Filter by port, address or process"), &state.filter)
+                    .style(super::input::style(palette))
+                    .on_input(Message::PortsFilterChanged)
+                    .size(porthmos_ui::text::BODY)
+                    .font(SANS)
+                    .width(Length::Fixed(FILTER_WIDTH)),
+            )
+            .padding([SM, 0.0]),
         );
-    } else {
-        line = line.push(container(iced::widget::space()).width(Length::Fill));
     }
-    container(line).padding([SM, MD]).width(Length::Fill).into()
+    container(line).padding([0.0, LG]).width(Length::Fill).into()
 }
 
 pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
@@ -366,6 +513,12 @@ pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
     if shows_session_picker(app) {
         controls.push(picker(app, palette));
     }
+    controls.push(text_button(
+        &tr("Check a port\u{2026}"),
+        Some(Message::PortsViewChosen(PortsPane::Checks)),
+        Look::Normal,
+        palette,
+    ));
     let refresh = app.ports().started.filter(|_| app.ports().pane != PortsPane::Checks).map(|_| Message::PortsRefresh);
     controls.push(text_button(&tr("Refresh"), refresh, Look::Normal, palette));
     controls

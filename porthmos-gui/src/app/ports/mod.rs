@@ -48,6 +48,46 @@ impl App {
         }
     }
 
+    pub(in crate::app) fn port_check_requested(&mut self) {
+        let Some(port) = self.ports.selected_socket().and_then(|socket| crate::ports_view::port_of(&socket.local))
+        else {
+            return;
+        };
+        let checks = &mut self.ports.checks;
+        checks.kind = porthmos_core::CheckKind::Port;
+        checks.host = "127.0.0.1".to_string();
+        checks.port = port.to_string();
+        self.ports.pane = crate::ports_view::PortsPane::Checks;
+        self.check_requested();
+    }
+
+    pub(in crate::app) fn port_tunnel_requested(&mut self) {
+        let Some(port) = self.ports.selected_socket().and_then(|socket| crate::ports_view::port_of(&socket.local))
+        else {
+            return;
+        };
+        let Some(connection) =
+            self.health_target().and_then(|id| self.sessions.by_id(id)).map(|session| session.name.clone())
+        else {
+            return;
+        };
+        self.tunnel_form_requested(None);
+        if let Some(crate::modal::Modal::Tunnel { draft, .. }) = self.modals.front_mut() {
+            draft.name = format!("{connection}-{port}");
+            draft.connection = connection;
+            draft.target_host = "127.0.0.1".to_string();
+            draft.target_port = port.to_string();
+            draft.listen_port = port.to_string();
+        }
+    }
+
+    pub(in crate::app) fn port_copy_requested(&mut self) -> iced::Task<Message> {
+        match self.ports.selected_socket() {
+            Some(socket) => iced::clipboard::write(socket.local.clone()),
+            None => iced::Task::none(),
+        }
+    }
+
     pub(in crate::app) fn check_requested(&mut self) {
         let Some(session) = self.ports.started else {
             return;

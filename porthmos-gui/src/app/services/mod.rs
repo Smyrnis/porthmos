@@ -134,6 +134,12 @@ impl App {
                 self.service_status_requested();
                 iced::Task::none()
             }
+            Open if self.workspace == Workspace::Health(HealthSection::Ports) => {
+                if self.ports.pane == crate::ports_view::PortsPane::Listening {
+                    self.port_check_requested();
+                }
+                iced::Task::none()
+            }
             Delete if on_overview => {
                 self.health_signal_requested(porthmos_core::ProcessSignal::Terminate);
                 iced::Task::none()

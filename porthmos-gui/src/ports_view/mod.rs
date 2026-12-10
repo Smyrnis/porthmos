@@ -27,6 +27,7 @@ pub struct PortsState {
     pub state: Option<PortsEvent>,
     pub pane: PortsPane,
     pub filter: String,
+    pub selected: Option<String>,
     pub checks: CheckForm,
     kept: Option<Box<PortsSnapshot>>,
 }
@@ -36,6 +37,7 @@ impl PortsState {
         self.session = Some(session);
         self.state = None;
         self.kept = None;
+        self.selected = None;
         self.checks.follow(session);
     }
 
@@ -69,6 +71,54 @@ impl PortsState {
     pub fn failing(&self) -> bool {
         matches!(self.state, Some(PortsEvent::Failing(_)))
     }
+
+    pub fn select(&mut self, key: String) {
+        self.selected = if self.selected.as_ref() == Some(&key) { None } else { Some(key) };
+    }
+
+    pub fn selected_socket(&self) -> Option<&Socket> {
+        let key = self.selected.as_deref()?;
+        self.snapshot()?.listening.iter().find(|socket| socket_key(socket) == key)
+    }
+}
+
+pub fn socket_key(socket: &Socket) -> String {
+    format!("{}/{}", protocol_text(socket.protocol), socket.local)
+}
+
+pub fn port_of(local: &str) -> Option<u16> {
+    local.rsplit_once(':')?.1.parse().ok()
+}
+
+pub fn host_of(local: &str) -> &str {
+    local.rsplit_once(':').map_or(local, |(host, _)| host).trim_matches(['[', ']'])
+}
+
+pub fn listening_groups<'a>(sockets: Vec<&'a Socket>) -> (Vec<&'a Socket>, Vec<&'a Socket>) {
+    let (mut open, mut local): (Vec<&Socket>, Vec<&Socket>) =
+        sockets.into_iter().partition(|socket| reaches_network(&socket.local));
+    for group in [&mut open, &mut local] {
+        group.sort_by_key(|socket| (port_of(&socket.local).unwrap_or(u16::MAX), socket.local.clone()));
+    }
+    (open, local)
+}
+
+pub fn usually_text(socket: &Socket) -> String {
+    port_of(&socket.local).and_then(porthmos_core::common_use).map_or_else(|| MISSING.to_string(), str::to_string)
+}
+
+pub fn tunnelled_to(rows: &[porthmos_core::TunnelInfo], connection: &str, port: u16) -> Option<u16> {
+    use porthmos_core::{TunnelKind, TunnelStatus};
+    rows.iter()
+        .filter(|row| row.spec.connection == connection && matches!(row.status, TunnelStatus::Running { .. }))
+        .find_map(|row| match &row.spec.kind {
+            TunnelKind::Local { listen, target }
+                if target.port == port && matches!(target.host.as_str(), "127.0.0.1" | "localhost" | "::1") =>
+            {
+                Some(listen.port)
+            }
+            _ => None,
+        })
 }
 
 #[derive(Debug, Default)]
@@ -181,7 +231,7 @@ pub fn socket_state_text(state: SocketState) -> &'static str {
 pub fn owner_text(socket: &Socket) -> String {
     match &socket.owner {
         Some((pid, name)) => format!("{name} ({pid})"),
-        None => MISSING.to_string(),
+        None => i18n::text("gui.ports.hidden"),
     }
 }
 

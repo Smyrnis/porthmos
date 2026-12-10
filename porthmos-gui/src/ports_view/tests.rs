@@ -129,12 +129,12 @@ fn begin_and_clear_forget_everything_shown_but_keep_pane_and_filter() {
 }
 
 #[test]
-fn owner_text_names_the_process_or_shows_a_dash() {
+fn owner_text_names_the_process_or_says_it_is_hidden() {
     let named = socket(SocketProtocol::Tcp, "a", "b", SocketState::Listen, Some((812, "sshd")));
     let unreadable = socket(SocketProtocol::Tcp, "a", "b", SocketState::Listen, None);
 
     assert_eq!(owner_text(&named), "sshd (812)");
-    assert_eq!(owner_text(&unreadable), "\u{2014}");
+    assert_eq!(owner_text(&unreadable), "hidden");
 }
 
 #[test]
@@ -182,4 +182,43 @@ fn interface_text_covers_unknown_values() {
     assert_eq!(mac_text(&snapshot.interfaces[1]), "\u{2014}");
     assert_eq!(mtu_text(&snapshot.interfaces[0]), "1500");
     assert_eq!(mtu_text(&snapshot.interfaces[1]), "\u{2014}");
+}
+
+fn listener(local: &str) -> Socket {
+    socket(SocketProtocol::Tcp, local, "0.0.0.0:0", SocketState::Listen, None)
+}
+
+#[test]
+fn listening_ports_split_into_open_and_local_each_sorted_by_port() {
+    let sockets = [
+        listener("127.0.0.1:6379"),
+        listener("0.0.0.0:80"),
+        listener("[::]:22"),
+        listener("[::1]:5432"),
+        listener("10.0.0.5:443"),
+    ];
+    let (open, local) = listening_groups(sockets.iter().collect());
+    let ports = |group: &[&Socket]| group.iter().filter_map(|socket| port_of(&socket.local)).collect::<Vec<_>>();
+    assert_eq!(ports(&open), [22, 80, 443]);
+    assert_eq!(ports(&local), [5432, 6379]);
+}
+
+#[test]
+fn the_usual_name_comes_from_the_port_or_is_a_dash() {
+    assert_eq!(usually_text(&listener("0.0.0.0:22")), "SSH");
+    assert_eq!(usually_text(&listener("[::]:11434")), "Ollama");
+    assert_eq!(usually_text(&listener("0.0.0.0:40249")), "\u{2014}");
+    assert_eq!(port_of("0.0.0.0"), None);
+    assert_eq!(host_of("[::1]:5432"), "::1");
+}
+
+#[test]
+fn selecting_a_row_twice_clears_it_and_the_key_names_protocol_and_address() {
+    let mut state = PortsState::default();
+    let key = socket_key(&listener("0.0.0.0:22"));
+    assert_eq!(key, "TCP/0.0.0.0:22");
+    state.select(key.clone());
+    assert_eq!(state.selected.as_deref(), Some(key.as_str()));
+    state.select(key);
+    assert_eq!(state.selected, None);
 }
