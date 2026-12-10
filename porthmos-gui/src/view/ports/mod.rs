@@ -25,13 +25,13 @@ const PORT_WIDTH: f32 = 96.0;
 const PROTOCOL_WIDTH: f32 = 64.0;
 const ADDRESS_WIDTH: f32 = 224.0;
 const STATE_WIDTH: f32 = 112.0;
-const NAME_WIDTH: f32 = 96.0;
+const NAME_WIDTH: f32 = 112.0;
 const LINK_WIDTH: f32 = 72.0;
 const MAC_WIDTH: f32 = 152.0;
 const MTU_WIDTH: f32 = 64.0;
 const TRAFFIC_WIDTH: f32 = 96.0;
 const ADDRESS_CELLS: usize = 28;
-const NAME_CELLS: usize = 12;
+const NAME_CELLS: usize = 14;
 const OWNER_CELLS: usize = 80;
 const ADDRESSES_CELLS: usize = 120;
 
@@ -142,7 +142,12 @@ fn interface_head<'a>(palette: &Palette) -> Element<'a, Message> {
 fn interface_row<'a>(interface: &NetInterface, dimmed: bool, palette: &Palette) -> Element<'a, Message> {
     let color = row_color(dimmed, palette);
     let line = row![
-        cell(fit(&interface.name, NAME_CELLS), NAME_WIDTH, color),
+        hinted_if(
+            cell(fit(&interface.name, NAME_CELLS), NAME_WIDTH, color),
+            full_text_hint(&interface.name, NAME_CELLS),
+            iced::widget::tooltip::Position::Top,
+            palette,
+        ),
         cell(interface_state_text(interface.up), LINK_WIDTH, color),
         wide_cell(fit(&addresses_text(interface), ADDRESSES_CELLS), color),
         cell(mac_text(interface), MAC_WIDTH, color),

@@ -320,3 +320,19 @@ fn graph_bars_scale_to_the_peak_and_stay_visible() {
     assert_eq!(of_peak(&[Some(0), None]), (0, vec![Some(0.0), None]));
     assert_eq!(span_text(&Default::default()), None);
 }
+
+#[test]
+fn the_graph_row_fits_the_summary_column() {
+    let peak_text = 14.0 * 8.0;
+    let row = NAME_WIDTH + GRAPH_WIDTH + peak_text + 2.0 * super::SM;
+    assert!(row <= SUMMARY_WIDTH - 2.0 * super::MD, "{row} does not fit {SUMMARY_WIDTH}");
+}
+
+#[test]
+fn the_history_span_is_singular_for_one_second() {
+    let start = std::time::Instant::now();
+    let sample = |at| crate::health_view::Sample { at, cpu: None, memory: None, network: None };
+    let history = [sample(start), sample(start + std::time::Duration::from_secs(1))].into_iter().collect();
+    let text = span_text(&history).unwrap();
+    assert!(!text.contains("seconds"), "{text}");
+}

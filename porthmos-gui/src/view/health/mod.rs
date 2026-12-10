@@ -20,12 +20,12 @@ use crate::health_view::{
 use crate::theme::Palette;
 use crate::tunnels_view::rate_text;
 
-const SUMMARY_WIDTH: f32 = 420.0;
-const NAME_WIDTH: f32 = 72.0;
+const SUMMARY_WIDTH: f32 = 460.0;
+const NAME_WIDTH: f32 = 104.0;
 const METER_WIDTH: f32 = 96.0;
 const METER_HEIGHT: f32 = 6.0;
 const GRAPH_HEIGHT: f32 = 28.0;
-const BAR_WIDTH: f32 = 3.0;
+const BAR_WIDTH: f32 = 2.0;
 const BAR_GAP: f32 = 1.0;
 const GRAPH_WIDTH: f32 = HISTORY as f32 * (BAR_WIDTH + BAR_GAP);
 const ALERT_FRACTION: f32 = 0.9;
@@ -35,8 +35,7 @@ const PID_WIDTH: f32 = 64.0;
 const USER_WIDTH: f32 = 96.0;
 const PERCENT_WIDTH: f32 = 64.0;
 const HOST_CELLS: usize = 48;
-const MOUNT_CELLS: usize = 10;
-const INTERFACE_CELLS: usize = 10;
+const NAME_CELLS: usize = 14;
 const USER_CELLS: usize = 12;
 const COMMAND_CELLS: usize = 200;
 const UNKNOWN: &str = "\u{2026}";
@@ -81,13 +80,22 @@ fn meter<'a>(used: f32, palette: &Palette) -> Element<'a, Message> {
     container(bar).width(METER_WIDTH).height(METER_HEIGHT).style(filled(palette.line)).into()
 }
 
-fn stat_row<'a>(name: String, used: Option<(Gauge, f32)>, value: String, palette: &Palette) -> Element<'a, Message> {
+fn stat_row<'a>(name: &str, used: Option<(Gauge, f32)>, value: String, palette: &Palette) -> Element<'a, Message> {
     let word = used.and_then(|(gauge, used)| load_word(gauge, used));
     let bar: Element<Message> = match used {
         Some((_, used)) => meter(used, palette),
         None => container(space()).width(METER_WIDTH).height(METER_HEIGHT).into(),
     };
-    let name = container(label(name, palette.fg_muted)).width(NAME_WIDTH).clip(true);
+    let short = fit(name, NAME_CELLS).to_string();
+    let cut = short != name;
+    let shown: Element<Message> = container(label(short, palette.fg_muted)).width(NAME_WIDTH).clip(true).into();
+    let name = if cut {
+        container(hinted(shown, name.to_string(), iced::widget::tooltip::Position::Top, palette))
+            .width(NAME_WIDTH)
+            .into()
+    } else {
+        shown
+    };
     let mut line = row![name, bar, label(value, palette.fg_bright)].spacing(SM).align_y(Alignment::Center);
     if let Some(word) = word {
         line = line.push(label(word, palette.fg_muted));
@@ -109,7 +117,9 @@ pub fn span_text(history: &VecDeque<Sample>) -> Option<String> {
     let (first, last) = (history.front()?, history.back()?);
     let seconds = last.at.saturating_duration_since(first.at).as_secs();
     let (key, count) = if seconds < 60 { ("seconds", seconds) } else { ("minutes", seconds / 60) };
-    (history.len() > 1).then(|| i18n::text_with(&format!("gui.health.history_{key}"), &[("count", &count.to_string())]))
+    (history.len() > 1).then(|| {
+        i18n::plural_with(&format!("gui.health.history_{key}"), count as usize, &[("count", &count.to_string())])
+    })
 }
 
 fn graph<'a>(values: Vec<Option<f32>>, peak: String, palette: &Palette) -> Element<'a, Message> {
@@ -167,7 +177,7 @@ fn summary<'a>(snapshot: &HealthSnapshot, history: &VecDeque<Sample>, palette: &
         lines = lines.push(label(i18n::text("gui.health.partial"), palette.fg_dim));
     }
     lines = lines.push(stat_row(
-        tr("CPU"),
+        &tr("CPU"),
         snapshot.cpu.percent.map(|percent| (Gauge::Load, percent / 100.0)),
         cpu_text(&snapshot.cpu),
         palette,
@@ -186,7 +196,7 @@ fn summary<'a>(snapshot: &HealthSnapshot, history: &VecDeque<Sample>, palette: &
     }
     if let Some(memory) = snapshot.memory {
         lines = lines.push(stat_row(
-            tr("Memory"),
+            &tr("Memory"),
             Some((Gauge::Load, fraction(memory_used(&memory), memory.total))),
             memory_text(&memory),
             palette,
@@ -196,7 +206,7 @@ fn summary<'a>(snapshot: &HealthSnapshot, history: &VecDeque<Sample>, palette: &
         }
         if let Some(text) = swap_text(&memory) {
             lines = lines.push(stat_row(
-                tr("Swap"),
+                &tr("Swap"),
                 Some((Gauge::Space, fraction(swap_used(&memory), memory.swap_total))),
                 text,
                 palette,
@@ -207,7 +217,7 @@ fn summary<'a>(snapshot: &HealthSnapshot, history: &VecDeque<Sample>, palette: &
         lines = lines.push(bold_label(tr("Disks"), palette.fg));
         for disk in &snapshot.disks {
             lines = lines.push(stat_row(
-                fit(&disk.mount, MOUNT_CELLS).to_string(),
+                &disk.mount,
                 Some((Gauge::Space, fraction(disk.used, disk.total))),
                 disk_text(disk),
                 palette,
@@ -221,12 +231,7 @@ fn summary<'a>(snapshot: &HealthSnapshot, history: &VecDeque<Sample>, palette: &
             lines = lines.push(graph(values, rate_text(peak), palette));
         }
         for interface in &snapshot.interfaces {
-            lines = lines.push(stat_row(
-                fit(&interface.name, INTERFACE_CELLS).to_string(),
-                None,
-                rates_text(interface),
-                palette,
-            ));
+            lines = lines.push(stat_row(&interface.name, None, rates_text(interface), palette));
         }
     }
     if let Some(span) = span_text(history) {
@@ -265,7 +270,7 @@ fn process_row<'a>(process: &HealthProcess, selected: bool, dimmed: bool, palett
     .align_y(Alignment::Center);
     mouse_area(
         container(line)
-            .padding([0.0, SM])
+            .padding([0.0, MD])
             .width(Length::Fill)
             .height(ROW_HEIGHT)
             .align_y(alignment::Vertical::Center)

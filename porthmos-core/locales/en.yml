@@ -1382,8 +1382,12 @@ gui:
     loading: "Reading the server…"
     partial: "Some readings aren't available on this server"
     peak: "peak %{value}"
-    history_seconds: "Graphs show the last %{count} seconds"
-    history_minutes: "Graphs show the last %{count} min"
+    history_seconds:
+      one: "Graphs show the last second"
+      other: "Graphs show the last %{count} seconds"
+    history_minutes:
+      one: "Graphs show the last minute"
+      other: "Graphs show the last %{count} min"
     updating_failed: "Updating failed"
     retry_first: "Updating failed, retry first"
     list_is_old: "The process list is old; refresh first"
