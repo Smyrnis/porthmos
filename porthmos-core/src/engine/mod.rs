@@ -89,6 +89,9 @@ pub(crate) enum Internal {
         name: String,
         attempt: u32,
     },
+    ProcessChanged {
+        session: SessionId,
+    },
     Transfer(TransferEvent),
     Edit(handlers::EditEvent),
     ImportRead {
@@ -751,6 +754,7 @@ impl Engine {
         match done {
             Internal::Connected { entry, protocol, fs, typed } => self.finish_connect(entry, protocol, fs, typed),
             Internal::ReconnectDue { name, attempt } => self.reconnect_due(name, attempt),
+            Internal::ProcessChanged { session } => self.refresh_monitor(session, false),
             Internal::ConnectFailed { name, message, retryable } => {
                 self.book.connecting.remove(&name);
                 self.snippet_connect_failed(&name, &message);
