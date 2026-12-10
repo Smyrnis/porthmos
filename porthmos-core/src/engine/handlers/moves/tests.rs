@@ -312,7 +312,7 @@ async fn the_row_is_labelled_as_a_move() {
 
     t.engine.handle_command(crate::Command::ClearFinished);
     upload(&mut t, session, &["b.txt", "c.txt"], "/up").await;
-    assert_eq!(only_row(&t).label, "2 items (move)");
+    assert_eq!(only_row(&t).label, "b.txt, c.txt (move)");
 }
 
 #[tokio::test(flavor = "multi_thread")]

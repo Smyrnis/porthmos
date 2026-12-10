@@ -69,7 +69,14 @@ impl Engine {
 
         let mut display_name = match entries.as_slice() {
             [entry] => entry.name.clone(),
-            _ => i18n::plural("common.items", entries.len()),
+            [first, second] => format!("{}, {}", first.name, second.name),
+            [first, second, rest @ ..] => format!(
+                "{}, {}, {}",
+                first.name,
+                second.name,
+                i18n::text_with("common.and_more", &[("count", &rest.len().to_string())])
+            ),
+            [] => i18n::plural("common.items", 0),
         };
         if moving {
             display_name = i18n::text_with("transfer.move_suffix", &[("name", &display_name)]);

@@ -42,6 +42,18 @@ fn direction_titles(offer_both: bool) -> Vec<(String, SyncDirection)> {
     titles
 }
 
+pub fn with_folders<'a>(
+    local: &str, remote: &str, options: Element<'a, Message>, palette: &Palette,
+) -> Element<'a, Message> {
+    column![
+        line(&tr("This computer"), label(local.to_string(), palette.fg).into(), palette),
+        line(&tr("Remote folder"), label(remote.to_string(), palette.fg).into(), palette),
+        options,
+    ]
+    .spacing(MD)
+    .into()
+}
+
 pub fn body<'a>(
     direction: SyncDirection, by: SyncBy, subfolders: bool, mirror: bool, offer_both: bool, error: &Option<String>,
     palette: &Palette,
