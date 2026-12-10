@@ -411,6 +411,9 @@ pub enum Message {
     HealthSessionChosen(String),
     HealthFilterChanged(String),
     HealthSortChosen(porthmos_core::ProcessSort),
+    HealthLiveChosen(Option<u64>),
+    HealthRevealToggled(crate::health_view::Reveal),
+    HealthMountShown(String),
     HealthProcessSelected(u32),
     HealthRefresh,
     HealthRetry,
@@ -1297,6 +1300,7 @@ impl App {
             Event::TunnelStatus { key, status } => self.tunnel_status_arrived(&key, status),
             Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),
             Event::Monitor { session, state } => self.health_arrived(session, state),
+            Event::ProcessEnded { session, pid } => self.health.forget(session, pid),
             Event::Ports { session, state } => self.ports_arrived(session, state),
             Event::ContainerStats { session, stats } => self.container_stats_arrived(session, stats),
             Event::ContainerFilesOpened { .. } => self.show_view(Workspace::Files),
@@ -2042,6 +2046,9 @@ impl App {
             Message::HealthSessionChosen(name) => self.health_session_chosen(name),
             Message::HealthFilterChanged(text) => self.health.filter = text,
             Message::HealthSortChosen(sort) => self.health.sort = sort,
+            Message::HealthLiveChosen(seconds) => self.choose_live_refresh(seconds),
+            Message::HealthRevealToggled(reveal) => self.health.toggle(reveal),
+            Message::HealthMountShown(path) => self.show_mount(path),
             Message::HealthProcessSelected(pid) => {
                 self.health.selected = if self.health.selected == Some(pid) { None } else { Some(pid) };
             }

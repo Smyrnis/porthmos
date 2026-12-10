@@ -139,7 +139,7 @@ impl Default for TransferSettings {
 }
 
 pub const DEFAULT_REFRESH_SECONDS: u64 = 10;
-pub const MIN_REFRESH_SECONDS: u64 = 5;
+pub const MIN_REFRESH_SECONDS: u64 = 2;
 pub const MAX_REFRESH_SECONDS: u64 = 300;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

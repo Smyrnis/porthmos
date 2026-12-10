@@ -1,12 +1,13 @@
-use iced::widget::{column, container, row, space, text};
-use iced::{Alignment, Element, Length, alignment};
+use iced::widget::{button, column, container, row, space, text};
+use iced::{Alignment, Background, Border, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::{EnvironmentTier, HealthSnapshot, PortsSnapshot, ServicesSnapshot};
 use porthmos_ui::{SANS, SANS_SEMIBOLD, text as scale};
 
+use super::button::{Look, text_button};
 use super::environment::{badge_color, chip_face, chip_text as tier_text};
-use super::label;
 use super::spacing::{LG, MD, SM, XS};
+use super::{label, radius};
 use crate::app::{App, Message};
 use crate::geometry::SERVER_HEADER_HEIGHT;
 use crate::health_view::uptime_text;
@@ -88,6 +89,39 @@ pub fn header<'a>(
         .align_y(alignment::Vertical::Center)
         .clip(true)
         .into()
+}
+
+const OUTLINE: f32 = 1.0;
+
+pub fn card_face(palette: &Palette) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(palette.surface)),
+        border: Border { color: palette.line_strong, width: OUTLINE, radius: radius::CONTROL.into() },
+        ..container::Style::default()
+    }
+}
+
+pub fn card<'a>(content: impl Into<Element<'a, Message>>, palette: &Palette) -> Element<'a, Message> {
+    let face = card_face(palette);
+    container(content).padding(MD).width(Length::Fill).style(move |_| face).into()
+}
+
+pub fn link<'a>(title: String, press: Message, palette: &Palette) -> Element<'a, Message> {
+    button(label(title, palette.accent))
+        .padding(0)
+        .style(super::button::flat(palette, palette.accent, false))
+        .on_press(press)
+        .into()
+}
+
+pub fn segmented<'a>(choices: Vec<(String, Message, bool)>, palette: &Palette) -> Element<'a, Message> {
+    let mut line = row![].spacing(XS).align_y(Alignment::Center);
+    for (title, press, chosen) in choices {
+        let look = if chosen { Look::Chosen } else { Look::Normal };
+        line = line.push(text_button(&title, Some(press), look, palette));
+    }
+    let face = card_face(palette);
+    container(line).padding(XS).style(move |_| face).into()
 }
 
 #[cfg(test)]

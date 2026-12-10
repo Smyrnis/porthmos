@@ -265,6 +265,7 @@ pub enum Event {
     TunnelStatus { key: TunnelKey, status: TunnelStatus },
     TunnelStats(Vec<(TunnelKey, StatsSnapshot)>),
     Monitor { session: SessionId, state: MonitorState },
+    ProcessEnded { session: SessionId, pid: u32 },
     Ports { session: SessionId, state: PortsState },
     Connectivity { session: SessionId, check: porthmos_monitor::Check, outcome: porthmos_monitor::CheckOutcome },
     Services { session: SessionId, state: ServicesState },

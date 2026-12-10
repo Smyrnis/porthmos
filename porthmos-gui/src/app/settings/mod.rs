@@ -65,7 +65,7 @@ fn search_results_text() -> String {
     tr("Enter a whole number from 10 to 10000.")
 }
 fn refresh_seconds_text() -> String {
-    tr("Enter a whole number from 5 to 300.")
+    tr("Enter a whole number from 2 to 300.")
 }
 fn no_config_text() -> String {
     tr("The location of the configuration file is unknown.")
@@ -571,6 +571,20 @@ impl App {
 
     fn settings_state_mut(&mut self) -> Option<&mut SettingsState> {
         self.settings_state.as_mut()
+    }
+
+    pub(in crate::app) fn choose_live_refresh(&mut self, seconds: Option<u64>) {
+        let tab = porthmos_core::RefreshTab::Health;
+        if let Some(seconds) = seconds
+            && refresh::setting(&self.gui_settings.refresh, tab).interval_seconds != seconds
+            && self.save_setting(Edit::SetRefreshInterval { tab, seconds })
+        {
+            refresh::setting_mut(&mut self.gui_settings.refresh, tab).interval_seconds = seconds;
+        }
+        let auto = seconds.is_some();
+        if self.save_setting(Edit::SetRefreshAuto { tab, auto }) {
+            refresh::setting_mut(&mut self.gui_settings.refresh, tab).auto = auto;
+        }
     }
 
     fn show_settings_message(&mut self, message: Option<SettingsMessage>) {
