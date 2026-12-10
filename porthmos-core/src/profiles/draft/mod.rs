@@ -38,6 +38,7 @@ pub struct ProfileDraft {
     pub tags: String,
     pub environment: String,
     pub color: String,
+    pub policy: String,
     pub local_model_only: bool,
     pub options: BTreeMap<String, String>,
     pub secret_options: BTreeMap<String, SecretEdit>,
@@ -57,6 +58,7 @@ impl fmt::Debug for ProfileDraft {
             .field("tags", &self.tags)
             .field("environment", &self.environment)
             .field("color", &self.color)
+            .field("policy", &self.policy)
             .field("local_model_only", &self.local_model_only)
             .field("options", &self.options.keys().collect::<Vec<_>>())
             .field("secret_options", &self.secret_options)
@@ -216,6 +218,7 @@ impl ProfileDraft {
             environment,
             local_model_only: self.local_model_only,
             color: color_word(&self.color),
+            policy: crate::policy_name(&self.policy),
             name: name.to_string(),
             protocol: self.protocol.clone(),
             host: host.to_string(),

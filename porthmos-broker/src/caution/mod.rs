@@ -11,7 +11,8 @@ const ELEVATORS: [&str; 5] = ["sudo", "doas", "pkexec", "su", "runuser"];
 const KEYWORDS: [&str; 12] = ["if", "then", "elif", "else", "while", "until", "do", "!", "}", "fi", "done", "esac"];
 const SAFE_DEVICES: [&str; 6] = ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/zero", "/dev/fd/"];
 const SHELLS: [&str; 7] = ["sh", "bash", "dash", "zsh", "ksh", "fish", "ash"];
-const GUARDED_UNITS: [&str; 12] = [
+const GUARDED_UNITS: [&str; 13] = [
+    "dropbear",
     "ssh",
     "sshd",
     "firewalld",
@@ -25,6 +26,7 @@ const GUARDED_UNITS: [&str; 12] = [
     "NetworkManager",
     "systemd-networkd",
 ];
+const SERVICE_LINKS: &str = "/var/service/";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Caution {
@@ -34,6 +36,9 @@ pub enum Caution {
     Lockout,
     Wide,
     Unreadable,
+    Overwrites,
+    Sends,
+    Opens,
 }
 
 struct Prefix {
@@ -211,7 +216,7 @@ fn invocation(words: &[Word], piped: bool) -> Option<Caution> {
         let name = base_name(first);
         let arguments = &words[1..];
         if first.text.contains("init.d/") {
-            return stops_access(name, arguments, &["stop"]);
+            return stops_access(name, arguments, &["stop", "disable"]);
         }
         if name == "env" && arguments.iter().any(|word| splits_a_string(&word.text)) {
             return Some(Caution::Unreadable);
@@ -320,6 +325,7 @@ fn named(name: &str, arguments: &[Word], piped: bool) -> Option<Caution> {
     match name {
         "docker" | "podman" => container_engine(arguments, piped),
         "docker-compose" => compose(arguments, piped),
+        "rm" if arguments.iter().any(|word| guarded_link(&word.text)) => Some(Caution::Lockout),
         "rm" => has_flag(arguments, &['r', 'R', 'f'], &["recursive", "force"]).then_some(Caution::Removes),
         "shred" => Some(Caution::Removes),
         "find" => found_by_find(arguments, piped),
@@ -333,6 +339,11 @@ fn named(name: &str, arguments: &[Word], piped: bool) -> Option<Caution> {
         "shutdown" | "reboot" | "poweroff" | "halt" | "telinit" => Some(Caution::Power),
         "init" => has_word(arguments, &["0", "6"]).then_some(Caution::Power),
         "systemctl" => systemctl(arguments),
+        "sv" => {
+            let stops = has_word(arguments, &["down", "force-stop", "stop", "kill", "exit"]);
+            let guarded = arguments.iter().any(|word| GUARDED_UNITS.contains(&base_name(word)));
+            (stops && guarded).then_some(Caution::Lockout)
+        }
         "service" | "rc-service" | "invoke-rc.d" => stops_access_to_any(arguments, &["stop"]),
         "rc-update" => stops_access_to_any(arguments, &["del", "delete"]),
         "update-rc.d" => stops_access_to_any(arguments, &["disable", "remove"]),
@@ -480,6 +491,10 @@ fn found_by_find(arguments: &[Word], piped: bool) -> Option<Caution> {
         }
         invocation(run, piped)
     })
+}
+
+fn guarded_link(path: &str) -> bool {
+    path.strip_prefix(SERVICE_LINKS).is_some_and(|name| GUARDED_UNITS.contains(&name.trim_end_matches('/')))
 }
 
 fn systemctl(arguments: &[Word]) -> Option<Caution> {

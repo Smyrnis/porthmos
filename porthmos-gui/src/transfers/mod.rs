@@ -45,6 +45,10 @@ impl TransferState {
         self.snapshot.speed_limit
     }
 
+    pub fn finished_count(&self) -> usize {
+        self.snapshot.rows.iter().filter(|row| row.is_finished()).count()
+    }
+
     pub fn has_unfinished(&self) -> bool {
         self.snapshot.rows.iter().any(|row| !row.is_finished())
     }

@@ -2,10 +2,10 @@ use iced::widget::pick_list::Status;
 use iced::{Background, Color};
 
 use super::{face, menu_face};
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 fn fill(style: &iced::widget::pick_list::Style) -> Color {
@@ -61,7 +61,7 @@ fn the_menu_is_a_raised_surface_with_a_strong_border_and_an_accent_free_selectio
 
     let menu = menu_face(&palette);
 
-    assert_eq!(menu.background, Background::Color(palette.surface));
+    assert_eq!(menu.background, Background::Color(palette.elevated));
     assert_eq!(menu.border.color, palette.line_strong);
     assert_eq!(menu.text_color, palette.fg);
     assert_eq!(menu.selected_text_color, palette.fg_focus);

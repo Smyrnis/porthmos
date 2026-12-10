@@ -1,7 +1,8 @@
-use std::time::Instant;
+use porthmos_ui::SANS;
+use std::{collections::VecDeque, time::Instant};
 
 use iced::widget::{column, container, mouse_area, pick_list, responsive, row, scrollable, space, text_input};
-use iced::{Alignment, Element, Font, Length, alignment};
+use iced::{Alignment, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Cpu, HealthProcess, HealthSnapshot, Interface, MonitorState, ProcessSort, UNKNOWN_UID, arranged};
@@ -13,16 +14,20 @@ use super::{bold_label, filled, hairline_across, hairline_down, label};
 use crate::app::{App, Message};
 use crate::geometry::ROW_HEIGHT;
 use crate::health_view::{
-    ActionState, HealthState, action_state, disk_text, fraction, memory_text, memory_used, percent_text, swap_text,
-    swap_used, uptime_text,
+    ActionState, HISTORY, HealthState, Sample, action_state, disk_text, fraction, memory_text, memory_used,
+    percent_text, swap_text, swap_used, uptime_text,
 };
 use crate::theme::Palette;
 use crate::tunnels_view::rate_text;
 
-const SUMMARY_WIDTH: f32 = 420.0;
-const NAME_WIDTH: f32 = 72.0;
+const SUMMARY_WIDTH: f32 = 460.0;
+const NAME_WIDTH: f32 = 104.0;
 const METER_WIDTH: f32 = 96.0;
 const METER_HEIGHT: f32 = 6.0;
+const GRAPH_HEIGHT: f32 = 28.0;
+const BAR_WIDTH: f32 = 2.0;
+const BAR_GAP: f32 = 1.0;
+const GRAPH_WIDTH: f32 = HISTORY as f32 * (BAR_WIDTH + BAR_GAP);
 const ALERT_FRACTION: f32 = 0.9;
 const STACK_BELOW: f32 = SUMMARY_WIDTH + 340.0;
 const PICKER_WIDTH: f32 = 220.0;
@@ -30,8 +35,7 @@ const PID_WIDTH: f32 = 64.0;
 const USER_WIDTH: f32 = 96.0;
 const PERCENT_WIDTH: f32 = 64.0;
 const HOST_CELLS: usize = 48;
-const MOUNT_CELLS: usize = 10;
-const INTERFACE_CELLS: usize = 10;
+const NAME_CELLS: usize = 14;
 const USER_CELLS: usize = 12;
 const COMMAND_CELLS: usize = 200;
 const UNKNOWN: &str = "\u{2026}";
@@ -76,18 +80,73 @@ fn meter<'a>(used: f32, palette: &Palette) -> Element<'a, Message> {
     container(bar).width(METER_WIDTH).height(METER_HEIGHT).style(filled(palette.line)).into()
 }
 
-fn stat_row<'a>(name: String, used: Option<(Gauge, f32)>, value: String, palette: &Palette) -> Element<'a, Message> {
+fn stat_row<'a>(name: &str, used: Option<(Gauge, f32)>, value: String, palette: &Palette) -> Element<'a, Message> {
     let word = used.and_then(|(gauge, used)| load_word(gauge, used));
     let bar: Element<Message> = match used {
         Some((_, used)) => meter(used, palette),
         None => container(space()).width(METER_WIDTH).height(METER_HEIGHT).into(),
     };
-    let name = container(label(name, palette.fg_muted)).width(NAME_WIDTH).clip(true);
+    let short = fit(name, NAME_CELLS).to_string();
+    let cut = short != name;
+    let shown: Element<Message> = container(label(short, palette.fg_muted)).width(NAME_WIDTH).clip(true).into();
+    let name = if cut {
+        container(hinted(shown, name.to_string(), iced::widget::tooltip::Position::Top, palette))
+            .width(NAME_WIDTH)
+            .into()
+    } else {
+        shown
+    };
     let mut line = row![name, bar, label(value, palette.fg_bright)].spacing(SM).align_y(Alignment::Center);
     if let Some(word) = word {
         line = line.push(label(word, palette.fg_muted));
     }
     line.into()
+}
+
+pub fn bar_height(value: f32) -> f32 {
+    (value.clamp(0.0, 1.0) * GRAPH_HEIGHT).max(1.0)
+}
+
+pub fn of_peak(values: &[Option<u64>]) -> (u64, Vec<Option<f32>>) {
+    let peak = values.iter().flatten().copied().max().unwrap_or(0);
+    let scaled = values.iter().map(|value| value.map(|value| fraction(value, peak))).collect();
+    (peak, scaled)
+}
+
+pub fn span_text(history: &VecDeque<Sample>) -> Option<String> {
+    let (first, last) = (history.front()?, history.back()?);
+    let seconds = last.at.saturating_duration_since(first.at).as_secs();
+    let (key, count) = if seconds < 60 { ("seconds", seconds) } else { ("minutes", seconds / 60) };
+    (history.len() > 1).then(|| {
+        i18n::plural_with(&format!("gui.health.history_{key}"), count as usize, &[("count", &count.to_string())])
+    })
+}
+
+fn graph<'a>(values: Vec<Option<f32>>, peak: String, palette: &Palette) -> Element<'a, Message> {
+    let empty = HISTORY.saturating_sub(values.len());
+    let mut bars = row![space().width(empty as f32 * (BAR_WIDTH + BAR_GAP))].align_y(Alignment::End);
+    for value in values {
+        let bar: Element<Message> = match value {
+            Some(value) => {
+                container(space()).width(BAR_WIDTH).height(bar_height(value)).style(filled(meter_color(palette))).into()
+            }
+            None => space().width(BAR_WIDTH).into(),
+        };
+        bars = bars.push(row![bar, space().width(BAR_GAP)].align_y(Alignment::End));
+    }
+    let area = container(bars)
+        .width(GRAPH_WIDTH)
+        .height(GRAPH_HEIGHT)
+        .align_y(alignment::Vertical::Bottom)
+        .style(filled(palette.surface));
+    let indent = space().width(NAME_WIDTH);
+    let peak = label(i18n::text_with("gui.health.peak", &[("value", &peak)]), palette.fg_dim);
+    row![indent, area, peak].spacing(SM).align_y(Alignment::Center).into()
+}
+
+fn share_graph<'a>(values: Vec<Option<f32>>, palette: &Palette) -> Element<'a, Message> {
+    let peak = values.iter().flatten().copied().reduce(f32::max);
+    graph(values, percent_text(peak.map(|peak| peak * 100.0)), palette)
 }
 
 fn cores_text(cores: Option<u32>) -> String {
@@ -104,7 +163,8 @@ pub fn rates_text(interface: &Interface) -> String {
     i18n::text_with("gui.health.rates", &[("down", &down), ("up", &up)])
 }
 
-fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Message> {
+fn summary<'a>(snapshot: &HealthSnapshot, history: &VecDeque<Sample>, palette: &Palette) -> Element<'a, Message> {
+    let graphed = history.len() > 1;
     let host = &snapshot.host;
     let name = host.hostname.clone().unwrap_or_else(|| UNKNOWN.to_string());
     let details: Vec<String> =
@@ -117,11 +177,14 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
         lines = lines.push(label(i18n::text("gui.health.partial"), palette.fg_dim));
     }
     lines = lines.push(stat_row(
-        tr("CPU"),
+        &tr("CPU"),
         snapshot.cpu.percent.map(|percent| (Gauge::Load, percent / 100.0)),
         cpu_text(&snapshot.cpu),
         palette,
     ));
+    if graphed {
+        lines = lines.push(share_graph(history.iter().map(|sample| sample.cpu).collect(), palette));
+    }
     if let Some(load) = snapshot.load {
         let values = [
             ("one", format!("{:.2}", load.one)),
@@ -133,14 +196,17 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
     }
     if let Some(memory) = snapshot.memory {
         lines = lines.push(stat_row(
-            tr("Memory"),
+            &tr("Memory"),
             Some((Gauge::Load, fraction(memory_used(&memory), memory.total))),
             memory_text(&memory),
             palette,
         ));
+        if graphed {
+            lines = lines.push(share_graph(history.iter().map(|sample| sample.memory).collect(), palette));
+        }
         if let Some(text) = swap_text(&memory) {
             lines = lines.push(stat_row(
-                tr("Swap"),
+                &tr("Swap"),
                 Some((Gauge::Space, fraction(swap_used(&memory), memory.swap_total))),
                 text,
                 palette,
@@ -151,7 +217,7 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
         lines = lines.push(bold_label(tr("Disks"), palette.fg));
         for disk in &snapshot.disks {
             lines = lines.push(stat_row(
-                fit(&disk.mount, MOUNT_CELLS).to_string(),
+                &disk.mount,
                 Some((Gauge::Space, fraction(disk.used, disk.total))),
                 disk_text(disk),
                 palette,
@@ -160,14 +226,16 @@ fn summary<'a>(snapshot: &HealthSnapshot, palette: &Palette) -> Element<'a, Mess
     }
     if !snapshot.interfaces.is_empty() {
         lines = lines.push(bold_label(tr("Network"), palette.fg));
-        for interface in &snapshot.interfaces {
-            lines = lines.push(stat_row(
-                fit(&interface.name, INTERFACE_CELLS).to_string(),
-                None,
-                rates_text(interface),
-                palette,
-            ));
+        if graphed {
+            let (peak, values) = of_peak(&history.iter().map(|sample| sample.network).collect::<Vec<_>>());
+            lines = lines.push(graph(values, rate_text(peak), palette));
         }
+        for interface in &snapshot.interfaces {
+            lines = lines.push(stat_row(&interface.name, None, rates_text(interface), palette));
+        }
+    }
+    if let Some(span) = span_text(history) {
+        lines = lines.push(label(span, palette.fg_dim));
     }
     scrollable(container(lines).padding(MD))
         .style(super::scroll::style(palette))
@@ -202,7 +270,7 @@ fn process_row<'a>(process: &HealthProcess, selected: bool, dimmed: bool, palett
     .align_y(Alignment::Center);
     mouse_area(
         container(line)
-            .padding([0.0, SM])
+            .padding([0.0, MD])
             .width(Length::Fill)
             .height(ROW_HEIGHT)
             .align_y(alignment::Vertical::Center)
@@ -269,8 +337,8 @@ fn processes<'a>(app: &'a App, snapshot: &'a HealthSnapshot, dimmed: bool, palet
     let filter = text_input(&tr("Filter processes"), &state.filter)
         .style(super::input::style(palette))
         .on_input(Message::HealthFilterChanged)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fill);
     let bar = row![
         filter,
@@ -340,7 +408,7 @@ fn snapshot_page<'a>(
     let palette = *palette;
     let failing = failure.is_some();
     let columns = responsive(move |size| {
-        let summary = summary(snapshot, &summary_palette);
+        let summary = summary(snapshot, &app.health().history, &summary_palette);
         let processes = processes(app, snapshot, failing, &palette);
         if stacks_summary(size.width) {
             column![summary, hairline_across(&palette), processes].into()
@@ -375,22 +443,25 @@ fn picker<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     let current = app.health_target().and_then(|id| app.sessions().by_id(id)).map(|session| session.name.clone());
     pick_list(app.health_session_names(), current, Message::HealthSessionChosen)
         .text_size(13.0)
-        .padding([6.0, 8.0])
+        .padding([SM, SM])
         .style(super::dropdown::style(palette))
         .menu_style(super::dropdown::menu_style(palette))
         .width(Length::Fixed(PICKER_WIDTH))
         .into()
 }
 
-fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
-    let mut line = row![].spacing(SM).align_y(Alignment::Center);
-    if shows_session_picker(app) {
-        line = line.push(picker(app, palette));
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
+    let palette = app.palette();
+    if app.health_target().is_none() {
+        return Vec::new();
     }
-    let refresh =
-        text_button(&tr("Refresh"), app.health().started.map(|_| Message::HealthRefresh), Look::Normal, palette);
-    line = line.push(container(space()).width(Length::Fill)).push(refresh);
-    container(line).padding([SM, MD]).width(Length::Fill).into()
+    let mut controls = Vec::new();
+    if shows_session_picker(app) {
+        controls.push(picker(app, palette));
+    }
+    let refresh = app.health().started.map(|_| Message::HealthRefresh);
+    controls.push(text_button(&tr("Refresh"), refresh, Look::Normal, palette));
+    controls
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {
@@ -398,12 +469,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     if app.health_target().is_none() {
         return centered(label(tr("Connect to a server first"), palette.fg_dim));
     }
-    column![
-        header(app, palette),
-        hairline_across(palette),
-        container(body(app, palette)).width(Length::Fill).height(Length::Fill),
-    ]
-    .into()
+    column![container(body(app, palette)).width(Length::Fill).height(Length::Fill),].into()
 }
 
 #[cfg(test)]

@@ -25,7 +25,7 @@ pub fn face(palette: &Palette, status: Status) -> scrollable::Style {
         border: Border::default(),
         scroller: Scroller {
             background: Background::Color(thumb(palette, status)),
-            border: Border { radius: radius::CHIP.into(), ..Border::default() },
+            border: Border { radius: radius::CONTROL.into(), ..Border::default() },
         },
     };
     scrollable::Style {
@@ -35,7 +35,7 @@ pub fn face(palette: &Palette, status: Status) -> scrollable::Style {
         gap: None,
         auto_scroll: AutoScroll {
             background: Background::Color(palette.surface),
-            border: Border { color: palette.line_strong, width: 1.0, radius: radius::CHIP.into() },
+            border: Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() },
             shadow: iced::Shadow::default(),
             icon: palette.fg,
         },

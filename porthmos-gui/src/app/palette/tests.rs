@@ -48,6 +48,7 @@ fn profile(name: &str) -> ConnectionEntry {
         in_keyring: Vec::new(),
         source: ConnectionSource::Profile,
         color: None,
+        policy: Default::default(),
     }
 }
 
@@ -270,7 +271,7 @@ fn commands_that_cannot_act_are_not_listed() {
     list_local(&mut harness, vec![file(&start, "a.txt")]);
     open(&mut harness);
     let without = labels(&harness);
-    for missing in ["Edit", "Preview", "Synchronize…", "Copy to other panel", "Rename"] {
+    for missing in ["Edit", "Preview", "Synchronize…", "Copy to other panel", "Rename…"] {
         assert!(!without.contains(&missing.to_string()), "{missing} listed in {without:?}");
     }
 
@@ -282,7 +283,7 @@ fn commands_that_cannot_act_are_not_listed() {
     let with = labels(&harness);
     assert!(without.contains(&"Open terminal here".to_string()), "{without:?}");
 
-    for present in ["Edit", "Preview", "Synchronize…", "Open terminal here", "Copy to other panel", "Rename"] {
+    for present in ["Edit", "Preview", "Synchronize…", "Open terminal here", "Copy to other panel", "Rename…"] {
         assert!(with.contains(&present.to_string()), "{present} missing from {with:?}");
     }
 }
@@ -449,8 +450,8 @@ fn hints_show_the_bound_shortcut() {
     let entries = state(&harness).hits();
     let hint_of = |label: &str| entries.iter().find(|entry| entry.label == label).map(|entry| entry.hint.clone());
 
-    assert_eq!(hint_of("Bookmarks…"), Some(Some("Ctrl+B".to_string())));
-    assert_eq!(hint_of("Search…"), Some(Some("Ctrl+F".to_string())));
+    assert_eq!(hint_of("Bookmarks…"), Some(Some(crate::shortcuts::platform_label("Ctrl+B"))));
+    assert_eq!(hint_of("Search…"), Some(Some(crate::shortcuts::platform_label("Ctrl+F"))));
     assert_eq!(hint_of("Connection manager"), Some(None));
 }
 
@@ -679,4 +680,17 @@ fn outside_files_the_palette_offers_no_file_command_and_a_file_result_goes_to_fi
     typed(&mut harness, "#notes");
     named(&mut harness, Named::Enter);
     assert_eq!(harness.app.workspace(), crate::workspace::Workspace::Files);
+}
+
+#[test]
+fn a_settings_command_opens_settings_on_that_category() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    typed(&mut harness, ">settings: appearance");
+
+    named(&mut harness, Named::Enter);
+
+    assert!(harness.app.tool().is_none());
+    let state = harness.app.settings_state().expect("settings are open");
+    assert_eq!(state.category, crate::settings_view::SettingsCategory::Appearance);
 }

@@ -33,9 +33,10 @@ fn a_password_question_becomes_a_password_dialog_for_that_request() {
 #[test]
 fn a_host_key_question_shows_the_host_and_the_fingerprint() {
     match Dialog::from_question(1, trust_host(), None) {
-        Dialog::Confirm { body, .. } => {
+        Dialog::Confirm { title, body, fingerprint, .. } => {
+            assert!(title.contains("alpha"), "{title}");
             assert!(body.contains("alpha.example:22"), "{body}");
-            assert!(body.contains("ssh-ed25519") && body.contains("SHA256:abc"), "{body}");
+            assert_eq!(fingerprint, "ssh-ed25519\nSHA256:abc");
         }
         other => panic!("expected a confirmation, got {other:?}"),
     }
@@ -53,8 +54,9 @@ fn a_certificate_question_shows_the_subject_and_the_expiry() {
     };
 
     match Dialog::from_question(2, question, None) {
-        Dialog::Confirm { body, .. } => {
-            assert!(body.contains("CN=dav.example") && body.contains("2030-01-01") && body.contains("AA:BB"), "{body}")
+        Dialog::Confirm { body, fingerprint, .. } => {
+            assert!(body.contains("CN=dav.example") && body.contains("2030-01-01"), "{body}");
+            assert_eq!(fingerprint, "AA:BB");
         }
         other => panic!("expected a confirmation, got {other:?}"),
     }

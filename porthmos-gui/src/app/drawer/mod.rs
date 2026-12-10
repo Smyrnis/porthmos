@@ -1,3 +1,4 @@
+use crate::app::PanelSide;
 use iced::{Subscription, Task};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Caution, EnvironmentTier, Severity, caution, to_os_path};
@@ -104,7 +105,9 @@ fn change_directory_command(directory: &VfsPath, with_enter: bool) -> Option<Vec
     if path.chars().any(|character| character.is_control() || character == char::REPLACEMENT_CHARACTER) {
         return None;
     }
-    let ending = if with_enter { "\r" } else { "" };
+    // On opening, the shell shows what was typed twice (once by the line discipline, once by the prompt), so
+    // the screen is cleared after the move. A command typed for the owner to read is left as it is.
+    let ending = if with_enter { " && clear\r" } else { "" };
     Some(format!("cd -- {}{ending}", porthmos_ssh::shell_quote(&path)).into_bytes())
 }
 
@@ -270,8 +273,8 @@ impl App {
         self.drawer.wanted.retain(|wanted| wanted.source != TerminalSource::Remote(session));
     }
 
-    pub(in crate::app) fn terminal_has_keys(&self) -> bool {
-        self.workspace.shows_tabs()
+    pub(crate) fn terminal_has_keys(&self) -> bool {
+        self.workspace.shows_bottom_panel()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
@@ -284,7 +287,7 @@ impl App {
     }
 
     fn ended_terminal_is_focused(&self) -> bool {
-        self.workspace.shows_tabs()
+        self.workspace.shows_bottom_panel()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
@@ -308,7 +311,7 @@ impl App {
 
     pub(in crate::app) fn exited_terminal_chord(&mut self, press: &KeyPress) -> Option<Task<Message>> {
         let exited = self.drawer.active_pane().is_some_and(|pane| pane.exited.is_some());
-        let free = self.workspace.shows_tabs()
+        let free = self.workspace.shows_bottom_panel()
             && self.drawer.open
             && self.drawer.view == DrawerView::Terminals
             && self.drawer.focused
@@ -339,7 +342,7 @@ impl App {
     pub(in crate::app) fn terminal_key(&mut self, press: &KeyPress) -> Task<Message> {
         if press.modifiers.control() && press.modifiers.shift() {
             let (key, modifiers) = crate::shortcuts::effective(press);
-            if let Some(action @ (Action::ToggleAgent | Action::ToggleSide | Action::TerminalToggle)) =
+            if let Some(action @ (Action::ToggleAgent | Action::TerminalToggle)) =
                 self.shortcuts.action_for(&key, modifiers)
             {
                 return self.perform(action);
@@ -385,6 +388,22 @@ impl App {
             session.write(bytes);
         }
         Task::none()
+    }
+
+    pub(in crate::app) fn terminal_composed(&mut self, id: porthmos_core::TerminalId, text: String) {
+        if !self.terminal_has_keys() {
+            return;
+        }
+        let Some(session) =
+            self.drawer.active_pane().filter(|pane| pane.id == id).and_then(|pane| pane.session.as_ref())
+        else {
+            return;
+        };
+        session.with_terminal(|terminal| {
+            terminal.scroll_to_bottom();
+            terminal.clear_selection();
+        });
+        session.write(text.into_bytes());
     }
 
     fn scroll_page(&mut self, up: bool) {
@@ -603,6 +622,14 @@ impl App {
         (production || color.is_some()).then_some(ServerMark { name, production, color })
     }
 
+    pub fn production_server(&self, side: PanelSide) -> Option<String> {
+        if side != PanelSide::Remote {
+            return None;
+        }
+        let session = self.sessions.active()?.id;
+        self.server_mark(TerminalSource::Remote(session)).filter(|mark| mark.production).map(|mark| mark.name)
+    }
+
     fn destructive_on_production(&self, source: TerminalSource, text: &str) -> Option<(String, Caution)> {
         if !text.contains(['\n', '\r']) {
             return None;
@@ -686,7 +713,7 @@ impl App {
 
     pub(in crate::app) fn drop_into_terminal(&mut self, at: iced::Point, paths: &[std::path::PathBuf]) -> bool {
         let shown = self.drawer.open && self.workspace.shows_files();
-        if !shown || !drawer_contains(&self.frame(), self.window_size.height, at) {
+        if !shown || !drawer_contains(&self.frame(), self.drawer_px(), at) {
             return false;
         }
         if self.drawer.view != DrawerView::Terminals {
@@ -828,7 +855,7 @@ impl App {
     }
 
     pub(in crate::app) fn toggle_transfers(&mut self) {
-        if self.workspace.shows_tabs() && self.bottom_view() == Some(DrawerView::Transfers) {
+        if self.workspace.shows_bottom_panel() && self.bottom_view() == Some(DrawerView::Transfers) {
             self.toggle_terminal();
         } else {
             self.show_transfers();
@@ -846,7 +873,7 @@ impl App {
     }
 
     pub(crate) fn toggle_terminal(&mut self) {
-        if !self.workspace.shows_tabs() {
+        if !self.workspace.shows_bottom_panel() {
             self.set_workspace(Workspace::Files);
             self.drawer.open = false;
         } else if self.drawer.open {

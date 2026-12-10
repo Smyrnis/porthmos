@@ -1,3 +1,4 @@
+use crate::view::spacing::{SM, XS};
 use iced::widget::{container, row, tooltip};
 use iced::{Element, Length, alignment};
 use porthmos_core::Severity;
@@ -11,18 +12,18 @@ use super::text_fit::fit;
 use super::{filled, format, label};
 use crate::app::{App, Message, PanelSide};
 use crate::geometry::{STATUS_BAR_HEIGHT, STATUS_HEIGHT};
-use crate::icons::Icon;
+use crate::icons::{self, Icon};
 use crate::panel::Panel;
 use crate::shortcuts::Action;
 use crate::update_view::badge_text;
+use porthmos_ui::button::{self as ui, Kind, Size};
 
+const SEGMENT_GAP: f32 = 14.0;
 const SEPARATOR: &str = "  ·  ";
 const WAITING_NAME_CELLS: usize = 60;
 const HINTS_MIN_WIDTH: f32 = 1200.0;
 const FOOTER_ICON: f32 = 14.0;
 const FOOTER_BUTTON: f32 = 20.0;
-const TOGGLE_ICON: f32 = 15.0;
-const TOGGLE_BUTTON: f32 = 24.0;
 
 pub fn panel_summary(panel: &Panel) -> String {
     let (matched, shown) = panel.match_count();
@@ -101,11 +102,11 @@ pub fn panel_line<'a>(app: &'a App, side: PanelSide, panel: &Panel, cells: usize
         summary = i18n::text_with("gui.status.filter_editing", &[("text", panel.filter().unwrap_or(""))]);
     }
     let mut line = row![container(label(fit(&summary, cells), palette.fg_dim)).width(Length::Fill).clip(true)]
-        .spacing(2)
+        .spacing(XS)
         .align_y(alignment::Vertical::Center);
     let actions = footer_actions(panel, app.active_side() == side);
-    if !actions.is_empty() {
-        line = line.push(label(selection_text(panel).unwrap_or_default(), palette.accent));
+    if let Some(selected) = selection_text(panel) {
+        line = line.push(label(selected, palette.accent));
     }
     for action in actions {
         line = line.push(footer_button(app, side, action));
@@ -178,39 +179,45 @@ fn notice(app: &App) -> Element<'_, Message> {
 }
 
 fn toggle<'a>(
-    app: &'a App, icon: Icon, title: &str, action: Action, shown: bool, press: Message,
+    app: &'a App, icon: Icon, title: String, hint: String, shown: bool, press: Message,
 ) -> Element<'a, Message> {
-    let button = icon_button(icon, TOGGLE_ICON, TOGGLE_BUTTON, shown, Some(press), app.palette());
-    let hint = with_keys(app.shortcuts(), tr(title), action);
-    hinted(button, hint, tooltip::Position::Top, app.palette())
+    let palette = app.palette();
+    let button = ui::button(title)
+        .icon(icons::handle(icon, palette.light))
+        .kind(if shown { Kind::Chosen } else { Kind::Ghost })
+        .size(Size::Small)
+        .on_press_maybe(Some(press))
+        .view(palette);
+    hinted(button, hint, tooltip::Position::Top, palette)
 }
 
 pub fn bar(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let (connected, text) = connection_text(app);
-    let (dot, color) = if connected { ("●", palette.ok) } else { ("○", palette.fg_dim) };
+    let (dot, color) = if connected { ("\u{25cf}", palette.ok) } else { ("\u{25cb}", palette.fg_dim) };
     let mut left =
-        row![label(dot, color), label(text, palette.fg_muted)].spacing(6).align_y(alignment::Vertical::Center);
+        row![super::dot(dot, color), label(text, palette.fg_muted)].spacing(SM).align_y(alignment::Vertical::Center);
     if let Some(protocol) = protocol_text(app) {
         left = left.push(label(protocol, palette.fg_dim));
     }
-    let mut line = row![left].spacing(14).align_y(alignment::Vertical::Center);
+    let mut line = row![left].spacing(SEGMENT_GAP).align_y(alignment::Vertical::Center);
     if let Some(summary) = app.transfer_summary() {
         let press = Message::ActionRequested(Action::ToggleQueue);
         let summary = iced::widget::button(label(summary, palette.accent))
-            .padding([2.0, 6.0])
+            .padding([XS, SM])
             .on_press(press)
             .style(flat(palette, palette.accent, true));
         line = line.push(summary);
     }
-    line = line.push(container(notice(app)).width(Length::Fill).clip(true));
-    let active_panel = match app.active_side() {
-        PanelSide::Local => Some(&app.local().panel),
-        PanelSide::Remote => app.right_panel(),
-    };
-    if let Some(text) = active_panel.and_then(selection_text) {
-        line = line.push(label(text, palette.accent));
+    if app.running_tunnels() > 0 {
+        let press = Message::ActionRequested(Action::ShowTunnels);
+        let tunnels = iced::widget::button(label(app.tunnels_tab_label(), palette.fg_muted))
+            .padding([XS, SM])
+            .on_press(press)
+            .style(flat(palette, palette.fg_muted, true));
+        line = line.push(tunnels);
     }
+    line = line.push(container(notice(app)).width(Length::Fill).clip(true));
     if let Some(text) = limit_text(app) {
         line = line.push(label(text, palette.accent));
     }
@@ -224,33 +231,18 @@ pub fn bar(app: &App) -> Element<'_, Message> {
     }
     if hints_visible(app.window_size().width) {
         let keys = |action| app.shortcuts().label_for(action).unwrap_or_default();
-        let hints = i18n::text_with(
-            "gui.status.hints",
-            &[("palette", &keys(Action::Palette)), ("search", &keys(Action::Search))],
-        );
+        let hints = i18n::text_with("gui.status.hints", &[("palette", &keys(Action::Palette))]);
         line = line.push(label(hints, palette.fg_dim));
     }
-    let toggles = row![
-        toggle(
-            app,
-            Icon::SidePanel,
-            "Show or hide the side panel",
-            Action::ToggleSide,
-            app.side_wanted(),
-            Message::SideToggled
-        ),
-        toggle(
-            app,
-            Icon::BottomPanel,
-            "Show or hide the bottom panel",
-            Action::TerminalToggle,
-            app.drawer().open,
-            Message::BottomToggled
-        ),
-        agent_button(app),
-    ]
-    .spacing(2)
-    .align_y(alignment::Vertical::Center);
+    let terminal = toggle(
+        app,
+        Icon::BottomPanel,
+        tr("Terminal"),
+        with_keys(app.shortcuts(), tr("Show or hide the bottom panel"), Action::TerminalToggle),
+        app.drawer().open,
+        Message::BottomToggled,
+    );
+    let toggles = row![terminal, agent_button(app)].spacing(XS).align_y(alignment::Vertical::Center);
     container(line.push(toggles))
         .padding([0.0, PADDING])
         .width(Length::Fill)
@@ -274,13 +266,8 @@ fn agent_button(app: &App) -> Element<'_, Message> {
     let hint = with_keys(app.shortcuts(), tr("Show or hide the agent"), Action::ToggleAgent);
     let (waiting, names) = app.agent_conversations().waiting();
     let (caption, hint) = agent_texts(waiting, &names, hint);
-    let button = if waiting == 0 {
-        let press = Some(Message::AgentToggled);
-        icon_button(Icon::AgentPanel, TOGGLE_ICON, TOGGLE_BUTTON, app.agent_open(), press, app.palette())
-    } else {
-        compact_button(&caption, Some(Message::AgentToggled), app.palette())
-    };
-    hinted(button, hint, tooltip::Position::Top, app.palette())
+    let open = app.agent_open() || waiting > 0;
+    toggle(app, Icon::AgentPanel, caption, hint, open, Message::AgentToggled)
 }
 
 fn one_line(message: &str) -> String {

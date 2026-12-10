@@ -1,7 +1,9 @@
+use crate::view::spacing::SM;
 use iced::widget::{column, row, text_input};
-use iced::{Alignment, Element, Font, Length};
+use iced::{Alignment, Element, Length};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::import::ImportSource;
+use porthmos_ui::SANS;
 
 use crate::app::{App, Message};
 use crate::theme::Palette;
@@ -41,7 +43,7 @@ fn browse_buttons<'a>(source: ImportSource, waiting: Option<u64>, palette: &Pale
         let look = if read_enabled(waiting) { Look::Normal } else { Look::Disabled };
         text_button(&title, read_enabled(waiting).then_some(Message::ImportBrowsePressed(folder)), look, palette)
     }))
-    .spacing(6)
+    .spacing(SM)
     .into()
 }
 
@@ -49,18 +51,18 @@ pub fn body<'a>(
     source: ImportSource, path: &str, error: &Option<String>, waiting: Option<u64>, palette: &Palette,
 ) -> Element<'a, Message> {
     let sources =
-        row(ImportSource::ALL.into_iter().map(|candidate| source_choice(candidate, source, palette))).spacing(6);
+        row(ImportSource::ALL.into_iter().map(|candidate| source_choice(candidate, source, palette))).spacing(SM);
     let mut input = text_input(&tr("Path of the file or folder"), path)
         .style(crate::view::input::style(palette))
         .id(App::import_input_id())
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     if read_enabled(waiting) {
         input = input.on_input(Message::ImportPathTyped).on_submit(Message::ImportReadPressed);
     }
     let browse = browse_buttons(source, waiting, palette);
-    let path_line = row![input.width(Length::Fill), browse].spacing(8).align_y(Alignment::Center);
-    let mut content = column![sources, path_line, wrapped_label(source.hint(), palette.fg_dim)].spacing(8);
+    let path_line = row![input.width(Length::Fill), browse].spacing(SM).align_y(Alignment::Center);
+    let mut content = column![sources, path_line, wrapped_label(source.hint(), palette.fg_dim)].spacing(SM);
     if waiting.is_some() {
         content = content.push(label(tr("Reading\u{2026}"), palette.fg_dim));
     }
@@ -77,7 +79,7 @@ pub fn buttons<'a>(waiting: Option<u64>, palette: &Palette) -> Element<'a, Messa
         if read_enabled(waiting) { Look::Primary } else { Look::Disabled },
         palette,
     );
-    row![read, button(&tr("Cancel"), cancel_message(), palette)].spacing(8).into()
+    row![read, button(&tr("Cancel"), cancel_message(), palette)].spacing(SM).into()
 }
 
 #[cfg(test)]

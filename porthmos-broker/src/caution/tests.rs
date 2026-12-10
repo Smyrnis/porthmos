@@ -463,3 +463,20 @@ fn elevation_is_found_through_wrappers_and_nested_shells_but_not_in_arguments() 
         assert!(!elevates(command), "{command}");
     }
 }
+
+#[test]
+fn stopping_remote_access_is_caught_under_every_service_manager() {
+    for command in [
+        "sv down /var/service/sshd",
+        "/etc/init.d/dropbear stop",
+        "sudo -n /etc/init.d/network disable",
+        "rm /var/service/sshd",
+        "rc-service sshd stop",
+        "service ssh stop",
+    ] {
+        assert_eq!(caution(command), Some(Caution::Lockout), "{command}");
+    }
+    for command in ["sv restart /var/service/nginx", "/etc/init.d/cron stop", "rm /var/service/nginx"] {
+        assert_eq!(caution(command), None, "{command}");
+    }
+}

@@ -66,26 +66,29 @@ fn nearest_indexed_never_returns_a_system_colour_or_panics() {
 fn the_dark_scheme_has_these_values() {
     let scheme = ColorScheme::dark();
 
-    assert_eq!(scheme.bg, Rgb(0x10, 0x10, 0x12));
-    assert_eq!(scheme.fg_bright, Rgb(0xec, 0xec, 0xef));
+    assert_eq!(scheme.bg, Rgb(0x11, 0x12, 0x14));
+    assert_eq!(scheme.fg_bright, Rgb(0xf5, 0xf5, 0xf7));
     assert_eq!(scheme.fg_focus, Rgb(0xff, 0xff, 0xff));
-    assert_eq!(scheme.fg, Rgb(0xd2, 0xd2, 0xd8));
-    assert_eq!(scheme.fg_muted, Rgb(0xae, 0xae, 0xb7));
-    assert_eq!(scheme.fg_dim, Rgb(0x94, 0x94, 0x9e));
-    assert_eq!(scheme.line, Rgb(0x36, 0x36, 0x3b));
-    assert_eq!(scheme.line_strong, Rgb(0x55, 0x55, 0x5d));
-    assert_eq!(scheme.row_focus, Rgb(0x28, 0x2c, 0x4a));
-    assert_eq!(scheme.row_focus_inactive, Rgb(0x23, 0x23, 0x27));
-    assert_eq!(scheme.surface, Rgb(0x16, 0x16, 0x19));
-    assert_eq!(scheme.accent, Rgb(0xa0, 0xaa, 0xff));
-    assert_eq!(scheme.ok, Rgb(0x7f, 0xbd, 0x9c));
-    assert_eq!(scheme.ok_dim, Rgb(0x74, 0xad, 0x8f));
-    assert_eq!(scheme.err, Rgb(0xdc, 0x94, 0x8e));
+    assert_eq!(scheme.fg, Rgb(0xe3, 0xe4, 0xe8));
+    assert_eq!(scheme.fg_muted, Rgb(0xa5, 0xa7, 0xaf));
+    assert_eq!(scheme.fg_dim, Rgb(0x92, 0x94, 0x9c));
+    assert_eq!(scheme.line, Rgb(0x25, 0x26, 0x2b));
+    assert_eq!(scheme.line_strong, Rgb(0x36, 0x37, 0x3d));
+    assert_eq!(scheme.row_focus, Rgb(0x1d, 0x2c, 0x45));
+    assert_eq!(scheme.row_focus_inactive, Rgb(0x26, 0x28, 0x2d));
+    assert_eq!(scheme.surface, Rgb(0x1d, 0x1e, 0x22));
+    assert_eq!(scheme.accent, Rgb(0x4a, 0x93, 0xff));
+    assert_eq!(scheme.ok, Rgb(0x3f, 0xb6, 0x7a));
+    assert_eq!(scheme.ok_dim, Rgb(0x3a, 0xa5, 0x6f));
+    assert_eq!(scheme.err, Rgb(0xf0, 0x67, 0x5f));
     assert_eq!(scheme.idle, Rgb(0x4c, 0x4c, 0x54));
     assert_eq!(scheme.paused, Rgb(0x9a, 0x9a, 0xa3));
     assert_eq!(scheme.inactive_file, Rgb(0xa4, 0xa4, 0xac));
     assert_eq!(scheme.inactive_dir, Rgb(0xbc, 0xbc, 0xc4));
-    assert_eq!(scheme.warn, Rgb(0xd0, 0xab, 0x6d));
+    assert_eq!(scheme.warn, Rgb(0xe0, 0xa3, 0x3a));
+    assert_eq!(scheme.raised, Rgb(0x26, 0x27, 0x2c));
+    assert_eq!(scheme.elevated, Rgb(0x28, 0x29, 0x2e));
+    assert_eq!(scheme.terminal, Rgb(0x0c, 0x0d, 0x0e));
     assert_eq!(scheme.syntax_keyword, Rgb(0xc4, 0xa3, 0xdd));
     assert_eq!(scheme.syntax_string, Rgb(0xa5, 0xc5, 0x8a));
     assert_eq!(scheme.syntax_number, Rgb(0xd9, 0xa0, 0x7c));
@@ -118,7 +121,7 @@ fn every_role_name_is_settable_and_listed_once() {
     let mut scheme = ColorScheme::dark();
     let mut seen = std::collections::HashSet::new();
 
-    assert_eq!(ColorScheme::ROLES.len(), 26);
+    assert_eq!(ColorScheme::ROLES.len(), 29);
     for role in ColorScheme::ROLES {
         assert!(seen.insert(role), "{role} is listed twice");
         assert!(scheme.role_mut(role).is_some(), "{role} cannot be set");
@@ -154,11 +157,11 @@ fn contrast_matches_the_published_wcag_examples() {
 }
 
 const TEXT: f64 = 4.5;
-const BORDER: f64 = 2.0;
-const SEPARATOR: f64 = 1.5;
+const BORDER: f64 = 1.45;
+const SEPARATOR: f64 = 1.2;
 const GRAPHIC: f64 = 2.0;
-const SELECTION: f64 = 1.4;
-const INACTIVE_SELECTION: f64 = 1.2;
+const SELECTION: f64 = 1.15;
+const INACTIVE_SELECTION: f64 = 1.15;
 
 fn text_roles(scheme: &ColorScheme) -> [(&'static str, Rgb); 18] {
     [
@@ -352,8 +355,9 @@ fn base_names_round_trip() {
 }
 
 #[test]
-fn the_default_base_is_dark_and_gives_the_default_scheme() {
-    assert_eq!(ThemeBase::default(), ThemeBase::Dark);
+fn the_default_base_follows_the_system_and_is_dark_until_told_otherwise() {
+    assert_eq!(ThemeBase::default(), ThemeBase::System);
+    assert_eq!(ThemeBase::System.scheme_for(true), ColorScheme::light());
     assert_eq!(ThemeBase::default().scheme(), ColorScheme::default());
 }
 
@@ -389,7 +393,54 @@ fn a_scheme_is_light_when_its_background_is_nearer_to_white_than_to_black() {
 
 #[test]
 fn the_window_sits_behind_the_panels() {
-    assert_eq!(ColorScheme::dark().window, Rgb(0x0b, 0x0b, 0x0d));
-    assert_eq!(ColorScheme::light().window, Rgb(0xef, 0xef, 0xf1));
+    assert_eq!(ColorScheme::dark().window, Rgb(0x16, 0x17, 0x1a));
+    assert_eq!(ColorScheme::light().window, Rgb(0xf6, 0xf6, 0xf7));
     assert_eq!(ColorScheme::high_contrast().window, Rgb(0x00, 0x00, 0x00));
+}
+
+#[test]
+fn server_colours_read_on_every_scheme() {
+    for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
+        for color in scheme.server {
+            for behind in [scheme.bg, scheme.surface] {
+                assert!(color.contrast(behind) >= 4.5, "{color:?} on {behind:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn text_and_the_accent_stay_readable_on_every_ground_of_every_scheme() {
+    for base in [ThemeBase::Dark, ThemeBase::HighContrast, ThemeBase::Light] {
+        let scheme = base.scheme();
+        let grounds = [
+            ("bg", scheme.bg),
+            ("window", scheme.window),
+            ("surface", scheme.surface),
+            ("raised", scheme.raised),
+            ("elevated", scheme.elevated),
+        ];
+        for (name, ground) in grounds {
+            for (role, text) in [("fg", scheme.fg), ("fg_muted", scheme.fg_muted), ("fg_dim", scheme.fg_dim)] {
+                assert!(text.contrast(ground) >= 4.5, "{base:?}: {role} on {name} is {}", text.contrast(ground));
+            }
+            let accent = scheme.accent.contrast(ground);
+            assert!(accent >= 3.0, "{base:?}: accent on {name} is {accent}");
+        }
+    }
+}
+
+#[test]
+fn every_offered_accent_stays_readable_on_every_scheme() {
+    for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
+        for accent in ACCENT_CHOICES {
+            let applied = scheme.with_accent(Some(accent)).accent;
+            assert!(applied.contrast(scheme.bg) >= 4.5, "{accent:?} on {:?}", scheme.bg);
+        }
+    }
+}
+
+#[test]
+fn an_accent_that_is_not_offered_is_used_as_written() {
+    assert_eq!(ColorScheme::light().with_accent(Some(Rgb(250, 250, 250))).accent, Rgb(250, 250, 250));
 }

@@ -230,12 +230,15 @@ async fn an_unknown_tool_is_an_error_result_and_never_reaches_the_host() {
 }
 
 #[tokio::test]
-async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kind() {
+async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kind_and_a_failed_tool_adds_its_reason() {
     let table = [
         (FailureKind::Denied, "error: The policy denied this call."),
-        (FailureKind::Declined, "error: The owner declined this call."),
+        (
+            FailureKind::Declined,
+            "error: The owner declined this call and said: raw host detail Do not retry it; follow what they said.",
+        ),
         (FailureKind::Withheld, "error: The result was withheld because it held secrets."),
-        (FailureKind::Failed, "error: The tool failed."),
+        (FailureKind::Failed, "error: The tool failed: raw host detail"),
         (FailureKind::Busy, "error: The connection is busy; try again later."),
         (FailureKind::TimedOut, "error: The tool timed out."),
         (FailureKind::Cancelled, "error: The call was cancelled."),
@@ -261,7 +264,29 @@ async fn a_tool_failure_becomes_an_is_error_result_with_a_fixed_sentence_per_kin
         assert!(is_error);
         assert!(finished_outcomes(&events).contains(&(name.clone(), ToolOutcome::Failed(kind))));
     }
-    assert!(results.iter().all(|(_, text, _)| !text.contains("raw host detail")));
+    let others =
+        results.iter().filter(|(_, text, _)| !text.starts_with("error: The tool failed") && !text.contains("declined"));
+    assert!(others.into_iter().all(|(_, text, _)| !text.contains("raw host detail")));
+}
+
+#[tokio::test]
+async fn the_reason_a_tool_failed_reaches_the_model_and_the_event_on_one_capped_line() {
+    let long = format!("no such file\n{}", "x".repeat(1000));
+    let provider = provider(vec![tool_turn(&[("c1", "ls")]), answer("ok")]);
+    let host = FakeToolHost::new(vec![tool("ls")])
+        .with_result("ls", Err(ToolFailure { kind: FailureKind::Failed, message: long, approval: None }));
+    let agent = agent(&provider, &host);
+
+    let events = run(&agent, "go").await;
+
+    let results = result_blocks(&provider.requests()[1].messages[2]);
+    assert!(results[0].1.starts_with("error: The tool failed: no such file xxx"));
+    assert!(!results[0].1.contains('\n') && results[0].1.chars().count() < 450);
+    let reason = events.iter().find_map(|event| match event {
+        AgentEvent::ToolFinished { reason, .. } => reason.clone(),
+        _ => None,
+    });
+    assert!(reason.is_some_and(|reason| reason.starts_with("no such file xxx")));
 }
 
 #[tokio::test]
@@ -417,6 +442,7 @@ async fn the_held_event_precedes_the_finished_event() {
             outcome: ToolOutcome::Released { text: ReleasedText::new("x"), truncated: false },
             status: None,
             approval: None,
+            reason: None,
         },
     );
     assert!(started < held && held < finished);
@@ -578,7 +604,7 @@ async fn a_panicking_host_call_becomes_a_failed_result_and_the_other_calls_survi
     assert_eq!(
         result_blocks(&provider.requests()[1].messages[2]),
         vec![
-            ("c1".to_owned(), "error: The tool failed.".to_owned(), true),
+            ("c1".to_owned(), "error: The tool failed: the tool stopped unexpectedly".to_owned(), true),
             ("c2".to_owned(), "slow result".to_owned(), false),
         ]
     );
@@ -761,7 +787,10 @@ async fn context_full_is_reported_from_usage_before_the_next_turn() {
     assert_eq!(events.last(), Some(&AgentEvent::Finished(FinishReason::ContextFull)));
     assert_eq!(provider.turn_count(), 2);
     assert_eq!(host.calls().len(), 1);
-    let usage_at = position(&events, &AgentEvent::Usage { turn: usage(1000, 5), run_input_last: 1000, run_output: 10 });
+    let usage_at = position(
+        &events,
+        &AgentEvent::Usage { turn: usage(1000, 5), run_input_last: 1000, run_output: 10, limit: 1000 },
+    );
     assert_eq!(usage_at, events.len() - 2);
     assert_eq!(agent.messages().len(), 3);
     assert_no_orphan_tool_use(&agent.messages());
@@ -1265,7 +1294,10 @@ async fn three_identical_failing_calls_stop_the_run() {
     assert_eq!(host.calls().len(), 3);
     let messages = agent.messages();
     assert_eq!(messages.len(), 1 + 3 * 2);
-    assert_eq!(result_blocks(&messages[6]), vec![("c3".to_owned(), "error: The tool failed.".to_owned(), true)]);
+    assert_eq!(
+        result_blocks(&messages[6]),
+        vec![("c3".to_owned(), "error: The tool failed: raw host detail".to_owned(), true)]
+    );
 }
 
 #[tokio::test]
@@ -1481,11 +1513,12 @@ async fn usage_events_report_latest_input_and_summed_output() {
     assert_eq!(
         usages,
         vec![
-            AgentEvent::Usage { turn: usage(100, 10), run_input_last: 100, run_output: 10 },
+            AgentEvent::Usage { turn: usage(100, 10), run_input_last: 100, run_output: 10, limit: 150_000 },
             AgentEvent::Usage {
                 turn: Usage { input_tokens: 150, output_tokens: 20, cached_input_tokens: 90 },
                 run_input_last: 150,
                 run_output: 30,
+                limit: 150_000,
             },
         ]
     );
@@ -1784,4 +1817,65 @@ fn content_of(messages: &[Message]) -> String {
         Block::Opaque { json, .. } => json.to_string(),
     });
     shown.collect::<Vec<_>>().join("\n")
+}
+
+#[tokio::test]
+async fn a_full_context_shortens_the_oldest_results_and_the_run_goes_on() {
+    let big = "x".repeat(5000);
+    let provider = provider(vec![
+        tool_turn(&[("c1", "ls")]),
+        tool_turn(&[("c2", "ls")]),
+        tool_turn(&[("c3", "ls")]),
+        failing_turn(ErrorKind::ContextTooLong),
+        answer("done"),
+    ]);
+    let host = host_with_results("ls", vec![ok(&big), ok(&big), ok(&big)]);
+    let agent = agent(&provider, &host);
+
+    let events = run(&agent, "go").await;
+
+    assert_eq!(events.last(), Some(&AgentEvent::Finished(FinishReason::Answered)));
+    assert!(events.contains(&AgentEvent::Compacted { removed: 1 }));
+    let messages = agent.messages();
+    let results: Vec<String> = messages
+        .iter()
+        .flat_map(|message| &message.content)
+        .filter_map(|block| match block {
+            Block::ToolResult { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(results[0].starts_with("[This earlier result was removed"), "{}", results[0]);
+    assert_eq!(results[1], big);
+    assert_eq!(results[2], big);
+    assert_no_orphan_tool_use(&messages);
+}
+
+#[tokio::test]
+async fn the_chat_context_is_added_to_the_system_prompt() {
+    let provider = provider(vec![answer("ok")]);
+    let host = FakeToolHost::new(Vec::new());
+    let config = AgentConfig { context: "This chat is about the connection \"web-1\".".into(), ..config() };
+    let agent = Agent::new(Arc::new(provider.clone()), Arc::new(host), Arc::new(AutoRelease), config);
+
+    run(&agent, "hi").await;
+
+    let system = &provider.requests()[0].system;
+    assert!(system.starts_with(SYSTEM_PROMPT) && system.ends_with("connection \"web-1\"."), "{system}");
+}
+
+#[tokio::test]
+async fn a_decline_without_a_reason_asks_the_model_for_an_alternative() {
+    let provider = provider(vec![tool_turn(&[("c1", "ls")]), answer("ok")]);
+    let declined = Err(ToolFailure { kind: FailureKind::Declined, message: String::new(), approval: None });
+    let host = FakeToolHost::new(vec![tool("ls")]).with_result("ls", declined);
+    let agent = agent(&provider, &host);
+
+    run(&agent, "go").await;
+
+    let results = result_blocks(&provider.requests()[1].messages[2]);
+    assert_eq!(
+        results[0].1,
+        "error: The owner declined this call. Do not retry it; say what you would do instead and let them choose."
+    );
 }

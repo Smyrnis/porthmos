@@ -1,3 +1,4 @@
+pub mod agent_policy;
 pub mod config;
 mod connection_state;
 pub mod connections_tree;
@@ -43,6 +44,7 @@ pub mod update;
 
 use std::{path::PathBuf, sync::Arc};
 
+pub use agent_policy::{AgentPolicies, AgentPolicy, mode_ceiling, policy_name, stricter};
 use anyhow::{Context, Result};
 pub use config::snippets::{
     MAX_COMMAND_BYTES as SNIPPET_MAX_COMMAND_BYTES, Snippet, SnippetProblem, problem_text as snippet_problem_text,
@@ -71,6 +73,7 @@ pub use porthmos_agent::{AgentEvent, Approval, FailureKind, FinishReason, Releas
 pub use porthmos_audit::{Actor as AuditActor, Outcome as AuditOutcome, Record as AuditRecord};
 pub use porthmos_broker::CommandRules;
 pub use porthmos_broker::{Caution, Mode as AgentMode, caution};
+pub use porthmos_broker::{change_preview, changes_server};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
 pub use porthmos_keys::name_problem as key_name_problem;
 pub use porthmos_keys::{
@@ -81,9 +84,9 @@ pub use porthmos_keys::{
 pub use porthmos_lfs::{from_os_path, to_os_path};
 pub use porthmos_monitor::{
     ActiveState, BootState, Check, CheckKind, CheckOutcome, Container, ContainerDetails, ContainerFilter, ContainerRef,
-    ContainerStat, ContainerState, ContainerVerb, ContainersSnapshot, LogLevel, LogLine, LogSource, NetInterface,
-    PortsSection, PortsSnapshot, Privilege, ServiceVerb, ServicesSnapshot, Socket, SocketProtocol, SocketState,
-    StatusFilter, Unit, UnitName, arranged_containers, arranged_sockets, arranged_units, container_allows,
+    ContainerStat, ContainerState, ContainerVerb, ContainersSnapshot, InitSystem, LogLevel, LogLine, LogSource,
+    NetInterface, PortsSection, PortsSnapshot, Privilege, ServiceVerb, ServicesSnapshot, Socket, SocketProtocol,
+    SocketState, StatusFilter, Unit, UnitName, arranged_containers, arranged_sockets, arranged_units, container_allows,
     verb_allowed,
 };
 pub use porthmos_monitor::{
@@ -183,6 +186,7 @@ pub struct CoreHandle {
     finished: tokio::sync::watch::Receiver<bool>,
     local_folder: Option<VfsPath>,
     open_groups: Vec<String>,
+    two_panes: bool,
     panels: Panels,
 }
 
@@ -217,6 +221,15 @@ impl CoreHandle {
         self.local_folder.clone()
     }
 
+    pub fn remembered_two_panes(&self) -> bool {
+        self.two_panes
+    }
+
+    pub fn with_remembered_two_panes(mut self, shown: bool) -> Self {
+        self.two_panes = shown;
+        self
+    }
+
     pub fn remembered_open_groups(&self) -> &[String] {
         &self.open_groups
     }
@@ -243,6 +256,7 @@ impl CoreHandle {
                 finished,
                 local_folder: None,
                 open_groups: Vec::new(),
+                two_panes: false,
                 panels: Panels::default(),
             },
             receiver,
@@ -442,6 +456,7 @@ impl CoreBuilder {
         let local_folder =
             engine.ui_state.local_folder.as_deref().map(VfsPath::new).filter(|folder| to_os_path(folder).is_dir());
         let open_groups = engine.ui_state.open_groups.clone();
+        let two_panes = engine.ui_state.two_panes;
         let remembered = |memory: &Option<panel_memory::PanelMemory>| match memory {
             Some(memory) => memory.applied_to(&configured_panel),
             None => configured_panel,
@@ -453,7 +468,10 @@ impl CoreBuilder {
         engine.start_keyring_probe();
         engine.start_updates();
         tokio::spawn(engine.run(command_receiver, internal_receiver));
-        Ok((CoreHandle { commands, protocols: infos, finished, local_folder, open_groups, panels }, event_receiver))
+        Ok((
+            CoreHandle { commands, protocols: infos, finished, local_folder, open_groups, two_panes, panels },
+            event_receiver,
+        ))
     }
 }
 

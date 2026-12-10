@@ -15,6 +15,7 @@ impl App {
     }
 
     pub fn set_window_memory(&mut self, memory: WindowMemory, file: PathBuf) {
+        (self.wanted_agent_width, self.wanted_drawer_height) = memory.panels();
         self.window_memory = memory;
         self.window_memory_file = Some(file);
     }
@@ -61,6 +62,9 @@ impl App {
     }
 
     pub(in crate::app) fn captured_escape(&mut self, id: window::Id, press: KeyPress) -> Task<Message> {
+        if self.terminal_has_keys() {
+            return Task::none();
+        }
         let tool_view =
             matches!(self.workspace, Workspace::Health(_) | Workspace::Logs | Workspace::Keys | Workspace::Snippets);
         if tool_view && self.tool.is_none() && self.modals.is_empty() {

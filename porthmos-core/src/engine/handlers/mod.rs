@@ -42,7 +42,7 @@ mod update;
 
 use std::fmt::Display;
 
-pub(crate) use agent::{AgentRun, KeyedProvider, Question};
+pub(crate) use agent::{AgentRun, DeskAction, KeyedProvider, Question};
 pub(crate) use containers::ContainersUpdate;
 pub(crate) use edit::{EditEvent, EditState};
 pub(crate) use fetch::{FAILURES_BEFORE_NOTICE, Fetches, first_line, run_change, run_change_within};

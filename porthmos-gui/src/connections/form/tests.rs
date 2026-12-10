@@ -47,6 +47,7 @@ fn entry(protocol: &str) -> ConnectionEntry {
         in_keyring: vec!["password".to_string()],
         source: ConnectionSource::Profile,
         color: None,
+        policy: Default::default(),
     }
 }
 
@@ -428,4 +429,17 @@ fn switching_protocol_in_the_form_keeps_the_ticked_flag() {
 
     assert!(flag_of(&state));
     assert!(state.draft().local_model_only);
+}
+
+#[test]
+fn every_field_lands_in_a_section_and_a_required_one_is_never_folded_away() {
+    use super::Section;
+
+    assert_eq!(Section::of("host", true), Section::Server);
+    assert_eq!(Section::of("bucket", true), Section::Server);
+    assert_eq!(Section::of("password", false), Section::SignIn);
+    assert_eq!(Section::of("identity_file", false), Section::SignIn);
+    assert_eq!(Section::of("environment", false), Section::Organize);
+    assert_eq!(Section::of("proxy_jump", false), Section::Advanced);
+    assert_eq!(Section::of("proxy_jump", true), Section::Server);
 }

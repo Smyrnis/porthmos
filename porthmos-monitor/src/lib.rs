@@ -44,9 +44,9 @@ pub use ports::{
 };
 pub use probe::{Token, probe_command};
 pub use services::{
-    ActiveState, BootState, MAX_UNITS, ParsedServices, Privilege, ServiceVerb, ServicesSnapshot, StatusFilter,
-    SudoProblem, Unit, UnitName, arranged_units, parse_services, service_command, services_command, status_command,
-    sudo_problem, verb_allowed,
+    ActiveState, BootState, InitSystem, MAX_UNITS, ParsedServices, Privilege, ServiceVerb, ServicesSnapshot,
+    StatusFilter, SudoProblem, Unit, UnitName, arranged_units, parse_services, service_command, service_line,
+    services_command, status_command, sudo_problem, verb_allowed,
 };
 
 pub const POLL_TIMEOUT: Duration = Duration::from_secs(10);

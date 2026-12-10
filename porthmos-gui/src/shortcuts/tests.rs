@@ -63,7 +63,7 @@ fn the_platform_command_key_selects_all_and_quits() {
 fn modifiers_must_match_exactly() {
     let shortcuts = Shortcuts::default();
 
-    assert_eq!(lookup(&shortcuts, character("j"), Modifiers::CTRL), None);
+    assert_eq!(lookup(&shortcuts, character("m"), Modifiers::CTRL), None);
     assert_eq!(lookup(&shortcuts, character("h"), Modifiers::empty()), None);
     assert_eq!(lookup(&shortcuts, character("h"), Modifiers::CTRL | Modifiers::ALT), None);
     assert_eq!(lookup(&shortcuts, character("J"), Modifiers::empty()), Some(Action::MoveDown));
@@ -195,10 +195,10 @@ fn control_t_toggles_the_queue() {
 #[test]
 fn label_for_shows_the_first_binding() {
     let shortcuts = Shortcuts::default();
-    let command = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+    let command = if cfg!(target_os = "macos") { "\u{2318}" } else { "Ctrl" };
 
     assert_eq!(shortcuts.label_for(Action::Copy), Some("F5".to_string()));
-    assert_eq!(shortcuts.label_for(Action::ToggleQueue), Some("Ctrl+T".to_string()));
+    assert_eq!(shortcuts.label_for(Action::ToggleQueue), Some(super::platform_label("Ctrl+T")));
     assert_eq!(shortcuts.label_for(Action::Delete), Some("Delete".to_string()));
     assert_eq!(shortcuts.label_for(Action::Quit), Some(format!("{command}+Q")));
 }
@@ -223,7 +223,7 @@ fn label_for_spells_modifier_combinations_in_a_fixed_order() {
     let (shortcuts, warnings) = Shortcuts::from_frontend(&config("[gui.keys]\nrename = \"ctrl+alt+x\"\n"));
 
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(shortcuts.label_for(Action::Rename), Some("Ctrl+Alt+X".to_string()));
+    assert_eq!(shortcuts.label_for(Action::Rename), Some(super::platform_label("Ctrl+Alt+X")));
 }
 
 #[test]
@@ -319,7 +319,8 @@ fn ctrl_p_and_the_palette_name_round_trip() {
 
     assert_eq!(lookup(&defaults, character("p"), Modifiers::CTRL), Some(Action::Palette));
     assert_eq!(lookup(&defaults, character("p"), Modifiers::empty()), Some(Action::Preview));
-    assert_eq!(defaults.label_for(Action::Palette).as_deref(), Some("Ctrl+P"));
+    assert_eq!(lookup(&defaults, character("k"), Modifiers::CTRL), Some(Action::Palette));
+    assert_eq!(defaults.label_for(Action::Palette).as_deref(), Some(super::platform_label("Ctrl+K").as_str()));
 
     let (rebound, warnings) = Shortcuts::from_frontend(&config("[gui.keys]\npalette = \"ctrl+o\"\n"));
 
@@ -410,11 +411,18 @@ fn rank(action: Action) -> usize {
         Action::ToggleAgent => 69,
         Action::ShowFiles => 70,
         Action::ShowConnections => 71,
-        Action::ToggleSide => 72,
-        Action::Palette => 73,
-        Action::Settings => 74,
-        Action::CheckForUpdates => 75,
-        Action::Quit => 76,
+        Action::ShowActivity => 72,
+        Action::TwoPanes => 73,
+        Action::Palette => 74,
+        Action::Settings => 75,
+        Action::CheckForUpdates => 76,
+        Action::Quit => 77,
+        Action::AskAgentAboutSelection => 78,
+        Action::CopyAgentConversation => 79,
+        Action::AskAgentAboutLog => 80,
+        Action::AskAgentAboutService => 81,
+        Action::AskAgentAboutProcess => 82,
+        Action::AskAgentAboutFile => 83,
     }
 }
 
@@ -441,7 +449,7 @@ fn all_lists_every_action_once_in_names_order() {
     let ranks: Vec<usize> = Action::all().map(rank).collect();
 
     assert_eq!(ranks, (0..ranks.len()).collect::<Vec<_>>());
-    assert_eq!(ranks.len(), rank(Action::Quit) + 1);
+    assert_eq!(ranks.len(), rank(Action::AskAgentAboutFile) + 1);
 }
 
 fn every_modifier_combination() -> Vec<Modifiers> {
@@ -494,7 +502,10 @@ fn chords_for_lists_the_bindings_of_an_action() {
         shortcuts.chords_for(Action::MoveUp),
         [chord(named(Named::ArrowUp), Modifiers::empty()), chord(character("k"), Modifiers::empty())]
     );
-    assert_eq!(shortcuts.chords_for(Action::Palette), [chord(character("p"), Modifiers::CTRL)]);
+    assert_eq!(
+        shortcuts.chords_for(Action::Palette),
+        [chord(character("k"), Modifiers::CTRL), chord(character("p"), Modifiers::CTRL)]
+    );
     assert!(shortcuts.chords_for(Action::CheckForUpdates).is_empty());
 }
 
@@ -668,7 +679,7 @@ fn assigned_chords_survive_a_config_round_trip() {
 #[test]
 fn labels_spell_the_page_keys_in_camel_case() {
     assert_eq!(chord(named(Named::PageUp), Modifiers::empty()).label(), "PageUp");
-    assert_eq!(chord(named(Named::PageDown), Modifiers::ALT).label(), "Alt+PageDown");
+    assert_eq!(chord(named(Named::PageDown), Modifiers::ALT).label(), super::platform_label("Alt+PageDown"));
     assert_eq!(chord(named(Named::Escape), Modifiers::empty()).label(), "Escape");
     assert_eq!(chord(named(Named::F5), Modifiers::empty()).label(), "F5");
 }
@@ -739,20 +750,24 @@ fn ctrl_shift_a_toggles_the_agent_and_collides_with_no_other_default() {
     assert_eq!(lookup(&defaults, character("a"), both), Some(Action::ToggleAgent));
     assert_eq!(lookup(&defaults, character("A"), both), Some(Action::ToggleAgent));
     assert_eq!(defaults.chords_for(Action::ToggleAgent), [chord(character("a"), both)]);
-    assert_eq!(defaults.label_for(Action::ToggleAgent).as_deref(), Some("Ctrl+Shift+A"));
+    assert_eq!(
+        defaults.label_for(Action::ToggleAgent).as_deref(),
+        Some(super::platform_label("Ctrl+Shift+A").as_str())
+    );
     assert_eq!(chord_of(&press_of(character("a"), character("A"), both)), None);
     assert!(!is_reserved(&chord(character("a"), both)));
     assert!(is_reserved(&chord(character("a"), both | Modifiers::LOGO)) || cfg!(target_os = "macos"));
 }
 
 #[test]
-fn side_and_bottom_panels_have_ctrl_shift_defaults() {
+fn the_bottom_panel_answers_to_ctrl_j_and_ctrl_shift_j() {
     let defaults = Shortcuts::default();
     let both = Modifiers::CTRL | Modifiers::SHIFT;
 
-    assert_eq!(defaults.chords_for(Action::ToggleSide), [chord(character("b"), both)]);
-    assert_eq!(defaults.chords_for(Action::TerminalToggle), [chord(character("j"), both)]);
-    assert!(!is_reserved(&chord(character("b"), both)));
+    assert_eq!(
+        defaults.chords_for(Action::TerminalToggle),
+        [chord(character("j"), Modifiers::CTRL), chord(character("j"), both)]
+    );
     assert!(!is_reserved(&chord(character("j"), both)));
     assert!(is_reserved(&chord(character("b"), both | Modifiers::ALT)));
 }
@@ -762,7 +777,7 @@ fn the_view_actions_have_names() {
     for (action, name) in [
         (Action::ShowFiles, "show_files"),
         (Action::ShowConnections, "show_connections"),
-        (Action::ToggleSide, "toggle_side"),
+        (Action::ShowActivity, "show_activity"),
     ] {
         assert_eq!(action.name(), name);
         assert!(!action.title().is_empty());

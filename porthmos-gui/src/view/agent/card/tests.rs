@@ -3,9 +3,9 @@ use std::time::Instant;
 use iced::advanced::widget::Tree;
 use porthmos_core::{ApprovalAsk, ApprovalCard, CardText, Caution, ProviderKind};
 
-use super::{body, claims, preview, remember_verb, summary, verbs, view};
+use super::{body, caution_line, claims, preview, remember_verb, summary, verbs, view};
 use crate::agent::Card;
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{ThemeSettings, palette_for};
 
 fn run(command: &str) -> ApprovalCard {
     let ask = ApprovalAsk::Run {
@@ -134,10 +134,10 @@ fn a_carriage_return_is_shown_in_a_command_but_is_a_line_end_in_a_result() {
 
 #[test]
 fn a_replacing_card_shares_no_widget_state_with_the_one_before() {
-    let palette = Palette::new(&ThemeSettings::default());
+    let palette = palette_for(&ThemeSettings::default());
     let tree = |alternate| {
         let shown = Card { approval: run("uptime"), waiting: 1, opened: false, shown_at: Instant::now(), alternate };
-        Tree::new(view(&shown, 700.0, &palette))
+        Tree::new(view(&shown, "", "", 700.0, &palette))
     };
 
     let (first, second) = (tree(false), tree(true));
@@ -162,9 +162,16 @@ fn command_card(caution: Option<Caution>, rememberable: bool) -> ApprovalCard {
 
 #[test]
 fn the_card_offers_always_allow_only_when_it_may() {
-    assert_eq!(remember_verb(&command_card(None, true).ask).as_deref(), Some("Always allow this command"));
-    assert_eq!(remember_verb(&command_card(None, false).ask), None);
-    assert_eq!(remember_verb(&send("one", false).ask), None);
+    assert_eq!(
+        remember_verb(&command_card(None, true).ask, "run_command").as_deref(),
+        Some("Allow this command in this chat")
+    );
+    assert_eq!(
+        remember_verb(&command_card(None, true).ask, "get_server_info").as_deref(),
+        Some("Allow reads in this chat")
+    );
+    assert_eq!(remember_verb(&command_card(None, false).ask, "run_command"), None);
+    assert_eq!(remember_verb(&send("one", false).ask, "run_command"), None);
 }
 
 #[test]
@@ -217,4 +224,20 @@ fn the_card_says_who_runs_the_command_and_labels_the_agents_claims() {
     assert_eq!(shown.len(), 1);
     assert!(shown[0].0.contains("agent says"), "{shown:?}");
     assert_eq!(shown[0].1, "systemctl is-active nginx");
+}
+
+#[test]
+fn only_a_command_with_a_caution_has_a_warning_line() {
+    let ask = |caution| ApprovalAsk::Run {
+        command: CardText::new("rm -rf x"),
+        caution,
+        rememberable: false,
+        privilege: porthmos_core::RunsAs::Unknown,
+        verify: None,
+        undo: None,
+    };
+
+    assert_eq!(caution_line(&ask(None)), None);
+    assert_eq!(caution_line(&ask(Some(Caution::Removes))), Some(super::why(Caution::Removes)));
+    assert_eq!(caution_line(&send("hi", false).ask), None);
 }

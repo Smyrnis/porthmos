@@ -31,7 +31,7 @@ async fn a_theme_file_in_the_config_folder_colours_the_started_theme() {
 
     let started = start(Environment::from_process(), paths).unwrap();
 
-    let palette = crate::theme::Palette::new(&started.theme);
+    let palette = crate::theme::palette_for(&started.theme);
     assert_eq!(palette.bg, iced::Color::from_rgb8(0x10, 0x20, 0x30));
     assert_eq!(palette.accent, iced::Color::from_rgb8(0x11, 0x11, 0x11));
     assert!(started.warnings.iter().any(|warning| warning.contains("bogus")), "{:?}", started.warnings);
@@ -48,7 +48,7 @@ async fn the_theme_file_wins_over_the_config_accent() {
 
     let started = start(Environment::from_process(), paths).unwrap();
 
-    assert_eq!(crate::theme::Palette::new(&started.theme).accent, iced::Color::from_rgb8(0x22, 0x22, 0x22));
+    assert_eq!(crate::theme::palette_for(&started.theme).accent, iced::Color::from_rgb8(0x22, 0x22, 0x22));
     started.core.shutdown().await;
 }
 
@@ -125,16 +125,24 @@ fn the_mode_on_exit_falls_back_to_the_startup_mode_when_the_config_cannot_be_rea
 
 #[test]
 fn the_window_starts_in_the_remembered_folder_when_there_is_one() {
-    let start = local_start(Some(VfsPath::new("/work/notes")), Some("/home/me".into()), Some("/cwd".into()));
+    let start = local_start(
+        &StartFolder::Last,
+        Some(VfsPath::new("/work/notes")),
+        Some("/home/me".into()),
+        Some("/cwd".into()),
+    );
 
     assert_eq!(start, VfsPath::new("/work/notes"));
 }
 
 #[test]
 fn without_a_remembered_folder_the_window_starts_at_home_then_the_current_folder_then_the_root() {
-    assert_eq!(local_start(None, Some("/home/me".into()), Some("/cwd".into())), VfsPath::new("/home/me"));
-    assert_eq!(local_start(None, None, Some("/cwd".into())), VfsPath::new("/cwd"));
-    assert_eq!(local_start(None, None, None), VfsPath::root());
+    assert_eq!(
+        local_start(&StartFolder::Last, None, Some("/home/me".into()), Some("/cwd".into())),
+        VfsPath::new("/home/me")
+    );
+    assert_eq!(local_start(&StartFolder::Last, None, None, Some("/cwd".into())), VfsPath::new("/cwd"));
+    assert_eq!(local_start(&StartFolder::Last, None, None, None), VfsPath::root());
 }
 
 #[tokio::test]
@@ -194,4 +202,17 @@ async fn started_carries_the_reopen_mode() {
     let started = start(Environment::from_process(), Paths::in_dir(root.path())).unwrap();
     assert_eq!(started.settings.reopen, ReopenMode::Off);
     started.core.shutdown().await;
+}
+
+#[test]
+fn the_start_choice_overrides_the_remembered_folder() {
+    let remembered = Some(VfsPath::new("/work/notes"));
+    let home = Some(std::path::PathBuf::from("/home/me"));
+
+    assert_eq!(local_start(&StartFolder::Home, remembered.clone(), home.clone(), None), VfsPath::new("/home/me"));
+    let temp = std::env::temp_dir();
+    let fixed = StartFolder::Fixed(temp.to_string_lossy().into_owned());
+    assert_eq!(local_start(&fixed, remembered.clone(), home.clone(), None), from_os_path(&temp));
+    let missing = StartFolder::Fixed("/no/such/folder/for/porthmos".to_string());
+    assert_eq!(local_start(&missing, remembered, home, None), VfsPath::new("/work/notes"));
 }

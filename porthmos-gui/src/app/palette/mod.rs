@@ -11,6 +11,7 @@ use porthmos_core::{Command, Location};
 use super::{App, Message, PanelSide};
 use crate::geometry::ROW_HEIGHT;
 use crate::palette::{Entry, Group, PaletteState, Target};
+use crate::settings_view::SettingsCategory;
 use crate::shortcuts::{self, Action, KeyPress};
 use crate::tools::Tool;
 use crate::view::tools::list_height;
@@ -34,12 +35,12 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::CycleSort, |_| true),
     (Action::StartFilter, |_| true),
     (Action::SwitchPanel, |_| true),
+    (Action::TwoPanes, |_| true),
     (Action::NextTab, |_| true),
     (Action::PreviousTab, |_| true),
     (Action::ToggleQueue, |_| true),
     (Action::ShowFiles, |_| true),
     (Action::ShowConnections, |_| true),
-    (Action::ToggleSide, |_| true),
     (Action::ToggleAgent, |_| true),
     (Action::Search, |_| true),
     (Action::Bookmarks, |_| true),
@@ -52,6 +53,7 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::TerminalToggle, |_| true),
     (Action::TerminalFocus, |app| app.drawer.active_pane().is_some()),
     (Action::TerminalCopy, |app| app.drawer.active_pane().is_some()),
+    (Action::AskAgentAboutSelection, |app| app.terminal_copy_text().is_some() && app.agent_name().is_some()),
     (Action::TerminalPaste, |app| app.drawer.active_pane().is_some_and(|pane| pane.exited.is_none())),
     (Action::TerminalSearch, |app| app.drawer.active_pane().is_some()),
     (Action::TerminalNewTab, App::terminal_new_tab_possible),
@@ -74,6 +76,7 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::ImportSnippets, |_| true),
     (Action::ExportSnippets, |app| !app.snippets().rows.is_empty()),
     (Action::ShowAudit, |_| true),
+    (Action::ShowActivity, |_| true),
     (Action::ShowKeys, |_| true),
     (Action::GenerateKey, |_| true),
     (Action::ImportKey, |_| true),
@@ -84,6 +87,11 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::ShowContainers, |_| true),
     (Action::Settings, |_| true),
     (Action::CheckForUpdates, |_| true),
+    (Action::CopyAgentConversation, |app| app.agent_conversation_text().is_some()),
+    (Action::AskAgentAboutLog, |app| app.agent_log_question().is_some()),
+    (Action::AskAgentAboutService, |app| app.agent_service_question().is_some()),
+    (Action::AskAgentAboutProcess, |app| app.agent_process_question().is_some()),
+    (Action::AskAgentAboutFile, |app| app.agent_file_question().is_some()),
     (Action::Quit, |_| true),
 ];
 
@@ -141,6 +149,14 @@ impl App {
             hint: None,
             target: Target::ConnectionManager,
         });
+        for category in SettingsCategory::ALL {
+            entries.push(Entry {
+                group: Group::Commands,
+                label: i18n::text_with("palette.settings_category", &[("name", &category.title())]),
+                hint: None,
+                target: Target::Settings(category),
+            });
+        }
         for profile in self.manager.entries() {
             let open = self.sessions.by_name(&profile.name).is_some_and(|session| session.healthy);
             if !open && matches!(profile.source, ConnectionSource::Profile | ConnectionSource::SshConfig) {
@@ -193,6 +209,11 @@ impl App {
         match target {
             Target::Command(action) => return self.perform(action),
             Target::ConnectionManager => return self.manager_message(Message::ManagerToggled),
+            Target::Settings(category) => {
+                let opening = self.open_settings();
+                let shown = self.settings_message(Message::SettingsCategoryChosen(category));
+                return Task::batch([opening, shown]);
+            }
             Target::Connect(name) => {
                 self.connect_profile(&name);
             }

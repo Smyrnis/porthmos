@@ -1,8 +1,9 @@
 use iced::widget::{column, container, responsive, row, scrollable, space, text_input, tooltip};
-use iced::{Alignment, Element, Font, Length, alignment};
+use iced::{Alignment, Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::transfer::Direction;
 use porthmos_core::transfer::rows::{QueueRow, RowState, percent_of};
+use porthmos_ui::SANS;
 
 use super::button::{compact_button, hinted};
 use super::file_list::{PADDING, line_cells};
@@ -10,7 +11,7 @@ use super::spacing::{LG, SM};
 use super::text_fit::fit;
 use super::{filled, hairline_across, label};
 use crate::app::{App, Message};
-use crate::geometry::{DRAWER_HEADER_HEIGHT, HAIRLINE, drawer_height};
+use crate::geometry::HAIRLINE;
 use crate::theme::Palette;
 use crate::transfers::{
     QUEUE_HEADER_HEIGHT, QUEUE_ROW_HEIGHT, RowButton, failure_detail, failure_text, format_speed_limit, queue_window,
@@ -67,7 +68,7 @@ pub fn percent_text(row: &QueueRow) -> String {
 
 fn state_color(row: &QueueRow, palette: &Palette) -> iced::Color {
     match row.state {
-        RowState::Done => palette.ok,
+        RowState::Done => palette.ok_dim,
         RowState::Failed | RowState::PartlyFailed(_) => palette.err,
         _ => palette.fg_muted,
     }
@@ -100,7 +101,7 @@ fn row_view<'a>(row: &QueueRow, cells: usize, palette: &Palette) -> Element<'a, 
         RowState::Done | RowState::Cancelled => palette.fg_muted,
         _ => palette.fg,
     };
-    let mut buttons = row![].spacing(2);
+    let mut buttons = row![].spacing(crate::view::spacing::XS);
     for action in row_buttons(row) {
         let press = button(&action.title(), Message::QueueRowPressed(row.kind, action), palette);
         buttons = buttons.push(match button_width(action) {
@@ -119,7 +120,7 @@ fn row_view<'a>(row: &QueueRow, cells: usize, palette: &Palette) -> Element<'a, 
         label(format!("{}/{}", row.files_done, row.files_total), palette.fg_muted)
             .width(Length::Fixed(COUNT_WIDTH))
             .align_x(alignment::Horizontal::Right),
-        container(bar(row, palette)).padding([0.0, 8.0]),
+        container(bar(row, palette)).padding([0.0, SM]),
         label(percent_text(row), palette.fg_muted)
             .width(Length::Fixed(PERCENT_WIDTH))
             .align_x(alignment::Horizontal::Right),
@@ -147,8 +148,8 @@ fn header<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
         .style(crate::view::input::style(palette))
         .on_input(Message::SpeedLimitTyped)
         .on_submit(Message::SpeedLimitSubmitted)
-        .size(12.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::SMALL)
+        .font(SANS)
         .width(Length::Fixed(SPEED_FIELD_WIDTH));
     let mut line = row![
         label(app.transfer_summary().unwrap_or_default(), palette.accent),
@@ -176,7 +177,7 @@ fn header<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
         .into()
 }
 
-fn list<'a>(app: &'a App, cells: usize) -> Element<'a, Message> {
+fn list<'a>(app: &'a App, cells: usize, height: f32) -> Element<'a, Message> {
     let palette = app.palette();
     let rows = app.transfers().rows();
     if rows.is_empty() {
@@ -187,7 +188,7 @@ fn list<'a>(app: &'a App, cells: usize) -> Element<'a, Message> {
             .align_y(alignment::Vertical::Center)
             .into();
     }
-    let range = queue_window(rows.len(), app.queue().scroll(), list_height(app.window_size().height));
+    let range = queue_window(rows.len(), app.queue().scroll(), height);
     let mut content = column![space().height(Length::Fixed(range.start as f32 * QUEUE_ROW_HEIGHT))];
     for row in &rows[range.clone()] {
         content = content.push(row_view(row, cells, palette));
@@ -201,15 +202,12 @@ fn list<'a>(app: &'a App, cells: usize) -> Element<'a, Message> {
         .into()
 }
 
-pub fn list_height(window_height: f32) -> f32 {
-    (drawer_height(window_height) - DRAWER_HEADER_HEIGHT - QUEUE_HEADER_HEIGHT - 2.0 * HAIRLINE).max(QUEUE_ROW_HEIGHT)
-}
-
 pub fn view(app: &App) -> Element<'_, Message> {
     responsive(move |size| {
         let palette = app.palette();
         let cells = line_cells((size.width - FIXED_WIDTH).max(0.0));
-        column![header(app, palette), hairline_across(palette), list(app, cells)].into()
+        let height = (size.height - QUEUE_HEADER_HEIGHT - HAIRLINE).max(QUEUE_ROW_HEIGHT);
+        column![header(app, palette), hairline_across(palette), list(app, cells, height)].into()
     })
     .into()
 }

@@ -8,6 +8,7 @@ use porthmos_core::{TunnelInfo, TunnelKey, TunnelKind, TunnelSpec, TunnelStats, 
 #[derive(Debug, Default)]
 pub struct TunnelsState {
     pub rows: Vec<TunnelInfo>,
+    pub jumps: HashMap<String, Vec<String>>,
     rates: HashMap<TunnelKey, (u64, u64)>,
 }
 
@@ -83,6 +84,14 @@ pub fn path_text(spec: &TunnelSpec) -> String {
         TunnelKind::Dynamic { listen } => format!("{listen} (SOCKS)"),
         TunnelKind::Remote { listen, target } => remote_path_text(&listen.to_string(), target),
     }
+}
+
+pub fn via_text(connection: &str, hops: &[String]) -> String {
+    if hops.is_empty() {
+        return porthmos_core::i18n::text_with("gui.tunnels.via", &[("connection", connection)]);
+    }
+    let jump = hops.join(" → ");
+    porthmos_core::i18n::text_with("gui.tunnels.via_jump", &[("jump", &jump), ("connection", connection)])
 }
 
 pub fn rate_text(bytes_per_second: u64) -> String {

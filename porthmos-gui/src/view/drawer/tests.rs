@@ -1,3 +1,4 @@
+use crate::theme::palette_for;
 use porthmos_core::theme::ColorScheme;
 
 use super::*;
@@ -5,7 +6,7 @@ use crate::testing::Harness;
 use crate::theme::ThemeSettings;
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default().with_scheme(ColorScheme::dark()))
+    palette_for(&ThemeSettings::default().with_scheme(ColorScheme::dark()))
 }
 
 #[test]
@@ -73,14 +74,28 @@ fn the_search_bar_builds_open_and_with_a_missed_query() {
 }
 
 #[test]
-fn the_floating_surface_uses_the_surface_fill_and_a_strong_border() {
+fn a_floating_surface_is_elevated_bordered_and_casts_a_shadow() {
     let palette = palette();
     let style = crate::view::floating(&palette)(&iced::Theme::Dark);
 
-    assert_eq!(style.background, Some(iced::Background::Color(palette.surface)));
+    assert_eq!(style.background, Some(iced::Background::Color(palette.elevated)));
     assert_eq!(style.border.color, palette.line_strong);
     assert_eq!(style.border.width, 1.0);
-    assert_eq!(style.border.radius, 6.0.into());
+    assert_eq!(style.border.radius, crate::view::radius::FLOATING.into());
+    assert!(style.shadow.color.a > 0.0 && style.shadow.blur_radius > 0.0);
+}
+
+#[test]
+fn a_dialog_casts_a_deeper_shadow_than_a_menu_and_both_are_stronger_on_dark() {
+    use porthmos_ui::elevation::{Level, shadow};
+
+    let dark = palette();
+    let light = crate::theme::Palette { light: true, ..dark };
+
+    assert!(shadow(Level::Modal, &dark).blur_radius > shadow(Level::Elevated, &dark).blur_radius);
+    for level in [Level::Elevated, Level::Modal] {
+        assert!(shadow(level, &dark).color.a > shadow(level, &light).color.a);
+    }
 }
 
 fn open_two_tabs() -> (Harness, u64, u64) {
@@ -281,4 +296,16 @@ fn a_plain_wheel_moves_the_tab_strip_sideways() {
     assert_eq!(strip_scroll(ScrollDelta::Lines { x: 0.0, y: -1.0 }), 60.0);
     assert_eq!(strip_scroll(ScrollDelta::Lines { x: 0.0, y: 2.0 }), -120.0);
     assert_eq!(strip_scroll(ScrollDelta::Pixels { x: 0.0, y: -15.0 }), 15.0);
+}
+
+#[test]
+fn a_pane_is_labelled_only_when_the_split_mixes_servers() {
+    use crate::drawer::TerminalSource;
+
+    let same = [TerminalSource::Remote(1), TerminalSource::Remote(1)];
+    let mixed = [TerminalSource::Remote(1), TerminalSource::Remote(2)];
+
+    assert!(!shows_banner(&same));
+    assert!(!shows_banner(&same[..1]));
+    assert!(shows_banner(&mixed));
 }

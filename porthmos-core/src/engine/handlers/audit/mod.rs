@@ -2,8 +2,14 @@ use porthmos_audit::{Actor, AuditLog, Entry, MAX_SUMMARY_CHARS, Outcome, Verdict
 use porthmos_redact::{PathRules, redact_text};
 use porthmos_vfs::CommandOutput;
 
-use super::super::{AuditStatus, Engine, Internal, Location, SessionId};
-use crate::{EnvironmentTier, Message, Severity, engine::Reporter, i18n, tasks::Scope};
+use super::super::{AuditStatus, Engine, Event, Internal, Location, SessionId};
+use crate::{
+    EnvironmentTier, Message, Severity,
+    config::file_edit::{self, Edit},
+    engine::Reporter,
+    i18n,
+    tasks::Scope,
+};
 
 const AUDIT_SHOWN: usize = 1000;
 
@@ -114,6 +120,21 @@ impl Engine {
             };
             let _ = internal.send(Internal::AuditRead { records, status });
         });
+    }
+
+    pub(crate) fn redaction_renamed(&mut self, old: &str, new: &str) {
+        let Some(paths) = self.redaction.hosts.remove(old) else {
+            return;
+        };
+        let kept = self.redaction.hosts.entry(new.to_string()).or_default();
+        kept.extend(paths);
+        kept.sort();
+        kept.dedup();
+        let edit = Edit::SetRedaction(self.redaction.clone());
+        if let Err(error) = file_edit::save(&self.host.paths.config_file(), &edit) {
+            self.report(Severity::Error, error);
+        }
+        self.emit(Event::RedactionChanged(self.redaction.clone()));
     }
 
     pub(crate) fn path_rules_for(&self, connection: &str) -> PathRules {

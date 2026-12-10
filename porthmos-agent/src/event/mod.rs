@@ -46,10 +46,30 @@ pub enum FinishReason {
 #[derive(Clone, PartialEq, Eq)]
 pub enum AgentEvent {
     TextDelta(String),
-    ToolStarted { id: String, name: String, arguments: serde_json::Value },
-    ToolResultHeld { id: String },
-    ToolFinished { id: String, outcome: ToolOutcome, status: Option<u32>, approval: Option<Approval> },
-    Usage { turn: Usage, run_input_last: u64, run_output: u64 },
+    ToolStarted {
+        id: String,
+        name: String,
+        arguments: serde_json::Value,
+    },
+    ToolResultHeld {
+        id: String,
+    },
+    Compacted {
+        removed: usize,
+    },
+    ToolFinished {
+        id: String,
+        outcome: ToolOutcome,
+        status: Option<u32>,
+        approval: Option<Approval>,
+        reason: Option<String>,
+    },
+    Usage {
+        turn: Usage,
+        run_input_last: u64,
+        run_output: u64,
+        limit: u64,
+    },
     Finished(FinishReason),
     Failed(ProviderError),
 }
@@ -61,19 +81,22 @@ impl std::fmt::Debug for AgentEvent {
             Self::ToolStarted { id, name, .. } => {
                 formatter.debug_struct("ToolStarted").field("id", id).field("name", name).finish_non_exhaustive()
             }
+            Self::Compacted { removed } => formatter.debug_struct("Compacted").field("removed", removed).finish(),
             Self::ToolResultHeld { id } => formatter.debug_struct("ToolResultHeld").field("id", id).finish(),
-            Self::ToolFinished { id, outcome, status, approval } => formatter
+            Self::ToolFinished { id, outcome, status, approval, reason } => formatter
                 .debug_struct("ToolFinished")
                 .field("id", id)
                 .field("outcome", outcome)
                 .field("status", status)
                 .field("approval", approval)
+                .field("reason", reason)
                 .finish(),
-            Self::Usage { turn, run_input_last, run_output } => formatter
+            Self::Usage { turn, run_input_last, run_output, limit } => formatter
                 .debug_struct("Usage")
                 .field("turn", turn)
                 .field("run_input_last", run_input_last)
                 .field("run_output", run_output)
+                .field("limit", limit)
                 .finish(),
             Self::Finished(reason) => formatter.debug_tuple("Finished").field(reason).finish(),
             Self::Failed(error) => formatter.debug_tuple("Failed").field(error).finish(),

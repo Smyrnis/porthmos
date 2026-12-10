@@ -36,7 +36,7 @@ fn the_last_crumb_is_kept_even_when_it_alone_is_too_long() {
 
 #[test]
 fn the_path_field_frame_takes_the_accent_edge_only_while_editing() {
-    let palette = crate::theme::Palette::new(&crate::theme::ThemeSettings::default());
+    let palette = crate::theme::palette_for(&crate::theme::ThemeSettings::default());
 
     assert_eq!(frame_border(true, &palette).color, palette.accent);
     assert_eq!(frame_border(false, &palette).color, palette.line_strong);
@@ -70,10 +70,4 @@ fn the_candidate_view_exists_only_while_a_list_is_shown() {
     });
 
     assert!(candidates(&harness.app).is_some());
-}
-
-#[test]
-fn path_bar_actions_hide_on_a_narrow_panel() {
-    assert!(super::shows_actions(300.0));
-    assert!(!super::shows_actions(299.0));
 }

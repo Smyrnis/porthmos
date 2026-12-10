@@ -15,7 +15,7 @@ use crate::history_view::{HistoryState, details};
 use crate::modal::Modal;
 use crate::shortcuts::{self, KeyPress};
 use crate::tools::Tool;
-use crate::view::history::list_height as history_list_height;
+use crate::view::history::{list_height as history_list_height, page_list_height};
 use crate::view::tools::list_height;
 use crate::workspace::Workspace;
 
@@ -32,6 +32,7 @@ impl App {
         self.tool_scroll
     }
 
+    #[cfg(test)]
     pub fn bookmarks(&self) -> &[Bookmark] {
         &self.bookmarks
     }
@@ -95,11 +96,13 @@ impl App {
         Task::batch([operation::focus(App::history_filter_id()), scroll_history_to(0.0)])
     }
 
+    pub(in crate::app) fn history_shown(&self) -> bool {
+        self.workspace == Workspace::Transfers
+            || (self.workspace.shows_bottom_panel() && self.bottom_view() == Some(DrawerView::History))
+    }
+
     pub(in crate::app) fn history_has_keys(&self) -> bool {
-        self.history_focused
-            && self.workspace.shows_tabs()
-            && self.bottom_view() == Some(DrawerView::History)
-            && self.filtering.is_none()
+        self.history_focused && self.history_shown() && self.filtering.is_none()
     }
 
     pub(in crate::app) fn history_key(&mut self, press: &KeyPress) -> Task<Message> {
@@ -136,7 +139,11 @@ impl App {
         let Some(row) = self.history.as_ref().and_then(HistoryState::selected_row) else {
             return Task::none();
         };
-        let viewport = history_list_height(self.window_size.height);
+        let viewport = if self.workspace == Workspace::Transfers {
+            page_list_height(self.frame().workspace.height)
+        } else {
+            history_list_height(self.drawer_px())
+        };
         let target = scroll_to_show(row, self.history_scroll, viewport, ROW_HEIGHT);
         if target == self.history_scroll {
             return Task::none();
@@ -214,16 +221,6 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn side_bookmark_chosen(&mut self, index: usize) {
-        if !self.modals.is_empty() || self.closing {
-            return;
-        }
-        let Some(bookmark) = self.bookmarks.get(index).cloned() else {
-            return;
-        };
-        self.visit(&bookmark);
-    }
-
     fn visit(&mut self, bookmark: &Bookmark) -> bool {
         let (location, path) = match goto(bookmark, &self.sessions) {
             Goto::Local(path) => (Location::Local, path),
@@ -270,7 +267,7 @@ impl App {
         match self.tool.as_ref()? {
             Tool::Bookmarks(state) => state.selected().map(|(row, _)| row),
             Tool::Preview(_) => None,
-            Tool::Palette(state) => (state.hit_count() > 0).then(|| state.selected()),
+            Tool::Palette(state) => (state.hit_count() > 0).then(|| state.selected_line()),
             Tool::Sync => (self.sync_view.matched() > 0).then(|| self.sync_view.cursor()),
         }
     }

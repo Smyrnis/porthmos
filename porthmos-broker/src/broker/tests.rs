@@ -307,6 +307,7 @@ impl<'a> Request<'a> {
             arguments: self.arguments,
             runner: self.runner,
             rules,
+            desk: None,
             timeout: self.timeout,
             output_cap: self.output_cap,
             mode: self.mode,
@@ -396,7 +397,7 @@ async fn final_record_repeats_action_connection_environment_and_summary() {
         assert_eq!(entry.action, "fake_read");
         assert_eq!(entry.connection, "web-1");
         assert_eq!(entry.environment, "staging");
-        assert_eq!(entry.summary, "fake_read path");
+        assert_eq!(entry.summary, "fake_read path: /var/log/app.log");
     }
 }
 
@@ -815,7 +816,7 @@ async fn audit_entries_never_contain_output_or_argument_values_that_look_secret(
     assert_eq!(entries.len(), 3);
     for entry in entries {
         for field in [&entry.action, &entry.connection, &entry.environment, &entry.summary, &format!("{entry:?}")] {
-            for secret in [SECRET_FILLER, "hunter-two", &aws_key(), "/srv"] {
+            for secret in [SECRET_FILLER, "hunter-two", &aws_key()] {
                 assert!(!field.contains(secret), "{secret} leaked into {field}");
             }
         }
@@ -823,11 +824,11 @@ async fn audit_entries_never_contain_output_or_argument_values_that_look_secret(
 }
 
 #[tokio::test]
-async fn summary_names_the_tool_and_field_names_only() {
+async fn summary_names_the_tool_and_records_the_path_that_was_read() {
     let harness = harness(Setup::default());
     harness.runner.push(Ok(stdout(b"fine")));
     run(&harness, Request::agent("fake_read", json!({ "path": "/etc/hosts" }), &*harness.runner)).await.unwrap();
-    assert!(harness.sink.entries().iter().all(|entry| entry.summary == "fake_read path"));
+    assert!(harness.sink.entries().iter().all(|entry| entry.summary == "fake_read path: /etc/hosts"));
 }
 
 #[tokio::test]
@@ -959,7 +960,7 @@ fn describe_for_agent_excludes_run_command() {
     let broker = Broker::new(Registry::standard(), Policy::default(), sink, consent, CONSENT_TIMEOUT);
     let for_agent: Vec<&str> = broker.describe(&agent(), None).iter().map(|info| info.name).collect();
     assert!(!for_agent.contains(&"run_command"));
-    assert_eq!(for_agent.len(), 13);
+    assert_eq!(for_agent.len(), 17);
     let for_user: Vec<&str> = broker.describe(&Actor::User, None).iter().map(|info| info.name).collect();
     assert!(for_user.contains(&"run_command"));
 }
@@ -1024,7 +1025,7 @@ async fn audit_file_never_contains_secrets_from_arguments_or_output() {
     }
     let bytes = std::fs::read(&path).unwrap();
     let text = String::from_utf8(bytes).unwrap();
-    for secret in [SECRET_FILLER, "hunter-two", "/srv", &["gh", "p_"].concat()] {
+    for secret in [SECRET_FILLER, "hunter-two", &["gh", "p_"].concat()] {
         assert!(!text.contains(secret), "{secret} leaked into the audit file");
     }
     assert_eq!(verify(&path).unwrap(), Verdict::Intact { records: 4 });
@@ -1149,12 +1150,12 @@ async fn a_remembered_answer_cannot_pass_a_call_that_may_not_be_remembered() {
 }
 
 #[tokio::test]
-async fn only_an_ordinary_command_in_auto_is_rememberable() {
+async fn only_an_ordinary_command_in_auto_and_any_read_are_rememberable() {
     let cases = [
-        ("ls", Some(Mode::Auto), None, true),
-        ("ls", Some(Mode::Auto), Some(Tier::Staging), true),
-        ("ls", Some(Mode::Auto), Some(Tier::Prod), false),
-        ("ls", Some(Mode::Ask), None, false),
+        ("make", Some(Mode::Auto), None, true),
+        ("make", Some(Mode::Auto), Some(Tier::Staging), true),
+        ("make", Some(Mode::Auto), Some(Tier::Prod), false),
+        ("make", Some(Mode::Ask), None, false),
         ("reboot", Some(Mode::Auto), None, false),
     ];
     for (command, mode, tier, rememberable) in cases {
@@ -1171,7 +1172,7 @@ async fn only_an_ordinary_command_in_auto_is_rememberable() {
         ..Request::agent("fake_read", read_path(), &*reading.runner)
     };
     let _ = run(&reading, request).await;
-    assert!(!reading.consent.requests.lock().unwrap()[0].rememberable);
+    assert!(reading.consent.requests.lock().unwrap()[0].rememberable);
     assert_eq!(reading.consent.requests.lock().unwrap()[0].caution, None);
 }
 
@@ -1184,7 +1185,7 @@ async fn a_command_without_a_card_is_recorded_before_it_runs() {
 
     assert!(commands.asked().is_empty());
     assert_eq!(commands.sink.outcomes(), [Outcome::Requested, Outcome::Approved, Outcome::Ok]);
-    assert_eq!(commands.approvals(), ["run_command command; by allow mode"]);
+    assert_eq!(commands.approvals(), ["run_command command: systemctl restart nginx; by allow mode"]);
     assert_eq!(commands.dispatched(), [ApprovedBy::AllowMode]);
     assert_eq!(seen(&commands.events), ["audit:requested", "audit:approved", "dispatch", "audit:ok"]);
 }
@@ -1202,7 +1203,7 @@ async fn the_audit_says_who_approved() {
 
         assert!(commands.approvals()[0].ends_with(by), "{:?}", commands.approvals());
         assert_eq!(commands.dispatched(), [approved]);
-        assert!(!format!("{:?}", commands.sink.entries()).contains("nginx"));
+        assert!(format!("{:?}", commands.sink.entries()).contains("command: systemctl restart nginx"));
     }
 }
 
@@ -1347,7 +1348,7 @@ async fn a_command_that_fails_or_times_out_has_an_unknown_outcome() {
     let outcome = failing.run("make", Some(Mode::Allow), None).await;
     assert_eq!(outcome, Err(BrokerError::OutcomeUnknown));
     assert_eq!(failing.sink.outcomes().last(), Some(&Outcome::Failed));
-    assert_eq!(last_summary(&failing.sink), "run_command command; by allow mode; outcome unknown");
+    assert_eq!(last_summary(&failing.sink), "run_command command: make; by allow mode; outcome unknown");
 
     let slow = commands(Script::Answer(false), None);
     slow.runner.hang();
@@ -1408,7 +1409,7 @@ async fn a_dropped_command_is_recorded_with_an_unknown_outcome() {
     drop(running);
 
     assert_eq!(commands.sink.outcomes().last(), Some(&Outcome::Cancelled));
-    assert_eq!(last_summary(&commands.sink), "run_command command; by allow mode; outcome unknown");
+    assert_eq!(last_summary(&commands.sink), "run_command command: make; by allow mode; outcome unknown");
 }
 
 #[test]
@@ -1433,7 +1434,7 @@ async fn an_allow_rule_skips_the_card_only_in_auto_off_production() {
     allowed.run("systemctl restart nginx", Some(Mode::Auto), None).await.unwrap();
 
     assert!(allowed.asked().is_empty());
-    assert_eq!(allowed.approvals(), ["run_command command; by allow rule"]);
+    assert_eq!(allowed.approvals(), ["run_command command: systemctl restart nginx; by allow rule"]);
     assert_eq!(allowed.dispatched(), [ApprovedBy::Rule]);
 
     for (command, mode, tier) in [
@@ -1468,4 +1469,58 @@ async fn a_deny_rule_refuses_in_every_mode_without_asking_or_running() {
             assert_eq!(denied.sink.outcomes(), [Outcome::Denied]);
         }
     }
+}
+
+#[tokio::test]
+async fn an_elevated_command_asks_even_in_allow_mode_and_a_plain_one_does_not() {
+    for command in ["sudo uptime", "env FOO=1 sudo -n uptime", "sh -c 'sudo uptime'"] {
+        let asked = commands(Script::Answer(false), None);
+
+        let outcome = asked.run(command, Some(Mode::Allow), None).await;
+
+        assert!(matches!(outcome, Err(BrokerError::Declined)), "{command}");
+        assert_eq!(asked.asked().len(), 1, "{command}");
+        assert!(asked.asked()[0].elevated, "{command}");
+        assert!(asked.dispatched().is_empty(), "{command}");
+    }
+    let plain = commands(Script::Answer(false), None);
+    plain.runner.push(Ok(stdout(b"up")));
+
+    plain.run("uptime", Some(Mode::Allow), None).await.unwrap();
+
+    assert!(plain.asked().is_empty());
+}
+
+#[tokio::test]
+async fn a_read_only_command_runs_without_a_card_in_auto_but_still_asks_in_ask_mode_and_on_production() {
+    let quiet = commands(Script::Answer(false), None);
+    quiet.runner.push(Ok(stdout(b"ok")));
+    quiet.run("df -h /", Some(Mode::Auto), None).await.unwrap();
+    assert!(quiet.asked().is_empty());
+    assert_eq!(quiet.dispatched(), [ApprovedBy::Rule]);
+
+    for (mode, tier) in [(Mode::Ask, None), (Mode::Auto, Some(Tier::Prod))] {
+        let asked = commands(Script::Answer(false), None);
+        let outcome = asked.run("df -h /", Some(mode), tier).await;
+        assert!(matches!(outcome, Err(BrokerError::Declined)), "{mode:?} {tier:?}");
+        assert_eq!(asked.asked().len(), 1);
+    }
+}
+
+#[test]
+fn only_a_short_one_line_command_is_shown_exactly_on_a_card() {
+    assert!(is_short_command("cat -- /var/log/app.log"));
+    assert!(!is_short_command("m() { printf x; }\nm"));
+    assert!(!is_short_command(&"x".repeat(201)));
+}
+
+#[tokio::test]
+async fn a_deny_rule_named_tool_colon_name_switches_that_tool_off() {
+    let commands = commands(Script::Answer(true), None);
+    commands.broker.set_command_rules(crate::CommandRules { allow: Vec::new(), deny: vec!["tool:run_command".into()] });
+
+    let outcome = commands.run("uptime", Some(Mode::Allow), None).await;
+
+    assert!(matches!(outcome, Err(BrokerError::Denied(DenyReason::ToolDenied))), "{outcome:?}");
+    assert!(commands.asked().is_empty());
 }

@@ -109,10 +109,19 @@ fn every_tool_status_has_its_own_translated_word() {
 
     assert_eq!(unique.len(), words.len(), "{words:?}");
     assert!(words.iter().all(|word| !word.starts_with("gui.")), "{words:?}");
-    assert_eq!(
+    assert_ne!(
         status_text(ToolStatus::Failed(FailureKind::Denied)),
-        status_text(ToolStatus::Failed(FailureKind::Declined))
+        status_text(ToolStatus::Failed(FailureKind::Declined)),
+        "a policy refusal must not read as the owner saying no"
     );
+}
+
+#[test]
+fn a_command_that_exited_with_an_error_is_not_shown_as_done() {
+    let done = ToolStatus::Done { truncated: false };
+    assert_eq!(shown_status(&command_row(done, Some(1), None, "make"), None), ToolStatus::Failed(FailureKind::Failed));
+    assert_eq!(shown_status(&command_row(done, Some(0), None, "make"), None), done);
+    assert_eq!(shown_status(&command_row(done, None, None, "make"), None), done);
 }
 
 #[test]
@@ -156,6 +165,7 @@ fn command_row(status: ToolStatus, exit: Option<u32>, approval: Option<Approval>
         exit,
         approval,
         output: None,
+        reason: None,
         expanded: false,
     }
 }
@@ -186,6 +196,7 @@ fn tool_entry(id: &str, command: Option<&str>, status: ToolStatus) -> Entry {
         exit: None,
         approval: None,
         output: None,
+        reason: None,
         expanded: false,
     })
 }
@@ -264,4 +275,29 @@ fn the_empty_panel_suggests_three_questions() {
 
     assert_eq!(suggested.len(), 3);
     assert!(suggested.iter().all(|question| question.ends_with('?')), "{suggested:?}");
+}
+
+#[test]
+fn a_step_reads_as_a_sentence_not_as_a_tool_name_and_json() {
+    use super::step_label;
+    assert_eq!(step_label("get_server_info", "{}"), "Get server info");
+    assert_eq!(step_label("read_file", r#"{"path":"/etc/hosts"}"#), "Read file /etc/hosts");
+    assert_eq!(step_label("read_logs", r#"{"unit":"nginx","lines":50,"x":["a"]}"#), "Read logs 50 nginx");
+    assert_eq!(step_label("odd", "not json"), "Odd");
+}
+
+#[test]
+fn every_mode_has_a_hint_of_its_own() {
+    use super::mode_hint;
+    let hints: Vec<String> = [AgentMode::Ask, AgentMode::Auto, AgentMode::Allow].into_iter().map(mode_hint).collect();
+    assert!(hints.iter().all(|hint| !hint.contains("gui.agent")) && hints[0] != hints[1] && hints[1] != hints[2]);
+}
+
+#[test]
+fn the_context_meter_is_a_percentage_capped_at_full_and_absent_without_a_limit() {
+    use super::context_percent;
+    assert_eq!(
+        (context_percent(1200, 4800), context_percent(9000, 4800), context_percent(5, 0)),
+        (Some(25), Some(100), None)
+    );
 }

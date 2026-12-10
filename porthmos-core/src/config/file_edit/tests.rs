@@ -582,3 +582,49 @@ fn endpoints_are_written_replaced_and_removed() {
     assert!(!text.contains("providers"), "{text}");
     assert!(text.contains("# mine") && text.contains("provider = \"ollama\""), "{text}");
 }
+
+#[test]
+fn agent_policies_are_rewritten_whole_and_leave_the_other_agent_settings() {
+    let before = "[agent]\nmodel = \"m\"\n\n[agent.policies.old]\nmode = \"ask\"\n";
+    let rules = crate::CommandRules { allow: Vec::new(), deny: vec!["reboot".to_string()] };
+    let policy = crate::AgentPolicy { mode: crate::AgentMode::Auto, rules };
+    let policies = crate::AgentPolicies::from([("Web servers".to_string(), policy)]);
+
+    let after = apply(before, &Edit::SetAgentPolicies(policies.clone())).unwrap();
+    let (settings, warnings) = crate::config::settings::settings_from_file(toml::from_str(&after).unwrap());
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!((settings.agent.model.as_str(), &settings.agent.policies), ("m", &policies));
+    let cleared = apply(&after, &Edit::SetAgentPolicies(Default::default())).unwrap();
+    assert!(!cleared.contains("policies") && cleared.contains("model"), "{cleared}");
+}
+
+#[test]
+fn never_send_paths_round_trip_and_leave_other_settings() {
+    let before = "[redaction]\nnever_send_paths = [\"old\"]\n\n[panel]\nshow_hidden = true\n";
+    let redaction = crate::RedactionSettings {
+        never_send_paths: vec!["*.vault".to_string()],
+        hosts: [("my box".to_string(), vec!["/srv/**".to_string()])].into(),
+    };
+
+    let after = apply(before, &Edit::SetRedaction(redaction.clone())).unwrap();
+    let (settings, warnings) = crate::config::settings::settings_from_file(toml::from_str(&after).unwrap());
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.redaction, redaction);
+    let cleared = apply(&after, &Edit::SetRedaction(Default::default())).unwrap();
+    assert!(!cleared.contains("never_send") && cleared.contains("show_hidden"), "{cleared}");
+}
+
+#[test]
+fn a_gui_text_is_written_trimmed_and_blank_removes_it() {
+    let text = |value: &str| Edit::SetGuiText { key: "date_format", value: Some(value.to_string()) };
+
+    let written = apply("", &text("  relative ")).unwrap();
+    assert_eq!(written, "[gui]\ndate_format = \"relative\"\n");
+
+    assert_eq!(apply(&written, &text("  ")).unwrap(), "");
+    let kept =
+        apply("[gui]\ntext_size = 14\ndate_format = \"iso\"\n", &Edit::SetGuiText { key: "date_format", value: None });
+    assert_eq!(kept.unwrap(), "[gui]\ntext_size = 14\n");
+}

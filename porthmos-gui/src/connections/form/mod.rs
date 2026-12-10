@@ -13,8 +13,10 @@ const UNAVAILABLE_PORT: u16 = 22;
 const PASSWORD: &str = "password";
 const ENVIRONMENT: &str = "environment";
 const COLOR: &str = "color";
+const POLICY: &str = "policy";
 const LOCAL_MODEL_ONLY: &str = "local_model_only";
-const COMMON_KEYS: [&str; 11] = [
+const COMMON_KEYS: [&str; 12] = [
+    POLICY,
     "protocol",
     "name",
     "group",
@@ -49,7 +51,7 @@ pub fn environment_choice(value: &str) -> Choice {
 pub fn color_choices() -> Vec<Choice> {
     let named = ServerColor::ALL.into_iter().map(|color| {
         let label = match color {
-            ServerColor::Red => "Red",
+            ServerColor::Pink => "Pink",
             ServerColor::Orange => "Orange",
             ServerColor::Yellow => "Yellow",
             ServerColor::Green => "Green",
@@ -70,6 +72,18 @@ pub fn color_choice(value: &str) -> Choice {
     choices.iter().find(|choice| choice.value == value).cloned().unwrap_or_else(|| choices[0].clone())
 }
 
+pub fn policy_choices(names: &[String], assigned: &str) -> Vec<Choice> {
+    let missing = (!assigned.is_empty() && !names.iter().any(|name| name == assigned)).then_some(assigned);
+    let named = names.iter().map(String::as_str).chain(missing);
+    std::iter::once(Choice { value: String::new(), label: tr("None") })
+        .chain(named.map(|name| Choice { value: name.to_string(), label: name.to_string() }))
+        .collect()
+}
+
+pub fn policy_choice(choices: &[Choice], assigned: &str) -> Choice {
+    choices.iter().find(|choice| choice.value == assigned).unwrap_or(&choices[0]).clone()
+}
+
 pub fn saved_environment(entry: &ConnectionEntry) -> String {
     entry.tier().map(|tier| tier.as_str().to_string()).or_else(|| entry.environment.clone()).unwrap_or_default()
 }
@@ -77,6 +91,44 @@ pub fn saved_environment(entry: &ConnectionEntry) -> String {
 impl fmt::Display for Choice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.label)
+    }
+}
+
+const SIGN_IN: [&str; 5] = ["username", "password", "identity_file", "key", "token"];
+const ORGANIZE: [&str; 6] = ["group", "tags", "environment", "color", "policy", "local_model_only"];
+const ADVANCED: [&str; 7] =
+    ["remote_path", "passive", "proxy", "proxy_user", "proxy_password", "proxy_command", "proxy_jump"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Server,
+    SignIn,
+    Organize,
+    Advanced,
+}
+
+impl Section {
+    pub const ALL: [Section; 4] = [Section::Server, Section::SignIn, Section::Organize, Section::Advanced];
+
+    pub fn of(key: &str, required: bool) -> Section {
+        if SIGN_IN.contains(&key) {
+            Section::SignIn
+        } else if ORGANIZE.contains(&key) {
+            Section::Organize
+        } else if ADVANCED.contains(&key) && !required {
+            Section::Advanced
+        } else {
+            Section::Server
+        }
+    }
+
+    pub fn title(self) -> String {
+        tr(match self {
+            Section::Server => "Server",
+            Section::SignIn => "Sign in",
+            Section::Organize => "Organize",
+            Section::Advanced => "Advanced",
+        })
     }
 }
 
@@ -104,6 +156,7 @@ struct Secret {
 
 pub struct FormState {
     protocols: Vec<ProtocolInfo>,
+    policies: Vec<String>,
     original: Option<ConnectionEntry>,
     protocol: String,
     values: BTreeMap<String, String>,
@@ -113,6 +166,7 @@ pub struct FormState {
     pub test: Option<TestState>,
     pub prompt: Option<TestPrompt>,
     pub discard_armed: bool,
+    pub advanced: bool,
     opened: (String, BTreeMap<String, String>),
 }
 
@@ -161,6 +215,7 @@ impl FormState {
                 values.insert("tags".to_string(), entry.tags.join(", "));
                 values.insert(ENVIRONMENT.to_string(), saved_environment(entry));
                 values.insert(COLOR.to_string(), entry.color.clone().unwrap_or_default());
+                values.insert(POLICY.to_string(), entry.policy.clone().unwrap_or_default());
                 values.insert(LOCAL_MODEL_ONLY.to_string(), entry.local_model_only.to_string());
                 values.insert("host".to_string(), entry.host.clone());
                 values.insert("port".to_string(), entry.port.to_string());
@@ -183,6 +238,7 @@ impl FormState {
         }
         let mut state = FormState {
             protocols: protocols.to_vec(),
+            policies: Vec::new(),
             original: original.cloned(),
             protocol,
             values,
@@ -192,6 +248,9 @@ impl FormState {
             test: None,
             prompt: None,
             discard_armed: false,
+            advanced: original.is_some_and(|entry| {
+                ADVANCED.iter().any(|key| entry.options.get(*key).is_some_and(|value| !value.is_empty()))
+            }),
             opened: Default::default(),
         };
         state.fill_defaults();
@@ -359,6 +418,23 @@ impl FormState {
         }
     }
 
+    pub fn with_policies(mut self, policies: Vec<String>) -> FormState {
+        self.policies = policies;
+        self
+    }
+
+    fn policy_view(&self) -> Option<FieldView> {
+        let assigned = self.values.get(POLICY).map_or("", String::as_str);
+        let choices = policy_choices(&self.policies, assigned);
+        let selected = policy_choice(&choices, assigned);
+        (choices.len() > 1).then(|| FieldView {
+            key: POLICY.to_string(),
+            label: "Agent policy".to_string(),
+            required: false,
+            kind: FieldKind::Choice { choices, selected },
+        })
+    }
+
     pub fn fields(&self) -> Vec<FieldView> {
         let form = self.form();
         let choices = self.protocol_choices();
@@ -389,6 +465,10 @@ impl FormState {
         ];
         for field in &form.options {
             fields.push(self.option_view(field));
+        }
+        if let Some(view) = self.policy_view() {
+            let after = fields.iter().position(|field| field.key == COLOR).map_or(fields.len(), |at| at + 1);
+            fields.insert(after, view);
         }
         fields
     }
@@ -444,6 +524,7 @@ impl FormState {
             tags: text("tags"),
             environment: text(ENVIRONMENT),
             color: text(COLOR),
+            policy: text(POLICY),
             local_model_only: self.flag(),
             ..ProfileDraft::default()
         };

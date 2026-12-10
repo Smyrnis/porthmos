@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use porthmos_monitor::{
-    ParsedServices, StatusFilter, Token, UnitName, arranged_units, parse_services, services_command, status_command,
+    InitSystem, ParsedServices, StatusFilter, Token, UnitName, arranged_units, parse_services, services_command,
+    status_command,
 };
 use serde_json::Value;
 
@@ -13,7 +14,8 @@ use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
 
 const LIST_SCHEMA: &str = r#"{"type":"object","properties":{"filter":{"type":"string","maxLength":100},"status":{"type":"string","enum":["all","running","failed"]}},"additionalProperties":false}"#;
-const STATUS_SCHEMA: &str = r#"{"type":"object","properties":{"unit":{"type":"string","maxLength":256}},"required":["unit"],"additionalProperties":false}"#;
+const STATUS_SCHEMA: &str = r#"{"type":"object","properties":{"init":{"type":"string","enum":["systemd","openrc","runit","sysv","procd"]},"unit":{"type":"string","maxLength":256}},"required":["unit"],"additionalProperties":false}"#;
+const INIT_CHARS: usize = 8;
 const UNIT_CHARS: usize = 256;
 const STATUS_CHARS: usize = 16;
 const STDERR_LABEL: &str = "stderr:\n";
@@ -37,10 +39,20 @@ fn list_arguments(arguments: &Value) -> Result<(Option<String>, StatusFilter), A
     Ok((filter, status))
 }
 
-fn unit_argument(arguments: &Value) -> Result<UnitName, ArgumentError> {
+fn unit_argument(arguments: &Value) -> Result<(InitSystem, UnitName), ArgumentError> {
     let parsed = Arguments::new(arguments)?;
-    parsed.reject_unknown(&["unit"])?;
-    UnitName::new(parsed.text("unit", UNIT_CHARS)?).ok_or_else(|| ArgumentError::Invalid("unit".to_string()))
+    parsed.reject_unknown(&["unit", "init"])?;
+    named_service(&parsed)
+}
+
+pub(super) fn named_service(parsed: &Arguments<'_>) -> Result<(InitSystem, UnitName), ArgumentError> {
+    let invalid = |field: &str| ArgumentError::Invalid(field.to_string());
+    let init = match parsed.optional_text("init", INIT_CHARS)? {
+        Some(word) => InitSystem::from_word(word).ok_or_else(|| invalid("init"))?,
+        None => InitSystem::Systemd,
+    };
+    let unit = UnitName::for_init(init, parsed.text("unit", UNIT_CHARS)?).ok_or_else(|| invalid("unit"))?;
+    Ok((init, unit))
 }
 
 fn end_line(text: &mut String) {
@@ -58,7 +70,7 @@ impl Tool for ListServices {
     }
 
     fn description(&self) -> &'static str {
-        "List the systemd services of the connected server with their state. The optional filter keeps services whose name or description contains the text; the optional status is all, running or failed."
+        "List the services of the connected server with their state. When the server does not use systemd the first line names its init, which the other service tools need. The optional filter keeps services whose name or description contains the text; the optional status is all, running or failed."
     }
 
     fn risk(&self) -> Risk {
@@ -80,12 +92,12 @@ impl Tool for ListServices {
         let text = run_for_text(context, &services_command(&token)).await?;
         let snapshot = match parse_services(text.as_bytes(), &token) {
             ParsedServices::Linux(snapshot) => snapshot,
-            ParsedServices::NoSystemd => return Err(failed("systemd is not available on the server")),
+            ParsedServices::NoInit => return Err(failed("the server's service manager is not recognised")),
             ParsedServices::Unsupported { .. } => return Err(failed("the server is not running Linux")),
             ParsedServices::Garbled => return Err(failed("the server output could not be read")),
         };
         let shown = arranged_units(&snapshot.units, filter.as_deref().unwrap_or(""), status);
-        let text = lines(shown.into_iter().map(|unit| {
+        let listed = lines(shown.into_iter().map(|unit| {
             format!(
                 "unit={} load={} active={} sub={} boot={} description={}",
                 unit.name,
@@ -96,6 +108,10 @@ impl Tool for ListServices {
                 unit.description
             )
         }));
+        let text = match snapshot.init {
+            InitSystem::Systemd => listed,
+            init => format!("init={}\n{listed}", init.word()),
+        };
         Ok(report(text, false))
     }
 }
@@ -109,7 +125,7 @@ impl Tool for GetServiceStatus {
     }
 
     fn description(&self) -> &'static str {
-        "Show the systemd status of one service on the connected server, including its recent log lines. The unit must be a full service name such as nginx.service."
+        "Show the status of one service on the connected server. On systemd the unit is a full service name such as nginx.service and recent log lines are included; otherwise give the plain name and the init that list_services reported."
     }
 
     fn risk(&self) -> Risk {
@@ -121,12 +137,12 @@ impl Tool for GetServiceStatus {
     }
 
     fn preview(&self, arguments: &Value) -> Result<String, ArgumentError> {
-        Ok(status_command(&unit_argument(arguments)?))
+        unit_argument(arguments).map(|(init, unit)| status_command(init, &unit))
     }
 
     async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError> {
-        let unit = unit_argument(arguments).map_err(bad_arguments)?;
-        let output = run(context, &status_command(&unit)).await?;
+        let (init, unit) = unit_argument(arguments).map_err(bad_arguments)?;
+        let output = run(context, &status_command(init, &unit)).await?;
         let status = output.status.ok_or_else(|| failed("the command did not report an exit status"))?;
         let mut text = plain_text(output.stdout)?;
         let stderr = plain_text(output.stderr)?;

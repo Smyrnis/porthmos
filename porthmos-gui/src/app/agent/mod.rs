@@ -8,10 +8,15 @@ use iced::widget::text_editor::{Action as Edit, Content, Motion};
 use porthmos_core::conversations::{ConversationInfo, SavedStep};
 use porthmos_core::{
     AgentId, AgentMode, CardAnswer, CardId, Command, ModelInfo, ProviderId, ProviderKind, RequestId, Severity,
-    default_agent_model, i18n,
+    default_agent_model, i18n, mode_ceiling, stricter,
 };
 
+use porthmos_core::i18n::label as tr;
+
 use super::{App, Message};
+
+const MAX_SELECTION_CHARS: usize = 4000;
+const MAX_LOG_LINES: usize = 60;
 use crate::agent::{Conversations, Entry};
 use crate::modal::Modal;
 use crate::settings_view::{ChatGptSignIn, ModelList, PROVIDERS};
@@ -46,6 +51,17 @@ const MODEL_CELLS: usize = 28;
 pub struct SavedList {
     pub connection: String,
     pub list: Option<Vec<ConversationInfo>>,
+    pub filter: String,
+    /// The chat being renamed and the name typed so far.
+    pub renaming: Option<(String, String)>,
+}
+
+impl SavedList {
+    /// The saved chats whose title contains what was typed, ignoring case.
+    pub fn shown(&self) -> impl Iterator<Item = &ConversationInfo> {
+        let wanted = self.filter.trim().to_lowercase();
+        self.list.iter().flatten().filter(move |info| info.title.to_lowercase().contains(&wanted))
+    }
 }
 
 #[derive(Default)]
@@ -59,6 +75,11 @@ pub struct AgentPanel {
     model_requests: HashMap<ProviderId, RequestId>,
     last_model_request: RequestId,
     pub(in crate::app) escaped: bool,
+    queued: HashMap<String, String>,
+    // A model picked for one connection's chat; the Settings choice is only the default.
+    model_for: HashMap<String, (ProviderId, String)>,
+    pub(in crate::app) decline_reason: String,
+    sudo_password: String,
     shown: Option<String>,
     shown_card: Option<CardId>,
     blank: Content,
@@ -83,7 +104,7 @@ impl App {
     }
 
     pub fn agent_provider(&self) -> ProviderKind {
-        self.gui_settings.agent_provider.kind()
+        self.agent_chosen().provider.kind()
     }
 
     pub fn agent_provider_ids(&self) -> Vec<ProviderId> {
@@ -99,7 +120,7 @@ impl App {
         let mut choices = Vec::new();
         for provider in self.agent_provider_ids() {
             if let Some(ModelList::Ready(models)) = self.agent.models.get(&provider) {
-                choices.extend(models.iter().map(|model| {
+                choices.extend(models.iter().filter(|model| model.tools != Some(false)).map(|model| {
                     PanelModel::new(provider.clone(), &model.id, &warned_model_label(model, MODEL_CELLS))
                 }));
             }
@@ -107,9 +128,22 @@ impl App {
         choices
     }
 
+    /// The model the Settings page names as the default for every chat.
+    pub fn agent_default_choice(&self) -> PanelModel {
+        self.panel_model(self.gui_settings.agent_provider.clone(), self.gui_settings.agent_model.clone())
+    }
+
+    /// The model this connection's chat uses: its own pick, or the default.
     pub fn agent_chosen(&self) -> PanelModel {
-        let provider = self.gui_settings.agent_provider.clone();
-        let saved = self.gui_settings.agent_model.as_str();
+        let own = self.agent_name().and_then(|name| self.agent.model_for.get(name));
+        match own {
+            Some((provider, model)) => self.panel_model(provider.clone(), model.clone()),
+            None => self.agent_default_choice(),
+        }
+    }
+
+    fn panel_model(&self, provider: ProviderId, saved: String) -> PanelModel {
+        let saved = saved.as_str();
         let model = if saved.is_empty() { default_agent_model(provider.kind()) } else { saved };
         let listed =
             self.agent_choices().into_iter().find(|choice| choice.provider == provider && choice.model == model);
@@ -135,7 +169,18 @@ impl App {
             return AgentMode::Ask;
         }
         let shown = self.sessions.active();
-        shown.map_or_else(AgentMode::default, |session| self.agent.conversations.mode(&session.name, session.id))
+        let chosen =
+            shown.map_or_else(AgentMode::default, |session| self.agent.conversations.mode(&session.name, session.id));
+        stricter(chosen, self.agent_mode_ceiling())
+    }
+
+    pub fn agent_policy(&self) -> Option<&str> {
+        let name = &self.sessions.active()?.name;
+        self.manager().entries().iter().find(|entry| &entry.name == name)?.policy.as_deref()
+    }
+
+    pub fn agent_mode_ceiling(&self) -> AgentMode {
+        mode_ceiling(&self.gui_settings.policies, self.agent_policy())
     }
 
     pub fn agent_mode_selectable(&self) -> bool {
@@ -166,8 +211,14 @@ impl App {
     pub(in crate::app) fn agent_model_picked(&mut self, provider: ProviderId, model: String) {
         let chosen = self.agent_chosen();
         let unchanged = chosen.provider == provider && chosen.model == model;
-        if self.agent_selector_enabled() && !unchanged {
-            self.use_agent_model(provider, model);
+        if self.agent_selector_enabled()
+            && !unchanged
+            && let Some(name) = self.agent_name().map(str::to_string)
+        {
+            if provider != chosen.provider {
+                self.agent.conversations.provider_changed_for(&name);
+            }
+            self.agent.model_for.insert(name, (provider, model));
         }
     }
 
@@ -215,7 +266,8 @@ impl App {
         if self.agent_saved().is_some() {
             self.agent.saved = None;
         } else if let Some(connection) = self.agent_name().map(str::to_string) {
-            self.agent.saved = Some(SavedList { connection: connection.clone(), list: None });
+            self.agent.saved =
+                Some(SavedList { connection: connection.clone(), list: None, filter: String::new(), renaming: None });
             self.core.send(Command::ListConversations { connection });
         }
     }
@@ -271,7 +323,22 @@ impl App {
         let entry = session.and_then(|session| {
             self.manager().entries().iter().find(|entry| entry.name == session.name && !entry.source.is_orphan_labels())
         });
-        readiness(session, entry, self.gui_settings.providers.runs_locally(&self.gui_settings.agent_provider))
+        readiness(session, entry, self.gui_settings.providers.runs_locally(&self.agent_chosen().provider))
+    }
+
+    /// The whole chat as plain text, for pasting into a ticket or a note.
+    pub fn agent_conversation_text(&self) -> Option<String> {
+        let entries = &self.agent.conversations.get(self.agent_name()?)?.entries;
+        let lines: Vec<String> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::User(text) => Some(format!("You: {text}")),
+                Entry::Answer(text) => Some(format!("Agent: {text}")),
+                Entry::Tool(row) => Some(format!("  [{}]", crate::view::agent::step_label(&row.name, &row.arguments))),
+                _ => None,
+            })
+            .collect();
+        (!lines.is_empty()).then(|| lines.join("\n\n"))
     }
 
     pub fn agent_copy_text(&self, index: usize) -> Option<String> {
@@ -323,7 +390,6 @@ impl App {
                     self.shortcuts.action_for(&key, modifiers),
                     Some(
                         Action::ToggleAgent
-                            | Action::ToggleSide
                             | Action::TerminalToggle
                             | Action::Palette
                             | Action::Settings
@@ -333,19 +399,55 @@ impl App {
                     return self.press_key(press);
                 }
             }
-            Message::AgentComposerEscaped => self.agent.escaped = true,
+            Message::AgentComposerEscaped => {
+                self.agent.escaped = true;
+                return self.update(Message::AgentStopPressed);
+            }
             Message::AgentScrolled { at_end: true } => return Self::agent_stream_end(),
-            Message::AgentSendPressed => self.send_to_agent(),
+            Message::AgentSendPressed => {
+                let draft = self.agent_name().and_then(|name| self.agent.drafts.get(name)).map(|draft| draft.text());
+                self.send_to_agent(draft.unwrap_or_default().trim().to_string());
+            }
+            Message::AgentContinuePressed => self.send_to_agent(tr("Please continue.")),
             Message::AgentStopPressed => {
                 let running = self
                     .agent_name()
                     .and_then(|name| self.agent.conversations.get(name))
                     .and_then(|conversation| conversation.running_agent());
                 if let Some(agent) = running {
+                    if let Some(name) = self.agent_name().map(str::to_string) {
+                        self.agent.queued.remove(&name);
+                    }
                     self.core.send(Command::AgentCancel { agent });
                 }
             }
             Message::AgentSavedPressed => self.toggle_saved(),
+            Message::AgentSavedRenamePressed(id) => {
+                if let Some(saved) = self.agent.saved.as_mut() {
+                    let title = saved.list.iter().flatten().find(|info| info.id == id).map(|info| info.title.clone());
+                    saved.renaming = title.map(|title| (id, title));
+                }
+            }
+            Message::AgentSavedRenameTyped(text) => {
+                if let Some((_, typed)) = self.agent.saved.as_mut().and_then(|saved| saved.renaming.as_mut()) {
+                    *typed = text;
+                }
+            }
+            Message::AgentSavedRenameSubmitted => {
+                if let Some(saved) = self.agent.saved.as_mut()
+                    && let Some((id, title)) = saved.renaming.take()
+                {
+                    let connection = saved.connection.clone();
+                    self.core.send(Command::RenameConversation { connection, id, title });
+                }
+            }
+            Message::AgentSudoPasswordTyped(text) => self.agent.sudo_password = text,
+            Message::AgentDeclineReasonTyped(text) => self.agent.decline_reason = text,
+            Message::AgentSavedFilterTyped(text) => {
+                if let Some(saved) = self.agent.saved.as_mut() {
+                    saved.filter = text;
+                }
+            }
             Message::AgentSavedChosen(id) => self.open_saved(id),
             Message::AgentSavedDeletePressed(id) => self.ask_to_delete_saved(id),
             Message::AgentNewChatPressed => {
@@ -408,6 +510,67 @@ impl App {
         self.agent.drafts.entry(name).or_default().perform(edit);
     }
 
+    pub(in crate::app) fn ask_agent_about_selection(&mut self) -> Task<Message> {
+        let Some(selection) = self.terminal_copy_text() else {
+            return Task::none();
+        };
+        let shown: String = selection.chars().take(MAX_SELECTION_CHARS).collect();
+        let question = format!("{}\n```\n{}\n```\n", tr("What does this terminal output mean?"), shown.trim_end());
+        self.ask_agent_with(question)
+    }
+
+    pub(in crate::app) fn ask_agent_with(&mut self, question: String) -> Task<Message> {
+        if self.frame().agent == 0.0 {
+            self.toggle_agent();
+        }
+        self.suggest_to_agent(question)
+    }
+
+    /// The end of the log on screen as a question, when that log is from the server the chat is about.
+    pub fn agent_log_question(&self) -> Option<String> {
+        let state = self.logs();
+        let active = self.sessions.active()?.id;
+        let same_server = state.running.is_some_and(|(_, session)| session == active);
+        if !same_server || state.view_len() == 0 {
+            return None;
+        }
+        let text = crate::logs_view::save_text(state, crate::view::logs::skipped_text);
+        let lines: Vec<&str> = text.lines().collect();
+        let tail = lines[lines.len().saturating_sub(MAX_LOG_LINES)..].join("\n");
+        let tail: String = tail.chars().rev().take(MAX_SELECTION_CHARS).collect::<Vec<_>>().into_iter().rev().collect();
+        Some(format!("{}\n```\n{tail}\n```\n", tr("What is going wrong in this log?")))
+    }
+
+    pub fn agent_process_question(&self) -> Option<String> {
+        let pid = self.health.selected?;
+        let active = self.sessions.active()?.id;
+        if self.health.session != Some(active) {
+            return None;
+        }
+        let Some(porthmos_core::MonitorState::Snapshot(snapshot)) = self.health.state.as_ref() else {
+            return None;
+        };
+        let process = snapshot.processes.iter().find(|process| process.pid == pid)?;
+        let name: String = process.name.chars().filter(|character| !character.is_control()).take(80).collect();
+        Some(porthmos_core::i18n::text_with("gui.agent.ask_process", &[("pid", &pid.to_string()), ("name", &name)]))
+    }
+
+    pub fn agent_file_question(&self) -> Option<String> {
+        let entry = self.sessions.active()?.pane.panel.cursor_entry()?;
+        let path = entry.path.to_string_lossy();
+        if path.chars().any(char::is_control) {
+            return None;
+        }
+        let key = if entry.is_dir { "gui.agent.ask_folder" } else { "gui.agent.ask_file" };
+        Some(porthmos_core::i18n::text_with(key, &[("path", &path)]))
+    }
+
+    pub fn agent_service_question(&self) -> Option<String> {
+        let unit = self.services.selected.as_ref()?;
+        (self.health_target() == Some(self.sessions.active()?.id))
+            .then(|| porthmos_core::i18n::text_with("gui.agent.ask_service", &[("unit", unit)]))
+    }
+
     fn suggest_to_agent(&mut self, question: String) -> Task<Message> {
         let Some(name) = self.agent_name().map(str::to_string) else {
             return Task::none();
@@ -427,28 +590,63 @@ impl App {
             return;
         };
         if let Some((agent, card)) = self.agent.conversations.answer(&name, answer, Instant::now()) {
-            self.core.send(Command::AgentDecide { agent, card, answer });
+            let said = std::mem::take(&mut self.agent.decline_reason);
+            let reason = (answer == CardAnswer::Decline && !said.trim().is_empty()).then_some(said);
+            let password = std::mem::take(&mut self.agent.sudo_password);
+            let sudo_password = (answer != CardAnswer::Decline && !password.is_empty())
+                .then(|| porthmos_core::Passphrase::new(password));
+            self.core.send(Command::AgentDecide { agent, card, answer, reason, sudo_password });
         }
     }
 
-    fn send_to_agent(&mut self) {
+    pub fn agent_sudo_password(&self) -> &str {
+        &self.agent.sudo_password
+    }
+
+    pub fn agent_decline_reason(&self) -> &str {
+        &self.agent.decline_reason
+    }
+
+    pub fn agent_queued(&self) -> Option<&str> {
+        self.agent.queued.get(self.agent_name()?).map(String::as_str)
+    }
+
+    /// Sends the message held while a run was going, once that run has ended.
+    pub(in crate::app) fn send_queued(&mut self) {
+        let Some(name) = self.agent_name().map(str::to_string) else {
+            return;
+        };
+        let idle = self.agent.conversations.get(&name).is_some_and(|conversation| !conversation.running);
+        if idle && let Some(text) = self.agent.queued.remove(&name) {
+            self.send_to_agent(text);
+        }
+    }
+
+    fn send_to_agent(&mut self, text: String) {
         if !self.agent_readiness().can_send() {
             return;
         }
         let Some((session, name)) = self.sessions.active().map(|session| (session.id, session.name.clone())) else {
             return;
         };
-        let Some(text) = self.agent.drafts.get(&name).map(|draft| draft.text().trim().to_string()) else {
+        let running = self.agent.conversations.get(&name).is_some_and(|conversation| conversation.running);
+        if running && !text.is_empty() {
+            // Held until the run ends, then sent as the next message.
+            self.agent.queued.insert(name.clone(), text);
+            self.agent.drafts.remove(&name);
             return;
-        };
+        }
         let mode = self.agent_mode();
         let Some(agent) = self.agent.conversations.send(&name, session, &text) else {
             return;
         };
-        self.agent.drafts.remove(&name);
+        if self.agent.drafts.get(&name).is_some_and(|draft| draft.text().trim() == text) {
+            self.agent.drafts.remove(&name);
+        }
         self.agent.shown = None;
         self.agent.saved = None;
-        self.core.send(Command::AgentSend { agent, session, text, mode });
+        let model = self.agent.model_for.get(&name).cloned();
+        self.core.send(Command::AgentSend { agent, session, text, mode, model });
     }
 }
 

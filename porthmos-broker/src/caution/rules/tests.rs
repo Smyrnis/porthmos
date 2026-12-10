@@ -85,3 +85,46 @@ fn no_rules_change_nothing() {
     assert_eq!(CommandRules::default().judge("uptime"), Ruling::Unlisted);
     assert_eq!(rules(&["", "   "], &["", " "]).judge("uptime"), Ruling::Unlisted);
 }
+
+#[test]
+fn commands_that_only_report_the_state_of_the_machine_count_as_read_only() {
+    for command in [
+        "df -h /",
+        "uptime",
+        "hostname",
+        "ls -la /var/log",
+        "ps aux | grep nginx",
+        "ps aux | head -20",
+        "ss -tlnp | wc -l",
+        "systemctl status nginx",
+        "ip addr show",
+        "docker ps",
+        "free -m; df -h",
+    ] {
+        assert!(is_read_only(command), "{command}");
+    }
+}
+
+#[test]
+fn anything_that_reads_files_writes_expands_or_changes_something_is_not_read_only() {
+    for command in [
+        "cat /etc/passwd",
+        "tail -f /var/log/syslog",
+        "ls > /etc/x",
+        "ls $HOME",
+        "ls `id`",
+        "FOO=1 ls",
+        "/tmp/evil/ls",
+        "ps aux | grep nginx /etc/shadow",
+        "ps aux | tail -f",
+        "ip addr add 10.0.0.1/24 dev eth0",
+        "systemctl restart nginx",
+        "docker rm web",
+        "df; rm x",
+        "sort -o /etc/x",
+        "grep password /etc/shadow",
+        "",
+    ] {
+        assert!(!is_read_only(command), "{command:?}");
+    }
+}

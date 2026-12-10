@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::{collections::VecDeque, time::Instant};
 
 use porthmos_core::i18n;
 use porthmos_core::{
@@ -10,6 +10,31 @@ const MINUTE: u64 = 60;
 const HOUR: u64 = 60 * MINUTE;
 const DAY: u64 = 24 * HOUR;
 const FINE_PERCENT_BELOW: f32 = 10.0;
+pub const HISTORY: usize = 60;
+const LOOPBACK: &str = "lo";
+
+#[derive(Debug, Clone, Copy)]
+pub struct Sample {
+    pub at: Instant,
+    pub cpu: Option<f32>,
+    pub memory: Option<f32>,
+    pub network: Option<u64>,
+}
+
+pub fn sample(snapshot: &HealthSnapshot, at: Instant) -> Sample {
+    let network = snapshot
+        .interfaces
+        .iter()
+        .filter(|interface| interface.name != LOOPBACK)
+        .filter_map(|interface| Some(interface.rx_per_second?.saturating_add(interface.tx_per_second?)))
+        .reduce(u64::saturating_add);
+    Sample {
+        at,
+        cpu: snapshot.cpu.percent.map(|percent| (percent / 100.0).clamp(0.0, 1.0)),
+        memory: snapshot.memory.map(|memory| fraction(memory_used(&memory), memory.total)),
+        network,
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct HealthState {
@@ -22,6 +47,7 @@ pub struct HealthState {
     pub sort: ProcessSort,
     pub filter: String,
     pub selected: Option<u32>,
+    pub history: VecDeque<Sample>,
 }
 
 impl HealthState {
@@ -36,6 +62,7 @@ impl HealthState {
         self.arrived = None;
         self.kept = None;
         self.selected = None;
+        self.history.clear();
     }
 
     pub fn apply(&mut self, session: SessionId, state: MonitorState) {
@@ -53,8 +80,13 @@ impl HealthState {
         if !matches!(state, MonitorState::Failing(_)) {
             self.kept = None;
         }
-        if matches!(state, MonitorState::Snapshot(_)) {
-            self.arrived = Some(Instant::now());
+        if let MonitorState::Snapshot(snapshot) = &state {
+            let now = Instant::now();
+            self.arrived = Some(now);
+            if self.history.len() == HISTORY {
+                self.history.pop_front();
+            }
+            self.history.push_back(sample(snapshot, now));
         }
         self.state = Some(state);
     }

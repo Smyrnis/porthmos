@@ -198,6 +198,9 @@ pub enum Command {
         kind: PanelKind,
         settings: PanelSettings,
     },
+    RememberTwoPanes {
+        shown: bool,
+    },
     RememberOpenGroups {
         groups: Vec<String>,
     },
@@ -309,6 +312,12 @@ pub enum Command {
     ListProfiles,
     VerifyAudit,
     ReadAudit,
+    SetAgentPolicies {
+        policies: crate::AgentPolicies,
+    },
+    SetRedaction {
+        redaction: crate::config::RedactionSettings,
+    },
     SetCommandRules {
         rules: porthmos_broker::CommandRules,
     },
@@ -326,6 +335,7 @@ pub enum Command {
         environment: String,
         local_model_only: bool,
         color: String,
+        policy: String,
     },
     MoveSshLabels {
         from: String,
@@ -473,6 +483,8 @@ pub enum Command {
         session: SessionId,
         text: String,
         mode: porthmos_broker::Mode,
+        // The provider and model picked for this chat; None uses the default from Settings.
+        model: Option<(porthmos_provider::ProviderId, String)>,
     },
     AgentCancel {
         agent: AgentId,
@@ -492,10 +504,17 @@ pub enum Command {
         connection: String,
         id: String,
     },
+    RenameConversation {
+        connection: String,
+        id: String,
+        title: String,
+    },
     AgentDecide {
         agent: AgentId,
         card: CardId,
         answer: CardAnswer,
+        reason: Option<String>,
+        sudo_password: Option<Passphrase>,
     },
     SetProviderKey {
         provider: porthmos_provider::ProviderId,

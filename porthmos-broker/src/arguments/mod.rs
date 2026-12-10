@@ -3,6 +3,10 @@ use std::ops::RangeInclusive;
 
 use serde_json::{Map, Value};
 
+use crate::tool::FollowUp;
+
+const FOLLOW_UP_CHARS: usize = 2000;
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum ArgumentError {
     NotAnObject,
@@ -67,6 +71,19 @@ impl<'a> Arguments<'a> {
             }
             Some(_) => Err(invalid()),
         }
+    }
+
+    pub fn flag(&self, field: &str) -> Result<bool, ArgumentError> {
+        match self.fields.get(field) {
+            None | Some(Value::Null) => Ok(false),
+            Some(Value::Bool(flag)) => Ok(*flag),
+            Some(_) => Err(ArgumentError::Invalid(field.to_string())),
+        }
+    }
+
+    pub fn follow_up(&self) -> Result<FollowUp, ArgumentError> {
+        let text = |field| self.optional_text(field, FOLLOW_UP_CHARS).map(|text| text.map(str::to_string));
+        Ok(FollowUp { verify: text("verify")?, undo: text("undo")? })
     }
 
     pub fn number(&self, field: &str, range: RangeInclusive<u64>) -> Result<Option<u64>, ArgumentError> {

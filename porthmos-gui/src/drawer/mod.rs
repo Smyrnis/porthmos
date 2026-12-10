@@ -124,7 +124,6 @@ pub enum DrawerView {
     #[default]
     Terminals,
     Transfers,
-    Tunnels,
     History,
 }
 

@@ -30,7 +30,7 @@ pub fn badge_color(tier: EnvironmentTier, palette: &Palette) -> Color {
 pub fn chip_face(color: Color) -> container::Style {
     container::Style {
         background: Some(Background::Color(color.scale_alpha(CHIP_TINT))),
-        border: Border { radius: radius::CHIP.into(), ..Border::default() },
+        border: Border { radius: radius::CONTROL.into(), ..Border::default() },
         ..container::Style::default()
     }
 }

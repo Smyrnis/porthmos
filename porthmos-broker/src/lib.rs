@@ -1,6 +1,7 @@
 mod arguments;
 mod broker;
 mod caution;
+mod desk;
 mod policy;
 mod quote;
 mod registry;
@@ -14,8 +15,20 @@ pub use broker::{
 };
 pub use caution::rules::{CommandRules, Ruling};
 pub use caution::{Caution, caution};
+pub use desk::{Desk, DeskRequest, TunnelRequest, TunnelWay};
 pub use policy::{ConnectionRule, Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
 pub use quote::shell_quote;
 pub use registry::{Registry, ToolInfo};
 pub use sink::{AuditSink, SinkError};
 pub use tool::{FollowUp, Tool, ToolContext, ToolError, ToolOutput};
+
+static STANDARD: std::sync::LazyLock<Registry> = std::sync::LazyLock::new(Registry::standard);
+
+pub fn change_preview(tool: &str, arguments: &serde_json::Value) -> Option<String> {
+    let tool = STANDARD.get(tool).filter(|tool| tool.risk() == Risk::Execute)?;
+    tool.preview(arguments).ok()
+}
+
+pub fn changes_server(tool: &str) -> bool {
+    STANDARD.get(tool).is_some_and(|tool| tool.risk() == Risk::Execute)
+}

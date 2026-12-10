@@ -1,3 +1,4 @@
+use crate::app::PanelSide;
 use std::time::Duration;
 
 use iced::keyboard::{Key, Modifiers, key::Named};
@@ -77,7 +78,7 @@ async fn a_remote_terminal_starts_in_the_panel_directory_with_a_quoted_cd() {
 
     let (_id, mut end) = open_remote(&mut harness, 3);
 
-    let expected = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/my data/it's"));
+    let expected = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/my data/it's"));
     assert_eq!(read_text(&mut end, expected.len()).await, expected);
     assert!(harness.app.drawer().active_pane().is_some());
     assert!(harness.app.drawer().wanted.is_empty());
@@ -459,7 +460,7 @@ async fn expect_silence(end: &mut ShellEnd) {
 async fn opened_and_ready(harness: &mut Harness) -> (u64, ShellEnd) {
     connect(harness, 3, "alpha", "/srv/data");
     let (id, mut end) = open_remote(harness, 3);
-    let cd = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/data"));
+    let cd = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/data"));
     read_text(&mut end, cd.len()).await;
     (id, end)
 }
@@ -1763,7 +1764,7 @@ async fn change_directory_types_a_quoted_cd_without_enter() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha", "/srv/my data/it's $HOME");
     let (id, mut end) = open_remote(&mut harness, 3);
-    let start = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/my data/it's $HOME"));
+    let start = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/my data/it's $HOME"));
     read_text(&mut end, start.len()).await;
     report_directory(&mut harness, id, "web01", "/srv/app");
 
@@ -1984,7 +1985,7 @@ async fn hover_moves_are_reported_to_a_program_that_asked_for_all_motion() {
 
 fn drop_on_drawer(harness: &mut Harness, paths: Vec<std::path::PathBuf>) {
     let frame = harness.app.frame();
-    let top = crate::geometry::drawer_top(&frame, harness.app.window_size().height);
+    let top = crate::geometry::drawer_top(&frame, harness.app.drawer_px());
     let at = iced::Point::new(frame.workspace.x + 100.0, top + 10.0);
     harness.press(Message::Desktop(crate::native::DesktopEvent::Dropped { paths, at: Some(at) }));
     harness.press(Message::DesktopDropFlush);
@@ -2167,7 +2168,7 @@ async fn closing_the_tab_before_accepting_discards_the_paste() {
     harness.press(Message::TerminalTabClosed(first));
     harness.press(Message::ModalAccepted);
 
-    let start = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/data"));
+    let start = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/data"));
     read_text(&mut second_end, start.len()).await;
     expect_silence(&mut second_end).await;
 }
@@ -2525,7 +2526,7 @@ async fn a_split_of_a_local_terminal_starts_immediately() {
 async fn two_panes(harness: &mut Harness) -> (u64, ShellEnd, u64, ShellEnd) {
     let (first, first_end) = opened_and_ready(harness).await;
     let (second, mut second_end) = open_split(harness, Direction::Right);
-    let cd = format!("cd -- {}\r", porthmos_ssh::shell_quote("/srv/data"));
+    let cd = format!("cd -- {} && clear\r", porthmos_ssh::shell_quote("/srv/data"));
     read_text(&mut second_end, cd.len()).await;
     (first, first_end, second, second_end)
 }
@@ -3113,13 +3114,10 @@ async fn clicking_a_file_gives_the_keyboard_back_after_a_terminal_ended() {
 async fn the_panel_toggles_are_not_sent_to_the_shell() {
     let mut harness = Harness::new();
     let (_id, mut end) = opened_and_ready(&mut harness).await;
-    let side = harness.app.side_wanted();
 
-    let _ = ctrl_shift(&mut harness, "b");
     let _ = ctrl_shift(&mut harness, "a");
     let _ = ctrl_shift(&mut harness, "j");
 
-    assert_eq!(harness.app.side_wanted(), !side);
     assert!(harness.app.agent_open());
     assert!(!harness.app.drawer().open);
     expect_silence(&mut end).await;
@@ -3184,6 +3182,7 @@ fn labelled(harness: &mut Harness, environment: Option<&str>, color: Option<&str
         local_model_only: false,
         color: color.map(str::to_string),
         source: porthmos_core::profiles::ConnectionSource::Profile,
+        policy: Default::default(),
     };
     harness.feed(Event::Profiles(vec![entry]));
 }
@@ -3240,4 +3239,74 @@ async fn harmless_pastes_and_pastes_off_production_are_not_held_back() {
             "{environment:?} {text:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn only_the_remote_pane_of_a_production_server_warns_before_deleting() {
+    for (environment, side, warned) in [
+        (Some("prod"), PanelSide::Remote, true),
+        (Some("prod"), PanelSide::Local, false),
+        (Some("staging"), PanelSide::Remote, false),
+    ] {
+        let mut harness = Harness::new();
+        labelled(&mut harness, environment, None);
+        opened_and_ready(&mut harness).await;
+
+        assert_eq!(harness.app.production_server(side).is_some(), warned, "{environment:?} {side:?}");
+    }
+}
+
+#[tokio::test]
+async fn composed_text_reaches_the_focused_terminal_only() {
+    let mut harness = Harness::new();
+    let (id, mut end) = opened_and_ready(&mut harness).await;
+
+    harness.press(Message::TerminalComposed(id + 1, "no".to_string()));
+    harness.press(Message::TerminalComposed(id, "日本".to_string()));
+
+    assert_eq!(read_text(&mut end, "日本".len()).await, "日本");
+    chord(&mut harness);
+    harness.press(Message::TerminalComposed(id, "no".to_string()));
+    expect_silence(&mut end).await;
+}
+
+#[tokio::test]
+async fn a_focused_terminal_keeps_ctrl_k_and_ctrl_j_for_the_shell() {
+    let mut harness = Harness::new();
+    let (_id, mut end) = opened_and_ready(&mut harness).await;
+
+    press_key(&mut harness, Key::Character("k".into()), Modifiers::CTRL);
+    press_key(&mut harness, Key::Character("j".into()), Modifiers::CTRL);
+
+    assert_eq!(read_bytes(&mut end, 2).await, [0x0b, 0x0a]);
+    assert!(harness.app.drawer().open);
+    assert!(harness.app.tool().is_none());
+}
+
+#[tokio::test]
+async fn the_panel_header_names_the_server_of_the_shown_terminal() {
+    let mut harness = Harness::new();
+    let _opened = opened_and_ready(&mut harness).await;
+
+    let mark = crate::view::drawer::header_connection(&harness.app).expect("a connection label");
+    assert_eq!(mark.name, "alpha");
+
+    harness.press(Message::HistoryViewSelected);
+    assert!(crate::view::drawer::header_connection(&harness.app).is_none());
+}
+
+#[tokio::test]
+async fn dragging_the_edge_resizes_the_drawer_until_the_button_is_released() {
+    let mut harness = Harness::new();
+    harness.app.toggle_terminal();
+    let before = harness.app.drawer_px();
+
+    harness.press(Message::ResizeStarted(crate::app::Resize::Drawer));
+    harness.press(Message::CursorMoved(iced::Point::new(300.0, 300.0)));
+    let dragged = harness.app.drawer_px();
+    harness.press(Message::MouseReleased);
+    harness.press(Message::CursorMoved(iced::Point::new(300.0, 500.0)));
+
+    assert!(dragged > before);
+    assert_eq!(harness.app.drawer_px(), dragged);
 }

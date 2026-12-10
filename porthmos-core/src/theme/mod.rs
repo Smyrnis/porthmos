@@ -1,6 +1,15 @@
 pub mod file;
 
 const MID_LUMINANCE: f64 = 0.179;
+const READABLE_CONTRAST: f64 = 4.5;
+pub const ACCENT_CHOICES: [Rgb; 6] = [
+    Rgb(0x3d, 0x8b, 0xff),
+    Rgb(0x14, 0xa3, 0xa3),
+    Rgb(0x2f, 0xa3, 0x6b),
+    Rgb(0xe0, 0x8a, 0x1e),
+    Rgb(0xe5, 0x48, 0x4d),
+    Rgb(0x8a, 0x8f, 0x98),
+];
 const CUBE_STEPS: [u8; 6] = [0, 95, 135, 175, 215, 255];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +37,23 @@ impl Rgb {
         let (first, second) = (self.luminance(), other.luminance());
         let (lighter, darker) = if first >= second { (first, second) } else { (second, first) };
         (lighter + 0.05) / (darker + 0.05)
+    }
+
+    pub fn hex(self) -> String {
+        format!("#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
+    }
+
+    fn readable_on(self, background: Rgb) -> Rgb {
+        let toward: u16 = if background.luminance() > MID_LUMINANCE { 0 } else { 255 };
+        let step = |channel: u8| ((u16::from(channel) * 9 + toward) / 10) as u8;
+        let mut color = self;
+        for _ in 0..20 {
+            if color.contrast(background) >= READABLE_CONTRAST {
+                break;
+            }
+            color = Rgb(step(color.0), step(color.1), step(color.2));
+        }
+        color
     }
 
     pub fn nearest_indexed(self) -> u8 {
@@ -82,29 +108,35 @@ pub struct ColorScheme {
     pub inactive_file: Rgb,
     pub inactive_dir: Rgb,
     pub warn: Rgb,
+    pub raised: Rgb,
+    pub elevated: Rgb,
+    pub terminal: Rgb,
     pub syntax_keyword: Rgb,
     pub syntax_string: Rgb,
     pub syntax_number: Rgb,
     pub syntax_type: Rgb,
     pub syntax_function: Rgb,
+    pub server: [Rgb; 6],
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ThemeBase {
     #[default]
+    System,
     Dark,
     HighContrast,
     Light,
 }
 
 impl ThemeBase {
-    pub const NAMES: [&'static str; 3] = ["dark", "high-contrast", "light"];
+    pub const NAMES: [&'static str; 4] = ["dark", "high-contrast", "light", "system"];
 
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "dark" => Some(Self::Dark),
             "high-contrast" => Some(Self::HighContrast),
             "light" => Some(Self::Light),
+            "system" => Some(Self::System),
             _ => None,
         }
     }
@@ -114,12 +146,18 @@ impl ThemeBase {
             Self::Dark => Self::NAMES[0],
             Self::HighContrast => Self::NAMES[1],
             Self::Light => Self::NAMES[2],
+            Self::System => Self::NAMES[3],
         }
     }
 
     pub fn scheme(self) -> ColorScheme {
+        self.scheme_for(false)
+    }
+
+    pub fn scheme_for(self, system_light: bool) -> ColorScheme {
         match self {
-            Self::Dark => ColorScheme::dark(),
+            Self::System if system_light => ColorScheme::light(),
+            Self::System | Self::Dark => ColorScheme::dark(),
             Self::HighContrast => ColorScheme::high_contrast(),
             Self::Light => ColorScheme::light(),
         }
@@ -135,32 +173,43 @@ impl Default for ColorScheme {
 impl ColorScheme {
     pub const fn dark() -> Self {
         Self {
-            window: Rgb(0x0b, 0x0b, 0x0d),
-            bg: Rgb(0x10, 0x10, 0x12),
-            fg_bright: Rgb(0xec, 0xec, 0xef),
+            window: Rgb(0x16, 0x17, 0x1a),
+            bg: Rgb(0x11, 0x12, 0x14),
+            fg_bright: Rgb(0xf5, 0xf5, 0xf7),
             fg_focus: Rgb(0xff, 0xff, 0xff),
-            fg: Rgb(0xd2, 0xd2, 0xd8),
-            fg_muted: Rgb(0xae, 0xae, 0xb7),
-            fg_dim: Rgb(0x94, 0x94, 0x9e),
-            line: Rgb(0x36, 0x36, 0x3b),
-            line_strong: Rgb(0x55, 0x55, 0x5d),
-            row_focus: Rgb(0x28, 0x2c, 0x4a),
-            row_focus_inactive: Rgb(0x23, 0x23, 0x27),
-            surface: Rgb(0x16, 0x16, 0x19),
-            accent: Rgb(0xa0, 0xaa, 0xff),
-            ok: Rgb(0x7f, 0xbd, 0x9c),
-            ok_dim: Rgb(0x74, 0xad, 0x8f),
-            err: Rgb(0xdc, 0x94, 0x8e),
+            fg: Rgb(0xe3, 0xe4, 0xe8),
+            fg_muted: Rgb(0xa5, 0xa7, 0xaf),
+            fg_dim: Rgb(0x92, 0x94, 0x9c),
+            line: Rgb(0x25, 0x26, 0x2b),
+            line_strong: Rgb(0x36, 0x37, 0x3d),
+            row_focus: Rgb(0x1d, 0x2c, 0x45),
+            row_focus_inactive: Rgb(0x26, 0x28, 0x2d),
+            surface: Rgb(0x1d, 0x1e, 0x22),
+            accent: Rgb(0x4a, 0x93, 0xff),
+            ok: Rgb(0x3f, 0xb6, 0x7a),
+            ok_dim: Rgb(0x3a, 0xa5, 0x6f),
+            err: Rgb(0xf0, 0x67, 0x5f),
             idle: Rgb(0x4c, 0x4c, 0x54),
             paused: Rgb(0x9a, 0x9a, 0xa3),
             inactive_file: Rgb(0xa4, 0xa4, 0xac),
             inactive_dir: Rgb(0xbc, 0xbc, 0xc4),
-            warn: Rgb(0xd0, 0xab, 0x6d),
+            warn: Rgb(0xe0, 0xa3, 0x3a),
+            raised: Rgb(0x26, 0x27, 0x2c),
+            elevated: Rgb(0x28, 0x29, 0x2e),
+            terminal: Rgb(0x0c, 0x0d, 0x0e),
             syntax_keyword: Rgb(0xc4, 0xa3, 0xdd),
             syntax_string: Rgb(0xa5, 0xc5, 0x8a),
             syntax_number: Rgb(0xd9, 0xa0, 0x7c),
             syntax_type: Rgb(0x7f, 0xc4, 0xc4),
             syntax_function: Rgb(0x8f, 0xb4, 0xe8),
+            server: [
+                Rgb(0xe8, 0x8a, 0xc4),
+                Rgb(0xf2, 0x9b, 0x54),
+                Rgb(0xe6, 0xcc, 0x5c),
+                Rgb(0x63, 0xc9, 0x86),
+                Rgb(0x66, 0xa8, 0xf2),
+                Rgb(0xb8, 0x8c, 0xf0),
+            ],
         }
     }
 
@@ -178,7 +227,7 @@ impl ColorScheme {
             row_focus: Rgb(0x1c, 0x33, 0x54),
             row_focus_inactive: Rgb(0x18, 0x28, 0x3d),
             surface: Rgb(0x10, 0x10, 0x10),
-            accent: Rgb(0x8e, 0xc5, 0xff),
+            accent: Rgb(0xff, 0xd4, 0x00),
             ok: Rgb(0x86, 0xe5, 0x8a),
             ok_dim: Rgb(0x7a, 0xd8, 0x7e),
             err: Rgb(0xff, 0xb0, 0xb0),
@@ -187,46 +236,68 @@ impl ColorScheme {
             inactive_file: Rgb(0xc8, 0xc8, 0xc8),
             inactive_dir: Rgb(0xd8, 0xd8, 0xd8),
             warn: Rgb(0xff, 0xd8, 0x66),
+            raised: Rgb(0x1c, 0x1c, 0x1c),
+            elevated: Rgb(0x18, 0x18, 0x18),
+            terminal: Rgb(0x00, 0x00, 0x00),
             syntax_keyword: Rgb(0xe0, 0xba, 0xff),
             syntax_string: Rgb(0xb8, 0xe8, 0x9a),
             syntax_number: Rgb(0xff, 0xb9, 0x8a),
             syntax_type: Rgb(0x8e, 0xf0, 0xf0),
             syntax_function: Rgb(0xa8, 0xcc, 0xff),
+            server: [
+                Rgb(0xff, 0xa8, 0xde),
+                Rgb(0xff, 0xb3, 0x6b),
+                Rgb(0xff, 0xea, 0x70),
+                Rgb(0x7d, 0xf2, 0xa0),
+                Rgb(0x8c, 0xc4, 0xff),
+                Rgb(0xd4, 0xb0, 0xff),
+            ],
         }
     }
 
     pub const fn light() -> Self {
         Self {
-            window: Rgb(0xef, 0xef, 0xf1),
-            bg: Rgb(0xfc, 0xfc, 0xfd),
-            fg_bright: Rgb(0x11, 0x11, 0x14),
+            window: Rgb(0xf6, 0xf6, 0xf7),
+            bg: Rgb(0xff, 0xff, 0xff),
+            fg_bright: Rgb(0x0f, 0x10, 0x12),
             fg_focus: Rgb(0x00, 0x00, 0x00),
-            fg: Rgb(0x2a, 0x2a, 0x2f),
-            fg_muted: Rgb(0x46, 0x46, 0x4d),
-            fg_dim: Rgb(0x58, 0x58, 0x60),
-            line: Rgb(0xcb, 0xcb, 0xd2),
-            line_strong: Rgb(0x86, 0x86, 0x8f),
-            row_focus: Rgb(0xd1, 0xd5, 0xf7),
-            row_focus_inactive: Rgb(0xe4, 0xe4, 0xe9),
-            surface: Rgb(0xf5, 0xf5, 0xf7),
-            accent: Rgb(0x3a, 0x45, 0xa8),
-            ok: Rgb(0x1f, 0x5f, 0x3a),
-            ok_dim: Rgb(0x26, 0x65, 0x4a),
-            err: Rgb(0x9d, 0x2a, 0x22),
+            fg: Rgb(0x1f, 0x20, 0x24),
+            fg_muted: Rgb(0x5c, 0x5f, 0x67),
+            fg_dim: Rgb(0x65, 0x68, 0x70),
+            line: Rgb(0xe7, 0xe7, 0xea),
+            line_strong: Rgb(0xd3, 0xd4, 0xd8),
+            row_focus: Rgb(0xe1, 0xec, 0xfb),
+            row_focus_inactive: Rgb(0xec, 0xec, 0xef),
+            surface: Rgb(0xff, 0xff, 0xff),
+            accent: Rgb(0x0a, 0x62, 0xd9),
+            ok: Rgb(0x14, 0x79, 0x49),
+            ok_dim: Rgb(0x14, 0x79, 0x49),
+            err: Rgb(0xc4, 0x31, 0x2a),
             idle: Rgb(0xae, 0xae, 0xb6),
             paused: Rgb(0x52, 0x52, 0x5a),
             inactive_file: Rgb(0x4e, 0x4e, 0x56),
             inactive_dir: Rgb(0x36, 0x36, 0x3d),
-            warn: Rgb(0x74, 0x4a, 0x00),
+            warn: Rgb(0x94, 0x5e, 0x00),
+            raised: Rgb(0xef, 0xef, 0xf1),
+            elevated: Rgb(0xff, 0xff, 0xff),
+            terminal: Rgb(0xfb, 0xfb, 0xfc),
             syntax_keyword: Rgb(0x6a, 0x2a, 0x8a),
             syntax_string: Rgb(0x2e, 0x5a, 0x14),
             syntax_number: Rgb(0x8a, 0x3a, 0x0a),
             syntax_type: Rgb(0x0e, 0x5a, 0x6a),
             syntax_function: Rgb(0x1a, 0x3f, 0x8a),
+            server: [
+                Rgb(0xa8, 0x24, 0x74),
+                Rgb(0x9c, 0x4c, 0x05),
+                Rgb(0x77, 0x5d, 0x00),
+                Rgb(0x1b, 0x6e, 0x3b),
+                Rgb(0x1c, 0x59, 0xa6),
+                Rgb(0x6b, 0x3d, 0xab),
+            ],
         }
     }
 
-    pub const ROLES: [&'static str; 26] = [
+    pub const ROLES: [&'static str; 29] = [
         "window",
         "bg",
         "fg_bright",
@@ -253,6 +324,9 @@ impl ColorScheme {
         "syntax_number",
         "syntax_type",
         "syntax_function",
+        "raised",
+        "elevated",
+        "terminal",
     ];
 
     pub fn role_mut(&mut self, name: &str) -> Option<&mut Rgb> {
@@ -283,6 +357,9 @@ impl ColorScheme {
             "syntax_number" => &mut self.syntax_number,
             "syntax_type" => &mut self.syntax_type,
             "syntax_function" => &mut self.syntax_function,
+            "raised" => &mut self.raised,
+            "elevated" => &mut self.elevated,
+            "terminal" => &mut self.terminal,
             _ => return None,
         })
     }
@@ -292,6 +369,8 @@ impl ColorScheme {
     }
 
     pub fn with_accent(self, accent: Option<Rgb>) -> Self {
+        let accent =
+            accent.map(|color| if ACCENT_CHOICES.contains(&color) { color.readable_on(self.bg) } else { color });
         Self { accent: accent.unwrap_or(self.accent), ..self }
     }
 }

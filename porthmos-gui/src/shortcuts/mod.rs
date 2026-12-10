@@ -76,14 +76,21 @@ pub enum Action {
     ToggleAgent,
     ShowFiles,
     ShowConnections,
-    ToggleSide,
+    ShowActivity,
+    TwoPanes,
     Palette,
     Settings,
     CheckForUpdates,
     Quit,
+    AskAgentAboutSelection,
+    CopyAgentConversation,
+    AskAgentAboutLog,
+    AskAgentAboutService,
+    AskAgentAboutProcess,
+    AskAgentAboutFile,
 }
 
-const NAMES: [(Action, &str); 77] = [
+const NAMES: [(Action, &str); 84] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -156,11 +163,18 @@ const NAMES: [(Action, &str); 77] = [
     (Action::ToggleAgent, "toggle_agent"),
     (Action::ShowFiles, "show_files"),
     (Action::ShowConnections, "show_connections"),
-    (Action::ToggleSide, "toggle_side"),
+    (Action::ShowActivity, "show_activity"),
+    (Action::TwoPanes, "two_panes"),
     (Action::Palette, "palette"),
     (Action::Settings, "settings"),
     (Action::CheckForUpdates, "check_for_updates"),
     (Action::Quit, "quit"),
+    (Action::AskAgentAboutSelection, "ask_agent_about_selection"),
+    (Action::CopyAgentConversation, "copy_agent_conversation"),
+    (Action::AskAgentAboutLog, "ask_agent_about_log"),
+    (Action::AskAgentAboutService, "ask_agent_about_service"),
+    (Action::AskAgentAboutProcess, "ask_agent_about_process"),
+    (Action::AskAgentAboutFile, "ask_agent_about_file"),
 ];
 
 const NAMED_KEYS: [(&str, Named); 30] = [
@@ -262,13 +276,13 @@ impl Action {
             Action::Refresh => tr("Refresh"),
             Action::StartFilter => tr("Filter files"),
             Action::ClearFilter => tr("Clear the filter"),
-            Action::NextTab => tr("Next connection tab"),
-            Action::PreviousTab => tr("Previous connection tab"),
-            Action::NewFolder => tr("New folder"),
-            Action::Rename => tr("Rename"),
+            Action::NextTab => tr("Next connection"),
+            Action::PreviousTab => tr("Previous connection"),
+            Action::NewFolder => tr("New folder\u{2026}"),
+            Action::Rename => tr("Rename\u{2026}"),
             Action::Permissions => tr("Permissions\u{2026}"),
             Action::Properties => tr("Properties\u{2026}"),
-            Action::Delete => tr("Delete"),
+            Action::Delete => tr("Delete\u{2026}"),
             Action::Copy => tr("Copy to other panel"),
             Action::Move => tr("Move to other panel"),
             Action::ToggleQueue => tr("Show or hide transfers"),
@@ -279,6 +293,12 @@ impl Action {
             Action::TerminalToggle => tr("Show or hide the bottom panel"),
             Action::TerminalFocus => tr("Focus terminal"),
             Action::TerminalCopy => tr("Copy terminal selection"),
+            Action::AskAgentAboutSelection => tr("Ask the agent about the terminal selection"),
+            Action::CopyAgentConversation => tr("Copy the agent conversation"),
+            Action::AskAgentAboutLog => tr("Ask the agent about this log"),
+            Action::AskAgentAboutService => tr("Ask the agent about the selected service"),
+            Action::AskAgentAboutProcess => tr("Ask the agent about the selected process"),
+            Action::AskAgentAboutFile => tr("Ask the agent about the selected file"),
             Action::TerminalPaste => tr("Paste into terminal"),
             Action::TerminalSearch => tr("Search terminal"),
             Action::TerminalNewTab => tr("New terminal tab"),
@@ -318,7 +338,8 @@ impl Action {
             Action::ToggleAgent => tr("Show or hide the agent"),
             Action::ShowFiles => tr("Show files"),
             Action::ShowConnections => tr("Show connections"),
-            Action::ToggleSide => tr("Show or hide the side panel"),
+            Action::ShowActivity => tr("Show transfers"),
+            Action::TwoPanes => tr("Show one or two panes"),
             Action::Palette => tr("Command palette\u{2026}"),
             Action::Settings => tr("Settings"),
             Action::CheckForUpdates => tr("Check for updates"),
@@ -366,6 +387,55 @@ impl Chord {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    Linux,
+    Windows,
+    Mac,
+}
+
+/// A chord label written with Linux names ("Ctrl+Shift+A"), spelled the way this platform shows it.
+#[cfg(test)]
+pub(crate) fn platform_label(linux: &str) -> String {
+    let names = Platform::Linux.modifier_names();
+    let own = Platform::current().modifier_names();
+    linux
+        .split('+')
+        .map(|part| names.iter().position(|name| *name == part).map_or(part, |i| own[i]))
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+impl Platform {
+    pub const ALL: [Platform; 3] = [Platform::Linux, Platform::Windows, Platform::Mac];
+
+    pub fn current() -> Platform {
+        if cfg!(target_os = "macos") {
+            Platform::Mac
+        } else if cfg!(target_os = "windows") {
+            Platform::Windows
+        } else {
+            Platform::Linux
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Platform::Linux => "Linux",
+            Platform::Windows => "Windows",
+            Platform::Mac => "macOS",
+        }
+    }
+
+    fn modifier_names(self) -> [&'static str; 4] {
+        match self {
+            Platform::Linux => ["Ctrl", "Alt", "Shift", "Super"],
+            Platform::Windows => ["Ctrl", "Alt", "Shift", "Win"],
+            Platform::Mac => ["\u{2303}", "\u{2325}", "\u{21e7}", "\u{2318}"],
+        }
+    }
+}
+
 impl Chord {
     pub fn spec(&self) -> String {
         let mut text = String::new();
@@ -390,19 +460,18 @@ impl Chord {
     }
 
     pub fn label(&self) -> String {
-        let mut parts = Vec::new();
-        if self.modifiers.control() {
-            parts.push("Ctrl".to_string());
-        }
-        if self.modifiers.alt() {
-            parts.push("Alt".to_string());
-        }
-        if self.modifiers.shift() {
-            parts.push("Shift".to_string());
-        }
-        if self.modifiers.logo() {
-            parts.push(if cfg!(target_os = "macos") { "Cmd" } else { "Super" }.to_string());
-        }
+        self.label_on(Platform::current())
+    }
+
+    pub fn label_on(&self, platform: Platform) -> String {
+        let held = [self.modifiers.control(), self.modifiers.alt(), self.modifiers.shift(), self.modifiers.logo()];
+        let mut parts: Vec<String> = platform
+            .modifier_names()
+            .into_iter()
+            .zip(held)
+            .filter(|(_, held)| *held)
+            .map(|(name, _)| name.to_string())
+            .collect();
         parts.push(match &self.key {
             Key::Named(named) => {
                 let name = NAMED_KEYS.iter().find(|(_, known)| known == named).map_or("", |(name, _)| *name);
@@ -514,6 +583,7 @@ impl Default for Shortcuts {
             (named(Named::Enter), none, Action::Open),
             (named(Named::Backspace), none, Action::Parent),
             (named(Named::Tab), none, Action::SwitchPanel),
+            (character("\\"), Modifiers::CTRL, Action::TwoPanes),
             (named(Named::Space), none, Action::ToggleSelect),
             (character("a"), Modifiers::COMMAND, Action::SelectAll),
             (character("h"), Modifiers::CTRL, Action::ToggleHidden),
@@ -536,8 +606,9 @@ impl Default for Shortcuts {
             (character("u"), Modifiers::CTRL, Action::Sync),
             (character("="), none, Action::CompareFolders),
             (character("a"), Modifiers::CTRL | Modifiers::SHIFT, Action::ToggleAgent),
-            (character("b"), Modifiers::CTRL | Modifiers::SHIFT, Action::ToggleSide),
+            (character("j"), Modifiers::CTRL, Action::TerminalToggle),
             (character("j"), Modifiers::CTRL | Modifiers::SHIFT, Action::TerminalToggle),
+            (character("k"), Modifiers::CTRL, Action::Palette),
             (character("p"), Modifiers::CTRL, Action::Palette),
             (character(","), Modifiers::CTRL, Action::Settings),
             (named(Named::F7), none, Action::NewFolder),

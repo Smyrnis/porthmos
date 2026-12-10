@@ -2,11 +2,11 @@ use iced::{Background, Color};
 use porthmos_core::EnvironmentTier;
 
 use super::{badge_color, chip_face, chip_text};
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 use crate::view::radius;
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 #[test]
@@ -32,5 +32,5 @@ fn a_chip_is_a_faint_tint_of_its_colour_without_a_border() {
 
     assert_eq!(style.background, Some(Background::Color(color.scale_alpha(0.14))));
     assert_eq!(style.border.width, 0.0);
-    assert_eq!(style.border.radius, radius::CHIP.into());
+    assert_eq!(style.border.radius, radius::CONTROL.into());
 }

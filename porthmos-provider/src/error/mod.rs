@@ -57,7 +57,11 @@ impl ProviderError {
 
 impl fmt::Display for ProviderError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}", self.kind)?;
+        // A reply with a status means the service was reached: it is the service that failed.
+        match (&self.kind, self.status) {
+            (ErrorKind::Network, Some(_)) => write!(formatter, "the service failed")?,
+            _ => write!(formatter, "{}", self.kind)?,
+        }
         if let Some(status) = self.status {
             write!(formatter, " (status {status})")?;
         }

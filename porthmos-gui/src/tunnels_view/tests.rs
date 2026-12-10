@@ -196,3 +196,9 @@ fn a_running_local_tunnel_keeps_its_saved_path_text() {
 
     assert_eq!(row_path_text(&info), "127.0.0.1:5432 → db.internal:5432");
 }
+
+#[test]
+fn the_row_names_the_jump_hosts_before_the_connection() {
+    assert_eq!(super::via_text("db", &[]), "via db");
+    assert_eq!(super::via_text("db", &["bastion".into(), "inner".into()]), "via bastion → inner → db");
+}

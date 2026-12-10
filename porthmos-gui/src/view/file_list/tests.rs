@@ -5,7 +5,7 @@ use porthmos_core::folder_compare::Mark;
 
 use super::{RowState, columns, edge_color, icon_of, line_cells, link_note, mark_color, mark_note, row_background};
 use crate::icons::Icon;
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 
 #[test]
 fn narrow_panels_drop_columns_in_order_owner_modified_size() {
@@ -30,7 +30,7 @@ fn a_full_width_line_gets_the_panel_width_minus_its_padding() {
 }
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 fn entry(name: &str, is_dir: bool) -> Row {
@@ -38,7 +38,7 @@ fn entry(name: &str, is_dir: bool) -> Row {
 }
 
 fn state(cursor: bool, selected: bool, focused: bool, drop: bool) -> RowState {
-    RowState { cursor, selected, focused, drop }
+    RowState { cursor, selected, focused, drop, height: 24.0 }
 }
 
 #[test]

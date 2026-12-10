@@ -1,3 +1,4 @@
+use crate::view::rail::Rail;
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use porthmos_core::{Command, Entry, Event, Location, VfsPath};
@@ -649,4 +650,19 @@ fn the_notice_for_a_bookmark_on_a_closed_server_comes_from_the_translations() {
 
     let expected = porthmos_core::i18n::text_with("gui.bookmarks.connect_first", &[("host", "beta")]);
     assert_eq!(harness.app.notices().last().unwrap().message, expected.as_str());
+}
+
+#[test]
+fn the_transfers_page_asks_for_history_and_its_rows_take_the_arrow_keys() {
+    let mut harness = Harness::new();
+    harness.sent();
+
+    harness.press(Message::RailChosen(Rail::Activity));
+
+    assert!(harness.sent().contains(&Command::ListHistory));
+    assert!(harness.app.history().is_some());
+    assert!(!harness.app.history_has_keys());
+
+    harness.press(Message::HistoryFilterTyped("a".into()));
+    assert!(harness.app.history_has_keys());
 }

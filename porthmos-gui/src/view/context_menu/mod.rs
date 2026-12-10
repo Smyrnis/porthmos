@@ -1,3 +1,4 @@
+use crate::view::spacing::MD;
 use iced::widget::{button, column, container, mouse_area, row, space, stack};
 use iced::{Color, Element, Length, Padding, Point, Size, alignment};
 
@@ -23,12 +24,16 @@ pub fn clamp_menu(at: Point, menu: Size, window: Size) -> Point {
 fn item<'a>(app: &App, entry: (crate::menus::MenuItem, bool)) -> Element<'a, Message> {
     let palette = *app.palette();
     let (menu_item, enabled) = entry;
-    let color = if enabled { palette.fg_bright } else { palette.fg_dim };
+    let color = match (enabled, menu_item.destructive()) {
+        (false, _) => palette.fg_dim,
+        (true, true) => palette.err,
+        (true, false) => palette.fg_bright,
+    };
     let keys = menu_item.action().and_then(|action| app.shortcuts().label_for(action)).unwrap_or_default();
     let line = row![label(menu_item.title(), color).width(Length::Fill), label(keys, palette.fg_dim)]
         .align_y(alignment::Vertical::Center);
     button(line)
-        .padding([0.0, 10.0])
+        .padding([0.0, MD])
         .width(Length::Fixed(MENU_WIDTH - 2.0 * MENU_PADDING))
         .height(Length::Fixed(ITEM_HEIGHT))
         .on_press_maybe(enabled.then_some(Message::MenuItemChosen(menu_item)))

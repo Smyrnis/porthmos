@@ -44,3 +44,43 @@ fn the_page_reads_the_log_and_filters_by_connection() {
     harness.press(Message::AuditConnectionChosen(None));
     assert_eq!(harness.app.audit().shown().count(), 2);
 }
+
+#[test]
+fn the_page_filters_by_result_and_copies_what_is_shown() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::ShowAudit));
+    let failed = AuditRecord { outcome: AuditOutcome::Failed, summary: "boom".into(), ..record(2, "web") };
+    harness
+        .feed(Event::AuditRead { records: vec![record(1, "web"), failed], status: AuditStatus::Intact { records: 2 } });
+
+    harness.press(Message::AuditOutcomeChosen(Some(AuditOutcome::Failed)));
+
+    assert_eq!(harness.app.audit().shown().count(), 1);
+    let text = harness.app.audit().shown_text();
+    assert_eq!(text.lines().count(), 1);
+    assert!(text.contains("boom") && text.contains("run_command"), "{text}");
+}
+
+#[test]
+fn a_calls_asked_and_approved_rows_fold_into_the_row_that_ends_it() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::ShowAudit));
+    let step = |seq, outcome| AuditRecord { outcome, ..record(seq, "web") };
+    let other = AuditRecord { action: "read_file".into(), ..record(5, "web") };
+    harness.feed(Event::AuditRead {
+        records: vec![
+            step(1, AuditOutcome::Requested),
+            step(2, AuditOutcome::Approved),
+            step(3, AuditOutcome::Ok),
+            step(4, AuditOutcome::Requested),
+            other,
+        ],
+        status: AuditStatus::Intact { records: 5 },
+    });
+
+    let seqs = |harness: &Harness| harness.app.audit().shown().map(|record| record.seq).collect::<Vec<_>>();
+    assert_eq!(seqs(&harness), [3, 4, 5], "a request still waiting on its answer stays");
+
+    harness.press(Message::AuditFoldToggled);
+    assert_eq!(seqs(&harness), [1, 2, 3, 4, 5]);
+}

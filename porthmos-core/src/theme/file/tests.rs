@@ -55,7 +55,7 @@ fn the_roles_are_the_fields_of_the_scheme() {
         assert!(scheme.role_mut(name).is_some(), "{name}");
     }
     assert!(scheme.role_mut("nonsense").is_none());
-    assert_eq!(ColorScheme::ROLES.len(), 26);
+    assert_eq!(ColorScheme::ROLES.len(), 29);
 }
 
 #[test]
@@ -292,18 +292,20 @@ fn the_base_can_be_read_without_applying_anything_else() {
 }
 
 #[test]
-fn a_missing_unknown_or_unreadable_base_reads_as_dark() {
+fn a_missing_unknown_or_unreadable_base_follows_the_system() {
     for text in ["", "[colors]\nfg = \"#123456\"\n", "base = \"nope\"\n", "base = 3\n", "base = = =\n"] {
-        assert_eq!(base_in(text), ThemeBase::Dark, "{text:?}");
+        assert_eq!(base_in(text), ThemeBase::System, "{text:?}");
     }
 }
 
 #[test]
-fn the_base_is_read_from_a_file_and_a_missing_file_is_dark() {
+fn the_base_is_read_from_a_file_and_a_missing_file_follows_the_system() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("theme.toml");
 
-    assert_eq!(read_base(&path), ThemeBase::Dark);
+    assert_eq!(read_base(&path), ThemeBase::System);
+    assert_eq!(load_for(&path, None, true).0, ColorScheme::light());
+    assert_eq!(load_for(&path, None, false).0, ColorScheme::dark());
     std::fs::write(&path, "base = \"light\"\n").unwrap();
     assert_eq!(read_base(&path), ThemeBase::Light);
 }

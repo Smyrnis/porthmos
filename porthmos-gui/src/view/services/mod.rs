@@ -1,21 +1,22 @@
 use iced::widget::{column, container, mouse_area, pick_list, row, scrollable, text, text_input};
-use iced::{Alignment, Color, Element, Font, Length, alignment};
+use iced::{Alignment, Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
-    ServiceVerb, ServicesSnapshot, ServicesState as ServicesEvent, SessionId, StatusFilter, Unit, UnitName,
+    InitSystem, ServiceVerb, ServicesSnapshot, ServicesState as ServicesEvent, SessionId, StatusFilter, Unit, UnitName,
 };
+use porthmos_ui::{SANS, code_mono};
 
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM};
 use super::text_fit::{fit, full_text_hint};
-use super::{bold_label, filled, hairline_across, label};
+use super::{bold_label, hairline_across, label};
 use crate::app::{App, Message};
-use crate::geometry::ROW_HEIGHT;
 use crate::services_view::{
     ALL_VERBS, ServicesState, active_text, boot_text, row_color, shown_units, status_blocked, verb_blocked,
 };
 use crate::theme::Palette;
+use porthmos_ui::table::{column_header, table_row};
 
 const PICKER_WIDTH: f32 = 220.0;
 const NAME_WIDTH: f32 = 280.0;
@@ -42,7 +43,7 @@ fn wide_cell<'a>(text: String, color: Color) -> Element<'a, Message> {
 
 fn head<'a>(palette: &Palette) -> Element<'a, Message> {
     let dim = palette.fg_dim;
-    container(
+    column_header(
         row![
             cell(tr("Name"), NAME_WIDTH, dim),
             cell(tr("Active"), STATE_WIDTH, dim),
@@ -50,10 +51,8 @@ fn head<'a>(palette: &Palette) -> Element<'a, Message> {
             wide_cell(tr("Description"), dim),
         ]
         .spacing(SM),
+        palette,
     )
-    .padding([0.0, MD + SM])
-    .width(Length::Fill)
-    .into()
 }
 
 pub fn name_tooltip(name: &str) -> Option<String> {
@@ -67,7 +66,6 @@ fn name_cell<'a>(name: &str, color: Color, palette: &Palette) -> Element<'a, Mes
 
 fn unit_row<'a>(unit: &Unit, selected: bool, dimmed: bool, palette: &Palette) -> Element<'a, Message> {
     let color = row_color(unit, selected, dimmed, palette);
-    let background = if selected { palette.row_focus } else { palette.bg };
     let line = row![
         name_cell(&unit.name, color, palette),
         cell(active_text(unit.active), STATE_WIDTH, color),
@@ -76,16 +74,7 @@ fn unit_row<'a>(unit: &Unit, selected: bool, dimmed: bool, palette: &Palette) ->
     ]
     .spacing(SM)
     .align_y(Alignment::Center);
-    mouse_area(
-        container(line)
-            .padding([0.0, SM])
-            .width(Length::Fill)
-            .height(ROW_HEIGHT)
-            .align_y(alignment::Vertical::Center)
-            .style(filled(background)),
-    )
-    .on_press(Message::ServiceSelected(unit.name.clone()))
-    .into()
+    mouse_area(table_row(line, selected, palette)).on_press(Message::ServiceSelected(unit.name.clone())).into()
 }
 
 fn nothing<'a>(palette: &Palette) -> Element<'a, Message> {
@@ -144,6 +133,9 @@ pub fn logs_press(state: &ServicesState) -> (Option<Message>, Option<String>) {
     match state.selected.as_deref() {
         None => (None, Some(i18n::text("gui.services.select_first"))),
         Some(name) if UnitName::new(name).is_some() => (Some(Message::ServiceLogsRequested), None),
+        Some(name) if UnitName::for_init(InitSystem::OpenRc, name).is_some() => {
+            (None, Some(i18n::text("gui.services.no_journal")))
+        }
         Some(_) => (None, Some(i18n::text("gui.services.unsafe_name"))),
     }
 }
@@ -175,7 +167,8 @@ fn with_reason<'a>(button: Element<'a, Message>, reason: Option<String>, palette
 fn status_panel<'a>(state: &ServicesState, palette: &Palette) -> Option<Element<'a, Message>> {
     let (unit, content) = state.status_text.as_ref()?;
     (state.selected.as_ref() == Some(unit)).then(|| {
-        let shown = text(content.clone()).size(13.0).font(Font::MONOSPACE).color(palette.fg).width(Length::Fill);
+        let shown =
+            text(content.clone()).size(porthmos_ui::text::BODY).font(code_mono()).color(palette.fg).width(Length::Fill);
         scrollable(container(shown).padding([SM, MD]).width(Length::Fill))
             .style(super::scroll::style(palette))
             .width(Length::Fill)
@@ -269,7 +262,7 @@ pub(super) fn session_picker<'a>(
     let current = shown.and_then(|id| app.sessions().by_id(id)).map(|session| session.name.clone());
     pick_list(app.health_session_names(), current, chosen)
         .text_size(13.0)
-        .padding([6.0, 8.0])
+        .padding([SM, SM])
         .style(super::dropdown::style(palette))
         .menu_style(super::dropdown::menu_style(palette))
         .width(Length::Fixed(PICKER_WIDTH))
@@ -279,9 +272,6 @@ pub(super) fn session_picker<'a>(
 fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     let state = app.services();
     let mut line = row![].spacing(SM).align_y(Alignment::Center);
-    if shows_session_picker(app) {
-        line = line.push(picker(app, palette));
-    }
     line = line
         .push(status_choice(tr("All"), StatusFilter::All, state.status, palette))
         .push(status_choice(tr("Running"), StatusFilter::Running, state.status, palette))
@@ -290,12 +280,25 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
             text_input(&tr("Filter services"), &state.filter)
                 .style(super::input::style(palette))
                 .on_input(Message::ServicesFilterChanged)
-                .size(13.0)
-                .font(Font::DEFAULT)
+                .size(porthmos_ui::text::BODY)
+                .font(SANS)
                 .width(Length::Fill),
         );
-    let refresh = text_button(&tr("Refresh"), state.started.map(|_| Message::ServicesRefresh), Look::Normal, palette);
-    container(line.push(refresh)).padding([SM, MD]).width(Length::Fill).into()
+    container(line).padding([SM, MD]).width(Length::Fill).into()
+}
+
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
+    let palette = app.palette();
+    if app.health_target().is_none() {
+        return Vec::new();
+    }
+    let mut controls = Vec::new();
+    if shows_session_picker(app) {
+        controls.push(picker(app, palette));
+    }
+    let refresh = app.services().started.map(|_| Message::ServicesRefresh);
+    controls.push(text_button(&tr("Refresh"), refresh, Look::Normal, palette));
+    controls
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {

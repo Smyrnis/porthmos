@@ -71,6 +71,14 @@ impl Engine {
         self.save_quietly("remember.what.open_groups");
     }
 
+    pub(crate) fn remember_two_panes(&mut self, shown: bool) {
+        if self.ui_state.two_panes == shown {
+            return;
+        }
+        self.ui_state.two_panes = shown;
+        self.save_quietly("remember.what.two_panes");
+    }
+
     pub(crate) fn save_quietly(&mut self, what: &str) {
         if self.state_guard.protected {
             return;

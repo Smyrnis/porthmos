@@ -2,10 +2,10 @@ use iced::Color;
 use porthmos_core::diff::{DiffKind, DiffLine, DiffOutcome};
 
 use super::*;
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 fn line(kind: DiffKind, text: &str) -> DiffLine {

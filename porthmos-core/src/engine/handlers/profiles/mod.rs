@@ -98,6 +98,7 @@ impl Engine {
         if let Some(old) = &renamed_from {
             self.tunnels_connection_renamed(old, &profile.name);
             self.conversations_renamed(old, &profile.name);
+            self.redaction_renamed(old, &profile.name);
         }
         let saved_before = preserve_from.map(|entry| entry.in_keyring).unwrap_or_default();
         let secret_keys: Vec<&str> =
@@ -113,8 +114,10 @@ impl Engine {
         Ok(self.all_profiles()?.iter().any(|entry| entry.name == name && entry.source == ConnectionSource::SshConfig))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn save_ssh_labels(
         &mut self, name: &str, group: &str, tags: &str, environment: &str, local_model_only: bool, color: &str,
+        policy: &str,
     ) {
         match self.is_ssh_host(name) {
             Ok(true) => {}
@@ -135,6 +138,7 @@ impl Engine {
             environment,
             local_model_only,
             color: color_word(color),
+            policy: crate::policy_name(policy),
             group: labels::normalize_group(group),
             tags: labels::parse_tags(tags),
             in_keyring: Vec::new(),

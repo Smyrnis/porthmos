@@ -101,7 +101,7 @@ pub(crate) fn with_processes(count: u32) -> String {
 
 pub(crate) async fn run(tool: &dyn Tool, runner: &FakeRunner, arguments: Value) -> Result<ToolOutput, ToolError> {
     let rules = PathRules::new(&[]);
-    let context = ToolContext { runner, rules: &rules };
+    let context = ToolContext { runner, rules: &rules, desk: None };
     tool.call(&context, &arguments).await
 }
 
@@ -147,6 +147,7 @@ pub(crate) async fn through_broker(
             arguments,
             runner: Some(runner),
             rules: &rules,
+            desk: None,
             timeout: None,
             output_cap: None,
             mode: None,
@@ -203,7 +204,7 @@ pub(crate) async fn run_on(
     tool: &dyn Tool, runner: &dyn porthmos_vfs::CommandRunner, arguments: Value,
 ) -> Result<ToolOutput, ToolError> {
     let rules = PathRules::new(&[]);
-    let context = ToolContext { runner, rules: &rules };
+    let context = ToolContext { runner, rules: &rules, desk: None };
     tool.call(&context, &arguments).await
 }
 

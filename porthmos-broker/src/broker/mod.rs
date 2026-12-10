@@ -14,8 +14,9 @@ use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{Instant, timeout};
 
 use crate::arguments::ArgumentError;
-use crate::caution::rules::{CommandRules, Ruling};
-use crate::caution::{Caution, caution, elevates};
+use crate::caution::Caution;
+use crate::caution::rules::{CommandRules, Ruling, is_read_only};
+use crate::desk::Desk;
 use crate::policy::{Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
 use crate::registry::{Registry, ToolInfo};
 use crate::sink::{AuditSink, SinkError};
@@ -23,9 +24,10 @@ use crate::tool::{FollowUp, Tool, ToolContext, ToolError, ToolOutput};
 
 mod summary;
 
-use summary::{environment, label, safe_error, summary};
+use summary::{environment, label, readable, safe_error, summary};
 
 pub const CALLS_PER_CONNECTION: usize = 4;
+const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(10);
 const ERROR_OUTPUT_BYTES: usize = 8 * 1024;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -96,6 +98,7 @@ pub struct Call<'a> {
     pub arguments: Value,
     pub runner: Option<&'a dyn CommandRunner>,
     pub rules: &'a PathRules,
+    pub desk: Option<&'a dyn Desk>,
     pub timeout: Option<Duration>,
     pub output_cap: Option<usize>,
     pub mode: Option<Mode>,
@@ -170,6 +173,7 @@ pub struct Broker {
     consent_timeout: Duration,
     slots: Mutex<HashMap<String, Arc<Semaphore>>>,
     commands: std::sync::RwLock<CommandRules>,
+    connection_commands: std::sync::RwLock<HashMap<String, CommandRules>>,
 }
 
 struct Trail<'a> {
@@ -292,6 +296,11 @@ fn shape(text: String, output: &ToolOutput, cap_bytes: Option<usize>) -> (String
     (text, output.truncated || lines_cut || cut)
 }
 
+// A one-line command is shown exactly. The longer scripts that some read tools generate are described in words.
+fn is_short_command(command: &str) -> bool {
+    command.len() <= 200 && !command.contains('\n')
+}
+
 fn tool_error(error: ToolError) -> BrokerError {
     match error {
         ToolError::Withheld => BrokerError::Withheld,
@@ -327,6 +336,7 @@ impl Broker {
             consent_timeout,
             slots: Mutex::default(),
             commands: Default::default(),
+            connection_commands: Default::default(),
         }
     }
 
@@ -334,8 +344,19 @@ impl Broker {
         *self.commands.write().unwrap_or_else(std::sync::PoisonError::into_inner) = rules;
     }
 
-    fn rule(&self, command: &str) -> Ruling {
-        self.commands.read().unwrap_or_else(std::sync::PoisonError::into_inner).judge(command)
+    pub fn set_connection_rules(&self, connection: &str, rules: CommandRules) {
+        let mut all = self.connection_commands.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        all.insert(connection.to_string(), rules);
+    }
+
+    fn rule(&self, connection: &str, command: &str) -> Ruling {
+        let mut rules = self.commands.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let all = self.connection_commands.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(extra) = all.get(connection) {
+            rules.allow.extend(extra.allow.iter().cloned());
+            rules.deny.extend(extra.deny.iter().cloned());
+        }
+        rules.judge(command)
     }
 
     pub fn describe(&self, actor: &Actor, mode: Option<Mode>) -> Vec<ToolInfo> {
@@ -376,7 +397,7 @@ impl Broker {
             return Err(BrokerError::Denied(reason));
         }
         let runner = call.runner.ok_or(BrokerError::Unsupported)?;
-        let context = ToolContext { runner, rules: call.rules };
+        let context = ToolContext { runner, rules: call.rules, desk: call.desk };
         let mut output = tokio::select! {
             biased;
             () = cancelled(call.cancel) => return Err(BrokerError::Cancelled),
@@ -415,24 +436,36 @@ impl Broker {
         if let Decision::Deny(reason) = decision {
             return Err(trail.denied(BrokerError::Denied(reason)));
         }
+        // A deny rule written as tool:<name> switches a whole tool off.
+        if self.rule(call.connection, &format!("tool:{}", call.tool)) == Ruling::Denied {
+            return Err(trail.denied(BrokerError::Denied(DenyReason::ToolDenied)));
+        }
         let executes = tool.risk() == Risk::Execute;
-        let ruling = if executes { self.rule(&command) } else { Ruling::Unlisted };
-        if ruling == Ruling::Denied {
+        let ruling = if executes { self.rule(call.connection, &command) } else { Ruling::Unlisted };
+        let nested = executes.then(|| tool.nested(&call.arguments)).flatten();
+        if ruling == Ruling::Denied || nested.is_some_and(|inner| self.rule(call.connection, &inner) == Ruling::Denied)
+        {
             return Err(trail.denied(BrokerError::Denied(DenyReason::CommandDenied)));
         }
-        let caution = if executes { caution(&command) } else { None };
-        if caution.is_some() {
+        let caution = if executes { tool.caution(&call.arguments) } else { None };
+        let elevated = executes && tool.elevated(&call.arguments);
+        if caution.is_some() || elevated {
             decision = Decision::NeedsConsent;
         }
-        let by_rule = ruling == Ruling::Allowed
+        let by_rule = (ruling == Ruling::Allowed || executes && is_read_only(&command))
             && caution.is_none()
             && call.mode == Some(Mode::Auto)
             && call.tier != Some(Tier::Prod);
         if by_rule {
             decision = Decision::Allow;
         }
-        let rememberable =
-            executes && call.mode == Some(Mode::Auto) && call.tier != Some(Tier::Prod) && caution.is_none();
+        let rememberable = caution.is_none()
+            && if executes {
+                call.mode == Some(Mode::Auto) && call.tier != Some(Tier::Prod)
+            } else {
+                // Reads can be allowed for the rest of a chat, even on production; their results are still reviewed.
+                tool.risk() == Risk::Read
+            };
         let Some(runner) = call.runner else {
             return Err(trail.denied(BrokerError::Unsupported));
         };
@@ -441,14 +474,23 @@ impl Broker {
         tokio::pin!(cancel);
         let mut approved = if by_rule { ApprovedBy::Rule } else { ApprovedBy::AllowMode };
         if decision == Decision::NeedsConsent {
+            let context = ToolContext { runner, rules: call.rules, desk: call.desk };
+            let described =
+                timeout(DESCRIBE_TIMEOUT, tool.describe_change(&context, &call.arguments)).await.ok().flatten();
             let request = ConsentRequest {
-                elevated: executes && elevates(&command),
+                elevated,
                 follow_up: tool.follow_up(&call.arguments),
                 tool: tool.name().to_string(),
                 connection: call.connection.to_string(),
                 tier: call.tier.unwrap_or(Tier::Prod),
                 arguments: redact_text(&call.arguments.to_string()).text,
-                command,
+                command: if let Some(change) = described {
+                    change
+                } else if executes || is_short_command(&command) {
+                    command
+                } else {
+                    readable(call.tool, &call.arguments)
+                },
                 caution,
                 rememberable,
             };
@@ -469,7 +511,7 @@ impl Broker {
         if (executes || decision == Decision::NeedsConsent) && trail.write(Outcome::Approved, 0, 0).is_err() {
             return Err(trail.finish(Outcome::Failed, BrokerError::AuditUnavailable));
         }
-        let context = ToolContext { runner, rules: call.rules };
+        let context = ToolContext { runner, rules: call.rules, desk: call.desk };
         let slot = self.slot(call.connection);
         let requested = call.timeout.or(executes.then_some(self.policy.max_timeout));
         let work = async {

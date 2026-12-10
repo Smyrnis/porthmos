@@ -21,7 +21,7 @@ fn started(id: &str) -> AgentEvent {
 
 fn released(id: &str, output: &str) -> AgentEvent {
     let outcome = ToolOutcome::Released { text: ReleasedText::new(output), truncated: true };
-    AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None }
+    AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None, reason: None }
 }
 
 fn finished(reason: FinishReason) -> AgentEvent {
@@ -97,7 +97,10 @@ fn withheld_and_failed_rows_keep_no_output() {
     let agent = sent(&mut state, "web");
     for (id, outcome) in [("c1", ToolOutcome::Withheld), ("c2", ToolOutcome::Failed(FailureKind::Declined))] {
         state.apply(agent, started(id));
-        state.apply(agent, AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None });
+        state.apply(
+            agent,
+            AgentEvent::ToolFinished { id: id.to_string(), outcome, status: None, approval: None, reason: None },
+        );
     }
 
     let rows: Vec<(ToolStatus, bool)> = entries(&state, "web")
@@ -284,7 +287,7 @@ fn usage_is_kept_for_the_run_and_cleared_by_the_next_send() {
     let mut state = Conversations::default();
     let agent = sent(&mut state, "web");
     let turn = Usage { input_tokens: 1, output_tokens: 1, cached_input_tokens: 0 };
-    state.apply(agent, AgentEvent::Usage { turn, run_input_last: 1200, run_output: 80 });
+    state.apply(agent, AgentEvent::Usage { turn, run_input_last: 1200, run_output: 80, limit: 4800 });
     state.apply(agent, finished(FinishReason::Answered));
     assert_eq!(state.get("web").unwrap().usage, Some((1200, 80)));
 
@@ -355,7 +358,10 @@ fn a_command_row_keeps_the_command_exit_status_and_approval() {
     let outcome = ToolOutcome::Released { text: ReleasedText::new("ok"), truncated: false };
 
     let approval = Some(Approval::AllowMode);
-    state.apply(agent, AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(2), approval });
+    state.apply(
+        agent,
+        AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(2), approval, reason: None },
+    );
 
     let row = row(&state, "web");
     assert_eq!((row.command.as_deref(), row.exit, row.approval), (Some(SECRET), Some(2), approval));
@@ -421,7 +427,10 @@ fn a_card_that_arrives_before_the_previous_command_finishes_still_reads_stopped(
     state.apply(agent, command_started("c1"));
     state.approval(agent, Some(run_card(true)), 1);
     let outcome = ToolOutcome::Released { text: ReleasedText::new("ok"), truncated: false };
-    state.apply(agent, AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(0), approval: None });
+    state.apply(
+        agent,
+        AgentEvent::ToolFinished { id: "c1".to_string(), outcome, status: Some(0), approval: None, reason: None },
+    );
     state.apply(agent, command_started("c2"));
 
     state.apply(agent, finished(FinishReason::Cancelled));
@@ -459,4 +468,50 @@ fn changing_the_provider_removes_the_settings_error_it_made_stale() {
     state.provider_changed();
 
     assert_eq!(notices(&state, "web"), ["busy"]);
+}
+
+fn can_continue(state: &Conversations, name: &str) -> bool {
+    entries(state, name).iter().any(|entry| matches!(entry, Entry::Notice(notice) if notice.can_continue))
+}
+
+#[test]
+fn a_run_cut_short_offers_to_continue_until_the_next_message_and_an_answered_run_does_not() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.apply(agent, finished(FinishReason::AnswerCutOff));
+    assert!(can_continue(&state, "web"));
+
+    sent(&mut state, "web");
+    assert!(!can_continue(&state, "web"), "a new message takes the offer back");
+
+    state.apply(agent, finished(FinishReason::ContextFull));
+    assert!(!can_continue(&state, "web"), "a full context is not cured by carrying on");
+    state.apply(agent, finished(FinishReason::Answered));
+    assert!(!can_continue(&state, "web"));
+}
+
+#[test]
+fn a_failed_run_offers_to_continue() {
+    let mut state = Conversations::default();
+    let agent = sent(&mut state, "web");
+    state.failed(agent, "network error".to_string());
+    assert!(can_continue(&state, "web"));
+}
+
+#[test]
+fn a_reopened_chat_keeps_declined_and_denied_steps_as_they_were() {
+    let step = |text: &str| SavedStep::Tool {
+        id: "1".into(),
+        name: "run_command".into(),
+        arguments: serde_json::json!({}),
+        output: Some(ReleasedText::new(text)),
+        failed: true,
+    };
+    let status = |text: &str| match restored(step(text)) {
+        Entry::Tool(row) => row.status,
+        _ => panic!("a tool row"),
+    };
+    assert_eq!(status("error: The owner declined this call."), ToolStatus::Failed(FailureKind::Declined));
+    assert_eq!(status("error: The policy denied this call."), ToolStatus::Failed(FailureKind::Denied));
+    assert_eq!(status("error: The tool failed: x"), ToolStatus::Failed(FailureKind::Failed));
 }

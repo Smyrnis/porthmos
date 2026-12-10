@@ -33,7 +33,7 @@ use crate::drag::{
 };
 use crate::drawer::DrawerView;
 use crate::entries::entries_from_paths;
-use crate::geometry::{Hit, ROW_HEIGHT, drawer_height, hit_test, list_viewport, scroll_to_show};
+use crate::geometry::{DRAWER_HANDLE, GAP, Hit, drawer_height, hit_test, list_viewport, scroll_to_show};
 use crate::history_view::HistoryState;
 use crate::menus::PanelActions;
 use crate::menus::{ContextMenu, MenuItem, MenuTarget, MoreItem};
@@ -110,6 +110,12 @@ impl PanelSide {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resize {
+    Agent,
+    Drawer,
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     Core(Event),
@@ -130,14 +136,13 @@ pub enum Message {
     HeaderClicked(PanelSide, SortKey),
     TabClicked(usize),
     RailChosen(Rail),
-    SideToggled,
     BottomToggled,
     PanelActionPressed(PanelSide, Action),
     TabClosed(usize),
+    ComputerChosen,
     PanelDoubleClicked(PanelSide, usize),
     KeyPressed(KeyPress),
     ManagerToggled,
-    SideBookmarkChosen(usize),
     ManagerFilterTyped(String),
     ManagerRowPressed(usize),
     ManagerRowActivated(usize),
@@ -154,23 +159,36 @@ pub enum Message {
     FormChoiceChanged(String, String),
     FormToggled(String, bool),
     FormSavePressed,
+    FormAdvancedToggled,
     ScreenCancelled,
     DeleteConfirmed,
     LabelsGroupTyped(String),
     LabelsTagsTyped(String),
     LabelsEnvironmentChosen(String),
     LabelsColorChosen(String),
+    LabelsPolicyChosen(String),
     AgentToggled,
     AgentComposer(iced::widget::text_editor::Action),
     AgentComposerKey(KeyPress),
     AgentComposerEscaped,
     AgentScrolled { at_end: bool },
     AgentSendPressed,
+    AgentContinuePressed,
     AgentStopPressed,
     AgentNewChatPressed,
     AuditRefreshPressed,
     AuditConnectionChosen(Option<String>),
+    AuditActorChosen(Option<AuditSide>),
+    AuditOutcomeChosen(Option<porthmos_core::AuditOutcome>),
+    AuditCopyPressed,
+    AuditFoldToggled,
     AgentSavedPressed,
+    AgentSavedFilterTyped(String),
+    AgentDeclineReasonTyped(String),
+    AgentSudoPasswordTyped(String),
+    AgentSavedRenamePressed(String),
+    AgentSavedRenameTyped(String),
+    AgentSavedRenameSubmitted,
     AgentSavedChosen(String),
     AgentSavedDeletePressed(String),
     AgentRowToggled(String),
@@ -252,7 +270,23 @@ pub enum Message {
     SettingsLogsApplied(crate::settings_view::LogsField),
     RefreshTick(porthmos_core::RefreshTab),
     SettingsThemeChosen(porthmos_core::theme::ThemeBase),
+    SettingsSearchTyped(String),
+    SettingsKeysForChosen(crate::shortcuts::Platform),
+    SettingsResetAllPressed,
+    SettingsImportPressed,
+    SettingsAccentChosen(Option<porthmos_core::theme::Rgb>),
+    SettingsTextSizeTyped(String),
+    SettingsTextSizeApplied,
+    SettingsRowDensityChosen(crate::settings_view::RowDensity),
+    SettingsDateFormatChosen(crate::settings_view::DateFormat),
+    SettingsStartChosen(crate::settings_view::StartFolder),
+    SettingsStartTyped(String),
+    SettingsStartApplied,
+    SettingsFontTyped(crate::settings_view::FontRole, String),
+    SettingsFontApplied(crate::settings_view::FontRole),
+    SystemThemeChanged(iced::theme::Mode),
     SettingsCategoryChosen(crate::settings_view::SettingsCategory),
+    SettingsAgentPageChosen(crate::settings_view::AgentPage),
     SettingsAgentProviderChosen(porthmos_core::ProviderId),
     SettingsAgentModelChosen(String),
     SettingsAgentModelsRefreshed,
@@ -264,6 +298,12 @@ pub enum Message {
     SettingsRuleTyped(RuleList, String),
     SettingsRuleAdded(RuleList),
     SettingsRuleRemoved(RuleList, usize),
+    SettingsPolicyNameTyped(String),
+    SettingsPolicyAdded,
+    SettingsPolicyChosen(String),
+    SettingsPolicyModeChosen(porthmos_core::AgentMode),
+    SettingsPolicyRemoved,
+    SettingsNeverSendHost(Option<String>),
     SettingsAgentKeyTyped(porthmos_core::ProviderId, Typed),
     SettingsAgentKeySaved(porthmos_core::ProviderId),
     SettingsAgentKeyRemoved(porthmos_core::ProviderId),
@@ -326,6 +366,7 @@ pub enum Message {
     TerminalSearchPrevious,
     TerminalSearchClosed,
     TerminalPasted(porthmos_core::TerminalId, Option<String>),
+    TerminalComposed(porthmos_core::TerminalId, String),
     TerminalPointer(porthmos_core::TerminalId, crate::view::terminal_grid::PointerEvent),
     TerminalTabSelected(porthmos_core::TerminalId),
     TerminalTabClosed(porthmos_core::TerminalId),
@@ -334,7 +375,6 @@ pub enum Message {
     DrawerTabsWheeled(f32),
     TransfersViewSelected,
     HistoryViewSelected,
-    TunnelsViewSelected,
     KeysViewSelected,
     HealthSectionChosen(HealthSection),
     KeyGenerateRequested,
@@ -363,6 +403,7 @@ pub enum Message {
     SnippetRunCancelled(Option<String>),
     SnippetRowToggled(String),
     SnippetCopyAll,
+    SnippetCompareToggled,
     SnippetDeleteRequested(String),
     SnippetImportPicked(Option<PathBuf>),
     SnippetExportPicked(Option<PathBuf>),
@@ -442,6 +483,7 @@ pub enum Message {
     ConflictApplyToRestToggled,
     RowPressed(PanelSide, usize),
     CursorMoved(Point),
+    ResizeStarted(Resize),
     MouseReleased,
     Desktop(DesktopEvent),
     DesktopDropFlush,
@@ -488,14 +530,17 @@ pub struct App {
     connection_states: std::collections::HashMap<String, ConnectionState>,
     manager_connecting: Option<String>,
     active: PanelSide,
+    two_panes: bool,
     modifiers: keyboard::Modifiers,
     shortcuts: Shortcuts,
     filtering: Option<PanelSide>,
     filter_text: String,
     window_size: Size,
+    wanted_agent_width: Option<f32>,
+    wanted_drawer_height: Option<f32>,
+    resizing: Option<Resize>,
     agent: agent::AgentPanel,
     workspace: Workspace,
-    side_wanted: bool,
     main_window: window::Id,
     window_memory: WindowMemory,
     window_memory_file: Option<PathBuf>,
@@ -557,6 +602,7 @@ pub struct App {
     update: UpdateView,
     gui_settings: GuiSettings,
     config_file: Option<PathBuf>,
+    system_light: bool,
     theme_accent: Option<porthmos_core::theme::Rgb>,
     last_used: std::collections::BTreeMap<String, chrono::DateTime<chrono::Utc>>,
 }
@@ -567,6 +613,7 @@ impl App {
     ) -> App {
         let local_panel = core.panel_settings(PanelKind::Local);
         let open_groups = core.remembered_open_groups().to_vec();
+        let two_panes = core.remembered_two_panes();
         let (desktop_sender, desktop) = native::channel();
         let (process_sender, processes) = crate::processes::channel();
         let mut app = App {
@@ -591,14 +638,17 @@ impl App {
             connection_states: std::collections::HashMap::new(),
             manager_connecting: None,
             active: PanelSide::Local,
+            two_panes,
             modifiers: keyboard::Modifiers::empty(),
             shortcuts,
             filtering: None,
             filter_text: String::new(),
             window_size: Size::new(1100.0, 700.0),
+            wanted_agent_width: None,
+            wanted_drawer_height: None,
+            resizing: None,
             agent: agent::AgentPanel::default(),
             workspace: Workspace::default(),
-            side_wanted: true,
             main_window: window::Id::unique(),
             window_memory: WindowMemory::default(),
             window_memory_file: None,
@@ -660,6 +710,7 @@ impl App {
             update: UpdateView::new(porthmos_core::UpdateMode::Auto),
             gui_settings: GuiSettings::default(),
             config_file: None,
+            system_light: false,
             theme_accent: None,
             last_used: Default::default(),
         };
@@ -710,6 +761,15 @@ impl App {
             PanelSide::Local => self.local.scroll,
             PanelSide::Remote => self.sessions.active().map_or(0.0, |session| session.pane.scroll),
         }
+    }
+
+    pub fn shown_side(&self) -> Option<PanelSide> {
+        (!self.two_panes && !self.sessions.is_empty()).then_some(self.active)
+    }
+
+    fn toggle_two_panes(&mut self) {
+        self.two_panes = !self.two_panes;
+        self.core.send(Command::RememberTwoPanes { shown: self.two_panes });
     }
 
     pub fn active_side(&self) -> PanelSide {
@@ -830,7 +890,21 @@ impl App {
     }
 
     fn drawer_extra(&self) -> f32 {
-        if self.drawer.open { drawer_height(self.window_size.height) + 1.0 } else { 0.0 }
+        if self.drawer.open { self.drawer_px() + DRAWER_HANDLE } else { 0.0 }
+    }
+
+    pub fn drawer_px(&self) -> f32 {
+        drawer_height(self.window_size.height, self.wanted_drawer_height)
+    }
+
+    fn resize_to(&mut self, edge: Resize, point: Point) {
+        match edge {
+            Resize::Agent => self.wanted_agent_width = Some(self.window_size.width - GAP - point.x),
+            Resize::Drawer => {
+                let frame = self.frame();
+                self.wanted_drawer_height = Some(frame.workspace.y + frame.workspace.height - point.y);
+            }
+        }
     }
 
     pub fn list_height(&self) -> f32 {
@@ -868,7 +942,8 @@ impl App {
         }
         let remote_scroll = self.sessions.active().map_or(0.0, |session| session.pane.scroll);
         let rows = (self.local.panel.rows().len(), self.right_panel().map_or(0, |panel| panel.rows().len()));
-        hit_test(&self.frame(), point, (self.local.scroll, remote_scroll), rows, self.drawer_extra())
+        let scrolls = (self.local.scroll, remote_scroll);
+        hit_test(&self.frame(), point, scrolls, rows, self.drawer_extra(), self.shown_side(), self.row_height())
     }
 
     pub fn drop_target(&self) -> Option<Hit> {
@@ -934,6 +1009,14 @@ impl App {
         self.filtering
     }
 
+    pub fn row_height(&self) -> f32 {
+        self.gui_settings.row_density.row_height()
+    }
+
+    pub fn scale_factor(&self) -> f32 {
+        f32::from(self.gui_settings.text_size) / f32::from(crate::settings_view::DEFAULT_TEXT_SIZE)
+    }
+
     pub fn set_window_size(&mut self, size: Size) {
         self.window_size = size;
     }
@@ -967,6 +1050,14 @@ impl App {
             session: self.sessions.active().map(|session| session.id),
             remote: self.right_panel().map(|panel| panel.path().clone()),
         }
+    }
+
+    fn restore_scrolls(&self) -> Task<Message> {
+        let restore = |side: PanelSide, y: f32| {
+            operation::scroll_to(side.list_id(), operation::AbsoluteOffset { x: None, y: Some(y) })
+        };
+        let remote = self.sessions.active().map_or(0.0, |session| session.pane.scroll);
+        Task::batch([restore(PanelSide::Local, self.local.scroll), restore(PanelSide::Remote, remote)])
     }
 
     fn resync_scroll(&self, before: &Shown) -> Task<Message> {
@@ -1121,6 +1212,7 @@ impl App {
             Event::Profiles(entries) => self.profiles_arrived(entries),
             Event::LastUsed(times) => self.last_used = times,
             Event::ProfileSaved => self.profile_saved(),
+            Event::RedactionChanged(redaction) => self.redaction_changed(redaction),
             Event::KeyringStatus { available } => self.keyring_available = available,
             Event::AuditVerified(_) => {}
             Event::AuditRead { records, status } => self.audit_arrived(records, status),
@@ -1150,7 +1242,11 @@ impl App {
             Event::EditDiff { edit_id, result } => self.edit_diff_ready(edit_id, result),
             Event::EditsBusy(busy) => self.edits_busy = busy,
             Event::TransfersChanged(snapshot) => {
+                let finished = self.transfers.finished_count();
                 self.transfers.replace(snapshot);
+                if finished != self.transfers.finished_count() && self.history_shown() {
+                    self.core.send(Command::ListHistory);
+                }
                 self.open_for_new_transfers();
                 self.advance_staging();
             }
@@ -1174,7 +1270,10 @@ impl App {
             Event::Snippets(rows) => self.snippets_arrived(rows),
             Event::SnippetRan { run, connection, outcome } => self.snippet_outcome_arrived(run, &connection, outcome),
             Event::ToolFinished { .. } | Event::Tools(_) => {}
-            Event::Agent { agent, event } => self.agent.conversations.apply(agent, event),
+            Event::Agent { agent, event } => {
+                self.agent.conversations.apply(agent, event);
+                self.send_queued();
+            }
             Event::AgentRefused { agent, message, needs_settings } => {
                 self.agent_refused(agent, message.to_string(), needs_settings)
             }
@@ -1371,6 +1470,7 @@ impl App {
         let workspace_before = self.workspace;
         let tool_before = self.tool_version;
         let connecting_before = self.manager_connecting.clone();
+        let panes_before = self.shown_side();
         let from_core = matches!(message, Message::Core(_));
         let task = self.handle(message);
         self.report_active_connection();
@@ -1380,6 +1480,7 @@ impl App {
         self.sync_ports();
         self.sync_logs();
         let task = Task::batch([task, self.logs_snap(), self.agent_snap()]);
+        let task = if self.shown_side() == panes_before { task } else { Task::batch([task, self.restore_scrolls()]) };
         let task =
             if std::mem::take(&mut self.quit_confirmed) { Task::batch([task, self.begin_close()]) } else { task };
         let task = if self.tool_version == tool_before {
@@ -1460,8 +1561,10 @@ impl App {
             }
             Message::MainWindowOpened => {
                 self.core.send(Command::ListProfiles);
-                return self.native_task();
+                let theme = iced::system::theme().map(Message::SystemThemeChanged);
+                return Task::batch([self.native_task(), theme]);
             }
+            Message::SystemThemeChanged(mode) => self.follow_system_theme(mode == iced::theme::Mode::Light),
             Message::ShutdownFinished => return iced::exit(),
             Message::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers;
@@ -1492,7 +1595,17 @@ impl App {
                 }
             }
             Message::TabClicked(index) => {
-                self.sessions.set_active(index);
+                if self.modals.is_empty() && !self.closing {
+                    self.sessions.set_active(index);
+                    self.active = PanelSide::Remote;
+                    self.keep_bottom_panel_on_screen();
+                }
+            }
+            Message::ComputerChosen => {
+                if self.modals.is_empty() && !self.closing {
+                    self.set_workspace(Workspace::Files);
+                    self.active = PanelSide::Local;
+                }
             }
             Message::PanelDoubleClicked(side, row) => self.open_row(side, row),
             Message::KeyPressed(press) => {
@@ -1614,7 +1727,22 @@ impl App {
             | Message::SettingsLogsTyped(..)
             | Message::SettingsLogsApplied(_)
             | Message::SettingsThemeChosen(_)
+            | Message::SettingsSearchTyped(_)
+            | Message::SettingsKeysForChosen(_)
+            | Message::SettingsResetAllPressed
+            | Message::SettingsImportPressed
+            | Message::SettingsAccentChosen(_)
+            | Message::SettingsTextSizeTyped(_)
+            | Message::SettingsTextSizeApplied
+            | Message::SettingsRowDensityChosen(_)
+            | Message::SettingsDateFormatChosen(_)
+            | Message::SettingsStartChosen(_)
+            | Message::SettingsStartTyped(_)
+            | Message::SettingsStartApplied
+            | Message::SettingsFontTyped(..)
+            | Message::SettingsFontApplied(_)
             | Message::SettingsCategoryChosen(_)
+            | Message::SettingsAgentPageChosen(_)
             | Message::SettingsAgentProviderChosen(_)
             | Message::SettingsAgentModelChosen(_)
             | Message::SettingsAgentModelsRefreshed
@@ -1623,6 +1751,12 @@ impl App {
             | Message::SettingsRuleTyped(..)
             | Message::SettingsRuleAdded(_)
             | Message::SettingsRuleRemoved(..)
+            | Message::SettingsPolicyNameTyped(_)
+            | Message::SettingsPolicyAdded
+            | Message::SettingsPolicyChosen(_)
+            | Message::SettingsPolicyModeChosen(_)
+            | Message::SettingsPolicyRemoved
+            | Message::SettingsNeverSendHost(_)
             | Message::SettingsAgentKeyTyped(..)
             | Message::SettingsAgentKeySaved(_)
             | Message::SettingsAgentKeyRemoved(_)
@@ -1645,7 +1779,6 @@ impl App {
             message @ (Message::PaletteTyped(_) | Message::PaletteRowPressed(_) | Message::PaletteRowActivated(_)) => {
                 return self.palette_message(message);
             }
-            Message::SideBookmarkChosen(index) => self.side_bookmark_chosen(index),
             message @ (Message::ManagerToggled
             | Message::ManagerFilterTyped(_)
             | Message::ManagerRowPressed(_)
@@ -1718,12 +1851,14 @@ impl App {
             | Message::FormChoiceChanged(..)
             | Message::FormToggled(..)
             | Message::FormSavePressed
+            | Message::FormAdvancedToggled
             | Message::ScreenCancelled
             | Message::DeleteConfirmed
             | Message::LabelsGroupTyped(_)
             | Message::LabelsTagsTyped(_)
             | Message::LabelsEnvironmentChosen(_)
             | Message::LabelsColorChosen(_)
+            | Message::LabelsPolicyChosen(_)
             | Message::LabelsForgetToggled(_)
             | Message::LabelsLocalModelOnlyToggled(_)
             | Message::LabelsSavePressed
@@ -1781,8 +1916,13 @@ impl App {
                 self.leave_bottom_panel();
                 self.press_row(side, row);
             }
+            Message::ResizeStarted(edge) => self.resizing = Some(edge),
             Message::CursorMoved(point) => {
                 self.pointer = Some(point);
+                if let Some(edge) = self.resizing {
+                    self.resize_to(edge, point);
+                    return Task::none();
+                }
                 self.drag.moved(point);
                 if !Rectangle::with_size(self.window_size).contains(point) {
                     self.leave_window();
@@ -1797,6 +1937,11 @@ impl App {
                 }
             }
             Message::MouseReleased => {
+                if self.resizing.take().is_some() {
+                    self.window_memory.set_panels(self.wanted_agent_width, self.wanted_drawer_height);
+                    self.save_window_memory();
+                    return Task::none();
+                }
                 let release = self.drag.release();
                 let pending = self.pending_click.take();
                 match (release, pending) {
@@ -1821,7 +1966,6 @@ impl App {
                 }
             }
             Message::RailChosen(rail) => return self.rail_chosen(rail),
-            Message::SideToggled => self.toggle_side(),
             Message::BottomToggled => {
                 if self.modals.is_empty() && !self.closing {
                     self.toggle_terminal();
@@ -1844,6 +1988,7 @@ impl App {
             Message::TerminalSearchPrevious => return self.terminal_search_step(SearchDirection::Backward),
             Message::TerminalSearchClosed => self.close_terminal_search(),
             Message::TerminalPasted(id, text) => self.terminal_pasted(id, text),
+            Message::TerminalComposed(id, text) => self.terminal_composed(id, text),
             Message::TerminalPointer(id, event) => return self.terminal_pointer(id, event),
             Message::TerminalTabSelected(id) => self.select_terminal_tab(id),
             Message::TerminalTabClosed(id) => self.close_terminal_tab(id),
@@ -1855,7 +2000,6 @@ impl App {
             }
             Message::TransfersViewSelected => self.show_transfers(),
             Message::HistoryViewSelected => return self.show_history(),
-            Message::TunnelsViewSelected => self.show_tunnels(),
             Message::KeysViewSelected => self.show_keys(),
             Message::KeyGenerateRequested => self.key_generate_requested(),
             Message::KeyImportRequested => return self.key_import_requested(),
@@ -1874,6 +2018,10 @@ impl App {
             Message::SnippetSearchChanged(text) => self.snippet_feed.state.search = text,
             Message::AuditRefreshPressed => self.read_audit(),
             Message::AuditConnectionChosen(connection) => self.choose_audit_connection(connection),
+            Message::AuditActorChosen(actor) => self.choose_audit_actor(actor),
+            Message::AuditOutcomeChosen(outcome) => self.choose_audit_outcome(outcome),
+            Message::AuditCopyPressed => return self.audit_copy(),
+            Message::AuditFoldToggled => self.toggle_audit_folding(),
             Message::SnippetFormRequested(original) => self.snippet_form_requested(original),
             Message::SnippetDraftChanged(change) => self.snippet_draft_changed(change),
             Message::SnippetRunRequested(name) => self.snippet_run_requested(&name),
@@ -1885,6 +2033,7 @@ impl App {
             Message::SnippetRunCancelled(connection) => self.snippet_run_cancelled(connection),
             Message::SnippetRowToggled(name) => self.snippet_row_toggled(&name),
             Message::SnippetCopyAll => return self.snippet_copy_all(),
+            Message::SnippetCompareToggled => self.snippet_compare_toggled(),
             Message::SnippetDeleteRequested(name) => self.modals.push(Modal::ConfirmDeleteSnippet { name }),
             Message::SnippetImportPicked(path) => self.snippet_import_picked(path),
             Message::SnippetExportPicked(path) => self.snippet_export_picked(path),
@@ -1930,9 +2079,16 @@ impl App {
             | Message::AgentComposerEscaped
             | Message::AgentScrolled { .. }
             | Message::AgentSendPressed
+            | Message::AgentContinuePressed
             | Message::AgentStopPressed
             | Message::AgentNewChatPressed
             | Message::AgentSavedPressed
+            | Message::AgentSavedFilterTyped(_)
+            | Message::AgentDeclineReasonTyped(_)
+            | Message::AgentSudoPasswordTyped(_)
+            | Message::AgentSavedRenamePressed(_)
+            | Message::AgentSavedRenameTyped(_)
+            | Message::AgentSavedRenameSubmitted
             | Message::AgentSavedChosen(_)
             | Message::AgentSavedDeletePressed(_)
             | Message::AgentRowToggled(_)
@@ -2381,6 +2537,7 @@ impl App {
             (true, Modal::ConfirmDockerPrune { session, kind, .. }) => {
                 self.core.send(Command::DockerTask { session, task: porthmos_core::DockerTask::Prune(kind) })
             }
+            (true, Modal::ConfirmRemovePolicy { name, .. }) => self.remove_policy(&name),
             (true, Modal::ConfirmDeleteConversation { connection, id, .. }) => {
                 self.core.send(Command::DeleteConversation { connection, id })
             }
@@ -2690,16 +2847,17 @@ impl App {
     }
 
     fn page_rows(&self) -> isize {
-        ((self.list_height() / ROW_HEIGHT) as isize - 1).max(1)
+        ((self.list_height() / self.row_height()) as isize - 1).max(1)
     }
 
     fn reveal_cursor(&mut self, side: PanelSide) -> Task<Message> {
+        let row_height = self.row_height();
         let viewport = self.list_height();
         let Some(pane) = self.side_mut(side) else {
             return Task::none();
         };
-        let furthest = (pane.panel.rows().len() as f32 * ROW_HEIGHT - viewport).max(0.0);
-        let target = scroll_to_show(pane.panel.cursor(), pane.scroll, viewport, ROW_HEIGHT).min(furthest);
+        let furthest = (pane.panel.rows().len() as f32 * row_height - viewport).max(0.0);
+        let target = scroll_to_show(pane.panel.cursor(), pane.scroll, viewport, row_height).min(furthest);
         if target == pane.scroll {
             return Task::none();
         }
@@ -2723,6 +2881,15 @@ impl App {
         let entries = self.panel_of(from_side).map(Panel::target_entries).unwrap_or_default();
         if entries.is_empty() {
             return;
+        }
+        if self.shown_side().is_some() {
+            if moving {
+                self.two_panes = true;
+                self.push_notice(Severity::Info, i18n::text("gui.panes.check_destination"));
+                return;
+            }
+            let path = dest_dir.to_string_lossy().into_owned();
+            self.push_notice(Severity::Info, i18n::text_with("gui.panes.copying_to", &[("path", &path)]));
         }
         if let (Some(from), Some(to)) = (self.location_of(from_side), self.location_of(to_side)) {
             self.core.send(transfer_command(moving, (from, entries), (to, dest_dir)));
@@ -2847,6 +3014,7 @@ impl App {
             Action::TerminalToggle => self.toggle_terminal(),
             Action::TerminalFocus => self.focus_terminal(),
             Action::TerminalCopy => return self.terminal_copy(),
+            Action::AskAgentAboutSelection => return self.ask_agent_about_selection(),
             Action::TerminalPaste => return self.terminal_paste(),
             Action::TerminalSearch => return self.open_terminal_search(),
             Action::TerminalNewTab => self.new_terminal_tab(),
@@ -2863,6 +3031,7 @@ impl App {
             Action::ShowTunnels => self.show_tunnels(),
             Action::ShowSnippets => self.show_snippets(),
             Action::ShowAudit => self.show_audit(),
+            Action::ShowActivity => self.show_activity(),
             Action::ShowKeys => self.show_keys(),
             Action::GenerateKey => self.key_generate_requested(),
             Action::ImportKey => return self.key_import_requested(),
@@ -2881,17 +3050,43 @@ impl App {
             Action::Bookmarks => self.open_bookmarks(),
             Action::History => return self.show_history(),
             Action::Sync => self.request_sync(),
-            Action::CompareFolders => self.toggle_compare_folders(),
+            Action::CompareFolders => {
+                self.two_panes = true;
+                self.toggle_compare_folders();
+            }
             Action::ToggleAgent => self.toggle_agent(),
             Action::ShowFiles => self.set_workspace(Workspace::Files),
             Action::ShowConnections => return self.handle(Message::ManagerToggled),
-            Action::ToggleSide => self.toggle_side(),
             Action::Palette => self.open_palette(),
             Action::Settings => return self.open_settings(),
             Action::CheckForUpdates => self.check_for_updates(),
             Action::BookmarkHere => self.open_bookmark_dialog(),
-            Action::NextTab => self.sessions.next(),
-            Action::PreviousTab => self.sessions.previous(),
+            Action::NextTab | Action::PreviousTab => {
+                if action == Action::NextTab {
+                    self.sessions.next();
+                } else {
+                    self.sessions.previous();
+                }
+                if self.shown_side().is_some() {
+                    self.active = PanelSide::Remote;
+                }
+            }
+            Action::TwoPanes => self.toggle_two_panes(),
+            Action::AskAgentAboutLog => {
+                return self.agent_log_question().map_or_else(Task::none, |question| self.ask_agent_with(question));
+            }
+            Action::AskAgentAboutService => {
+                return self.agent_service_question().map_or_else(Task::none, |question| self.ask_agent_with(question));
+            }
+            Action::AskAgentAboutProcess => {
+                return self.agent_process_question().map_or_else(Task::none, |question| self.ask_agent_with(question));
+            }
+            Action::AskAgentAboutFile => {
+                return self.agent_file_question().map_or_else(Task::none, |question| self.ask_agent_with(question));
+            }
+            Action::CopyAgentConversation => {
+                return self.agent_conversation_text().map_or_else(Task::none, iced::clipboard::write);
+            }
             Action::Quit => return self.handle(Message::CloseRequested),
         }
         Task::none()
@@ -2937,6 +3132,7 @@ impl App {
         Subscription::batch([
             runtime::subscription(&self.events).map(Message::Core),
             window::close_requests().map(Message::WindowCloseRequested),
+            iced::system::theme_changes().map(Message::SystemThemeChanged),
             event::listen_with(|event, status, window| match event {
                 iced::Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                     Some(Message::ModifiersChanged(modifiers))
@@ -2998,6 +3194,9 @@ impl App {
 mod agent;
 pub use agent::{PanelModel, SavedList};
 mod audit;
+pub use audit::AuditSide;
+#[cfg(test)]
+pub(crate) use audit::AuditState;
 mod compare;
 mod connections;
 mod containers;

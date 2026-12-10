@@ -26,7 +26,6 @@ pub mod palette;
 mod path_bar;
 pub mod ports;
 pub mod preview;
-pub mod radius;
 pub mod rail;
 mod scroll;
 pub mod search;
@@ -34,28 +33,31 @@ pub mod services;
 pub mod settings;
 mod side;
 pub mod snippets;
-mod spacing;
 pub mod status;
 pub mod sync;
-mod tabs;
 pub mod terminal_grid;
-pub mod text_fit;
+pub mod toolbar;
 pub mod tools;
 mod transfer_queue;
 pub mod tunnel_list;
 
+use porthmos_ui::SANS_SEMIBOLD;
+use porthmos_ui::page_header::page_header;
+pub use porthmos_ui::text::body as label;
+use porthmos_ui::{elevation, spacing};
+pub use porthmos_ui::{radius, text_fit};
+
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, mouse_area, opaque, responsive, row, space, stack, text};
-use iced::{Background, Color, Element, Font, Length, font};
+use iced::widget::{column, container, mouse_area, opaque, responsive, row, space, stack};
+use iced::{Background, Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
-use crate::app::{App, Message, PanelSide, offer_label};
-use crate::geometry::{GAP, HAIRLINE};
+use crate::app::{App, Message, PanelSide, Resize, offer_label};
+use crate::geometry::{DRAWER_HANDLE, GAP, HAIRLINE};
 use crate::panel::Panel;
 use crate::theme::Palette;
 use crate::workspace::{HealthSection, Workspace};
-use rail::Rail;
 use spacing::{MD, SM};
 
 #[cfg(test)]
@@ -63,25 +65,24 @@ pub fn modal_overlay(app: &App) -> Option<Element<'_, Message>> {
     modal::overlay(app)
 }
 
-pub const BOLD: Font = Font { weight: font::Weight::Bold, ..Font::DEFAULT };
-
-pub fn label<'a>(content: impl Into<String>, color: Color) -> iced::widget::Text<'a> {
-    text(content.into()).size(file_list::TEXT_SIZE).font(Font::DEFAULT).color(color).wrapping(Wrapping::None)
-}
-
 pub fn wrapped_label<'a>(content: impl Into<String>, color: Color) -> iced::widget::Text<'a> {
-    text(content.into()).size(file_list::TEXT_SIZE).font(Font::DEFAULT).color(color).width(Length::Fill)
+    label(content, color).wrapping(Wrapping::Word).width(Length::Fill)
 }
 
 pub fn bold_label<'a>(content: impl Into<String>, color: Color) -> iced::widget::Text<'a> {
-    label(content, color).font(BOLD)
+    label(content, color).font(SANS_SEMIBOLD)
 }
 
-const PAGE_TITLE_SIZE: f32 = 20.0;
+pub fn dot<'a>(glyph: &'static str, color: Color) -> Element<'a, Message> {
+    match glyph {
+        "\u{25cf}" => porthmos_ui::status::status_mark(color, true),
+        "\u{25cb}" => porthmos_ui::status::status_mark(color, false),
+        other => label(other, color).into(),
+    }
+}
 
 pub fn page_title<'a>(title: String, palette: &Palette) -> Element<'a, Message> {
-    let font = Font { weight: font::Weight::Semibold, ..Font::DEFAULT };
-    text(title).size(PAGE_TITLE_SIZE).font(font).color(palette.fg_bright).into()
+    porthmos_ui::text::title(title, palette.fg_bright).wrapping(Wrapping::Word).into()
 }
 
 pub fn filled<'a>(color: Color) -> impl Fn(&iced::Theme) -> container::Style + 'a {
@@ -89,9 +90,8 @@ pub fn filled<'a>(color: Color) -> impl Fn(&iced::Theme) -> container::Style + '
 }
 
 pub fn floating<'a>(palette: &Palette) -> impl Fn(&iced::Theme) -> container::Style + 'a {
-    let border = iced::Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
-    let surface = palette.surface;
-    move |_| container::Style { background: Some(Background::Color(surface)), border, ..container::Style::default() }
+    let style = elevation::floating(elevation::Level::Elevated, radius::FLOATING, palette);
+    move |_| style
 }
 
 pub const SCRIM_ALPHA: f32 = 0.6;
@@ -124,52 +124,89 @@ pub fn panel_frame<'a>(palette: &Palette) -> impl Fn(&iced::Theme) -> container:
 
 fn files(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
+    if let Some(side) = app.shown_side() {
+        return column![toolbar::bar(app), hairline_across(palette), panel(app, side)].into();
+    }
     let panels = row![
         container(panel(app, PanelSide::Local)).width(Length::FillPortion(1)).height(Length::Fill),
         hairline_down(palette),
         container(panel(app, PanelSide::Remote)).width(Length::FillPortion(1)).height(Length::Fill),
     ]
     .height(Length::Fill);
-    panels.into()
+    column![toolbar::bar(app), hairline_across(palette), panels].into()
 }
 
-fn titled<'a>(app: &'a App, title: String, body: Element<'a, Message>) -> Element<'a, Message> {
-    let heading = container(page_title(title, app.palette())).padding([SM, MD]).width(Length::Fill);
-    column![heading, body].width(Length::Fill).height(Length::Fill).into()
+fn titled<'a>(
+    app: &'a App, title: String, summary: Option<String>, controls: Vec<Element<'a, Message>>,
+    body: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let palette = app.palette();
+    let heading = page_header(title, summary, controls, palette);
+    column![heading, hairline_across(palette), body].width(Length::Fill).height(Length::Fill).into()
+}
+
+pub fn server_summary(app: &App) -> Option<String> {
+    let target = app.health_target()?;
+    app.sessions().names().into_iter().find(|tab| tab.id == target).map(|tab| tab.name)
 }
 
 fn health_page(app: &App, section: HealthSection) -> Element<'_, Message> {
-    let body = match section {
-        HealthSection::Overview => health::view(app),
-        HealthSection::Services => services::view(app),
-        HealthSection::Ports => ports::view(app),
-        HealthSection::Containers => containers::view(app),
+    let (controls, body) = match section {
+        HealthSection::Overview => (health::controls(app), health::view(app)),
+        HealthSection::Services => (services::controls(app), services::view(app)),
+        HealthSection::Ports => (ports::controls(app), ports::view(app)),
+        HealthSection::Containers => (containers::controls(app), containers::view(app)),
     };
-    titled(app, section.title(), body)
+    titled(app, section.title(), server_summary(app), controls, body)
 }
 
 fn workspace(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let mut content = column![];
-    if app.workspace().shows_tabs() {
-        content = content.push(tabs::strip(app)).push(hairline_across(palette));
-    }
     let body = match app.workspace() {
         Workspace::Files => files(app),
-        Workspace::Connections => connections::page(app),
+        Workspace::Connections => connections::view(app),
         Workspace::Settings => settings::page(app).unwrap_or_else(|| blank(app)),
         Workspace::Search => search::page(app).unwrap_or_else(|| blank(app)),
+        Workspace::Tunnels => {
+            let title = side::page_title(Workspace::Tunnels);
+            titled(app, title, tunnel_list::summary(app), tunnel_list::controls(app), tunnel_list::view(app))
+        }
+        Workspace::Transfers => {
+            let title = side::page_title(Workspace::Transfers);
+            let body = column![
+                container(transfer_queue::view(app)).height(Length::Fill),
+                hairline_across(app.palette()),
+                history::page(app),
+            ];
+            titled(app, title, app.transfer_summary(), Vec::new(), body.into())
+        }
         Workspace::Health(section) => health_page(app, section),
-        Workspace::Logs => titled(app, Rail::Logs.title(), logs::view(app)),
-        Workspace::Keys => titled(app, Rail::Keys.title(), keys::view(app)),
-        Workspace::Snippets => titled(app, Rail::Snippets.title(), snippets::view(app)),
-        Workspace::Audit => titled(app, Rail::Audit.title(), audit::view(app)),
+        Workspace::Logs => {
+            let title = side::page_title(Workspace::Logs);
+            titled(app, title, server_summary(app), Vec::new(), logs::view(app))
+        }
+        Workspace::Keys => {
+            let title = side::page_title(Workspace::Keys);
+            titled(app, title, None, keys::controls(app), keys::view(app))
+        }
+        Workspace::Snippets => {
+            let title = side::page_title(Workspace::Snippets);
+            titled(app, title, None, snippets::controls(app), snippets::view(app))
+        }
+        Workspace::Audit => {
+            let title = side::page_title(Workspace::Audit);
+            titled(app, title, None, audit::controls(app), audit::view(app))
+        }
     };
     content = content.push(container(body).width(Length::Fill).height(Length::Fill).clip(true));
-    if app.workspace().shows_tabs()
+    if app.workspace().shows_bottom_panel()
         && let Some(drawer) = drawer::view(app)
     {
-        content = content.push(hairline_across(palette)).push(drawer);
+        let handle = mouse_area(container(hairline_across(palette)).height(DRAWER_HANDLE).center_y(DRAWER_HANDLE))
+            .on_press(Message::ResizeStarted(Resize::Drawer))
+            .interaction(iced::mouse::Interaction::ResizingVertically);
+        content = content.push(handle).push(drawer);
     }
     container(content).padding(HAIRLINE).width(Length::Fill).height(Length::Fill).style(panel_frame(palette)).into()
 }
@@ -183,8 +220,17 @@ pub fn root(app: &App) -> Element<'_, Message> {
         body = body.push(side::panel(app, frame.side));
     }
     body = body.push(container(workspace(app)).padding(top).width(Length::Fill));
-    body = body.push(space().width(Length::Fixed(GAP)));
-    if let Some(agent) = agent::panel(app) {
+    let agent = agent::panel(app);
+    let gap: Element<Message> = if agent.is_some() {
+        mouse_area(space().width(Length::Fixed(GAP)).height(Length::Fill))
+            .on_press(Message::ResizeStarted(Resize::Agent))
+            .interaction(iced::mouse::Interaction::ResizingHorizontally)
+            .into()
+    } else {
+        space().width(Length::Fixed(GAP)).into()
+    };
+    body = body.push(gap);
+    if let Some(agent) = agent {
         body = body.push(container(agent).padding(top)).push(space().width(Length::Fixed(GAP)));
     }
     let page = column![body, status::bar(app)];
@@ -197,7 +243,7 @@ pub fn root(app: &App) -> Element<'_, Message> {
         layers = layers.push(opaque(tool));
     }
     if app.more_open() {
-        layers = layers.push(opaque(tabs::more_menu(app)));
+        layers = layers.push(opaque(toolbar::more_menu(app)));
     }
     if let Some(menu) = context_menu::overlay(app) {
         layers = layers.push(opaque(menu));
@@ -239,7 +285,7 @@ fn populated<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, size: iced::Si
         path_bar::bar(app, side, panel, size.width),
         hairline_across(palette),
         header::columns(side, panel, shown, palette),
-        header::rule(app.active_side() == side, palette),
+        hairline_across(palette),
         file_list::list(app, side, panel, shown, size),
         hairline_across(palette),
         status::panel_line(app, side, panel, file_list::line_cells(size.width)),
@@ -249,7 +295,7 @@ fn populated<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, size: iced::Si
 
 fn no_connection<'a>(app: &App, side: PanelSide) -> Element<'a, Message> {
     let palette = app.palette();
-    let mut content = column![label(tr("No connection"), palette.fg_dim)].spacing(12).align_x(iced::Alignment::Center);
+    let mut content = column![label(tr("No connection"), palette.fg_dim)].spacing(MD).align_x(iced::Alignment::Center);
     let offered = side == PanelSide::Remote && !app.reopen_offer().is_empty();
     if offered {
         let offer = offer_label(app.reopen_offer());
@@ -277,11 +323,11 @@ fn saved_connections<'a>(app: &App, offered: bool) -> Element<'a, Message> {
                 palette
             ),
         ]
-        .spacing(8)
+        .spacing(SM)
         .align_x(iced::Alignment::Center)
         .into();
     }
-    let mut list = column![label(tr("Connect to"), palette.fg_dim)].spacing(6).align_x(iced::Alignment::Center);
+    let mut list = column![label(tr("Connect to"), palette.fg_dim)].spacing(SM).align_x(iced::Alignment::Center);
     for (index, name) in names.into_iter().enumerate() {
         let press = Message::QuickConnectPressed(name.clone());
         list = list.push(button::text_button(&name, Some(press), quick_look(index, offered), palette));

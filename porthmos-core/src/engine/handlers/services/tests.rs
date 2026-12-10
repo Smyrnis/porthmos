@@ -334,7 +334,7 @@ async fn non_linux_publishes_unavailable() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_server_without_systemd_publishes_unavailable() {
+async fn a_server_with_no_known_service_manager_publishes_unavailable() {
     let mut t = test_engine();
     let (runner, _) = counting(|input, _| {
         let t = token_of(input);
@@ -345,7 +345,7 @@ async fn a_server_without_systemd_publishes_unavailable() {
     start(&mut t, session);
     let ServicesState::Unavailable(message) = next_state(&mut t).await else { panic!("expected Unavailable") };
 
-    assert!(message.to_string().contains("systemd"), "{message}");
+    assert!(message.to_string().contains("manages services"), "{message}");
 }
 
 #[tokio::test(start_paused = true)]

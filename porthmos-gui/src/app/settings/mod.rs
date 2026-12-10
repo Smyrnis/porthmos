@@ -11,23 +11,37 @@ use porthmos_core::config::{
     DEFAULT_CONTEXT_WINDOW, EndpointSettings, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW, address_problem, is_this_computer,
 };
 use porthmos_core::theme::{self, ThemeBase};
-use porthmos_core::{Command, ProviderId, ProviderKey, ProviderKind, ProviderStatus, ReopenMode, Severity, UpdateMode};
+use porthmos_core::{
+    Command, ProviderId, ProviderKey, ProviderKind, ProviderStatus, RedactionSettings, ReopenMode, Severity, UpdateMode,
+};
 
 use super::{App, Message};
 use crate::dialogs::Typed;
 use crate::refresh;
-use crate::settings_view::RuleList;
 use crate::settings_view::{
-    ChatGptSignIn, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage, SettingsState,
-    compare_limit_from_text, editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text,
-    refresh_seconds_from_text, search_depth_from_text, search_results_from_text,
+    ChatGptSignIn, FontProblem, FontRole, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage,
+    SettingsState, StartFolder, TypedField, compare_limit_from_text, editor_from_text, logs_initial_lines_from_text,
+    logs_max_lines_from_text, logs_range_text, refresh_seconds_from_text, search_depth_from_text,
+    search_results_from_text, start_folder_from_text, text_size_from_text,
 };
+use crate::settings_view::{RuleList, check_font};
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{ThemeSettings, palette_for};
 use crate::view::settings::{ChatGptState, KeyState};
 use crate::workspace::Workspace;
-use porthmos_core::CommandRules;
 use porthmos_core::config::file_edit::{self, Edit};
+use porthmos_core::{AgentMode, AgentPolicies, AgentPolicy, CommandRules, policy_name};
+
+fn font_problem_text(problem: FontProblem) -> String {
+    match problem {
+        FontProblem::NotInstalled => tr("That font is not installed on this computer."),
+        FontProblem::NotMonospaced => tr("That font is not monospaced, so text would not line up."),
+    }
+}
+
+fn start_folder_text() -> String {
+    tr("Enter the full path of a folder that exists, or leave it empty.")
+}
 
 fn restart_note() -> String {
     tr("Saved. Takes effect the next time Porthmos starts.")
@@ -40,6 +54,9 @@ fn reserved_text() -> String {
 }
 fn compare_limit_text() -> String {
     tr("Enter a whole number from 1 to 64.")
+}
+fn text_size_text() -> String {
+    tr("Enter a whole number from 9 to 32.")
 }
 fn search_depth_text() -> String {
     tr("Enter a whole number from 1 to 64.")
@@ -60,9 +77,41 @@ fn plain_title(action: Action) -> String {
 
 fn rules_in(rules: &mut CommandRules, list: RuleList) -> &mut Vec<String> {
     match list {
-        RuleList::Allow => &mut rules.allow,
-        RuleList::Deny => &mut rules.deny,
+        RuleList::Allow | RuleList::PolicyAllow => &mut rules.allow,
+        RuleList::Deny | RuleList::PolicyDeny | RuleList::NeverSend => &mut rules.deny,
     }
+}
+
+fn typed_field(message: &Message) -> Option<TypedField> {
+    Some(match message {
+        Message::SettingsEditorTyped(_) => TypedField::Editor,
+        Message::SettingsCompareLimitTyped(_) => TypedField::CompareLimit,
+        Message::SettingsSearchDepthTyped(_) => TypedField::SearchDepth,
+        Message::SettingsTextSizeTyped(_) => TypedField::TextSize,
+        Message::SettingsSearchResultsTyped(_) => TypedField::SearchResults,
+        Message::SettingsTerminalTyped(_) => TypedField::Terminal,
+        Message::SettingsStartTyped(_) => TypedField::StartFolder,
+        Message::SettingsFontTyped(role, _) => TypedField::Font(*role),
+        Message::SettingsRefreshTyped(tab, _) => TypedField::Refresh(*tab),
+        Message::SettingsLogsTyped(field, _) => TypedField::Logs(*field),
+        _ => return None,
+    })
+}
+
+fn applied_field(message: &Message) -> Option<TypedField> {
+    Some(match message {
+        Message::SettingsEditorApplied => TypedField::Editor,
+        Message::SettingsCompareLimitApplied => TypedField::CompareLimit,
+        Message::SettingsSearchDepthApplied => TypedField::SearchDepth,
+        Message::SettingsTextSizeApplied => TypedField::TextSize,
+        Message::SettingsSearchResultsApplied => TypedField::SearchResults,
+        Message::SettingsTerminalApplied => TypedField::Terminal,
+        Message::SettingsStartApplied => TypedField::StartFolder,
+        Message::SettingsFontApplied(role) => TypedField::Font(*role),
+        Message::SettingsRefreshApplied(tab) => TypedField::Refresh(*tab),
+        Message::SettingsLogsApplied(field) => TypedField::Logs(*field),
+        _ => return None,
+    })
 }
 
 impl App {
@@ -125,6 +174,21 @@ impl App {
         let (key, modifiers) = effective(press);
         let closes = press.key == Key::Named(Named::Escape)
             || self.shortcuts.action_for(&key, modifiers) == Some(Action::Settings);
+        if press.key == Key::Named(Named::Escape)
+            && !self.recording_shortcut()
+            && self.settings_state.as_ref().is_some_and(|state| !state.search.is_empty())
+        {
+            if let Some(state) = self.settings_state_mut() {
+                state.search.clear();
+            }
+            return Task::none();
+        }
+        if press.key == Key::Named(Named::Escape)
+            && !self.recording_shortcut()
+            && let Some(state) = self.settings_state_mut()
+        {
+            state.unsaved = None;
+        }
         if closes || self.recording_shortcut() { self.settings_key(press) } else { self.global_shortcut(press) }
     }
 
@@ -329,39 +393,98 @@ impl App {
         self.use_agent_model(provider, model.trim().to_string());
     }
 
+    pub fn listed(&self, list: RuleList) -> Option<Vec<String>> {
+        let mut rules = match list {
+            RuleList::Allow | RuleList::Deny => self.gui_settings.command_rules.clone(),
+            RuleList::PolicyAllow | RuleList::PolicyDeny => self.viewed_policy()?.1.rules.clone(),
+            RuleList::NeverSend => {
+                let redaction = &self.gui_settings.redaction;
+                return Some(match &self.settings_state.as_ref()?.never_send_host {
+                    Some(host) => redaction.hosts.get(host).cloned().unwrap_or_default(),
+                    None => redaction.never_send_paths.clone(),
+                });
+            }
+        };
+        Some(std::mem::take(rules_in(&mut rules, list)))
+    }
+
+    pub fn viewed_policy(&self) -> Option<(&String, &AgentPolicy)> {
+        let name = self.settings_state.as_ref()?.policy_viewed.as_ref()?;
+        self.gui_settings.policies.get_key_value(name)
+    }
+
+    pub fn policy_names(&self) -> Vec<String> {
+        self.gui_settings.policies.keys().cloned().collect()
+    }
+
+    fn use_listed(&mut self, list: RuleList, listed: Vec<String>) -> bool {
+        match list {
+            RuleList::Allow | RuleList::Deny => {
+                let mut rules = self.gui_settings.command_rules.clone();
+                *rules_in(&mut rules, list) = listed;
+                self.use_command_rules(rules)
+            }
+            RuleList::PolicyAllow | RuleList::PolicyDeny => {
+                let Some((name, policy)) = self.viewed_policy() else {
+                    return false;
+                };
+                let (name, mut policy) = (name.clone(), policy.clone());
+                *rules_in(&mut policy.rules, list) = listed;
+                let mut policies = self.gui_settings.policies.clone();
+                policies.insert(name, policy);
+                self.use_policies(policies)
+            }
+            RuleList::NeverSend => self.use_never_send(listed),
+        }
+    }
+
+    fn use_never_send(&mut self, listed: Vec<String>) -> bool {
+        let mut redaction = self.gui_settings.redaction.clone();
+        match self.settings_state.as_ref().and_then(|state| state.never_send_host.clone()) {
+            Some(host) if listed.is_empty() => {
+                redaction.hosts.remove(&host);
+            }
+            Some(host) => {
+                redaction.hosts.insert(host, listed);
+            }
+            None => redaction.never_send_paths = listed,
+        }
+        if !self.save_setting(Edit::SetRedaction(redaction.clone())) {
+            return false;
+        }
+        self.gui_settings.redaction = redaction.clone();
+        self.core.send(Command::SetRedaction { redaction });
+        true
+    }
+
+    pub(crate) fn redaction_changed(&mut self, redaction: RedactionSettings) {
+        self.gui_settings.redaction = redaction;
+    }
+
     fn add_command_rule(&mut self, list: RuleList) {
-        let Some(state) = self.settings_state.as_ref() else {
+        let Some(typed) = self.settings_state.as_ref().map(|state| state.rule_text(list).trim().to_string()) else {
             return;
         };
-        let typed = match list {
-            RuleList::Allow => &state.allow_text,
-            RuleList::Deny => &state.deny_text,
-        };
-        let rule = typed.trim().to_string();
-        if rule.is_empty() {
+        let Some(mut listed) = self.listed(list).filter(|_| !typed.is_empty()) else {
             return;
+        };
+        if !listed.contains(&typed) {
+            listed.push(typed);
         }
-        let mut rules = self.gui_settings.command_rules.clone();
-        let listed = rules_in(&mut rules, list);
-        if !listed.contains(&rule) {
-            listed.push(rule);
-        }
-        if self.use_command_rules(rules)
+        if self.use_listed(list, listed)
             && let Some(state) = self.settings_state_mut()
         {
-            match list {
-                RuleList::Allow => state.allow_text.clear(),
-                RuleList::Deny => state.deny_text.clear(),
-            }
+            state.rule_text_mut(list).clear();
         }
     }
 
     fn remove_command_rule(&mut self, list: RuleList, index: usize) {
-        let mut rules = self.gui_settings.command_rules.clone();
-        let listed = rules_in(&mut rules, list);
+        let Some(mut listed) = self.listed(list) else {
+            return;
+        };
         if index < listed.len() {
             listed.remove(index);
-            self.use_command_rules(rules);
+            self.use_listed(list, listed);
         }
     }
 
@@ -372,6 +495,59 @@ impl App {
         self.gui_settings.command_rules = rules.clone();
         self.core.send(Command::SetCommandRules { rules });
         true
+    }
+
+    fn use_policies(&mut self, policies: AgentPolicies) -> bool {
+        if !self.save_setting(Edit::SetAgentPolicies(policies.clone())) {
+            return false;
+        }
+        self.gui_settings.policies = policies.clone();
+        self.core.send(Command::SetAgentPolicies { policies });
+        true
+    }
+
+    fn add_policy(&mut self) {
+        let typed = self.settings_state.as_ref().and_then(|state| policy_name(&state.policy_name_text));
+        let Some(name) = typed else {
+            return;
+        };
+        let mut policies = self.gui_settings.policies.clone();
+        policies
+            .entry(name.clone())
+            .or_insert_with(|| AgentPolicy { mode: AgentMode::Auto, rules: CommandRules::default() });
+        if self.use_policies(policies)
+            && let Some(state) = self.settings_state_mut()
+        {
+            state.policy_viewed = Some(name);
+            state.policy_name_text.clear();
+        }
+    }
+
+    fn change_policy(&mut self, mode: AgentMode) {
+        let Some((name, _)) = self.viewed_policy() else {
+            return;
+        };
+        let name = name.clone();
+        let mut policies = self.gui_settings.policies.clone();
+        if let Some(policy) = policies.get_mut(&name) {
+            policy.mode = mode;
+        }
+        self.use_policies(policies);
+    }
+
+    fn ask_to_remove_policy(&mut self) {
+        let Some((name, _)) = self.viewed_policy() else {
+            return;
+        };
+        let name = name.clone();
+        let used_by = self.manager().entries().iter().filter(|entry| entry.policy.as_ref() == Some(&name)).count();
+        self.modals.push(crate::modal::Modal::ConfirmRemovePolicy { name, used_by });
+    }
+
+    pub(in crate::app) fn remove_policy(&mut self, name: &str) {
+        let mut policies = self.gui_settings.policies.clone();
+        policies.remove(name);
+        self.use_policies(policies);
     }
 
     pub(in crate::app) fn use_agent_model(&mut self, provider: ProviderId, model: String) {
@@ -426,6 +602,47 @@ impl App {
         self.config_file.as_ref().map(|config| config.with_file_name(theme::file::FILE_NAME))
     }
 
+    fn reload_palette(&mut self, theme_file: &std::path::Path) -> Vec<String> {
+        let (scheme, warnings) = theme::file::load_for(theme_file, self.theme_accent, self.system_light);
+        self.palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
+        warnings
+    }
+
+    pub(in crate::app) fn follow_system_theme(&mut self, light: bool) {
+        if self.system_light == light {
+            return;
+        }
+        self.system_light = light;
+        if self.gui_settings.theme_base == ThemeBase::System
+            && let Some(path) = self.theme_file()
+        {
+            self.reload_palette(&path);
+        }
+    }
+
+    fn choose_accent(&mut self, accent: Option<porthmos_core::theme::Rgb>) {
+        if !self.save_setting(Edit::SetAccent(accent)) {
+            return;
+        }
+        self.theme_accent = accent;
+        self.gui_settings.accent = accent;
+        if let Some(path) = self.theme_file() {
+            self.reload_palette(&path);
+        }
+        self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+    }
+
+    fn choose_text_size(&mut self, size: u8) {
+        let before = self.scale_factor();
+        if self.save_setting(Edit::SetTextSize(size)) {
+            self.gui_settings.text_size = size;
+            let ratio = before / self.scale_factor();
+            self.window_memory.rescaled(ratio);
+            self.window_size = iced::Size::new(self.window_size.width * ratio, self.window_size.height * ratio);
+            self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+        }
+    }
+
     fn choose_theme(&mut self, base: ThemeBase) {
         let Some(path) = self.theme_file() else {
             self.show_settings_message(Some(SettingsMessage::Error(no_config_text())));
@@ -435,14 +652,25 @@ impl App {
             self.show_settings_message(Some(SettingsMessage::Error(message)));
             return;
         }
-        let (scheme, warnings) = theme::file::load_from(&path, self.theme_accent);
-        self.palette = Palette::new(&ThemeSettings::default().with_scheme(scheme));
         self.gui_settings.theme_base = base;
+        let warnings = self.reload_palette(&path);
         let message = match warnings.first() {
             Some(warning) => SettingsMessage::Note(warning.clone()),
             None => SettingsMessage::Note(applied_note()),
         };
         self.show_settings_message(Some(message));
+    }
+
+    fn save_start_folder(&mut self, choice: StartFolder) {
+        let edit = Edit::SetGuiText { key: "start_folder", value: choice.stored() };
+        self.core_setting_saved(edit, |settings| settings.start_folder = choice);
+        let shown = match &self.gui_settings.start_folder {
+            StartFolder::Fixed(path) => path.clone(),
+            _ => String::new(),
+        };
+        if let Some(state) = self.settings_state_mut() {
+            state.start_folder_text = shown;
+        }
     }
 
     fn core_setting_saved(&mut self, edit: Edit, apply: impl FnOnce(&mut GuiSettings)) {
@@ -515,6 +743,55 @@ impl App {
     }
 
     pub(in crate::app) fn settings_message(&mut self, message: Message) -> Task<Message> {
+        let typed = typed_field(&message);
+        let unsaved = self.settings_state.as_ref().and_then(|state| state.unsaved);
+        let mut refused = None;
+        if let Some(field) = unsaved.filter(|field| typed != Some(*field) && applied_field(&message) != Some(*field)) {
+            self.save_unsaved(field);
+            refused = self.settings_state.as_ref().and_then(|state| state.message.clone());
+        }
+        if let Some(state) = self.settings_state_mut() {
+            state.unsaved = typed;
+        }
+        let task = self.handle_settings_message(message);
+        if let Some(refused @ SettingsMessage::Error(_)) = refused {
+            self.show_settings_message(Some(refused));
+        }
+        task
+    }
+
+    fn save_unsaved(&mut self, field: TypedField) {
+        if let Some(state) = self.settings_state_mut() {
+            state.unsaved = None;
+        }
+        let message = match field {
+            TypedField::Editor => Message::SettingsEditorApplied,
+            TypedField::CompareLimit => Message::SettingsCompareLimitApplied,
+            TypedField::SearchDepth => Message::SettingsSearchDepthApplied,
+            TypedField::TextSize => Message::SettingsTextSizeApplied,
+            TypedField::SearchResults => Message::SettingsSearchResultsApplied,
+            TypedField::Terminal => Message::SettingsTerminalApplied,
+            TypedField::StartFolder => Message::SettingsStartApplied,
+            TypedField::Font(role) => Message::SettingsFontApplied(role),
+            TypedField::Refresh(tab) => Message::SettingsRefreshApplied(tab),
+            TypedField::Logs(field) => Message::SettingsLogsApplied(field),
+        };
+        let _ = self.handle_settings_message(message);
+    }
+
+    pub(in crate::app) fn leave_settings(&mut self) {
+        if let Some(field) = self.settings_state.as_ref().and_then(|state| state.unsaved) {
+            self.save_unsaved(field);
+            let refused = self.settings_state.as_ref().and_then(|state| state.message.clone());
+            self.settings_state = None;
+            if let Some(refused @ SettingsMessage::Error(_)) = refused {
+                self.show_settings_message(Some(refused));
+            }
+        }
+        self.settings_state = None;
+    }
+
+    fn handle_settings_message(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::SettingsChangePressed(action) => {
                 if let Some(state) = self.settings_state_mut() {
@@ -710,11 +987,114 @@ impl App {
                 }
             }
             Message::SettingsThemeChosen(base) => self.choose_theme(base),
+            Message::SettingsAccentChosen(accent) => self.choose_accent(accent),
+            Message::SettingsTextSizeTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.text_size_text = text;
+                }
+            }
+            Message::SettingsTextSizeApplied => {
+                let Some(state) = self.settings_state.as_ref() else {
+                    return Task::none();
+                };
+                match text_size_from_text(&state.text_size_text) {
+                    Some(size) => self.choose_text_size(size),
+                    None => self.show_settings_message(Some(SettingsMessage::Error(text_size_text()))),
+                }
+            }
+            Message::SettingsRowDensityChosen(density) => {
+                if self.save_setting(Edit::SetRowDensity(density.name())) {
+                    self.gui_settings.row_density = density;
+                    self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+                }
+            }
+            Message::SettingsDateFormatChosen(format) => {
+                let edit = Edit::SetGuiText { key: "date_format", value: Some(format.name().to_string()) };
+                if self.save_setting(edit) {
+                    self.gui_settings.date_format = format;
+                    self.show_settings_message(Some(SettingsMessage::Note(applied_note())));
+                }
+            }
+            Message::SettingsStartChosen(choice) => self.save_start_folder(choice),
+            Message::SettingsStartTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.start_folder_text = text;
+                }
+            }
+            Message::SettingsStartApplied => {
+                let Some(state) = self.settings_state.as_ref() else {
+                    return Task::none();
+                };
+                match start_folder_from_text(&state.start_folder_text) {
+                    Some(choice) => self.save_start_folder(choice),
+                    None => self.show_settings_message(Some(SettingsMessage::Error(start_folder_text()))),
+                }
+            }
+            Message::SettingsFontTyped(role, text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    match role {
+                        FontRole::Terminal => state.terminal_font_text = text,
+                        FontRole::Code => state.code_font_text = text,
+                    }
+                }
+            }
+            Message::SettingsFontApplied(role) => {
+                let Some(state) = self.settings_state.as_ref() else {
+                    return Task::none();
+                };
+                let text = match role {
+                    FontRole::Terminal => &state.terminal_font_text,
+                    FontRole::Code => &state.code_font_text,
+                };
+                let name = Some(text.trim()).filter(|name| !name.is_empty()).map(str::to_string);
+                match name.as_deref().and_then(check_font) {
+                    Some(problem) => {
+                        self.show_settings_message(Some(SettingsMessage::Error(font_problem_text(problem))))
+                    }
+                    None => {
+                        let edit = Edit::SetGuiText { key: role.key(), value: name.clone() };
+                        self.core_setting_saved(edit, |settings| match role {
+                            FontRole::Terminal => settings.terminal_font = name,
+                            FontRole::Code => settings.code_font = name,
+                        });
+                    }
+                }
+            }
+            Message::SettingsSearchTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.search = text;
+                    state.capturing = None;
+                }
+                return operation::snap_to(App::settings_list_id(), RelativeOffset::START);
+            }
+            Message::SettingsKeysForChosen(platform) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.keys_for = platform;
+                }
+            }
+            Message::SettingsResetAllPressed => {
+                let changed: Vec<Action> = Action::all().filter(|action| self.shortcuts.is_modified(*action)).collect();
+                for action in changed {
+                    self.reset_shortcut(action);
+                }
+            }
+            Message::SettingsImportPressed => {
+                let shown = self.perform(Action::ShowConnections);
+                let opened = self.update(Message::ImportPressed);
+                return Task::batch([shown, opened]);
+            }
+            Message::SettingsAgentPageChosen(page) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.agent_page = page;
+                    state.message = None;
+                }
+            }
             Message::SettingsCategoryChosen(category) => {
                 let Some(state) = self.settings_state_mut() else {
                     return Task::none();
                 };
                 state.category = category;
+                state.search.clear();
                 state.capturing = None;
                 state.message = None;
                 state.agent_key = Typed::default();
@@ -749,10 +1129,27 @@ impl App {
             Message::ChatGptUsagePressed => self.open_link(porthmos_core::CHATGPT_USAGE_URL.to_string()),
             Message::SettingsRuleTyped(list, text) => {
                 if let Some(state) = self.settings_state_mut() {
-                    *match list {
-                        RuleList::Allow => &mut state.allow_text,
-                        RuleList::Deny => &mut state.deny_text,
-                    } = text;
+                    *state.rule_text_mut(list) = text;
+                }
+            }
+            Message::SettingsPolicyNameTyped(text) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.policy_name_text = text;
+                }
+            }
+            Message::SettingsPolicyChosen(name) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.policy_viewed = Some(name);
+                    state.policy_allow_text.clear();
+                    state.policy_deny_text.clear();
+                }
+            }
+            Message::SettingsPolicyAdded => self.add_policy(),
+            Message::SettingsPolicyModeChosen(mode) => self.change_policy(mode),
+            Message::SettingsPolicyRemoved => self.ask_to_remove_policy(),
+            Message::SettingsNeverSendHost(host) => {
+                if let Some(state) = self.settings_state_mut() {
+                    state.never_send_host = host;
                 }
             }
             Message::SettingsRuleAdded(list) => self.add_command_rule(list),
@@ -842,8 +1239,13 @@ impl App {
         choices
     }
 
-    pub fn theme_choices() -> [(ThemeBase, String); 3] {
-        [(ThemeBase::Dark, tr("Dark")), (ThemeBase::HighContrast, tr("High contrast")), (ThemeBase::Light, tr("Light"))]
+    pub fn theme_choices() -> [(ThemeBase, String); 4] {
+        [
+            (ThemeBase::System, tr("Match system")),
+            (ThemeBase::Dark, tr("Dark")),
+            (ThemeBase::Light, tr("Light")),
+            (ThemeBase::HighContrast, tr("High contrast")),
+        ]
     }
 
     pub fn update_mode_choices() -> [(UpdateMode, String); 3] {

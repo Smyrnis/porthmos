@@ -11,7 +11,7 @@ use iced::futures::stream::unfold;
 use porthmos_core::{Core, CoreHandle, Environment, Event, Paths, UpdateMode, VfsPath, config, from_os_path};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::settings_view::GuiSettings;
+use crate::settings_view::{GuiSettings, StartFolder, interface_from_frontend};
 use crate::shortcuts::Shortcuts;
 use crate::theme::ThemeSettings;
 
@@ -56,7 +56,16 @@ pub fn update_mode_on_exit(paths: &Paths, started_with: UpdateMode) -> UpdateMod
     }
 }
 
-pub fn local_start(remembered: Option<VfsPath>, home: Option<PathBuf>, current: Option<PathBuf>) -> VfsPath {
+pub fn local_start(
+    start: &StartFolder, remembered: Option<VfsPath>, home: Option<PathBuf>, current: Option<PathBuf>,
+) -> VfsPath {
+    match start {
+        StartFolder::Fixed(path) if std::path::Path::new(path).is_dir() => {
+            return from_os_path(std::path::Path::new(path));
+        }
+        StartFolder::Home if home.is_some() => return from_os_path(&home.unwrap_or_default()),
+        _ => {}
+    }
     remembered.or_else(|| home.or(current).map(|folder| from_os_path(&folder))).unwrap_or_else(VfsPath::root)
 }
 
@@ -70,7 +79,22 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
     let config_accent = theme.accent;
     let theme = theme.with_scheme(scheme);
     let (shortcuts, key_warnings) = Shortcuts::from_frontend(&settings.frontend);
+    let (text_size, row_density, mut interface_warnings) = interface_from_frontend(&settings.frontend);
+    let (date_format, date_warning) = crate::settings_view::date_format_from_frontend(&settings.frontend);
+    let (start_folder, start_warning) = crate::settings_view::start_folder_from_frontend(&settings.frontend);
+    let (terminal_font, code_font, font_warnings) = crate::settings_view::fonts_from_frontend(&settings.frontend);
+    porthmos_ui::set_mono_fonts(terminal_font.as_deref(), code_font.as_deref());
+    interface_warnings.extend(font_warnings);
+    interface_warnings.extend(date_warning);
+    interface_warnings.extend(start_warning);
     let gui_settings = GuiSettings {
+        accent: config_accent,
+        date_format,
+        start_folder,
+        terminal_font,
+        code_font,
+        text_size,
+        row_density,
         editor: settings.edit.editor.clone(),
         terminal: settings.terminal.command.clone(),
         embedded_terminal: settings.terminal.embedded,
@@ -89,12 +113,15 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
         agent_provider: settings.agent.provider.clone(),
         agent_model: settings.agent.model.clone(),
         command_rules: settings.agent.commands.clone(),
+        redaction: settings.redaction.clone(),
+        policies: settings.agent.policies.clone(),
         providers: settings.providers.clone(),
     };
     let config_file = paths.config_file();
     let mut warnings: Vec<String> = config_warnings.into_iter().map(|warning| warning.0).collect();
     warnings.extend(theme_warnings);
     warnings.extend(key_warnings);
+    warnings.extend(interface_warnings);
     let (core, receiver) = Core::builder()
         .paths(paths)
         .environment(env)

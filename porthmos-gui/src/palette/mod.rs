@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 
 use porthmos_core::{Location, SessionId};
 
+use crate::settings_view::SettingsCategory;
 use crate::shortcuts::Action;
 
 pub mod matcher;
@@ -21,6 +22,7 @@ pub enum Group {
 pub enum Target {
     Command(Action),
     ConnectionManager,
+    Settings(SettingsCategory),
     Connect(String),
     Disconnect(SessionId),
     Reopen,
@@ -106,6 +108,17 @@ impl PaletteState {
         }
         let last = self.hits.len() as isize - 1;
         self.selected = (self.selected as isize + delta).clamp(0, last) as usize;
+    }
+
+    pub fn heading_before(&self, row: usize) -> Option<Group> {
+        let group = |row: usize| self.hits.get(row).map(|index| self.entries[*index].group);
+        let own = group(row)?;
+        (row == 0 || group(row - 1) != Some(own)).then_some(own)
+    }
+
+    pub fn selected_line(&self) -> usize {
+        let headings = (0..=self.selected).filter(|row| self.heading_before(*row).is_some()).count();
+        if self.selected == 0 { 0 } else { self.selected + headings }
     }
 
     pub fn selected_entry(&self) -> Option<&Entry> {

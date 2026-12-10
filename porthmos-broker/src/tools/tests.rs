@@ -7,8 +7,10 @@ use crate::policy::{Policy, Risk};
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolError};
 
-const PATH_TOOLS: [&str; 4] = ["list_directory", "read_file", "read_logs", "search_logs"];
-const NAMES: [&str; 9] = [
+const PATH_TOOLS: [&str; 6] =
+    ["list_directory", "read_file", "read_logs", "search_logs", "compare_files", "follow_logs"];
+const NAMES: [&str; 10] = [
+    "inspect_network",
     "inspect_container",
     "list_containers",
     "read_container_logs",
@@ -44,7 +46,7 @@ fn every_standard_tool_is_read_risk_and_has_a_json_schema() {
 
     let mut names: Vec<&str> = described.iter().map(|info| info.name).collect();
     names.sort_unstable();
-    let mut expected: Vec<&str> = NAMES.into_iter().chain(PATH_TOOLS).collect();
+    let mut expected: Vec<&str> = NAMES.into_iter().chain(PATH_TOOLS).chain(["inspect_tunnel"]).collect();
     expected.sort_unstable();
     assert_eq!(names, expected);
     for name in expected {
@@ -58,7 +60,7 @@ fn every_standard_tool_is_read_risk_and_has_a_json_schema() {
 }
 
 #[test]
-fn standard_registers_the_read_tools_and_only_run_command_executes() {
+fn standard_registers_the_read_tools_and_the_tools_that_change_things() {
     let registry = Registry::standard();
 
     for name in NAMES.into_iter().chain(PATH_TOOLS) {
@@ -66,7 +68,7 @@ fn standard_registers_the_read_tools_and_only_run_command_executes() {
     }
     assert_eq!(registry.get("run_command").unwrap().risk(), Risk::Execute);
     let owner = registry.describe(&Actor::User, &Policy::default(), None);
-    assert_eq!(owner.len(), NAMES.len() + PATH_TOOLS.len() + 1);
+    assert_eq!(owner.len(), NAMES.len() + PATH_TOOLS.len() + 11);
 }
 
 #[test]
@@ -82,7 +84,7 @@ fn schemas_name_exactly_the_arguments_each_tool_accepts() {
     assert!(properties("get_system_metrics").is_empty());
     assert_eq!(properties("list_processes"), ["limit"]);
     assert_eq!(properties("list_services"), ["filter", "status"]);
-    assert_eq!(properties("get_service_status"), ["unit"]);
+    assert_eq!(properties("get_service_status"), ["init", "unit"]);
     assert_eq!(properties("get_listening_ports"), ["filter"]);
     assert_eq!(properties("list_containers"), ["filter", "status"]);
     assert_eq!(properties("inspect_container"), ["container"]);

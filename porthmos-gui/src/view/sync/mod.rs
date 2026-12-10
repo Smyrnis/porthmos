@@ -1,14 +1,15 @@
 use crate::view::radius;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, text_input};
-use iced::{Alignment, Border, Color, Element, Font, Length};
+use iced::{Alignment, Border, Color, Element, Length};
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::sync::{SyncAction, SyncReason};
+use porthmos_ui::SANS;
 
 use super::button::{Look, text_button};
 use super::format::size;
-use super::spacing::{DIALOG_GAP, SM, XS};
+use super::spacing::{MD, SM, XS};
 use super::tools::{frame_size, sync_list_height};
 use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
@@ -84,7 +85,7 @@ fn tick_box<'a>(ticked: bool, palette: &Palette) -> Element<'a, Message> {
     let border = Border {
         color: if ticked { palette.accent } else { palette.line_strong },
         width: 1.0,
-        radius: radius::CHECK.into(),
+        radius: radius::CONTROL.into(),
     };
     container(space())
         .width(Length::Fixed(TICK_SIZE))
@@ -95,6 +96,15 @@ fn tick_box<'a>(ticked: bool, palette: &Palette) -> Element<'a, Message> {
             ..container::Style::default()
         })
         .into()
+}
+
+/// The direction mark: bright when the row will run, dim when it will not, red for a delete that will run.
+pub fn glyph_color(row: &SyncRow, palette: &Palette) -> Color {
+    match (row.ticked, row.action) {
+        (true, SyncAction::Delete) => palette.err,
+        (true, _) => palette.fg_bright,
+        (false, _) => palette.fg_dim,
+    }
 }
 
 fn text_color(row: &SyncRow, palette: &Palette) -> Color {
@@ -142,7 +152,7 @@ fn list_row<'a>(position: usize, row: &SyncRow, focused: bool, times: bool, pale
             space().width(Length::Fixed(EDGE - 2.0)),
             tick_box(row.ticked, palette),
             space().width(Length::Fixed(GAP)),
-            cell(texts.glyph.to_string(), Length::Fixed(GLYPH_WIDTH), palette.fg_bright),
+            cell(texts.glyph.to_string(), Length::Fixed(GLYPH_WIDTH), glyph_color(row, palette)),
         ]
         .align_y(Alignment::Center),
     )
@@ -194,7 +204,7 @@ fn rows_view<'a>(app: &'a App, view: &'a SyncView, times: bool, palette: &Palett
 
 fn hint<'a>(text: &str, height: f32, palette: &Palette) -> Element<'a, Message> {
     container(label(text.to_string(), palette.fg_dim))
-        .padding(12)
+        .padding(MD)
         .width(Length::Fill)
         .height(Length::Fixed(height))
         .into()
@@ -207,8 +217,8 @@ pub fn body<'a>(app: &'a App, view: &'a SyncView) -> Element<'a, Message> {
         .style(crate::view::input::style(palette))
         .id(App::sync_filter_id())
         .on_input(Message::SyncFilterTyped)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let counts = match view.filter() {
         Some(_) => i18n::text_with(
             "list.matched",
@@ -254,7 +264,7 @@ pub fn body<'a>(app: &'a App, view: &'a SyncView) -> Element<'a, Message> {
         hairline_across(palette),
         buttons,
     ]
-    .spacing(DIALOG_GAP)
+    .spacing(MD)
     .into()
 }
 

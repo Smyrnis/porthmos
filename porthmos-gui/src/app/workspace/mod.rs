@@ -1,4 +1,6 @@
+use crate::history_view::HistoryState;
 use iced::Task;
+use porthmos_core::Command;
 
 use super::{App, Message};
 use crate::geometry::{Frame, agent_needs, frame};
@@ -10,18 +12,25 @@ impl App {
         self.workspace
     }
 
-    pub fn side_wanted(&self) -> bool {
-        self.side_wanted
-    }
-
     pub fn frame(&self) -> Frame {
-        frame(self.window_size, self.workspace.side_wish(self.side_wanted), self.agent_open())
+        frame(self.window_size, self.has_sub_navigation(), self.agent_open(), self.wanted_agent_width)
     }
 
     pub(in crate::app) fn agent_fits(&self) -> Result<(), f32> {
-        let wish = self.workspace.side_wish(self.side_wanted);
-        let with_agent = frame(self.window_size, wish, true);
+        let with_agent = frame(self.window_size, self.has_sub_navigation(), true, self.wanted_agent_width);
         if with_agent.agent > 0.0 { Ok(()) } else { Err(agent_needs(with_agent.side)) }
+    }
+
+    fn has_sub_navigation(&self) -> bool {
+        !matches!(Rail::of(self.workspace), None | Some(Rail::Files))
+    }
+
+    pub(in crate::app) fn show_activity(&mut self) {
+        self.show_view(Workspace::Transfers);
+        self.queue.reopened();
+        self.history.get_or_insert_with(|| HistoryState::new(Vec::new()));
+        self.history_scroll = 0.0;
+        self.core.send(Command::ListHistory);
     }
 
     pub fn set_workspace(&mut self, next: Workspace) {
@@ -31,7 +40,7 @@ impl App {
         self.dismiss_inline_editors();
         self.cancel_drag();
         match self.workspace {
-            Workspace::Settings => self.settings_state = None,
+            Workspace::Settings => self.leave_settings(),
             Workspace::Search => self.drop_search(),
             _ => {}
         }
@@ -49,34 +58,16 @@ impl App {
     }
 
     pub(in crate::app) fn keep_bottom_panel_on_screen(&mut self) {
-        if !self.workspace.shows_tabs() {
+        if !self.workspace.shows_bottom_panel() {
             self.set_workspace(Workspace::Files);
         }
-    }
-
-    pub(in crate::app) fn toggle_side(&mut self) {
-        self.side_wanted = !self.side_wanted;
     }
 
     pub(in crate::app) fn rail_chosen(&mut self, rail: Rail) -> Task<Message> {
-        if !self.modals.is_empty() || self.closing {
+        if !self.modals.is_empty() || self.closing || Rail::of(self.workspace) == Some(rail) {
             return Task::none();
         }
-        if rail == Rail::Health && rail.shows(self.workspace) {
-            return Task::none();
-        }
-        if rail == Rail::Files {
-            self.set_workspace(Workspace::Files);
-        }
-        if let Some(action) = rail.action() {
-            return self.perform(action);
-        }
-        if self.drawer.active_pane().is_some() || !self.drawer.wanted.is_empty() {
-            self.focus_terminal();
-        } else {
-            self.request_terminal_on(self.active);
-        }
-        Task::none()
+        self.perform(rail.action())
     }
 }
 

@@ -245,6 +245,12 @@ impl App {
         }
     }
 
+    pub(in crate::app) fn snippet_compare_toggled(&mut self) {
+        if let Some(run) = self.snippet_feed.state.run.as_mut() {
+            run.comparing = !run.comparing;
+        }
+    }
+
     pub(in crate::app) fn snippet_row_toggled(&mut self, name: &str) {
         if let Some(view) = self.snippet_feed.state.run.as_mut() {
             view.toggle(name);

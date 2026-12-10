@@ -33,11 +33,14 @@ pub struct Saved {
     pub updated: DateTime<Utc>,
     pub destination: Destination,
     pub messages: Vec<Message>,
+    // A name the owner gave; otherwise the title comes from the first message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 impl Saved {
     pub fn new(connection: &str, updated: DateTime<Utc>, destination: Destination, messages: Vec<Message>) -> Self {
-        Self { version: VERSION, connection: connection.to_string(), updated, destination, messages }
+        Self { version: VERSION, connection: connection.to_string(), updated, destination, messages, title: None }
     }
 }
 
@@ -146,7 +149,11 @@ pub fn list(dir: &Path, connection: &str) -> Vec<ConversationInfo> {
     let mut found: Vec<ConversationInfo> = all(dir)
         .into_iter()
         .filter(|(_, saved)| saved.connection == connection)
-        .map(|(id, saved)| ConversationInfo { id, title: title(&saved.messages), updated: saved.updated })
+        .map(|(id, saved)| ConversationInfo {
+            id,
+            title: saved.title.clone().unwrap_or_else(|| title(&saved.messages)),
+            updated: saved.updated,
+        })
         .collect();
     found.sort_by(|left, right| (right.updated, &right.id).cmp(&(left.updated, &left.id)));
     found
@@ -162,7 +169,12 @@ fn write(path: &Path, saved: &Saved) -> Result<()> {
 
 pub fn save(dir: &Path, id: &str, saved: &Saved) -> Result<()> {
     let path = file(dir, id).ok_or_else(|| anyhow::anyhow!("not a conversation id"))?;
-    write(&path, saved)?;
+    // Carrying a chat on must not lose the name it was given.
+    let kept = saved.title.is_none().then(|| read(&path).and_then(|old| old.title)).flatten();
+    match kept {
+        Some(title) => write(&path, &Saved { title: Some(title), ..saved.clone() })?,
+        None => write(&path, saved)?,
+    }
     for old in list(dir, &saved.connection).into_iter().skip(MAX_PER_CONNECTION) {
         delete(dir, &saved.connection, &old.id)?;
     }
@@ -184,6 +196,20 @@ pub fn rename(dir: &Path, old: &str, new: &str) -> Result<()> {
         if let Some(path) = file(dir, &id) {
             write(&path, &saved)?;
         }
+    }
+    Ok(())
+}
+
+pub fn set_title(dir: &Path, connection: &str, id: &str, name: &str) -> Result<()> {
+    let name: String = name
+        .chars()
+        .filter(|character| !character.is_control() && !hides_or_reorders_text(*character))
+        .take(MAX_TITLE_CHARS)
+        .collect();
+    let name = name.trim();
+    if let (Some(mut saved), Some(path)) = (load(dir, connection, id), file(dir, id)) {
+        saved.title = (!name.is_empty()).then(|| name.to_string());
+        write(&path, &saved)?;
     }
     Ok(())
 }

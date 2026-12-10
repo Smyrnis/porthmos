@@ -5,7 +5,7 @@ use porthmos_core::theme::ColorScheme;
 
 use super::{elapsed_text, first_line, phase_color, phase_glyph, summary_text};
 use crate::snippets_view::{RunPhase, RunSummary};
-use crate::theme::Palette;
+use crate::theme::palette_for;
 
 fn result(status: Option<u32>) -> SnippetResult {
     SnippetResult {
@@ -38,7 +38,7 @@ fn every_phase_has_a_glyph_so_colour_never_carries_the_meaning_alone() {
 #[test]
 fn failures_use_the_error_role_and_success_the_ok_role_in_every_scheme() {
     for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
-        let palette = Palette::new(&crate::theme::ThemeSettings::default().with_scheme(scheme));
+        let palette = palette_for(&crate::theme::ThemeSettings::default().with_scheme(scheme));
         assert_eq!(phase_color(&RunPhase::Done(result(Some(0))), &palette), palette.ok);
         assert_eq!(phase_color(&RunPhase::Done(result(Some(1))), &palette), palette.err);
         assert_eq!(phase_color(&RunPhase::TimedOut, &palette), palette.err);

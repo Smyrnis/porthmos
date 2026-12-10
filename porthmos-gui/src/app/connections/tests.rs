@@ -29,6 +29,7 @@ pub(super) fn profile(name: &str, source: ConnectionSource) -> ConnectionEntry {
         in_keyring: Vec::new(),
         source,
         color: None,
+        policy: Default::default(),
     }
 }
 
@@ -787,24 +788,6 @@ fn confirm_delete_is_a_dialog_over_the_window() {
 }
 
 #[test]
-fn a_side_bookmark_navigates_and_shows_files() {
-    let mut harness = Harness::new();
-    let path = VfsPath::new("/srv/www");
-    harness.feed(Event::Bookmarks(vec![porthmos_core::config::bookmarks::Bookmark {
-        label: "www".to_string(),
-        path: path.clone(),
-        host: None,
-    }]));
-    open_manager(&mut harness);
-
-    harness.press(Message::SideBookmarkChosen(0));
-
-    assert_eq!(harness.app.workspace(), Workspace::Files);
-    let from = harness.start_folder();
-    assert!(harness.sent().contains(&Command::Navigate { location: Location::Local, from, to: path }));
-}
-
-#[test]
 fn a_bookmark_chosen_from_the_list_over_connections_shows_files() {
     let mut harness = Harness::new();
     harness.feed(Event::Bookmarks(vec![porthmos_core::config::bookmarks::Bookmark {
@@ -852,4 +835,23 @@ fn a_connection_that_comes_up_leaves_the_keyboard_where_the_user_put_it() {
     assert_eq!(harness.app.update(Message::ManagerConnect).units(), 1);
     assert_eq!(harness.app.update(up()).units(), untouched);
     assert!(!harness.app.manager_open());
+}
+
+#[test]
+fn advanced_fields_start_folded_and_unfold_on_request_or_when_saving_fails() {
+    let mut harness = Harness::with_builtin_protocols();
+    open_manager(&mut harness);
+    harness.press(Message::ManagerAddPressed);
+    let advanced = |harness: &Harness| match harness.app.screen() {
+        Some(Screen::Form(state)) => state.advanced,
+        other => panic!("expected the form, got {other:?}"),
+    };
+    assert!(!advanced(&harness));
+
+    harness.press(Message::FormAdvancedToggled);
+    assert!(advanced(&harness));
+    harness.press(Message::FormAdvancedToggled);
+
+    harness.press(Message::FormSavePressed);
+    assert!(advanced(&harness));
 }

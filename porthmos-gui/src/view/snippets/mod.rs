@@ -1,15 +1,16 @@
 use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
-use iced::{Alignment, Color, Element, Font, Length, alignment};
+use iced::{Alignment, Color, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{Snippet, SnippetResult};
+use porthmos_ui::{SANS, code_mono};
 
-use super::button::{Look, compact_button, flat, text_button};
+use super::button::{Look, compact_button, compact_toggle, flat, text_button};
 use super::text_fit::fit;
-use super::{bold_label, hairline_across, label};
+use super::{bold_label, hairline_across, label, wrapped_label};
 use crate::app::{App, Message};
 use crate::shortcuts::Action;
-use crate::snippets_view::{RunPhase, RunSummary, RunView, TargetRow};
+use crate::snippets_view::{LineMark, OutputGroup, RunPhase, RunSummary, RunView, TargetRow, diff_lines};
 use crate::theme::Palette;
 use crate::view::spacing::{MD, SM, XS};
 
@@ -143,8 +144,8 @@ fn output_block<'a>(
     let mut block = column![label(title, palette.fg_dim)].spacing(XS);
     block = block.push(
         text(content.to_string())
-            .size(13.0)
-            .font(Font::MONOSPACE)
+            .size(porthmos_ui::text::BODY)
+            .font(code_mono())
             .color(color)
             .wrapping(iced::widget::text::Wrapping::None),
     );
@@ -175,7 +176,7 @@ fn expanded<'a>(row: &TargetRow, palette: &Palette) -> Option<Element<'a, Messag
 fn target_row<'a>(target: &'a TargetRow, palette: &Palette) -> Element<'a, Message> {
     let color = phase_color(&target.phase, palette);
     let mut line = row![
-        label(phase_glyph(&target.phase), color).width(Length::Fixed(GLYPH_WIDTH)),
+        container(super::dot(phase_glyph(&target.phase), color)).width(Length::Fixed(GLYPH_WIDTH)),
         container(bold_label(fit(&target.connection, CONNECTION_CELLS), palette.fg_bright))
             .width(Length::Fixed(CONNECTION_WIDTH)),
         container(label(fit(&target.phase.status_text(), STATUS_CELLS), color)).width(Length::Fill),
@@ -206,6 +207,73 @@ fn target_row<'a>(target: &'a TargetRow, palette: &Palette) -> Element<'a, Messa
     block.into()
 }
 
+pub fn marked_line(mark: LineMark, line: &str) -> String {
+    let sign = match mark {
+        LineMark::Same => ' ',
+        LineMark::OnlyHere => '+',
+        LineMark::Missing => '-',
+    };
+    format!("{sign} {line}")
+}
+
+pub fn group_title(group: &OutputGroup<'_>) -> String {
+    let names = group.connections.join(", ");
+    let status = RunPhase::Done(group.result.clone()).status_text();
+    let values = [("names", names.as_str()), ("status", status.as_str())];
+    i18n::plural_with("gui.snippets.group", group.connections.len(), &values)
+}
+
+fn group_block<'a>(group: &OutputGroup<'_>, base: Option<&SnippetResult>, palette: &Palette) -> Element<'a, Message> {
+    let result = group.result;
+    let mut block = column![wrapped_label(group_title(group), palette.fg_bright)].spacing(XS);
+    match base.and_then(|base| diff_lines(&base.stdout, &result.stdout)) {
+        Some(lines) => {
+            for (mark, line) in lines {
+                let color = if mark == LineMark::Same { palette.fg_dim } else { palette.fg_bright };
+                block = block.push(
+                    text(marked_line(mark, line))
+                        .size(porthmos_ui::text::BODY)
+                        .font(code_mono())
+                        .color(color)
+                        .wrapping(iced::widget::text::Wrapping::None),
+                );
+            }
+        }
+        None if !result.stdout.is_empty() => {
+            block = block.push(output_block(tr("Output"), &result.stdout, result.stdout_hidden, palette.fg, palette));
+        }
+        None => {}
+    }
+    if !result.stderr.is_empty() {
+        block = block.push(output_block(tr("Errors"), &result.stderr, result.stderr_hidden, palette.err, palette));
+    }
+    if result.stdout.is_empty() && result.stderr.is_empty() && base.is_none() {
+        block = block.push(label(tr("No output"), palette.fg_dim));
+    }
+    block.into()
+}
+
+fn comparison<'a>(view: &'a RunView, palette: &Palette) -> Element<'a, Message> {
+    let groups = view.groups();
+    let mut blocks = column![].spacing(MD).padding([XS, MD]).width(Length::Fill);
+    let verdict = if groups.len() == 1 { "gui.snippets.all_same" } else { "gui.snippets.differs" };
+    blocks = blocks.push(wrapped_label(i18n::text(verdict), palette.fg_muted));
+    if groups.iter().any(|group| group.result.stdout_hidden + group.result.stderr_hidden > 0) {
+        blocks = blocks.push(wrapped_label(i18n::text("gui.snippets.compared_part"), palette.fg_dim));
+    }
+    let base = groups.first().map(|group| group.result);
+    for (index, group) in groups.iter().enumerate() {
+        blocks = blocks.push(group_block(group, base.filter(|_| index > 0), palette));
+    }
+    let missing = view.without_output();
+    if !missing.is_empty() {
+        let names = missing.join(", ");
+        let note = i18n::text_with("gui.snippets.not_compared", &[("names", &names)]);
+        blocks = blocks.push(wrapped_label(note, palette.fg_dim));
+    }
+    blocks.into()
+}
+
 fn result_panel<'a>(view: &'a RunView, palette: &Palette) -> Element<'a, Message> {
     let summary = view.summary();
     let title = i18n::text_with("gui.snippets.result_title", &[("name", &fit(&view.snippet, NAME_CELLS))]);
@@ -217,11 +285,15 @@ fn result_panel<'a>(view: &'a RunView, palette: &Palette) -> Element<'a, Message
         header =
             header.push(text_button(&tr("Stop all"), Some(Message::SnippetRunCancelled(None)), Look::Normal, palette));
     }
+    let comparing = view.comparing && view.comparable();
+    let compare = view.comparable().then_some(Message::SnippetCompareToggled);
+    header = header.push(compact_toggle(&tr("Compare output"), compare, comparing, palette));
     header = header.push(compact_button(&tr("Copy all"), Some(Message::SnippetCopyAll), palette));
-    let mut rows = column![];
-    for target in &view.rows {
-        rows = rows.push(target_row(target, palette));
-    }
+    let rows: Element<'a, Message> = if comparing {
+        comparison(view, palette)
+    } else {
+        column(view.rows.iter().map(|target| target_row(target, palette))).into()
+    };
     column![
         hairline_across(palette),
         container(header).padding([SM, MD]).width(Length::Fill),
@@ -230,23 +302,28 @@ fn result_panel<'a>(view: &'a RunView, palette: &Palette) -> Element<'a, Message
     .into()
 }
 
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
+    let palette = app.palette();
+    let import = Some(Message::ActionRequested(Action::ImportSnippets));
+    let export = (!app.snippets().rows.is_empty()).then_some(Message::ActionRequested(Action::ExportSnippets));
+    let new = Some(Message::SnippetFormRequested(None));
+    vec![
+        text_button(&tr("Import\u{2026}"), import, Look::Normal, palette),
+        text_button(&tr("Export\u{2026}"), export, Look::Normal, palette),
+        text_button(&tr("New snippet\u{2026}"), new, Look::Primary, palette),
+    ]
+}
+
 pub fn view(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let state = app.snippets();
     let search = text_input(&tr("Search snippets"), &state.search)
         .style(crate::view::input::style(palette))
         .on_input(Message::SnippetSearchChanged)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fill);
-    let new =
-        text_button(&tr("New snippet\u{2026}"), Some(Message::SnippetFormRequested(None)), Look::Primary, palette);
-    let import = Message::ActionRequested(Action::ImportSnippets);
-    let import = text_button(&tr("Import\u{2026}"), Some(import), Look::Normal, palette);
-    let export = (!state.rows.is_empty()).then_some(Message::ActionRequested(Action::ExportSnippets));
-    let export = text_button(&tr("Export\u{2026}"), export, Look::Normal, palette);
-    let bar = row![search, import, export, new].spacing(SM).align_y(Alignment::Center);
-    let top = container(bar).padding([SM, MD]).width(Length::Fill);
+    let top = container(search).padding([SM, MD]).width(Length::Fill);
     let mut page = column![top, container(list(app, palette)).height(Length::FillPortion(LIST_PORTION))];
     if let Some(run) = &state.run {
         page = page.push(container(result_panel(run, palette)).height(Length::FillPortion(RESULT_PORTION)));

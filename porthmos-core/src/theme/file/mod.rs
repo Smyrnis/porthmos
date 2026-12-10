@@ -11,9 +11,13 @@ pub fn load(paths: &Paths, config_accent: Option<Rgb>) -> (ColorScheme, Vec<Stri
 }
 
 pub fn load_from(path: &Path, config_accent: Option<Rgb>) -> (ColorScheme, Vec<String>) {
-    let fallback = ColorScheme::default().with_accent(config_accent);
+    load_for(path, config_accent, false)
+}
+
+pub fn load_for(path: &Path, config_accent: Option<Rgb>, system_light: bool) -> (ColorScheme, Vec<String>) {
+    let fallback = ThemeBase::default().scheme_for(system_light).with_accent(config_accent);
     match fs::read_to_string(path) {
-        Ok(text) => parse(&text, config_accent),
+        Ok(text) => parse_for(&text, config_accent, system_light),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => (fallback, Vec::new()),
         Err(err) => (fallback, vec![format!("could not read {FILE_NAME}: {err}")]),
     }
@@ -31,14 +35,18 @@ pub fn read_base(path: &Path) -> ThemeBase {
 }
 
 pub fn parse(text: &str, config_accent: Option<Rgb>) -> (ColorScheme, Vec<String>) {
-    let fallback = ColorScheme::default().with_accent(config_accent);
+    parse_for(text, config_accent, false)
+}
+
+fn parse_for(text: &str, config_accent: Option<Rgb>, system_light: bool) -> (ColorScheme, Vec<String>) {
+    let fallback = ThemeBase::default().scheme_for(system_light).with_accent(config_accent);
     let table: toml::Table = match toml::from_str(text) {
         Ok(table) => table,
         Err(err) => return (fallback, vec![format!("failed to parse {FILE_NAME}: {}", toml_problem(text, &err))]),
     };
     let mut warnings = Vec::new();
     let base = chosen_base(&table, &mut warnings);
-    let mut scheme = base.scheme().with_accent(config_accent);
+    let mut scheme = base.scheme_for(system_light).with_accent(config_accent);
     for (key, value) in &table {
         match key.as_str() {
             "base" => {}

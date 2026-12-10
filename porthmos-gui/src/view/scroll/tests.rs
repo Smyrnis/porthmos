@@ -2,10 +2,10 @@ use iced::Background;
 use iced::widget::scrollable::Status;
 
 use super::face;
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 fn resting() -> Status {
@@ -56,10 +56,10 @@ fn the_thumb_brightens_when_hovered_and_takes_the_accent_when_dragged() {
 }
 
 #[test]
-fn the_thumb_is_rounded() {
+fn the_thumb_is_square() {
     let style = face(&palette(), resting());
 
-    assert!(style.vertical_rail.scroller.border.radius.top_left > 0.0);
+    assert_eq!(style.vertical_rail.scroller.border.radius.top_left, 0.0);
 }
 
 #[test]

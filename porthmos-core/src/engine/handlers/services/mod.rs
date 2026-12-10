@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use porthmos_monitor::{
-    POLL_TIMEOUT, ParsedServices, Privilege, SHELL_COMMAND, ServiceVerb, ServicesSnapshot, SudoProblem, Token, Unit,
-    UnitName, hides_or_reorders_text, parse_services, service_command, services_command, status_command, sudo_problem,
-    verb_allowed,
+    InitSystem, POLL_TIMEOUT, ParsedServices, Privilege, SHELL_COMMAND, ServiceVerb, ServicesSnapshot, SudoProblem,
+    Token, Unit, UnitName, hides_or_reorders_text, parse_services, service_command, services_command, status_command,
+    sudo_problem, verb_allowed,
 };
 use porthmos_vfs::{CommandOutput, CommandRunner, ProtocolError};
 use tokio::{sync::mpsc::UnboundedSender, time::timeout};
@@ -39,9 +39,7 @@ fn judge(
     }
     match parse_services(&output.stdout, token) {
         ParsedServices::Linux(snapshot) => ServicesUpdate::Snapshot(snapshot),
-        ParsedServices::NoSystemd => {
-            ServicesUpdate::Unavailable(Message::new(i18n::text("services.unavailable_no_systemd")))
-        }
+        ParsedServices::NoInit => ServicesUpdate::Unavailable(Message::new(i18n::text("services.unavailable_no_init"))),
         ParsedServices::Unsupported { os } => {
             ServicesUpdate::Unavailable(Message::new(i18n::text_with("services.unavailable_not_linux", &[("os", &os)])))
         }
@@ -180,24 +178,24 @@ impl Engine {
         }
     }
 
-    fn listed_unit(&mut self, session: SessionId, name: &str) -> Option<(Unit, u32, UnitName)> {
+    fn listed_unit(&mut self, session: SessionId, name: &str) -> Option<(Unit, u32, UnitName, InitSystem)> {
         let snapshot = self.services_run.slot(session).and_then(|slot| slot.latest.as_ref());
         let shown = shown_name(name);
-        let Some((unit, uid)) = snapshot.and_then(|snapshot| {
-            snapshot.units.iter().find(|unit| unit.name == name).map(|u| (u.clone(), snapshot.uid))
+        let Some((unit, uid, init)) = snapshot.and_then(|snapshot| {
+            snapshot.units.iter().find(|unit| unit.name == name).map(|u| (u.clone(), snapshot.uid, snapshot.init))
         }) else {
             self.report(Severity::Warning, i18n::text_with("services.unknown_unit", &[("name", &shown)]));
             return None;
         };
-        let Some(checked) = UnitName::new(&unit.name) else {
+        let Some(checked) = UnitName::for_init(init, &unit.name) else {
             self.report(Severity::Warning, i18n::text_with("services.unsafe_name", &[("name", &shown)]));
             return None;
         };
-        Some((unit, uid, checked))
+        Some((unit, uid, checked, init))
     }
 
     pub(crate) fn service_action(&mut self, session: SessionId, name: &str, verb: ServiceVerb) {
-        let Some((unit, uid, checked)) = self.listed_unit(session, name) else {
+        let Some((unit, uid, checked, init)) = self.listed_unit(session, name) else {
             return;
         };
         if !verb_allowed(&unit, verb) {
@@ -209,7 +207,7 @@ impl Engine {
             return;
         };
         let privilege = Privilege::for_uid(uid);
-        let command = service_command(verb, &checked, privilege);
+        let command = service_command(init, verb, &checked, privilege);
         let success_key = match verb {
             ServiceVerb::Start => "services.started",
             ServiceVerb::Stop => "services.stopped",
@@ -239,14 +237,14 @@ impl Engine {
     }
 
     pub(crate) fn service_status(&mut self, session: SessionId, name: &str) {
-        let Some((_, _, checked)) = self.listed_unit(session, name) else {
+        let Some((_, _, checked, init)) = self.listed_unit(session, name) else {
             return;
         };
         let Some(runner) = self.book.sessions.get(&session).and_then(|live| live.fs.runner()) else {
             self.report(Severity::Warning, i18n::text("services.unavailable_no_runner"));
             return;
         };
-        let command = status_command(&checked);
+        let command = status_command(init, &checked);
         let name = name.to_string();
         let internal = self.internal.clone();
         self.tasks.spawn("service-status", Scope::Session(session), move |_| async move {

@@ -1,3 +1,4 @@
+use porthmos_ui::{SANS, code_mono};
 use std::ops::Range;
 
 use std::collections::HashSet;
@@ -5,13 +6,13 @@ use std::collections::HashSet;
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::tooltip::Position;
 use iced::widget::{column, container, responsive, row, scrollable, space, text, text_input};
-use iced::{Alignment, Color, Element, Font, Length, alignment};
+use iced::{Alignment, Color, Element, Length, alignment};
 use porthmos_core::LogLevel;
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 
-use super::button::{Look, compact_button, hinted, text_button};
+use super::button::{Look, close_button, compact_button, hinted, text_button};
 use super::services::{session_picker, shows_session_picker};
 use super::spacing::{MD, SM};
 use super::text_fit::fit;
@@ -174,7 +175,7 @@ fn tab_strip<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
         let look = if index == tabs.active_index() { Look::Chosen } else { Look::Normal };
         let title = fit(&tab_title(app, index), TAB_TITLE_CELLS);
         line = line.push(text_button(&title, Some(Message::LogsTabSelected(index)), look, palette));
-        let close = compact_button("×", Some(Message::LogsTabClosed(index)), palette);
+        let close = close_button(Message::LogsTabClosed(index), tr("Close log tab"), palette);
         line = line.push(hinted(close, i18n::text("gui.logs.close_tab"), Position::Bottom, palette));
     }
     let (press, reason) = add_press(tabs);
@@ -221,8 +222,8 @@ fn source_input<'a>(state: &LogsState, palette: &Palette) -> Element<'a, Message
     input
         .on_submit(Message::LogsStartRequested)
         .style(super::input::style(palette))
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fill)
         .into()
 }
@@ -256,8 +257,8 @@ fn filter_row<'a>(state: &LogsState, palette: &Palette) -> Element<'a, Message> 
     let input = text_input(&i18n::text("gui.logs.search_hint"), &state.filter.text)
         .on_input(Message::LogsFilterChanged)
         .style(super::input::style(palette))
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fill);
     let regex_look = if state.filter.regex { Look::Chosen } else { Look::Normal };
     let mut line = row![input, text_button(&tr("Regex"), Some(Message::LogsRegexToggled), regex_look, palette)]
@@ -277,7 +278,12 @@ fn filter_row<'a>(state: &LogsState, palette: &Palette) -> Element<'a, Message> 
 }
 
 fn mono<'a>(content: String, color: Color) -> Element<'a, Message> {
-    text(content).size(13.0).font(Font::MONOSPACE).color(color).wrapping(iced::widget::text::Wrapping::None).into()
+    text(content)
+        .size(porthmos_ui::text::BODY)
+        .font(code_mono())
+        .color(color)
+        .wrapping(iced::widget::text::Wrapping::None)
+        .into()
 }
 
 fn line_row<'a>(stored: &StoredLine, palette: &Palette) -> Element<'a, Message> {

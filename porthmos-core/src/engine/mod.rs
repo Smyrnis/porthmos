@@ -155,6 +155,7 @@ pub(crate) enum Internal {
         agent: AgentId,
         card: CardId,
     },
+    Desk(handlers::DeskAction),
     Monitor {
         session: SessionId,
         generation: u64,
@@ -591,13 +592,18 @@ impl Engine {
             }
             Command::CancelTool { call } => self.cancel_tool(call),
             Command::ListTools { actor } => self.list_tools(&actor),
-            Command::AgentSend { agent, session, text, mode } => self.agent_send(agent, session, text, mode),
+            Command::AgentSend { agent, session, text, mode, model } => {
+                self.agent_send(agent, session, text, mode, model)
+            }
             Command::AgentCancel { agent } => self.agent_cancel(agent),
             Command::AgentReset { agent } => self.agent_reset(agent),
             Command::ListConversations { connection } => self.list_conversations(connection),
             Command::OpenConversation { agent, session, id } => self.open_conversation(agent, session, id),
             Command::DeleteConversation { connection, id } => self.delete_conversation(connection, id),
-            Command::AgentDecide { agent, card, answer } => self.agent_decide(agent, card, answer),
+            Command::RenameConversation { connection, id, title } => self.rename_conversation(connection, id, title),
+            Command::AgentDecide { agent, card, answer, reason, sudo_password } => {
+                self.agent_decide(agent, card, answer, reason, sudo_password)
+            }
             Command::SetProviderKey { provider, key } => self.set_provider_key(provider, key),
             Command::SetAgentSettings { provider, model } => self.set_agent_settings(provider, &model),
             Command::SetEndpoint { provider, address, runs_here, context_window } => {
@@ -647,6 +653,7 @@ impl Engine {
             Command::ReniceProcess { session, pid, name, nice } => self.renice_process(session, pid, &name, nice),
             Command::RememberPanel { kind, settings } => self.remember_panel(kind, &settings),
             Command::RememberOpenGroups { groups } => self.remember_open_groups(groups),
+            Command::RememberTwoPanes { shown } => self.remember_two_panes(shown),
             Command::List { location, path } => self.list(location, path),
             Command::Reveal { location, path } => self.reveal(location, path),
             Command::Navigate { location, from, to } => self.navigate(location, &from, to),
@@ -686,10 +693,12 @@ impl Engine {
             Command::VerifyAudit => self.verify_audit(),
             Command::ReadAudit => self.read_audit(),
             Command::SetCommandRules { rules } => self.set_command_rules(rules),
+            Command::SetRedaction { redaction } => self.redaction = redaction,
+            Command::SetAgentPolicies { policies } => self.agent_settings.policies = policies,
             Command::SaveProfile { original, draft } => self.save_profile(original, *draft),
             Command::DeleteProfile { name } => self.delete_profile(&name),
-            Command::SaveSshLabels { name, group, tags, environment, local_model_only, color } => {
-                self.save_ssh_labels(&name, &group, &tags, &environment, local_model_only, &color)
+            Command::SaveSshLabels { name, group, tags, environment, local_model_only, color, policy } => {
+                self.save_ssh_labels(&name, &group, &tags, &environment, local_model_only, &color, &policy)
             }
             Command::MoveSshLabels { from, to } => self.move_ssh_labels(&from, &to),
             Command::ForgetSshLabels { name } => self.forget_ssh_labels(&name),
@@ -762,6 +771,7 @@ impl Engine {
             Internal::AuditRead { records, status } => self.emit(Event::AuditRead { records, status }),
             Internal::TunnelStarted { key, session, start, result } => self.tunnel_started(key, session, start, result),
             Internal::TunnelTick => self.tunnel_tick(),
+            Internal::Desk(action) => self.desk_action(action),
             Internal::SnippetRan { run, connection, outcome } => self.snippet_ran(run, connection, outcome),
             Internal::ToolFinished { call, generation, outcome } => self.tool_finished(call, generation, outcome),
             Internal::AgentReady { agent, generation, provider } => self.agent_ready(agent, generation, provider),

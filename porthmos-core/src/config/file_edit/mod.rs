@@ -5,6 +5,9 @@ use std::path::Path;
 use super::{RefreshTab, ReopenMode, UpdateMode};
 use crate::theme::ThemeBase;
 use porthmos_broker::CommandRules;
+
+use crate::agent_policy::{AgentPolicies, mode_word};
+use crate::config::RedactionSettings;
 use porthmos_provider::{ProviderId, ProviderKind};
 use toml_edit::{Array, DocumentMut, Item, Table, TableLike, Value};
 
@@ -15,6 +18,10 @@ const NEW_FILE_MODE: u32 = 0o644;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Edit {
     SetKey { action: String, chords: Vec<String> },
+    SetAccent(Option<crate::theme::Rgb>),
+    SetTextSize(u8),
+    SetRowDensity(&'static str),
+    SetGuiText { key: &'static str, value: Option<String> },
     ResetKey { action: String },
     SetEditor(Option<String>),
     SetTerminal(Option<String>),
@@ -36,6 +43,8 @@ pub enum Edit {
     SetAgentProvider(ProviderId),
     SetAgentModel(Option<String>),
     SetCommandRules(CommandRules),
+    SetAgentPolicies(AgentPolicies),
+    SetRedaction(RedactionSettings),
     SetEndpoint { provider: ProviderId, address: String, runs_here: bool, context_window: u64 },
     RemoveProvider(ProviderId),
 }
@@ -158,6 +167,15 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
             set_in(&mut document, &["gui", "keys"], action, chord_value(chords))?;
         }
         Edit::ResetKey { action } => remove_in(&mut document, &["gui", "keys"], action)?,
+        Edit::SetAccent(Some(color)) => set_in(&mut document, &["gui", "theme"], "accent", Value::from(color.hex()))?,
+        Edit::SetAccent(None) => remove_in(&mut document, &["gui", "theme"], "accent")?,
+        Edit::SetTextSize(size) => set_in(&mut document, &["gui"], "text_size", Value::from(i64::from(*size)))?,
+        Edit::SetRowDensity(name) => set_in(&mut document, &["gui"], "row_density", Value::from(*name))?,
+        // A free-text [gui] value; blank removes the key.
+        Edit::SetGuiText { key, value } => match value.as_deref().map(str::trim).filter(|text| !text.is_empty()) {
+            Some(text) => set_in(&mut document, &["gui"], key, Value::from(text))?,
+            None => remove_in(&mut document, &["gui"], key)?,
+        },
         Edit::SetEditor(editor) => match editor.as_deref().map(str::trim).filter(|editor| !editor.is_empty()) {
             Some(editor) => set_in(&mut document, &["edit"], "editor", Value::from(editor))?,
             None => remove_in(&mut document, &["edit"], "editor")?,
@@ -204,6 +222,34 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
                 } else {
                     let list = list.iter().map(String::as_str).collect::<Array>();
                     set_in(&mut document, &["agent"], key, Value::Array(list))?;
+                }
+            }
+        }
+        Edit::SetAgentPolicies(policies) => {
+            remove_in(&mut document, &["agent"], "policies")?;
+            for (name, policy) in policies {
+                let path = ["agent", "policies", name.as_str()];
+                set_in(&mut document, &path, "mode", Value::from(mode_word(policy.mode)))?;
+                for (key, list) in [("allow_commands", &policy.rules.allow), ("deny_commands", &policy.rules.deny)] {
+                    if !list.is_empty() {
+                        let list = list.iter().map(String::as_str).collect::<Array>();
+                        set_in(&mut document, &path, key, Value::Array(list))?;
+                    }
+                }
+            }
+        }
+        Edit::SetRedaction(redaction) => {
+            remove_in(&mut document, &["redaction"], "never_send_paths")?;
+            remove_in(&mut document, &["redaction"], "hosts")?;
+            let hosts = redaction.hosts.iter().map(|(name, paths)| (Some(name.as_str()), paths));
+            for (name, paths) in std::iter::once((None, &redaction.never_send_paths)).chain(hosts) {
+                if paths.is_empty() {
+                    continue;
+                }
+                let list = Value::Array(paths.iter().map(String::as_str).collect::<Array>());
+                match name {
+                    None => set_in(&mut document, &["redaction"], "never_send_paths", list)?,
+                    Some(name) => set_in(&mut document, &["redaction", "hosts", name], "never_send_paths", list)?,
                 }
             }
         }

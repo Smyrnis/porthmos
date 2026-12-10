@@ -18,6 +18,7 @@ fn serializing_a_profile_round_trips_every_field() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
 
     let serialized = toml::to_string(&profile).unwrap();
@@ -41,6 +42,7 @@ fn debug_formatting_a_profile_redacts_the_password() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
 
     let debug_output = format!("{profile:?}");
@@ -67,6 +69,7 @@ fn debug_formatting_an_entry_redacts_the_password() {
         saved_password: false,
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
 
     let debug_output = format!("{entry:?}");
@@ -90,6 +93,7 @@ fn converting_a_profile_to_an_entry_tags_it_as_profile_sourced() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
 
     let entry = ConnectionEntry::from_profile(profile, 22);
@@ -139,6 +143,7 @@ fn an_entry_hands_its_fields_and_options_to_the_protocol_target() {
         saved_password: false,
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
 
     let target = entry.target();
@@ -163,6 +168,7 @@ fn entry_with_options(options: &[(&str, &str)]) -> ConnectionEntry {
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
         22,
     )
@@ -215,6 +221,7 @@ fn profile_and_entry_debug_show_option_keys_but_never_their_values() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
     let entry = ConnectionEntry::from_profile(profile.clone(), 443);
 
@@ -264,6 +271,7 @@ fn an_orphan_labels_entry_carries_its_labels_and_cannot_be_mistaken_for_a_host()
             tags: vec!["prod".into()],
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
         ConnectionSource::ShadowedSshHost,
     );
@@ -350,6 +358,7 @@ fn profile_in(environment: Option<&str>) -> ConnectionProfile {
         environment: environment.map(str::to_string),
         local_model_only: false,
         color: None,
+        policy: Default::default(),
     }
 }
 

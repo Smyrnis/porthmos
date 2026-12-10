@@ -1,3 +1,4 @@
+use crate::theme::palette_for;
 use porthmos_core::Privilege;
 use porthmos_core::theme::ColorScheme;
 
@@ -10,7 +11,7 @@ const VERBS: [ServiceVerb; 5] =
 #[test]
 fn the_body_builds_in_all_three_colour_schemes_for_both_privileges() {
     for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
-        let palette = Palette::new(&ThemeSettings::default().with_scheme(scheme));
+        let palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
         for privilege in [Privilege::Direct, Privilege::Sudo] {
             let _ = body("nginx.service", ServiceVerb::Restart, privilege, &palette);
         }

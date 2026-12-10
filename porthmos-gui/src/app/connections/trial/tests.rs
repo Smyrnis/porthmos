@@ -266,7 +266,7 @@ fn escape_cancels_the_prompt_and_keeps_the_form() {
 }
 
 #[test]
-fn a_trust_question_is_answered_none_without_a_prompt() {
+fn a_trust_question_opens_the_trust_dialog_instead_of_being_refused() {
     let mut harness = new_form();
     let id = start(&mut harness);
     let question = Question::TrustHostKey {
@@ -279,9 +279,9 @@ fn a_trust_question_is_answered_none_without_a_prompt() {
 
     harness.feed(Event::TestQuestion { test_id: id, request_id: 4, question });
 
-    assert_eq!(harness.sent(), vec![Command::Answer { request_id: 4, answer: None, save: false }]);
+    assert!(harness.sent().is_empty());
     assert!(form(&harness).prompt.is_none());
-    assert!(harness.app.modal().is_none());
+    assert!(harness.app.modal().is_some());
 }
 
 #[test]

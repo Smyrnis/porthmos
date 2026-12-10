@@ -61,12 +61,37 @@ fn discarding_answers_nothing_and_takes_no_more_questions() {
 }
 
 #[test]
-fn remembering_returns_the_command_and_approves_it_once() {
+fn remembering_a_read_remembers_all_reads_and_approves_it_once() {
     let mut cards = Cards::default();
     let (_, mut answer) = push(&mut cards, 2);
 
-    let remembered = cards.answer(2, CardAnswer::Remember).expect("accepted").expect("a command");
+    let remembered = cards.answer(2, CardAnswer::Remember).expect("accepted").expect("a key");
 
-    assert_eq!(remembered.as_str(), "uptime");
+    assert_eq!(remembered.as_str(), super::READS_KEY);
+    assert_eq!(answer.try_recv(), Ok(ConsentAnswer::Approved));
+}
+
+#[test]
+fn remembering_a_command_that_changes_something_remembers_that_command_only() {
+    let mut cards = Cards::default();
+    let (reply, mut answer) = oneshot::channel();
+    let question = Question {
+        connection: "web-1".to_string(),
+        tool: "run_command".to_string(),
+        production: false,
+        body: Body::Run {
+            command: CardText::new("make"),
+            caution: None,
+            rememberable: true,
+            privilege: crate::RunsAs::Unknown,
+            verify: None,
+            undo: None,
+        },
+    };
+    cards.push(5, question, reply);
+
+    let remembered = cards.answer(5, CardAnswer::Remember).expect("accepted").expect("a command");
+
+    assert_eq!(remembered.as_str(), "make");
     assert_eq!(answer.try_recv(), Ok(ConsentAnswer::Approved));
 }

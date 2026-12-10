@@ -91,6 +91,7 @@ fn settings_is_ignored_behind_a_modal() {
 fn opening_shows_the_saved_editor() {
     let settings = GuiSettings {
         command_rules: Default::default(),
+        redaction: Default::default(),
         editor: Some("vi".to_string()),
         terminal: None,
         embedded_terminal: true,
@@ -105,10 +106,18 @@ fn opening_shows_the_saved_editor() {
         refresh: Default::default(),
         logs: Default::default(),
         theme_base: porthmos_core::theme::ThemeBase::Dark,
+        accent: None,
+        text_size: 13,
+        row_density: crate::settings_view::RowDensity::Regular,
+        date_format: Default::default(),
+        start_folder: Default::default(),
+        terminal_font: None,
+        code_font: None,
         language: None,
         agent_provider: porthmos_core::ProviderKind::Anthropic.into(),
         agent_model: String::new(),
         providers: Default::default(),
+        policies: Default::default(),
     };
     let mut harness = Harness::with_gui_settings(settings);
 
@@ -539,7 +548,10 @@ fn the_palette_lists_settings_and_runs_it() {
 fn settings_can_be_rebound_by_name() {
     let defaults = crate::shortcuts::Shortcuts::default();
 
-    assert_eq!(defaults.label_for(Action::Settings).as_deref(), Some("Ctrl+,"));
+    assert_eq!(
+        defaults.label_for(Action::Settings).as_deref(),
+        Some(crate::shortcuts::platform_label("Ctrl+,").as_str())
+    );
     assert_eq!(Action::Settings.name(), "settings");
 }
 
@@ -735,7 +747,7 @@ mod theme_base {
         assert!(harness.app.palette().light);
         assert_eq!(
             harness.app.palette().bg,
-            crate::theme::Palette::new(&crate::theme::ThemeSettings::default().with_scheme(light)).bg
+            crate::theme::palette_for(&crate::theme::ThemeSettings::default().with_scheme(light)).bg
         );
         assert_eq!(state(&harness).message, Some(SettingsMessage::Note(APPLIED_NOTE.to_string())));
     }
@@ -786,7 +798,7 @@ mod theme_base {
         harness.press(Message::SettingsThemeChosen(ThemeBase::Light));
 
         assert_eq!(*harness.app.palette(), before);
-        assert_eq!(harness.app.gui_settings().theme_base, ThemeBase::Dark);
+        assert_eq!(harness.app.gui_settings().theme_base, ThemeBase::System);
         assert!(error_of(&harness).contains("theme.toml"));
     }
 
@@ -847,9 +859,10 @@ mod theme_base {
         assert_eq!(
             titles,
             vec![
+                (ThemeBase::System, "Match system".to_string()),
                 (ThemeBase::Dark, "Dark".to_string()),
+                (ThemeBase::Light, "Light".to_string()),
                 (ThemeBase::HighContrast, "High contrast".to_string()),
-                (ThemeBase::Light, "Light".to_string())
             ]
         );
     }
@@ -877,7 +890,7 @@ mod categories {
         harness.press(Message::SettingsReconnectToggled(true));
         harness.sent();
 
-        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Updates));
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Terminal));
 
         assert_eq!(state(&harness).message, None);
         assert_eq!(state(&harness).capturing, None);
@@ -900,7 +913,7 @@ mod categories {
     fn reopening_the_settings_starts_on_the_first_category_again() {
         let mut harness = Harness::new();
         open(&mut harness);
-        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Updates));
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Terminal));
         harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
 
         open(&mut harness);
@@ -912,7 +925,7 @@ mod categories {
     fn a_category_message_with_the_settings_closed_does_nothing() {
         let mut harness = Harness::new();
 
-        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Updates));
+        harness.press(Message::SettingsCategoryChosen(SettingsCategory::Terminal));
 
         assert!(harness.app.settings_state().is_none());
     }
@@ -1753,7 +1766,7 @@ fn leaving_settings_drops_a_shortcut_being_recorded() {
 
 #[test]
 fn leaving_settings_for_another_view_by_any_route_drops_the_state() {
-    for leave in [Rail::Connections, Rail::Tunnels] {
+    for leave in [Rail::Connections, Rail::Activity] {
         let mut harness = Harness::new();
         open(&mut harness);
 
@@ -1877,4 +1890,177 @@ fn command_rules_are_added_saved_sent_and_removed() {
     harness.press(Message::SettingsRuleRemoved(RuleList::Deny, 0));
     assert!(!config_text(&harness).contains("deny_commands"));
     assert!(matches!(harness.sent().as_slice(), [Command::SetCommandRules { rules }] if rules.deny.is_empty()));
+}
+
+#[test]
+fn never_send_paths_are_kept_per_connection_and_for_all() {
+    use crate::settings_view::RuleList;
+
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    harness.press(Message::SettingsRuleTyped(RuleList::NeverSend, "*.vault".into()));
+    harness.press(Message::SettingsRuleAdded(RuleList::NeverSend));
+    harness.press(Message::SettingsNeverSendHost(Some("prod web".into())));
+    harness.press(Message::SettingsRuleTyped(RuleList::NeverSend, "/srv/customers/**".into()));
+    harness.press(Message::SettingsRuleAdded(RuleList::NeverSend));
+
+    let saved = config_text(&harness);
+    assert!(saved.contains("never_send_paths = [\"*.vault\"]"), "{saved}");
+    assert!(saved.contains("[redaction.hosts.\"prod web\"]"), "{saved}");
+    let sent = harness.sent();
+    assert!(
+        matches!(sent.last(), Some(Command::SetRedaction { redaction }) if redaction.hosts["prod web"] == ["/srv/customers/**"]),
+        "{sent:?}"
+    );
+
+    harness.press(Message::SettingsRuleRemoved(RuleList::NeverSend, 0));
+    let saved = config_text(&harness);
+    assert!(!saved.contains("prod web") && saved.contains("*.vault"), "{saved}");
+}
+
+#[test]
+fn a_policy_is_only_removed_once_confirmed() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    harness.press(Message::SettingsPolicyNameTyped("careful".into()));
+    harness.press(Message::SettingsPolicyAdded);
+
+    harness.press(Message::SettingsPolicyRemoved);
+    harness.press(Message::ModalDeclined);
+    assert!(config_text(&harness).contains("careful"));
+
+    harness.press(Message::SettingsPolicyRemoved);
+    harness.press(Message::ModalAccepted);
+    assert!(!config_text(&harness).contains("careful"));
+}
+
+#[test]
+fn the_agent_pages_are_chosen_from_the_side_menu() {
+    use crate::settings_view::{AgentPage, SettingsCategory};
+
+    let mut harness = Harness::new();
+    open(&mut harness);
+    harness.press(Message::SettingsCategoryChosen(SettingsCategory::Agent));
+
+    for page in AgentPage::ALL {
+        harness.press(Message::SettingsAgentPageChosen(page));
+        assert_eq!(harness.app.settings_state().unwrap().agent_page, page);
+        let _ = crate::view::settings::page(&harness.app);
+        let _ = crate::view::settings::side(&harness.app);
+    }
+}
+
+#[test]
+fn a_typed_field_is_saved_when_you_move_on() {
+    use crate::settings_view::SettingsCategory;
+
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    harness.press(Message::SettingsEditorTyped("vi".into()));
+    assert!(!config_text(&harness).contains("editor = \"vi\""));
+    harness.press(Message::SettingsCategoryChosen(SettingsCategory::Appearance));
+    assert!(config_text(&harness).contains("editor = \"vi\""));
+
+    harness.press(Message::SettingsTerminalTyped("kitty".into()));
+    harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
+    assert!(config_text(&harness).contains("command = \"kitty\""));
+}
+
+#[test]
+fn a_value_that_cannot_be_saved_is_still_reported_after_moving_on() {
+    use crate::settings_view::{SettingsCategory, SettingsMessage};
+
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    harness.press(Message::SettingsSearchDepthTyped("lots".into()));
+    harness.press(Message::SettingsCategoryChosen(SettingsCategory::Appearance));
+
+    let message = &harness.app.settings_state().unwrap().message;
+    assert!(matches!(message, Some(SettingsMessage::Error(_))), "{message:?}");
+}
+
+mod look_and_density {
+    use porthmos_core::theme::{ACCENT_CHOICES, ThemeBase};
+
+    use super::*;
+    use crate::settings_view::{RowDensity, interface_from_frontend};
+
+    #[test]
+    fn the_system_theme_is_followed_until_a_base_is_chosen() {
+        let mut harness = Harness::new();
+
+        harness.press(Message::SystemThemeChanged(iced::theme::Mode::Light));
+        assert!(harness.app.palette().light);
+
+        open(&mut harness);
+        harness.press(Message::SettingsThemeChosen(ThemeBase::Dark));
+        harness.press(Message::SystemThemeChanged(iced::theme::Mode::Dark));
+        harness.press(Message::SystemThemeChanged(iced::theme::Mode::Light));
+
+        assert!(!harness.app.palette().light);
+    }
+
+    #[test]
+    fn a_chosen_accent_is_saved_applied_and_can_be_taken_back() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        let before = harness.app.palette().accent;
+
+        harness.press(Message::SettingsAccentChosen(Some(ACCENT_CHOICES[1])));
+        assert!(config_text(&harness).contains("accent = \"#14a3a3\""));
+        assert_ne!(harness.app.palette().accent, before);
+
+        harness.press(Message::SettingsAccentChosen(None));
+        assert!(!config_text(&harness).contains("accent"));
+        assert_eq!(harness.app.palette().accent, before);
+    }
+
+    #[test]
+    fn the_text_size_scales_the_window_and_the_room_inside_it() {
+        let mut harness = Harness::new();
+        harness.app.set_window_size(iced::Size::new(1300.0, 650.0));
+        open(&mut harness);
+
+        harness.press(Message::SettingsTextSizeTyped("15".to_string()));
+        harness.press(Message::SettingsTextSizeApplied);
+
+        assert!(config_text(&harness).contains("text_size = 15"));
+        assert!((harness.app.scale_factor() - 15.0 / 13.0).abs() < 0.001);
+        assert!((harness.app.window_size.width - 1300.0 * 13.0 / 15.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_row_density_is_saved_and_changes_the_row_height() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+
+        harness.press(Message::SettingsRowDensityChosen(RowDensity::Roomy));
+
+        assert!(config_text(&harness).contains("row_density = \"roomy\""));
+        assert_eq!(harness.app.row_height(), RowDensity::Roomy.row_height());
+    }
+
+    #[test]
+    fn a_text_size_outside_the_range_is_refused_and_not_saved() {
+        let mut harness = Harness::new();
+        harness.press(Message::SettingsTextSizeTyped("80".to_string()));
+        harness.press(Message::SettingsTextSizeApplied);
+        assert_eq!(harness.app.gui_settings().text_size, 13);
+        assert!(crate::settings_view::text_size_from_text(" 18 ").is_some());
+        assert!(crate::settings_view::text_size_from_text("8").is_none());
+        assert!(crate::settings_view::text_size_from_text("abc").is_none());
+    }
+
+    #[test]
+    fn a_saved_text_size_and_density_are_read_back_and_bad_values_are_reported() {
+        let good: toml::Table = toml::from_str("[gui]\ntext_size = 14\nrow_density = \"compact\"\n").unwrap();
+        assert_eq!(interface_from_frontend(&good), (14, RowDensity::Compact, Vec::new()));
+
+        let bad: toml::Table = toml::from_str("[gui]\ntext_size = 40\nrow_density = 3\n").unwrap();
+        let (size, density, warnings) = interface_from_frontend(&bad);
+        assert_eq!((size, density, warnings.len()), (13, RowDensity::Regular, 2));
+    }
 }

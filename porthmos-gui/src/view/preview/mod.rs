@@ -6,9 +6,10 @@ use porthmos_core::TokenKind;
 use porthmos_core::edit::printable;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::code_mono;
 
 use super::button::{Look, text_button};
-use super::spacing::DIALOG_GAP;
+use super::spacing::MD;
 use super::tools::preview_list_height;
 use super::{bold_label, hairline_across, label};
 use crate::app::{App, Message};
@@ -20,6 +21,12 @@ pub const ROW_HEIGHT: f32 = 18.0;
 const FONT_SIZE: f32 = 13.0;
 const CHARACTER_WIDTH: f32 = 8.0;
 const SIDE_PADDING: f32 = 8.0;
+const GUTTER_GAP: f32 = 12.0;
+
+/// Width of the line-number column for a file of `total` rows (monospace cells).
+pub fn gutter_width(total: usize) -> f32 {
+    total.max(1).to_string().len() as f32 * CHARACTER_WIDTH
+}
 
 pub fn kind_color(kind: TokenKind, palette: &Palette) -> Color {
     match kind {
@@ -42,23 +49,26 @@ pub fn single_plain(pieces: &[Piece]) -> Option<&str> {
     }
 }
 
-fn code_row<'a>(pieces: Vec<Piece>, palette: &Palette) -> Element<'a, Message> {
+fn code_row<'a>(number: usize, gutter: f32, pieces: Vec<Piece>, palette: &Palette) -> Element<'a, Message> {
     let line: Element<'a, Message> = match single_plain(&pieces) {
-        Some(plain) => text(plain.to_string())
-            .size(FONT_SIZE)
-            .font(Font::MONOSPACE)
-            .color(palette.fg)
-            .wrapping(Wrapping::None)
-            .into(),
+        Some(plain) => {
+            text(plain.to_string()).size(FONT_SIZE).font(code_mono()).color(palette.fg).wrapping(Wrapping::None).into()
+        }
         None => {
             let spans: Vec<_> = pieces
                 .into_iter()
                 .map(|piece| span::<(), Font>(piece.text).color(kind_color(piece.kind, palette)))
                 .collect();
-            rich_text::<(), Message, _, _>(spans).size(FONT_SIZE).font(Font::MONOSPACE).wrapping(Wrapping::None).into()
+            rich_text::<(), Message, _, _>(spans).size(FONT_SIZE).font(code_mono()).wrapping(Wrapping::None).into()
         }
     };
-    container(line).height(Length::Fixed(ROW_HEIGHT)).padding([0.0, SIDE_PADDING]).into()
+    let number =
+        text(number.to_string()).size(FONT_SIZE).font(code_mono()).color(palette.fg_dim).wrapping(Wrapping::None);
+    let number = container(number).width(Length::Fixed(gutter)).align_x(iced::alignment::Horizontal::Right);
+    row![number, space().width(Length::Fixed(GUTTER_GAP)), line]
+        .height(Length::Fixed(ROW_HEIGHT))
+        .padding([0.0, SIDE_PADDING])
+        .into()
 }
 
 struct Scrolling {
@@ -73,12 +83,13 @@ fn rows_view<'a>(
     let total = state.row_count();
     let (first, count) = visible_window(scrolling.offset, viewport, total, ROW_HEIGHT);
     let mut lines = column![space().height(Length::Fixed(first as f32 * ROW_HEIGHT))];
-    for line in state.rows(first, count) {
-        lines = lines.push(code_row(line, palette));
+    let gutter = gutter_width(total);
+    for (offset, line) in state.rows(first, count).into_iter().enumerate() {
+        lines = lines.push(code_row(first + offset + 1, gutter, line, palette));
     }
     let below = total.saturating_sub(first + count);
     lines = lines.push(space().height(Length::Fixed(below as f32 * ROW_HEIGHT)));
-    let width = state.columns() as f32 * CHARACTER_WIDTH + 2.0 * SIDE_PADDING;
+    let width = state.columns() as f32 * CHARACTER_WIDTH + gutter + GUTTER_GAP + 2.0 * SIDE_PADDING;
     let content = container(lines).width(Length::Fixed(width));
     scrollable(content)
         .style(crate::view::scroll::style(palette))
@@ -95,7 +106,7 @@ fn failure_text(message: &porthmos_core::Message) -> String {
 }
 
 fn notice<'a>(text: String, color: iced::Color, height: f32) -> Element<'a, Message> {
-    container(label(text, color)).padding(12).width(Length::Fill).height(Length::Fixed(height)).into()
+    container(label(text, color)).padding(MD).width(Length::Fill).height(Length::Fixed(height)).into()
 }
 
 pub fn pane<'a>(app: &'a App, state: &'a SearchPreview, height: f32) -> Element<'a, Message> {
@@ -146,7 +157,7 @@ pub fn body<'a>(app: &'a App, state: &'a PreviewState) -> Element<'a, Message> {
         hairline_across(palette),
         row![space().width(Length::Fill), text_button(&tr("Close"), Some(Message::ToolClosed), Look::Primary, palette)],
     ]
-    .spacing(DIALOG_GAP)
+    .spacing(MD)
     .into()
 }
 

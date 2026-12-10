@@ -1,10 +1,11 @@
+use crate::theme::palette_for;
 use porthmos_core::SpecError;
 
 use super::*;
 use crate::theme::ThemeSettings;
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 #[test]

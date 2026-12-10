@@ -87,6 +87,24 @@ fn rebuild_secret_value(captures: &Captures) -> Option<String> {
 }
 
 pub fn redact_text(text: &str) -> Redacted {
+    redact(text, false)
+}
+
+/// Like [`redact_text`], for what a person typed. In running text a word such as "token" or "password"
+/// followed by a colon is usually just a word, so `name: value` is only removed when the value could be a
+/// secret (a symbol, or a digit in a longer word, or a very long word); `name=value` and quoted values
+/// always are.
+pub fn redact_prose(text: &str) -> Redacted {
+    redact(text, true)
+}
+
+fn looks_like_a_secret(value: &str) -> bool {
+    let has_digit = value.chars().any(|character| character.is_ascii_digit());
+    let has_symbol = value.chars().any(|character| !character.is_alphanumeric());
+    has_symbol || (has_digit && value.chars().count() >= 8) || value.chars().count() >= 20
+}
+
+fn redact(text: &str, prose: bool) -> Redacted {
     let mut counts = Counts::new();
     let mut current = replace(text, &PRIVATE_KEY, "private_key", &mut counts, |_| Some(placeholder("private_key")));
     current = replace(&current, &AUTH_HEADER, "auth_header", &mut counts, |captures| {
@@ -97,7 +115,11 @@ pub fn redact_text(text: &str) -> Redacted {
         (!already_redacted(&captures[2]))
             .then(|| format!("{}{}{}", &captures[1], placeholder("url_password"), &captures[3]))
     });
-    current = replace(&current, &SECRET_VALUE, "secret_value", &mut counts, rebuild_secret_value);
+    current = replace(&current, &SECRET_VALUE, "secret_value", &mut counts, |captures| {
+        let spoken = prose
+            && captures.get(5).is_some_and(|value| captures[2].contains(':') && !looks_like_a_secret(value.as_str()));
+        if spoken { None } else { rebuild_secret_value(captures) }
+    });
     for (kind, regex) in TOKEN_SHAPES.iter() {
         current = replace(&current, regex, kind, &mut counts, |_| Some(placeholder(kind)));
     }

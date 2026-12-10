@@ -1,3 +1,4 @@
+use crate::theme::palette_for;
 use porthmos_core::theme::{ColorScheme, Rgb};
 use porthmos_term::Color as TermColor;
 
@@ -5,7 +6,7 @@ use super::*;
 use crate::theme::ThemeSettings;
 
 fn palette_of(scheme: ColorScheme) -> Palette {
-    Palette::new(&ThemeSettings::default().with_scheme(scheme))
+    palette_for(&ThemeSettings::default().with_scheme(scheme))
 }
 
 fn all_schemes() -> [(&'static str, Palette); 3] {
@@ -25,7 +26,7 @@ fn rgb(color: Color) -> Rgb {
 fn default_colours_follow_the_palette_in_all_three_schemes() {
     for (name, palette) in all_schemes() {
         assert_eq!(resolve(TermColor::Default, true, &palette), palette.fg, "{name}");
-        assert_eq!(resolve(TermColor::Default, false, &palette), palette.bg, "{name}");
+        assert_eq!(resolve(TermColor::Default, false, &palette), palette.terminal, "{name}");
     }
 }
 
@@ -62,7 +63,7 @@ fn true_colour_is_passed_through() {
 #[test]
 fn coloured_text_is_readable_on_the_default_background_in_every_scheme() {
     for (name, palette) in all_schemes() {
-        let background = rgb(palette.bg);
+        let background = rgb(palette.terminal);
         for index in (1..=6).chain(9..=14) {
             let text = rgb(resolve(TermColor::Indexed(index), true, &palette));
             let contrast = text.contrast(background);

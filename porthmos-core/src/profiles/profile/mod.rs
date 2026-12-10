@@ -42,6 +42,7 @@ pub struct ConnectionProfile {
     pub local_model_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    pub policy: Option<String>,
     #[serde(flatten)]
     pub options: BTreeMap<String, String>,
 }
@@ -66,6 +67,7 @@ struct StoredProfile {
     local_model_only: bool,
     #[serde(default, deserialize_with = "super::environment::lenient_text")]
     color: Option<String>,
+    policy: Option<String>,
     #[serde(flatten)]
     options: BTreeMap<String, String>,
 }
@@ -85,6 +87,7 @@ impl From<StoredProfile> for ConnectionProfile {
             environment: stored.environment,
             local_model_only: stored.local_model_only,
             color: stored.color,
+            policy: stored.policy,
             options: stored.options,
         }
     }
@@ -104,6 +107,7 @@ impl std::fmt::Debug for ConnectionProfile {
             .field("environment", &self.environment)
             .field("local_model_only", &self.local_model_only)
             .field("color", &self.color)
+            .field("policy", &self.policy)
             .field("options", &self.options.keys().collect::<Vec<_>>())
             .finish()
     }
@@ -139,6 +143,7 @@ pub struct ConnectionEntry {
     pub environment: Option<String>,
     pub local_model_only: bool,
     pub color: Option<String>,
+    pub policy: Option<String>,
     pub source: ConnectionSource,
 }
 
@@ -159,6 +164,7 @@ impl std::fmt::Debug for ConnectionEntry {
             .field("environment", &self.environment)
             .field("local_model_only", &self.local_model_only)
             .field("color", &self.color)
+            .field("policy", &self.policy)
             .field("source", &self.source)
             .finish()
     }
@@ -185,6 +191,7 @@ impl ConnectionEntry {
             environment: profile.environment,
             local_model_only: profile.local_model_only,
             color: profile.color,
+            policy: profile.policy,
             source: ConnectionSource::Profile,
         }
     }
@@ -205,6 +212,7 @@ impl ConnectionEntry {
             environment: None,
             local_model_only: false,
             color: None,
+            policy: None,
             source: ConnectionSource::SshConfig,
         }
     }
@@ -225,6 +233,7 @@ impl ConnectionEntry {
             environment: labels.environment,
             local_model_only: labels.local_model_only,
             color: labels.color,
+            policy: labels.policy,
             source,
         }
     }

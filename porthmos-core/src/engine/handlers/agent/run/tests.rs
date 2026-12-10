@@ -85,6 +85,7 @@ fn seed(t: &TestEngine, name: &str, environment: Option<&str>, local_model_only:
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
@@ -130,7 +131,7 @@ fn send(t: &mut TestEngine, session: SessionId, text: &str) {
 }
 
 fn send_in(t: &mut TestEngine, session: SessionId, text: &str, mode: AgentMode) {
-    t.engine.handle_command(Command::AgentSend { agent: AGENT, session, text: text.to_string(), mode });
+    t.engine.handle_command(Command::AgentSend { agent: AGENT, session, text: text.to_string(), mode, model: None });
 }
 
 fn ends(event: &Event) -> bool {
@@ -246,7 +247,7 @@ async fn a_full_run_calls_a_tool_through_the_real_broker_and_answers() {
         ]
     );
     let bytes = audit_bytes(&rig.t);
-    for hidden in ["check the notes", "line one", "the disk is fine", FILE_PATH, &provider_key()] {
+    for hidden in ["check the notes", "line one", "the disk is fine", &provider_key()] {
         assert!(!bytes.contains(hidden), "the audit log holds {hidden}");
     }
     let second = &rig.provider.requests()[1];
@@ -824,7 +825,7 @@ async fn on_a_dev_host_the_gate_releases_the_result_without_a_review_record() {
 #[test]
 fn the_agent_and_provider_types_a_frontend_needs_come_from_the_crate_root() {
     let usage = RootUsage { input_tokens: 1, output_tokens: 2, cached_input_tokens: 0 };
-    let event = RootAgentEvent::Usage { turn: usage, run_input_last: 1, run_output: 2 };
+    let event = RootAgentEvent::Usage { turn: usage, run_input_last: 1, run_output: 2, limit: 100 };
     let finished = RootAgentEvent::Finished(RootFinishReason::Answered);
     let outcome = RootToolOutcome::Failed(RootFailureKind::Denied);
     assert_ne!(event, finished);
@@ -1444,7 +1445,13 @@ fn decide(t: &mut TestEngine, card: &ApprovalCard, allow: bool) {
 }
 
 fn answer_card(t: &mut TestEngine, card: &ApprovalCard, answer: CardAnswer) {
-    t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: card.id, answer });
+    t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT,
+        card: card.id,
+        answer,
+        reason: None,
+        sudo_password: None,
+    });
 }
 
 fn cleared(events: &[Event]) -> bool {
@@ -1631,8 +1638,20 @@ async fn a_stale_or_repeated_answer_approves_nothing() {
     let mut rig = one_read();
     let card = run_card(&mut rig).await;
 
-    rig.t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: card.id + 99, answer: CardAnswer::Allow });
-    rig.t.engine.handle_command(Command::AgentDecide { agent: AGENT + 1, card: card.id, answer: CardAnswer::Allow });
+    rig.t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT,
+        card: card.id + 99,
+        answer: CardAnswer::Allow,
+        reason: None,
+        sudo_password: None,
+    });
+    rig.t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT + 1,
+        card: card.id,
+        answer: CardAnswer::Allow,
+        reason: None,
+        sudo_password: None,
+    });
     tokio::time::sleep(Duration::from_millis(50)).await;
     pump(&mut rig.t);
     assert_eq!(rig.runner.calls(), 0);
@@ -1695,11 +1714,18 @@ async fn an_answer_for_one_connection_never_answers_another() {
         session: second,
         text: "go".to_string(),
         mode: AgentMode::Auto,
+        model: None,
     });
     let other_card = next_card(&mut rig.t, Some(first_card.id)).await.0;
     assert_eq!(other_card.connection, "other");
 
-    rig.t.engine.handle_command(Command::AgentDecide { agent: AGENT, card: other_card.id, answer: CardAnswer::Allow });
+    rig.t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT,
+        card: other_card.id,
+        answer: CardAnswer::Allow,
+        reason: None,
+        sudo_password: None,
+    });
     tokio::time::sleep(Duration::from_millis(50)).await;
     let events = pump(&mut rig.t);
 
@@ -2356,7 +2382,11 @@ async fn ask_mode_asks_before_every_tool_and_before_sending_every_result() {
         let (card, ..) = next_card(&mut rig.t, last).await;
         let run = matches!(card.ask, ApprovalAsk::Run { .. });
         if run {
-            assert!(!offered(&card).1, "{card:?}");
+            assert_eq!(
+                offered(&card).1,
+                card.tool == "read_file",
+                "only a read offers to be allowed for the chat: {card:?}"
+            );
         }
         seen.push((card.tool.clone(), run));
         decide(&mut rig.t, &card, true);
@@ -2502,7 +2532,7 @@ async fn no_command_text_reaches_events_debug_or_the_audit_bytes() {
     for event in &events {
         assert!(!format!("{event:?}").contains("quiet-marker"), "{event:?}");
     }
-    assert!(!audit_bytes(&rig.t).contains("quiet-marker"));
+    assert!(audit_bytes(&rig.t).contains("echo quiet-marker-4411"), "the audit log says what ran");
 }
 
 fn relisted(events: &[Event], session: SessionId) -> usize {
@@ -2571,6 +2601,7 @@ async fn a_finished_conversation_is_saved_redacted_and_can_be_carried_on() {
         session: rig.session,
         text: "and now?".to_string(),
         mode: AgentMode::Auto,
+        model: None,
     };
     rig.t.engine.handle_command(command);
     until_done(&mut rig.t).await;
@@ -2594,8 +2625,13 @@ async fn a_conversation_from_another_destination_is_not_sent_again() {
     rig.t.engine.handle_command(Command::AgentReset { agent: AGENT });
     open(&mut rig.t, REOPENED, rig.session, &id);
 
-    let command =
-        Command::AgentSend { agent: REOPENED, session: rig.session, text: "again".to_string(), mode: AgentMode::Auto };
+    let command = Command::AgentSend {
+        agent: REOPENED,
+        session: rig.session,
+        text: "again".to_string(),
+        mode: AgentMode::Auto,
+        model: None,
+    };
     rig.t.engine.handle_command(command);
     let mut events = until_done(&mut rig.t).await;
     rig.t.settle().await;
@@ -2620,4 +2656,105 @@ async fn deleting_the_open_conversation_ends_it_and_it_does_not_come_back() {
     assert!(saved_ids(&rig.t).is_empty());
     let gone = open(&mut rig.t, REOPENED, rig.session, &id);
     assert!(!gone.iter().any(|event| matches!(event, Event::ConversationOpened { .. })));
+}
+
+fn under_policy(rig: &mut Rig, assigned: &str, mode: AgentMode, allow: &[&str], deny: &[&str]) {
+    let mut profile = store::load(&rig.t.engine.host.paths).unwrap().remove(0);
+    profile.policy = Some(assigned.to_string());
+    store::save(&rig.t.engine.host.paths, &profile).unwrap();
+    let words = |list: &[&str]| list.iter().map(|word| word.to_string()).collect();
+    let rules = crate::CommandRules { allow: words(allow), deny: words(deny) };
+    let policies = crate::AgentPolicies::from([("web".to_string(), crate::AgentPolicy { mode, rules })]);
+    rig.t.engine.handle_command(Command::SetAgentPolicies { policies });
+}
+
+#[tokio::test]
+async fn a_policy_keeps_allow_mode_from_going_looser_than_it_says() {
+    let mut rig = mode_rig(vec![runs(&[CHANGE]), answer("done")], Some("dev"));
+    under_policy(&mut rig, "web", AgentMode::Auto, &[], &[]);
+
+    send_in(&mut rig.t, rig.session, "fix it", AgentMode::Allow);
+    let (card, _, _) = next_card(&mut rig.t, None).await;
+
+    assert_eq!(command_of(&card), CHANGE);
+    assert_eq!(ran(&rig, CHANGE), 0);
+}
+
+#[tokio::test]
+async fn a_missing_policy_makes_even_a_read_ask() {
+    let mut rig = mode_rig(vec![reads_the_file(), answer("done")], Some("dev"));
+    under_policy(&mut rig, "deleted", AgentMode::Allow, &[], &[]);
+
+    send_in(&mut rig.t, rig.session, "look", AgentMode::Allow);
+    let (card, _, _) = next_card(&mut rig.t, None).await;
+
+    assert_eq!(card.tool, "read_file");
+}
+
+#[tokio::test]
+async fn a_policys_refused_list_applies_on_its_server_and_its_allowed_list_skips_the_card() {
+    let mut rig = mode_rig(vec![runs(&[CHANGE]), answer("done")], Some("dev"));
+    under_policy(&mut rig, "web", AgentMode::Allow, &[], &[CHANGE]);
+    send_in(&mut rig.t, rig.session, "fix it", AgentMode::Allow);
+    let events = until_done(&mut rig.t).await;
+    assert!(!carded(&events));
+    assert_eq!(ran(&rig, CHANGE), 0);
+
+    let mut rig = mode_rig(vec![runs(&[CHANGE]), answer("done")], Some("dev"));
+    under_policy(&mut rig, "web", AgentMode::Auto, &[CHANGE], &[]);
+    send(&mut rig.t, rig.session, "fix it");
+    let events = until_done(&mut rig.t).await;
+    assert!(!carded(&events));
+    assert_eq!(ran(&rig, CHANGE), 1);
+}
+
+#[tokio::test]
+async fn a_reason_given_when_declining_reaches_the_model() {
+    let mut rig = mode_rig(vec![runs(&[CHANGE]), answer("ok")], None);
+    send(&mut rig.t, rig.session, "restart");
+    let (card, ..) = next_card(&mut rig.t, None).await;
+
+    rig.t.engine.handle_command(Command::AgentDecide {
+        agent: AGENT,
+        card: card.id,
+        answer: CardAnswer::Decline,
+        reason: Some("not during business hours".into()),
+        sudo_password: None,
+    });
+    until_done(&mut rig.t).await;
+
+    assert_eq!(ran(&rig, CHANGE), 0);
+    let results: Vec<String> = rig.provider.requests()[1]
+        .messages
+        .iter()
+        .flat_map(|message| &message.content)
+        .filter_map(|block| match block {
+            Block::ToolResult { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        results.iter().any(|text| text.contains("declined this call and said: not during business hours")),
+        "{results:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_model_chosen_for_one_chat_is_used_for_that_send_only() {
+    let mut rig = rig(vec![answer("one"), answer("two")]);
+    let picked = Some((ProviderKind::Anthropic.into(), "claude-other".to_string()));
+    rig.t.engine.handle_command(Command::AgentSend {
+        agent: AGENT,
+        session: rig.session,
+        text: "first".into(),
+        mode: AgentMode::Auto,
+        model: picked,
+    });
+    until_done(&mut rig.t).await;
+    send(&mut rig.t, rig.session, "second");
+    until_done(&mut rig.t).await;
+
+    let models: Vec<String> = rig.provider.requests().iter().map(|request| request.model.clone()).collect();
+    assert_eq!(models[0], "claude-other");
+    assert_ne!(models[1], "claude-other");
 }

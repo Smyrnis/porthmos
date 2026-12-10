@@ -203,3 +203,12 @@ fn the_lists_come_before_the_mode() {
     };
     assert_eq!(policy.decide(&request), Decision::Deny(DenyReason::ToolDenied));
 }
+
+#[test]
+fn read_only_mode_refuses_every_change_and_asks_for_nothing_else_than_ask_does() {
+    for tier in [None, Some(Tier::Dev), Some(Tier::Prod)] {
+        assert_eq!(decide_in(Some(Mode::ReadOnly), Risk::Execute, tier), Decision::Deny(DenyReason::RiskNotPermitted));
+    }
+    assert_eq!(decide_in(Some(Mode::ReadOnly), Risk::Read, None), Decision::Allow);
+    assert_eq!(decide_in(Some(Mode::ReadOnly), Risk::Read, Some(Tier::Prod)), Decision::NeedsConsent);
+}

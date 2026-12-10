@@ -225,3 +225,22 @@ fn large_input_is_linear() {
     let _ = redact_text(&hostile);
     assert!(started.elapsed() < Duration::from_secs(2), "took {:?}", started.elapsed());
 }
+
+#[test]
+fn prose_keeps_a_secret_word_followed_by_a_colon_but_not_a_value_that_looks_like_one() {
+    let said = "password: reset flow broken, token: expired, secret: show me the env file";
+    assert_eq!(redact_prose(said).text, said);
+    assert_eq!(redact_prose(said).total, 0);
+    for (typed, hidden) in [
+        ("password: hunter2hunter2", "hunter2hunter2"),
+        ("password: p@ssw0rd", "p@ssw0rd"),
+        ("password=reset", "reset"),
+        ("the token: \"expired\"", "expired"),
+        ("secret: 0123456789abcdef0123", "0123456789abcdef0123"),
+    ] {
+        let shown = redact_prose(typed);
+        assert!(!shown.text.contains(hidden), "{typed} -> {}", shown.text);
+        assert_eq!(shown.total, 1, "{typed}");
+    }
+    assert_eq!(redact_text("password: reset").total, 1, "other text still removes it");
+}

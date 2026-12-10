@@ -205,3 +205,17 @@ fn replaced_entries_keep_the_selected_one() {
     state.replace_entries(vec![host("Connect aaa", "aaa")]);
     assert_eq!(state.selected(), 0);
 }
+
+#[test]
+fn each_group_starts_with_a_heading_that_the_scroll_position_counts() {
+    let mut state = sample();
+    let first_host = (0..state.hit_count()).find(|row| state.hits()[*row].group == Group::Hosts).unwrap();
+
+    assert_eq!(state.heading_before(0), Some(Group::Commands));
+    assert_eq!(state.heading_before(1), None);
+    assert_eq!(state.heading_before(first_host), Some(Group::Hosts));
+    assert_eq!(state.selected_line(), 0);
+
+    state.select(first_host);
+    assert_eq!(state.selected_line(), first_host + 2);
+}

@@ -49,7 +49,7 @@ impl Engine {
         self.book.sessions.iter().rev().find(|(_, live)| live.name == connection).map(|(&id, _)| id)
     }
 
-    fn tunnel_status(&self, spec: &TunnelSpec) -> TunnelStatus {
+    pub(crate) fn tunnel_status(&self, spec: &TunnelSpec) -> TunnelStatus {
         let key = spec.key();
         match self.tunnel_run.live.get(&key) {
             Some(Live::Starting { .. }) => TunnelStatus::Starting,
@@ -89,7 +89,7 @@ impl Engine {
         protected
     }
 
-    fn save_tunnels(&self) {
+    pub(crate) fn save_tunnels(&self) {
         if let Err(err) = tunnels::save_to(&self.host.paths.tunnels_file(), &self.tunnels) {
             self.report(Severity::Error, format!("{err:#}"));
         }

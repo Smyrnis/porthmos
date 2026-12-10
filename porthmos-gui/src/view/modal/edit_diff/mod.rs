@@ -1,7 +1,8 @@
 use iced::widget::{column, container, scrollable};
-use iced::{Color, Element, Font, Length};
+use iced::{Color, Element, Length};
 use porthmos_core::diff::{DiffKind, DiffOutcome};
 use porthmos_core::edit::printable;
+use porthmos_ui::code_mono;
 
 use crate::app::Message;
 use crate::theme::{Palette, mix};
@@ -51,7 +52,7 @@ pub fn failed_text(message: &porthmos_core::Message) -> String {
 fn row_view<'a>(row: Row, palette: &Palette) -> Element<'a, Message> {
     let text = iced::widget::text(row.text)
         .size(ROW_TEXT_SIZE)
-        .font(Font::MONOSPACE)
+        .font(code_mono())
         .color(row_color(row.kind, palette))
         .width(Length::Fill)
         .wrapping(iced::widget::text::Wrapping::WordOrGlyph);

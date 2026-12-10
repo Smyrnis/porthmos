@@ -20,9 +20,9 @@ use crate::view::agent::Readiness;
 
 const WIDE: Size = Size::new(1100.0, 700.0);
 const NARROW: Size = Size::new(700.0, 700.0);
-const PANEL: f32 = 360.0;
-const CLOSED_WORKSPACE: f32 = 806.0;
-const NARROWED_WORKSPACE: f32 = 438.0;
+const PANEL: f32 = 372.0;
+const CLOSED_WORKSPACE: f32 = 1042.0;
+const NARROWED_WORKSPACE: f32 = 662.0;
 
 fn widths(harness: &Harness) -> (f32, f32) {
     let frame = harness.app.frame();
@@ -83,7 +83,7 @@ fn an_open_panel_is_not_drawn_while_the_window_is_too_narrow() {
 #[test]
 fn drop_hit_test_uses_the_narrowed_width_when_the_panel_is_open() {
     let mut harness = sized(WIDE);
-    let between = Point::new(600.0, 9.0 + LIST_TOP_INNER + 5.0);
+    let between = Point::new(500.0, 9.0 + LIST_TOP_INNER + 5.0);
     let far_right = Point::new(1000.0, 9.0 + LIST_TOP_INNER + 5.0);
     let side = |harness: &Harness, point| harness.app.hit_at(point).map(|hit| hit.side);
     assert_eq!(side(&harness, between), Some(PanelSide::Local));
@@ -112,6 +112,7 @@ fn profile(name: &str, environment: Option<&str>, local_model_only: bool) -> Con
         local_model_only,
         source: ConnectionSource::Profile,
         color: None,
+        policy: Default::default(),
     }
 }
 
@@ -172,7 +173,7 @@ fn sending_issues_agent_send_for_the_active_tabs_session() {
 }
 
 #[test]
-fn a_blank_draft_or_a_running_conversation_sends_nothing() {
+fn a_blank_draft_or_a_running_conversation_sends_nothing_now() {
     let mut harness = ready(&["web"]);
     typed(&mut harness, "   ");
     harness.press(Message::AgentSendPressed);
@@ -183,7 +184,7 @@ fn a_blank_draft_or_a_running_conversation_sends_nothing() {
     harness.press(Message::AgentSendPressed);
 
     assert!(harness.sent().is_empty());
-    assert_eq!(draft(&harness), "two");
+    assert_eq!(harness.app.agent_queued(), Some("two"));
 }
 
 #[test]
@@ -405,7 +406,7 @@ fn copy_takes_the_answer_or_the_tool_output() {
     );
     assert_eq!(harness.app.agent_copy_text(2), None);
     let outcome = ToolOutcome::Released { text: ReleasedText::new("raw\u{1b}[0m output"), truncated: false };
-    event(&mut harness, agent, AgentEvent::ToolFinished { id, outcome, status: None, approval: None });
+    event(&mut harness, agent, AgentEvent::ToolFinished { id, outcome, status: None, approval: None, reason: None });
 
     assert_eq!(harness.app.agent_copy_text(1).as_deref(), Some("the answer"));
     assert_eq!(harness.app.agent_copy_text(2).as_deref(), Some("raw\u{1b}[0m output"));
@@ -564,7 +565,7 @@ fn answer(harness: &mut Harness, allow: bool) -> Vec<Command> {
 fn decided(sent: &[Command]) -> Option<(AgentId, CardId, bool)> {
     match sent {
         [] => None,
-        [Command::AgentDecide { agent, card, answer }] => Some((*agent, *card, *answer == CardAnswer::Allow)),
+        [Command::AgentDecide { agent, card, answer, .. }] => Some((*agent, *card, *answer == CardAnswer::Allow)),
         other => panic!("{other:?}"),
     }
 }
@@ -850,9 +851,9 @@ fn picking_a_model_in_the_panel_sets_provider_and_model() {
 
     pick(&mut harness, OpenAi, "gpt-a");
 
-    assert!(matches!(harness.sent().as_slice(),
-        [Command::SetAgentSettings { provider, model }] if *provider == OpenAi.into() && model == "gpt-a"));
+    assert!(harness.sent().is_empty(), "the default in Settings is not changed by a pick in one chat");
     assert_eq!(harness.app.agent_chosen().to_string(), "OpenAI \u{b7} gpt-a");
+    assert_eq!(harness.app.agent_default_choice().provider, porthmos_core::ProviderKind::Anthropic.into());
 }
 
 #[test]
@@ -924,18 +925,6 @@ fn a_pick_is_ignored_while_a_card_is_waiting() {
 }
 
 #[test]
-fn a_pick_that_cannot_be_saved_says_so() {
-    let mut harness = ready(&["web"]);
-    std::fs::create_dir(harness.scratch().join("config.toml")).unwrap();
-    let before = harness.app.notices().len();
-
-    pick(&mut harness, porthmos_core::ProviderKind::OpenAi, "gpt-a");
-
-    assert!(harness.sent().is_empty());
-    assert!(harness.app.notices().len() > before);
-}
-
-#[test]
 fn the_panel_says_when_a_local_model_is_needed() {
     let mut harness = ready(&["db"]);
     harness.feed(Event::Profiles(vec![profile("db", None, true)]));
@@ -979,11 +968,12 @@ fn the_selector_puts_warnings_before_the_name_so_they_are_not_cut_off() {
         remote: true,
         ..porthmos_core::ModelInfo::default()
     };
+    let near = porthmos_core::ModelInfo { id: "near".to_string(), remote: true, ..porthmos_core::ModelInfo::default() };
 
-    harness.feed(Event::Models { provider, request, outcome: Ok(vec![far]), needs_key: false });
+    harness.feed(Event::Models { provider, request, outcome: Ok(vec![far, near]), needs_key: false });
 
     let labels: Vec<String> = harness.app.agent_choices().iter().map(ToString::to_string).collect();
-    assert_eq!(labels, ["Ollama \u{b7} runs elsewhere \u{b7} no tools \u{b7} far \u{b7} 32K context"]);
+    assert_eq!(labels, ["Ollama \u{b7} runs elsewhere \u{b7} near"], "a model without tools is not offered");
 }
 
 fn sent_mode(harness: &mut Harness, text: &str) -> (AgentId, AgentMode) {
@@ -1083,7 +1073,7 @@ fn only_allow_shows_the_warning_line() {
 
     assert_eq!(
         harness.app.agent_mode_warning().as_deref(),
-        Some("Commands run without asking, except destructive ones. There is no undo.")
+        Some("Commands run without asking, except destructive ones and those run with sudo. There is no undo.")
     );
 }
 
@@ -1117,7 +1107,7 @@ fn the_new_card_button_obeys_the_arm_delay_and_no_key_presses_it() {
 
     let sent = harness.sent();
     assert!(
-        matches!(sent.as_slice(), [Command::AgentDecide { agent: to, card: 7, answer: CardAnswer::Remember }] if *to == agent),
+        matches!(sent.as_slice(), [Command::AgentDecide { agent: to, card: 7, answer: CardAnswer::Remember, .. }] if *to == agent),
         "{sent:?}"
     );
 }
@@ -1218,4 +1208,91 @@ fn deleting_a_saved_conversation_asks_first() {
     harness.press(Message::ModalAccepted);
 
     assert!(matches!(harness.sent().as_slice(), [Command::DeleteConversation { id, .. }] if id == "1-1"));
+}
+
+#[test]
+fn the_saved_list_is_narrowed_by_title_ignoring_case() {
+    let info = |title: &str| porthmos_core::conversations::ConversationInfo {
+        id: title.to_string(),
+        title: title.to_string(),
+        updated: chrono::DateTime::UNIX_EPOCH,
+    };
+    let saved = crate::app::SavedList {
+        connection: "web".into(),
+        list: Some(vec![info("Disk is full"), info("nginx down")]),
+        filter: " DISK ".into(),
+        renaming: None,
+    };
+    let titles: Vec<&str> = saved.shown().map(|info| info.title.as_str()).collect();
+    assert_eq!(titles, ["Disk is full"]);
+}
+
+#[test]
+fn a_message_typed_during_a_run_waits_and_is_sent_when_the_run_ends() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "first");
+
+    typed(&mut harness, "second");
+    harness.press(Message::AgentSendPressed);
+
+    assert_eq!(harness.app.agent_queued(), Some("second"));
+    assert_eq!(draft(&harness), "");
+    assert!(harness.sent().is_empty(), "nothing is sent while the run goes on");
+
+    event(&mut harness, agent, AgentEvent::Finished(FinishReason::Answered));
+
+    assert!(matches!(harness.sent().as_slice(), [Command::AgentSend { text, .. }] if text == "second"));
+    assert_eq!(harness.app.agent_queued(), None);
+}
+
+#[test]
+fn stopping_a_run_drops_the_message_waiting_behind_it() {
+    let mut harness = ready(&["web"]);
+    let (agent, ..) = send(&mut harness, "first");
+    typed(&mut harness, "second");
+    harness.press(Message::AgentSendPressed);
+
+    harness.press(Message::AgentStopPressed);
+    event(&mut harness, agent, AgentEvent::Finished(FinishReason::Cancelled));
+
+    assert_eq!(harness.app.agent_queued(), None);
+    assert!(!harness.sent().iter().any(|command| matches!(command, Command::AgentSend { .. })));
+}
+
+#[test]
+fn the_whole_chat_can_be_copied_as_plain_text() {
+    let mut harness = ready(&["web"]);
+    assert_eq!(harness.app.agent_conversation_text(), None);
+    let (agent, ..) = send(&mut harness, "why is it down");
+    event(&mut harness, agent, AgentEvent::TextDelta("Checking.".into()));
+
+    let text = harness.app.agent_conversation_text().unwrap();
+
+    assert_eq!(text, "You: why is it down\n\nAgent: Checking.");
+}
+
+#[test]
+fn nothing_is_offered_to_the_agent_from_an_empty_log_or_without_a_selected_service() {
+    let harness = ready(&["web"]);
+    assert_eq!(harness.app.agent_log_question(), None);
+    assert_eq!(harness.app.agent_service_question(), None);
+}
+
+#[test]
+fn a_pick_in_one_chat_is_sent_with_that_chats_messages_only() {
+    use porthmos_core::ProviderKind::OpenAi;
+    let mut harness = ready(&["web", "db"]);
+    pick(&mut harness, OpenAi, "gpt-a");
+
+    typed(&mut harness, "hello");
+    harness.press(Message::AgentSendPressed);
+
+    assert!(matches!(harness.sent().as_slice(),
+        [Command::AgentSend { model: Some((provider, model)), .. }] if *provider == OpenAi.into() && model == "gpt-a"));
+}
+
+#[test]
+fn nothing_is_offered_about_a_process_or_a_file_when_none_is_selected() {
+    let harness = ready(&["web"]);
+    assert_eq!(harness.app.agent_process_question(), None);
 }

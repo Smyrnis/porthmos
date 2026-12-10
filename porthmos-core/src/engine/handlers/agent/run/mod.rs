@@ -1,3 +1,4 @@
+use crate::agent_policy::{mode_ceiling, stricter};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -5,12 +6,12 @@ use std::{
 };
 
 use porthmos_agent::{Agent, AgentConfig, AgentEvent, FinishReason, RunHandle};
-use porthmos_broker::{ConsentAnswer, Mode, Tier};
+use porthmos_broker::{ConsentAnswer, Desk, Mode, Tier};
 use porthmos_provider::{
     ChatGptAccount, ChatGptEndpoints, Endpoint, ErrorKind, Locality, ProviderError, ProviderId, ProviderKind,
     Registration, RegistrationStore, SignInError,
 };
-use porthmos_redact::{PathRules, redact_text};
+use porthmos_redact::{PathRules, redact_prose, redact_text};
 use porthmos_vfs::CommandRunner;
 use tokio::sync::{
     mpsc::{self, UnboundedSender},
@@ -24,8 +25,9 @@ use super::providers::{
 };
 use super::{
     audited::{AuditedProvider, NOT_RECORDED},
+    desk::CoreDesk,
     gate::CoreResultGate,
-    host::{COMMAND_TOOL, CoreToolHost},
+    host::CoreToolHost,
 };
 use crate::{
     Location, Message, Severity,
@@ -124,6 +126,10 @@ struct Bound {
     phase: Phase,
     cards: Cards,
     remembered: HashSet<String>,
+    // What the owner said when declining the latest card, handed to the tool host.
+    decline_note: Arc<std::sync::Mutex<Option<String>>>,
+    // A sudo password the owner gave with the latest approval, for that one command.
+    sudo_password: super::host::sudo::Password,
     commands: HashSet<String>,
     connection: String,
     saved: Option<String>,
@@ -133,6 +139,7 @@ struct Bound {
 impl Bound {
     fn settle(&mut self) {
         self.phase = Phase::Idle;
+        *self.sudo_password.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         if let Some(agent) = self.agent.take() {
             self.history = agent.messages();
         }
@@ -175,6 +182,20 @@ impl Drop for Idle {
         let _ = self.internal.send(Internal::AgentIdle { agent: self.agent, generation: self.generation });
     }
 }
+
+// What the model cannot know on its own: which server this chat is about and what day it is.
+fn chat_context(plan: &Plan, now: chrono::DateTime<chrono::Utc>) -> String {
+    let name: String = plan.connection.chars().filter(|character| !character.is_control()).take(80).collect();
+    let environment = match plan.tier {
+        Some(Tier::Dev) => " It is a development server.",
+        Some(Tier::Staging) => " It is a staging server.",
+        Some(Tier::Prod) => " It is a production server: be careful, and prefer reading over changing.",
+        None => "",
+    };
+    format!("This chat is about the connection \"{name}\".{environment} Today is {} (UTC).", now.format("%Y-%m-%d"))
+}
+
+const MAX_DECLINE_REASON_CHARS: usize = 300;
 
 fn environment_of(tier: Option<Tier>) -> &'static str {
     match tier {
@@ -282,7 +303,22 @@ impl Engine {
         self.agent_run.generation
     }
 
-    fn plan_agent_send(&self, agent: AgentId, session: SessionId, text: &str, mode: Mode) -> Result<Plan, Refused> {
+    fn apply_policy(&self, connection: &str, mode: Mode) -> Mode {
+        let policies = &self.agent_settings.policies;
+        let entry = self.connection_entry(connection);
+        let assigned = entry.as_ref().and_then(|entry| entry.policy.as_deref());
+        let rules = assigned.and_then(|name| policies.get(name)).map(|policy| policy.rules.clone());
+        self.tool_run.broker().set_connection_rules(connection, rules.unwrap_or_default());
+        let ceiling = match entry {
+            None if !policies.is_empty() => Mode::Ask,
+            _ => mode_ceiling(policies, assigned),
+        };
+        stricter(mode, ceiling)
+    }
+
+    fn plan_agent_send(
+        &self, agent: AgentId, session: SessionId, text: &str, mode: Mode, model: Option<(ProviderId, String)>,
+    ) -> Result<Plan, Refused> {
         if let Some(bound) = self.agent_run.agents.get(&agent) {
             if bound.session != session {
                 return Err(refused("agent.session_mismatch"));
@@ -295,7 +331,10 @@ impl Engine {
         let runner = live.fs.runner().ok_or_else(|| refused("agent.no_runner"))?;
         let connection = live.name.clone();
         let local_only = self.local_model_only(&connection);
-        let provider = self.agent_settings.provider.clone();
+        let (provider, chosen_model) = match model {
+            Some((provider, model)) => (provider, Some(model)),
+            None => (self.agent_settings.provider.clone(), None),
+        };
         if self.provider_account(&provider).is_some()
             && local_only
             && self.provider_locality(&provider) == Locality::Cloud
@@ -305,11 +344,14 @@ impl Engine {
         if self.provider_account(&provider).is_none() {
             return Err(Refused { message: no_address(&provider), needs_settings: true });
         }
-        let config = self.agent_settings.config();
+        let mut config = self.agent_settings.config();
+        if let Some(model) = chosen_model.map(|model| model.trim().to_string()).filter(|model| !model.is_empty()) {
+            config.model = model;
+        }
         if config.model.is_empty() {
             return Err(Refused { message: refusal("agent.no_model"), needs_settings: true });
         }
-        let redacted = redact_text(text);
+        let redacted = redact_prose(text);
         let tier = self.tool_tier(&connection);
         Ok(Plan {
             endpoint: self.provider_endpoint(&provider),
@@ -317,7 +359,7 @@ impl Engine {
             provider_epoch: self.agent_run.provider_epoch,
             text: redacted.text,
             redactions: redacted.total,
-            mode: if tier == Some(Tier::Prod) { Mode::Ask } else { mode },
+            mode: if tier == Some(Tier::Prod) { Mode::Ask } else { self.apply_policy(&connection, mode) },
             tier,
             rules: self.path_rules_for(&connection),
             local_only,
@@ -327,8 +369,10 @@ impl Engine {
         })
     }
 
-    pub(crate) fn agent_send(&mut self, agent: AgentId, session: SessionId, text: String, mode: Mode) {
-        let plan = match self.plan_agent_send(agent, session, &text, mode) {
+    pub(crate) fn agent_send(
+        &mut self, agent: AgentId, session: SessionId, text: String, mode: Mode, model: Option<(ProviderId, String)>,
+    ) {
+        let plan = match self.plan_agent_send(agent, session, &text, mode, model) {
             Ok(plan) => plan,
             Err(refused) => return self.refuse_agent(agent, refused),
         };
@@ -347,6 +391,8 @@ impl Engine {
             phase: Phase::Idle,
             cards: Cards::default(),
             remembered: HashSet::new(),
+            decline_note: Arc::default(),
+            sudo_password: Arc::default(),
             commands: HashSet::new(),
             connection,
             saved: None,
@@ -431,7 +477,7 @@ impl Engine {
             Some(Ok(prepared)) => prepared,
         };
         let config = match self.admit(&plan, &prepared) {
-            Ok(config) => config,
+            Ok(config) => AgentConfig { context: chat_context(&plan, self.now()), ..config },
             Err(refused) => return self.refuse_agent(agent, refused),
         };
         if let Some(Err(error)) = &prepared.model {
@@ -458,15 +504,28 @@ impl Engine {
             plan.connection.clone(),
             environment.clone(),
         ));
-        let tools = Arc::new(CoreToolHost::new(
-            self.tool_run.broker(),
-            plan.connection.clone(),
-            plan.tier,
-            plan.mode,
-            plan.runner,
-            plan.rules,
-            Arc::new(approver.clone()),
-        ));
+        let desk = self.book.sessions.get(&bound.session).map(|live| {
+            Arc::new(CoreDesk {
+                internal: self.internal.clone(),
+                connection: plan.connection.clone(),
+                session: bound.session,
+                local: self.host.local_fs.clone(),
+                remote: live.fs.clone(),
+            }) as Arc<dyn Desk>
+        });
+        let tools = Arc::new(
+            CoreToolHost::new(
+                self.tool_run.broker(),
+                plan.connection.clone(),
+                plan.tier,
+                plan.mode,
+                Arc::new(super::host::sudo::SudoRunner::new(plan.runner, bound.sudo_password.clone())),
+                plan.rules,
+                Arc::new(approver.clone()),
+            )
+            .with_desk(desk)
+            .with_decline_note(bound.decline_note.clone()),
+        );
         let gate = Arc::new(CoreResultGate::new(plan.tier, plan.mode, sink, plan.connection, environment, approver));
         let provider_epoch = plan.provider_epoch;
         let unmoved = bound.provider_epoch == provider_epoch && bound.destination.as_ref() == Some(&destination);
@@ -507,7 +566,7 @@ impl Engine {
             discard_cards(&self.events, agent, bound);
         }
         let relist = match &event {
-            AgentEvent::ToolStarted { id, name, .. } if name == COMMAND_TOOL => {
+            AgentEvent::ToolStarted { id, name, .. } if porthmos_broker::changes_server(name) => {
                 bound.commands.insert(id.clone());
                 None
             }
@@ -621,7 +680,11 @@ impl Engine {
             return;
         };
         if let Body::Run { command, rememberable: true, .. } = &question.body
-            && bound.remembered.contains(command.as_str())
+            && bound.remembered.contains(if super::approval::reads(&question.tool) {
+                super::approval::READS_KEY
+            } else {
+                command.as_str()
+            })
         {
             let _ = reply.send(ConsentAnswer::Remembered);
             return;
@@ -634,11 +697,28 @@ impl Engine {
         self.show_cards(agent, first);
     }
 
-    pub(crate) fn agent_decide(&mut self, agent: AgentId, card: CardId, answer: CardAnswer) {
+    pub(crate) fn agent_decide(
+        &mut self, agent: AgentId, card: CardId, answer: CardAnswer, reason: Option<String>,
+        sudo_password: Option<crate::Passphrase>,
+    ) {
         let Some(bound) = self.agent_run.agents.get_mut(&agent) else {
             return;
         };
+        if answer == CardAnswer::Decline
+            && let Some(reason) = reason
+                .map(|reason| {
+                    redact_prose(reason.trim()).text.chars().take(MAX_DECLINE_REASON_CHARS).collect::<String>()
+                })
+                .filter(|reason| !reason.is_empty())
+        {
+            *bound.decline_note.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason);
+        }
+        // Placed before the answer goes out, because the command may start the moment it does.
+        let given = sudo_password.filter(|password| answer != CardAnswer::Decline && !password.as_str().is_empty());
+        let place = |value| *bound.sudo_password.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = value;
+        place(given);
         let Some(remember) = bound.cards.answer(card, answer) else {
+            place(None);
             return;
         };
         bound.remembered.extend(remember.map(|command| command.as_str().to_string()));

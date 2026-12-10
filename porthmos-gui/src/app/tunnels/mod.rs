@@ -4,11 +4,11 @@ use porthmos_core::i18n::label as tr;
 use porthmos_core::{Command, Severity, TunnelInfo, TunnelKey, TunnelStats, TunnelStatus};
 
 use super::App;
-use crate::drawer::DrawerView;
 use crate::modal::Modal;
 use crate::tunnel_form::{DraftChange, Field, TunnelDraft};
 use crate::tunnels_view::TunnelsState;
 use crate::view::tunnel_list::stoppable;
+use crate::workspace::Workspace;
 
 const FIRST_STATS_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -28,12 +28,29 @@ impl App {
         &self.tunnel_feed.state
     }
 
+    pub fn running_tunnels(&self) -> usize {
+        self.tunnel_feed.state.running_count()
+    }
+
     pub fn tunnels_tab_label(&self) -> String {
         self.tunnel_feed.state.tab_label()
     }
 
     pub(in crate::app) fn tunnels_arrived(&mut self, rows: Vec<TunnelInfo>) {
         self.tunnel_feed.state.apply_list(rows);
+        self.read_tunnel_jumps();
+    }
+
+    fn read_tunnel_jumps(&mut self) {
+        let home = porthmos_core::Environment::from_process().home;
+        let hosts = porthmos_ssh::ssh_config::load(home.as_deref()).unwrap_or_default();
+        let jumps = self.tunnel_feed.state.rows.iter().filter_map(|row| {
+            let entry = self.manager().entries().iter().find(|entry| entry.name == row.spec.connection)?;
+            let declared = entry.options.get("proxy_jump").map(String::as_str);
+            let hops = porthmos_ssh::jump_hops(&entry.name, &entry.host, entry.port, declared, &hosts);
+            (!hops.is_empty()).then(|| (entry.name.clone(), hops))
+        });
+        self.tunnel_feed.state.jumps = jumps.collect();
     }
 
     pub(in crate::app) fn tunnel_status_arrived(&mut self, key: &TunnelKey, status: TunnelStatus) {
@@ -48,7 +65,8 @@ impl App {
     }
 
     pub(in crate::app) fn show_tunnels(&mut self) {
-        self.show_bottom(DrawerView::Tunnels);
+        self.read_tunnel_jumps();
+        self.show_view(Workspace::Tunnels);
     }
 
     pub(in crate::app) fn tunnel_command(&self, command: Command) {

@@ -63,7 +63,8 @@ impl App {
         if self.keeps_unfinished_page() {
             return Task::none();
         }
-        match FormState::new(self.core.protocols(), None) {
+        let policies = self.policy_names();
+        match FormState::new(self.core.protocols(), None).map(|state| state.with_policies(policies)) {
             Some(state) => {
                 self.show_page(Screen::Form(Box::new(state)));
                 operation::focus(App::form_input_id("name"))
@@ -80,7 +81,9 @@ impl App {
             return Task::none();
         };
         match entry.source {
-            ConnectionSource::Profile => match FormState::new(self.core.protocols(), Some(&entry)) {
+            ConnectionSource::Profile => match FormState::new(self.core.protocols(), Some(&entry))
+                .map(|state| state.with_policies(self.policy_names()))
+            {
                 Some(state) => {
                     self.show_page(Screen::Form(Box::new(state)));
                     return operation::focus(App::form_input_id("name"));
@@ -123,6 +126,7 @@ impl App {
         };
         if let Err(message) = state.check() {
             state.error = Some(message);
+            state.advanced = true;
             return;
         }
         state.test = None;
@@ -140,6 +144,7 @@ impl App {
         };
         let local_model_only = labels.local_model_only;
         let color = labels.color.clone();
+        let policy = labels.policy.clone();
         let (name, group, tags, environment, forget) = (
             labels.name.clone(),
             labels.group.clone(),
@@ -155,6 +160,7 @@ impl App {
             environment,
             local_model_only,
             color,
+            policy,
         });
         if forget {
             self.core.send(Command::ForgetSshPassword { alias: name });
@@ -230,6 +236,11 @@ impl App {
                 }
             }
             Message::FormSavePressed => self.save_form(),
+            Message::FormAdvancedToggled => {
+                if let Some(Screen::Form(state)) = self.connections_screen.as_mut() {
+                    state.advanced = !state.advanced;
+                }
+            }
             Message::LabelsGroupTyped(group) => {
                 if let Some(labels) = self.labels_mut() {
                     labels.group = group;
@@ -243,6 +254,11 @@ impl App {
             Message::LabelsEnvironmentChosen(environment) => {
                 if let Some(labels) = self.labels_mut() {
                     labels.environment = environment;
+                }
+            }
+            Message::LabelsPolicyChosen(policy) => {
+                if let Some(Screen::Labels(labels)) = self.connections_screen.as_mut() {
+                    labels.policy = policy;
                 }
             }
             Message::LabelsColorChosen(color) => {

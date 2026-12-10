@@ -5,8 +5,8 @@ use porthmos_core::sync::{SyncAction, SyncBy, SyncDirection, SyncFacts, SyncItem
 use porthmos_core::{Event, VfsPath};
 
 use super::{
-    SYNC_STACK_EXTRA, SYNC_TIMES_MIN_WIDTH, glyph, header_titles, row_texts, run_enabled, show_times, stacked_buttons,
-    window_for,
+    SYNC_STACK_EXTRA, SYNC_TIMES_MIN_WIDTH, glyph, glyph_color, header_titles, row_texts, run_enabled, show_times,
+    stacked_buttons, window_for,
 };
 use crate::geometry::ROW_HEIGHT;
 use crate::sync_view::SyncView;
@@ -157,7 +157,7 @@ fn the_action_glyphs_are_distinct() {
 
 #[test]
 fn a_delete_row_is_drawn_in_the_error_colour_even_when_unticked() {
-    let palette = crate::theme::Palette::new(&crate::theme::ThemeSettings::default());
+    let palette = crate::theme::palette_for(&crate::theme::ThemeSettings::default());
     let mut view = SyncView::default();
     let mut item = copy_item(0, "gone.txt");
     item.action = SyncAction::Delete;
@@ -188,4 +188,24 @@ fn the_buttons_stack_in_a_narrow_frame_and_the_list_gives_up_the_room() {
 fn column_headers_start_with_a_capital() {
     assert_eq!(header_titles(false), ["Reason", "Path", "Size"]);
     assert_eq!(header_titles(true), ["Reason", "Path", "Size", "Local", "Remote"]);
+}
+
+#[test]
+fn the_direction_mark_shows_what_will_run() {
+    let palette = crate::theme::palette_for(&crate::theme::ThemeSettings::default());
+    let row = |ticked, action| crate::sync_view::SyncRow {
+        ticked,
+        action,
+        reason: "",
+        path: String::new(),
+        size: 0,
+        local_time: String::new(),
+        remote_time: String::new(),
+        flippable: false,
+    };
+
+    assert_eq!(glyph_color(&row(true, SyncAction::Upload), &palette), palette.fg_bright);
+    assert_eq!(glyph_color(&row(true, SyncAction::Delete), &palette), palette.err);
+    assert_eq!(glyph_color(&row(false, SyncAction::Delete), &palette), palette.fg_dim);
+    assert_eq!(glyph_color(&row(false, SyncAction::Download), &palette), palette.fg_dim);
 }

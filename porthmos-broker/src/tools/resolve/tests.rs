@@ -6,7 +6,7 @@ use crate::tools::testing::{answering_bytes, failing, output, resolving};
 
 async fn resolve(runner: &FakeRunner, path: &str) -> Result<Resolved, ToolError> {
     let rules = PathRules::new(&[]);
-    let context = ToolContext { runner, rules: &rules };
+    let context = ToolContext { runner, rules: &rules, desk: None };
     read_resolved(&context, path, |quoted| format!("cat -- {quoted}")).await
 }
 
@@ -253,7 +253,7 @@ mod real_shell {
 
         for given in ["link", "link/", "link//"] {
             let rules = PathRules::new(&[]);
-            let context = ToolContext { runner: &shell, rules: &rules };
+            let context = ToolContext { runner: &shell, rules: &rules, desk: None };
             let path = format!("{}/{given}", root.display());
             let result = read_resolved(&context, &path, |quoted| format!("cat -- {quoted}")).await;
             match result {

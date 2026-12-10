@@ -191,6 +191,12 @@ initial_lines = 500
 #   [gui.theme]
 #   accent = "#9fb3c8"
 
+# The window app also reads these; Settings writes them for you.
+#
+#   [gui]
+#   text_size = 13           # 12, 13, 14 or 15; scales the whole window
+#   row_density = "regular"  # file list rows: "compact", "regular" or "roomy"
+#
 # Colours live in their own file next to this one, theme.toml.
 # It is optional: leave a colour out to keep its default. Colours are written
 # as "#rrggbb". An accent set in theme.toml wins over the accent above and
@@ -198,36 +204,40 @@ initial_lines = 500
 #
 # The colours start from a base, chosen with a line before [colors]:
 #
-#   base = "dark"            # the default
+#   base = "system"          # the default: dark or light, as the system is set
+#   base = "dark"            # dark whatever the system says
 #   base = "high-contrast"   # dark, with stronger text, lines and borders
 #   base = "light"           # dark text on a light background
 #
 # The colours below are the defaults of the dark base. Example:
 #
 #   [colors]
-#   window = "#0b0b0d"              # behind the panels; follows bg when left out
-#   bg = "#101012"                  # panel background
-#   surface = "#161619"             # toasts and popups
-#   fg = "#d2d2d8"                  # normal text
-#   fg_bright = "#ececef"           # headings, names, typed text
+#   window = "#16171a"              # behind the panels; follows bg when left out
+#   bg = "#111214"                  # panel background
+#   surface = "#1d1e22"             # toasts and popups
+#   fg = "#e3e4e8"                  # normal text
+#   fg_bright = "#f5f5f7"           # headings, names, typed text
 #   fg_focus = "#ffffff"            # the name under the cursor
-#   fg_muted = "#aeaeb7"            # secondary text
-#   fg_dim = "#94949e"              # hints and disabled text
-#   line = "#36363b"                # thin separators
-#   line_strong = "#55555d"         # borders of popups
-#   row_focus = "#282c4a"           # the cursor row in the active panel
-#   row_focus_inactive = "#232327"  # the cursor row in the other panel
-#   accent = "#a0aaff"              # focus and progress
-#   ok = "#7fbd9c"                  # success
-#   ok_dim = "#74ad8f"              # finished progress
-#   err = "#dc948e"                 # errors
+#   fg_muted = "#a5a7af"            # secondary text
+#   fg_dim = "#92949c"              # hints and disabled text
+#   line = "#25262b"                # thin separators
+#   line_strong = "#36373d"         # borders of popups
+#   row_focus = "#1d2c45"           # the cursor row in the active panel
+#   row_focus_inactive = "#26282d"  # the cursor row in the other panel
+#   accent = "#4a93ff"              # focus and progress
+#   ok = "#3fb67a"                  # success
+#   ok_dim = "#3aa56f"              # finished progress
+#   err = "#f0675f"                 # errors
 #   idle = "#4c4c54"                # unfilled progress
 #   paused = "#9a9aa3"              # paused transfers
 #   inactive_file = "#a4a4ac"       # file names in the other panel
 #   inactive_dir = "#bcbcc4"        # folder names in the other panel
-#   warn = "#d0ab6d"                # warnings in logs and previews
+#   warn = "#e0a33a"                # warnings in logs and previews
 #   syntax_keyword = "#c4a3dd"      # keywords in file previews
 #   syntax_string = "#a5c58a"       # strings
 #   syntax_number = "#d9a07c"       # numbers and constants
 #   syntax_type = "#7fc4c4"         # types and classes
 #   syntax_function = "#8fb4e8"     # functions
+#   raised = "#26272c"              # segment tracks and hover fills
+#   elevated = "#28292e"            # menus, tooltips and dialogs
+#   terminal = "#0c0d0e"            # behind terminal text

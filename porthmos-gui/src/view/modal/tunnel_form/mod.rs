@@ -1,8 +1,10 @@
+use crate::view::spacing::SM;
 use iced::widget::{checkbox, column, pick_list, row, text_input};
-use iced::{Element, Font, Length, alignment};
+use iced::{Element, Length, alignment};
 use porthmos_core::config::tunnels::spec_error_text;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::SANS;
 
 use super::super::button::{Look, text_button};
 use super::super::{label, wrapped_label};
@@ -35,8 +37,8 @@ fn input<'a>(
         .style(crate::view::input::style(palette))
         .on_input(move |typed| Message::TunnelDraftChanged(change(typed)))
         .on_submit(Message::ModalAccepted)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
 }
 
 fn line<'a>(name: String, body: Element<'a, Message>, palette: &Palette) -> Element<'a, Message> {
@@ -68,7 +70,7 @@ fn connection_line<'a>(
             Message::TunnelDraftChanged(DraftChange::Connection(chosen))
         })
         .text_size(13.0)
-        .padding([6.0, 8.0])
+        .padding([SM, SM])
         .style(crate::view::dropdown::style(palette))
         .menu_style(crate::view::dropdown::menu_style(palette))
         .width(Length::Fill)

@@ -1,22 +1,23 @@
 use iced::widget::{column, container, pick_list, row, scrollable, text_input};
-use iced::{Alignment, Color, Element, Font, Length, alignment};
+use iced::{Alignment, Color, Element, Length};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{
     CheckKind, NetInterface, PortsSnapshot, PortsState as PortsEvent, Socket, arranged_sockets, size_text,
 };
+use porthmos_ui::SANS;
 
 use super::button::{Look, hinted, hinted_if, text_button};
 use super::spacing::{MD, SM};
 use super::text_fit::{fit, full_text_hint};
 use super::{hairline_across, label, wrapped_label};
 use crate::app::{App, Message};
-use crate::geometry::ROW_HEIGHT;
 use crate::ports_view::{
     CheckForm, PortsPane, PortsState, addresses_text, interface_state_text, mac_text, mtu_text, outcome_text,
     owner_hint, owner_text, protocol_text, socket_state_text, succeeded,
 };
 use crate::theme::Palette;
+use porthmos_ui::table::{column_header, table_row};
 
 const PICKER_WIDTH: f32 = 220.0;
 const HOST_WIDTH: f32 = 280.0;
@@ -24,13 +25,13 @@ const PORT_WIDTH: f32 = 96.0;
 const PROTOCOL_WIDTH: f32 = 64.0;
 const ADDRESS_WIDTH: f32 = 224.0;
 const STATE_WIDTH: f32 = 112.0;
-const NAME_WIDTH: f32 = 96.0;
+const NAME_WIDTH: f32 = 112.0;
 const LINK_WIDTH: f32 = 72.0;
 const MAC_WIDTH: f32 = 152.0;
 const MTU_WIDTH: f32 = 64.0;
 const TRAFFIC_WIDTH: f32 = 96.0;
 const ADDRESS_CELLS: usize = 28;
-const NAME_CELLS: usize = 12;
+const NAME_CELLS: usize = 14;
 const OWNER_CELLS: usize = 80;
 const ADDRESSES_CELLS: usize = 120;
 
@@ -75,13 +76,8 @@ fn wide_cell<'a>(text: String, color: Color) -> Element<'a, Message> {
     container(label(text, color)).width(Length::Fill).clip(true).into()
 }
 
-fn table_row<'a>(line: iced::widget::Row<'a, Message>) -> Element<'a, Message> {
-    container(line.spacing(SM).align_y(Alignment::Center))
-        .padding([0.0, SM])
-        .width(Length::Fill)
-        .height(ROW_HEIGHT)
-        .align_y(alignment::Vertical::Center)
-        .into()
+fn cells(line: iced::widget::Row<'_, Message>) -> iced::widget::Row<'_, Message> {
+    line.spacing(SM).align_y(Alignment::Center)
 }
 
 pub fn owner_tooltip(uid: u32, socket: &Socket) -> Option<String> {
@@ -108,7 +104,7 @@ fn socket_head<'a>(connections: bool, palette: &Palette) -> Element<'a, Message>
     if connections {
         line = line.push(cell(tr("Remote address"), ADDRESS_WIDTH, dim)).push(cell(tr("State"), STATE_WIDTH, dim));
     }
-    table_row(line.push(wide_cell(tr("Process"), dim)))
+    column_header(cells(line.push(wide_cell(tr("Process"), dim))), palette)
 }
 
 fn socket_row<'a>(
@@ -126,12 +122,12 @@ fn socket_row<'a>(
             color,
         ));
     }
-    table_row(line.push(owner_cell(uid, socket, color, palette)))
+    table_row(cells(line.push(owner_cell(uid, socket, color, palette))), false, palette).into()
 }
 
 fn interface_head<'a>(palette: &Palette) -> Element<'a, Message> {
     let dim = palette.fg_dim;
-    table_row(row![
+    let titles = row![
         cell(tr("Name"), NAME_WIDTH, dim),
         cell(tr("State"), LINK_WIDTH, dim),
         wide_cell(tr("Addresses"), dim),
@@ -139,20 +135,27 @@ fn interface_head<'a>(palette: &Palette) -> Element<'a, Message> {
         cell(tr("MTU"), MTU_WIDTH, dim),
         cell(tr("Received"), TRAFFIC_WIDTH, dim),
         cell(tr("Sent"), TRAFFIC_WIDTH, dim),
-    ])
+    ];
+    column_header(cells(titles), palette)
 }
 
 fn interface_row<'a>(interface: &NetInterface, dimmed: bool, palette: &Palette) -> Element<'a, Message> {
     let color = row_color(dimmed, palette);
-    table_row(row![
-        cell(fit(&interface.name, NAME_CELLS), NAME_WIDTH, color),
+    let line = row![
+        hinted_if(
+            cell(fit(&interface.name, NAME_CELLS), NAME_WIDTH, color),
+            full_text_hint(&interface.name, NAME_CELLS),
+            iced::widget::tooltip::Position::Top,
+            palette,
+        ),
         cell(interface_state_text(interface.up), LINK_WIDTH, color),
         wide_cell(fit(&addresses_text(interface), ADDRESSES_CELLS), color),
         cell(mac_text(interface), MAC_WIDTH, color),
         cell(mtu_text(interface), MTU_WIDTH, color),
         cell(size_text(interface.rx_bytes), TRAFFIC_WIDTH, color),
         cell(size_text(interface.tx_bytes), TRAFFIC_WIDTH, color),
-    ])
+    ];
+    table_row(cells(line), false, palette).into()
 }
 
 fn nothing<'a>(palette: &Palette) -> Element<'a, Message> {
@@ -163,7 +166,7 @@ fn table<'a>(head: Element<'a, Message>, rows: Vec<Element<'a, Message>>, palett
     let body: Element<Message> =
         if rows.is_empty() { nothing(palette) } else { column(rows).width(Length::Fill).into() };
     column![
-        container(head).padding([0.0, MD]).width(Length::Fill),
+        head,
         scrollable(container(body).padding([0.0, MD]).width(Length::Fill))
             .style(super::scroll::style(palette))
             .width(Length::Fill)
@@ -247,8 +250,8 @@ fn check_input<'a>(
         .style(super::input::style(palette))
         .on_input(changed)
         .on_submit(Message::CheckRequested)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fixed(width))
         .into()
 }
@@ -265,7 +268,7 @@ fn check_result<'a>(form: &CheckForm, palette: &Palette) -> Element<'a, Message>
     };
     let (glyph, color) = if succeeded(outcome) { ("\u{25cf}", palette.ok) } else { ("!", palette.err) };
     row![
-        label(glyph, color),
+        super::dot(glyph, color),
         label(check.target(), palette.fg_bright),
         container(wrapped_label(outcome_text(outcome), palette.fg)).width(Length::Fill),
     ]
@@ -324,7 +327,7 @@ fn picker<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     let current = app.health_target().and_then(|id| app.sessions().by_id(id)).map(|session| session.name.clone());
     pick_list(app.health_session_names(), current, Message::HealthSessionChosen)
         .text_size(13.0)
-        .padding([6.0, 8.0])
+        .padding([SM, SM])
         .style(super::dropdown::style(palette))
         .menu_style(super::dropdown::menu_style(palette))
         .width(Length::Fixed(PICKER_WIDTH))
@@ -334,9 +337,6 @@ fn picker<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
 fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
     let state = app.ports();
     let mut line = row![].spacing(SM).align_y(Alignment::Center);
-    if shows_session_picker(app) {
-        line = line.push(picker(app, palette));
-    }
     line = line
         .push(pane_button(tr("Listening"), PortsPane::Listening, state.pane, palette))
         .push(pane_button(tr("Connections"), PortsPane::Connections, state.pane, palette))
@@ -347,18 +347,28 @@ fn header<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
             text_input(&tr("Filter sockets"), &state.filter)
                 .style(super::input::style(palette))
                 .on_input(Message::PortsFilterChanged)
-                .size(13.0)
-                .font(Font::DEFAULT)
+                .size(porthmos_ui::text::BODY)
+                .font(SANS)
                 .width(Length::Fill),
         );
     } else {
         line = line.push(container(iced::widget::space()).width(Length::Fill));
     }
-    let refresh = text_button(&tr("Refresh"), state.started.map(|_| Message::PortsRefresh), Look::Normal, palette);
-    if state.pane != PortsPane::Checks {
-        line = line.push(refresh);
-    }
     container(line).padding([SM, MD]).width(Length::Fill).into()
+}
+
+pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
+    let palette = app.palette();
+    if app.health_target().is_none() {
+        return Vec::new();
+    }
+    let mut controls = Vec::new();
+    if shows_session_picker(app) {
+        controls.push(picker(app, palette));
+    }
+    let refresh = app.ports().started.filter(|_| app.ports().pane != PortsPane::Checks).map(|_| Message::PortsRefresh);
+    controls.push(text_button(&tr("Refresh"), refresh, Look::Normal, palette));
+    controls
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {

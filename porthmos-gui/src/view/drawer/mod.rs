@@ -3,8 +3,9 @@ use iced::{Color, Element, Length, alignment, mouse};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{EnvironmentTier, TerminalId};
+use porthmos_ui::SANS;
 
-use super::button::{compact_button, hinted};
+use super::button::{close_button, compact_button, hinted, icon_button, with_keys};
 use super::terminal_grid::terminal_grid;
 use super::text_fit::fit;
 use super::{bold_label, filled, floating, hairline_across, label};
@@ -12,11 +13,12 @@ use crate::app::{App, Message};
 use crate::drawer::layout::{Direction, Layout};
 use crate::drawer::links::Link;
 use crate::drawer::search::search_status;
-use crate::drawer::{Drawer, DrawerView, ServerMark, TerminalPane, TerminalTab};
-use crate::geometry::{DRAWER_HEADER_HEIGHT, ROW_HEIGHT, drawer_height};
+use crate::drawer::{Drawer, DrawerView, ServerMark, TerminalPane, TerminalSource, TerminalTab};
+use crate::geometry::{DRAWER_HEADER_HEIGHT, ROW_HEIGHT};
+use crate::icons::Icon;
 use crate::shortcuts::Action;
 use crate::theme::{Palette, server_color};
-use crate::view::spacing::{MD, SM};
+use crate::view::spacing::{MD, SM, XS};
 
 const EDGE_WIDTH: f32 = 2.0;
 pub const RING_WIDTH: f32 = 2.0;
@@ -28,6 +30,8 @@ const SEARCH_HEIGHT: f32 = 32.0;
 const SEARCH_INPUT_WIDTH: f32 = 160.0;
 const SEARCH_STATUS_CELLS: usize = 12;
 
+const ACTION_ICON: f32 = 14.0;
+const ACTION_BUTTON: f32 = 22.0;
 const BANNER_TINT: f32 = 0.14;
 const BANNER_EDGE: f32 = 2.0;
 const BANNER_NAME_CELLS: usize = 40;
@@ -44,8 +48,8 @@ pub fn search_bar(app: &App) -> Element<'_, Message> {
         .on_input(Message::TerminalSearchTyped)
         .on_submit(Message::TerminalSearchSubmitted)
         .style(crate::view::input::style(palette))
-        .size(13.0)
-        .font(iced::Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .width(Length::Fixed(SEARCH_INPUT_WIDTH));
     let status =
         search_status(search.missed, &search.query).map(|text| label(fit(&text, SEARCH_STATUS_CELLS), palette.err));
@@ -62,7 +66,7 @@ pub fn search_bar(app: &App) -> Element<'_, Message> {
         palette,
     );
     let close = hinted(
-        compact_button("×", Some(Message::TerminalSearchClosed), palette),
+        close_button(Message::TerminalSearchClosed, tr("Close search"), palette),
         tr("Close search"),
         iced::widget::tooltip::Position::Bottom,
         palette,
@@ -151,9 +155,9 @@ fn tab_button<'a>(entry: TabEntry, focused: bool, palette: &Palette) -> Element<
     let color = tab_title_color(entry.active, focused, palette);
     let title = fit(&entry.label, TITLE_CELLS);
     let text = if entry.active { bold_label(title, color) } else { label(title, color) };
-    let underline = if entry.active { edge_color(focused, palette) } else { palette.bg };
+    let underline = if entry.active { edge_color(focused, palette) } else { palette.terminal };
     let close = hinted(
-        compact_button("×", Some(Message::TerminalTabClosed(entry.id)), palette),
+        close_button(Message::TerminalTabClosed(entry.id), tr("Close terminal tab"), palette),
         tr("Close terminal tab"),
         iced::widget::tooltip::Position::Bottom,
         palette,
@@ -170,7 +174,7 @@ fn tab_button<'a>(entry: TabEntry, focused: bool, palette: &Palette) -> Element<
 #[cfg(test)]
 pub fn strip_labels(app: &App) -> Vec<String> {
     let mut labels: Vec<String> = tab_entries(app.drawer()).into_iter().map(|entry| entry.label).collect();
-    labels.extend([app.transfers_tab_label(), app.tunnels_tab_label(), tr("History")]);
+    labels.extend([app.transfers_tab_label(), tr("History")]);
     labels
 }
 
@@ -178,7 +182,7 @@ fn view_entry<'a>(title: String, active: bool, press: Message, palette: &Palette
     let color = tab_title_color(active, true, palette);
     let title = fit(&title, TITLE_CELLS);
     let text = if active { bold_label(title, color) } else { label(title, color) };
-    let underline = if active { palette.accent } else { palette.bg };
+    let underline = if active { palette.accent } else { palette.terminal };
     let tab = column![
         container(container(text).padding([0.0, MD])).height(Length::Fill).align_y(alignment::Vertical::Center),
         container(space()).width(Length::Fill).height(EDGE_WIDTH).style(filled(underline)),
@@ -191,7 +195,6 @@ fn view_entries<'a>(app: &App, palette: &Palette) -> iced::widget::Row<'a, Messa
     let view = app.drawer().view;
     row![
         view_entry(app.transfers_tab_label(), view == DrawerView::Transfers, Message::TransfersViewSelected, palette),
-        view_entry(app.tunnels_tab_label(), view == DrawerView::Tunnels, Message::TunnelsViewSelected, palette),
         view_entry(tr("History"), view == DrawerView::History, Message::HistoryViewSelected, palette),
     ]
 }
@@ -223,16 +226,7 @@ pub fn tab_strip(app: &App) -> Element<'_, Message> {
         .width(Length::Fill)
         .height(Length::Fill);
     let tabs = mouse_area(tabs).on_scroll(|delta| Message::DrawerTabsWheeled(strip_scroll(delta)));
-    let new_tab = (!app.drawer().tabs.is_empty()).then(|| {
-        let button = hinted(
-            compact_button("+", Some(Message::TerminalNewTab), palette),
-            tr("New terminal tab"),
-            iced::widget::tooltip::Position::Bottom,
-            palette,
-        );
-        container(button).padding([0.0, SM])
-    });
-    row![tabs, new_tab].align_y(alignment::Vertical::Center).into()
+    tabs.into()
 }
 
 fn header(app: &App) -> Element<'_, Message> {
@@ -247,7 +241,10 @@ fn header(app: &App) -> Element<'_, Message> {
     if let Some(target) = target {
         line = line.push(container(target).padding([0.0, MD]).align_y(alignment::Vertical::Center));
     }
-    line.height(DRAWER_HEADER_HEIGHT).into()
+    if let Some(mark) = header_connection(app) {
+        line = line.push(connection_label(mark, palette));
+    }
+    line.push(header_actions(app)).align_y(alignment::Vertical::Center).height(DRAWER_HEADER_HEIGHT).into()
 }
 
 pub fn hovered_link(drawer: &Drawer) -> Option<&Link> {
@@ -259,15 +256,19 @@ pub fn pane_has_focus(drawer: &Drawer, tab: &TerminalTab, id: TerminalId) -> boo
     drawer.open && drawer.focused && tab.focus == id
 }
 
+pub fn shows_banner(sources: &[TerminalSource]) -> bool {
+    sources.windows(2).any(|pair| pair[0] != pair[1])
+}
+
 pub fn banner_face(production: bool, palette: &Palette) -> Color {
     if production { palette.warn.scale_alpha(BANNER_TINT) } else { palette.surface }
 }
 
 fn banner<'a>(mark: ServerMark, palette: &Palette) -> Element<'a, Message> {
-    let color = mark.color.map(|color| server_color(color, palette.light));
+    let color = mark.color.map(|color| server_color(color, palette));
     let mut line = row![].spacing(SM).align_y(alignment::Vertical::Center);
     if let Some(color) = color {
-        line = line.push(label("\u{25cf}", color));
+        line = line.push(super::dot("\u{25cf}", color));
     }
     line = line.push(label(fit(&mark.name, BANNER_NAME_CELLS), palette.fg_bright));
     if mark.production {
@@ -285,6 +286,72 @@ fn banner<'a>(mark: ServerMark, palette: &Palette) -> Element<'a, Message> {
     column![text, container(space()).width(Length::Fill).height(BANNER_EDGE).style(filled(edge))].into()
 }
 
+fn tab_sources(drawer: &Drawer, tab: &TerminalTab) -> Vec<TerminalSource> {
+    tab.layout.leaves().into_iter().filter_map(|leaf| Some(drawer.pane(leaf)?.source)).collect()
+}
+
+pub fn header_connection(app: &App) -> Option<ServerMark> {
+    let drawer = app.drawer();
+    let tab = drawer.active_tab().filter(|_| drawer.view == DrawerView::Terminals)?;
+    let sources = tab_sources(drawer, tab);
+    if shows_banner(&sources) {
+        return None;
+    }
+    let source = *sources.first()?;
+    let TerminalSource::Remote(session) = source else {
+        return None;
+    };
+    app.server_mark(source).or_else(|| {
+        let name = app.sessions().names().into_iter().find(|tab| tab.id == session)?.name;
+        Some(ServerMark { name, production: false, color: None })
+    })
+}
+
+fn connection_label<'a>(mark: ServerMark, palette: &Palette) -> Element<'a, Message> {
+    let mut line = row![].spacing(SM).align_y(alignment::Vertical::Center);
+    if let Some(color) = mark.color {
+        line = line.push(super::dot("\u{25cf}", server_color(color, palette)));
+    }
+    line = line.push(label(fit(&mark.name, BANNER_NAME_CELLS), palette.fg_bright));
+    if mark.production {
+        line = line.push(super::environment::badge(EnvironmentTier::Prod, palette));
+    }
+    let face = if mark.production { banner_face(true, palette) } else { palette.terminal };
+    container(line)
+        .padding([0.0, SM])
+        .height(Length::Fill)
+        .align_y(alignment::Vertical::Center)
+        .style(filled(face))
+        .into()
+}
+
+fn header_actions<'a>(app: &'a App) -> Element<'a, Message> {
+    let palette = app.palette();
+    let action = |icon: Icon, title: String, press: Option<Message>| {
+        let button = icon_button(icon, ACTION_ICON, ACTION_BUTTON, false, press, palette);
+        hinted(button, title, iced::widget::tooltip::Position::Top, palette)
+    };
+    let split = app.drawer().view == DrawerView::Terminals && app.drawer().active_tab().is_some();
+    let keyed = |title: &str, key: Action| with_keys(app.shortcuts(), tr(title), key);
+    row![
+        action(Icon::Add, keyed("New terminal tab", Action::TerminalNewTab), Some(Message::TerminalNewTab)),
+        action(
+            Icon::TwoPanes,
+            keyed("Split terminal side by side", Action::TerminalSplitRight),
+            split.then_some(Message::ActionRequested(Action::TerminalSplitRight)),
+        ),
+        action(
+            Icon::Close,
+            keyed("Show or hide the bottom panel", Action::TerminalToggle),
+            Some(Message::BottomToggled)
+        ),
+    ]
+    .spacing(XS)
+    .padding([0.0, SM])
+    .align_y(alignment::Vertical::Center)
+    .into()
+}
+
 fn layout_view<'a>(app: &'a App, tab: &'a TerminalTab, layout: &'a Layout, count: usize) -> Element<'a, Message> {
     let drawer = app.drawer();
     let palette = app.palette();
@@ -295,19 +362,26 @@ fn layout_view<'a>(app: &'a App, tab: &'a TerminalTab, layout: &'a Layout, count
                 return container(space()).into();
             };
             let body: Element<Message> = match pane.snapshot() {
-                Some(snapshot) => terminal_grid(
-                    id,
-                    snapshot,
-                    palette,
-                    drawer.shows_focus() && tab.focus == id,
-                    move |size| Message::TerminalResized(id, size),
-                    move |event| Message::TerminalPointer(id, event),
-                )
-                .link(pane.hover.as_ref().map_or_else(Vec::new, |link| link.segments.clone()))
-                .into(),
+                Some(snapshot) => {
+                    let grid = terminal_grid(
+                        id,
+                        snapshot,
+                        palette,
+                        drawer.shows_focus() && tab.focus == id,
+                        move |size| Message::TerminalResized(id, size),
+                        move |event| Message::TerminalPointer(id, event),
+                    )
+                    .link(pane.hover.as_ref().map_or_else(Vec::new, |link| link.segments.clone()));
+                    if app.terminal_has_keys() && tab.focus == id {
+                        grid.input_method(move |text| Message::TerminalComposed(id, text)).into()
+                    } else {
+                        grid.into()
+                    }
+                }
                 None => container(space()).into(),
             };
-            let body: Element<Message> = match app.server_mark(pane.source) {
+            let mark = app.server_mark(pane.source).filter(|_| shows_banner(&tab_sources(drawer, tab)));
+            let body: Element<Message> = match mark {
                 Some(mark) => column![banner(mark, palette), body].into(),
                 None => body,
             };
@@ -344,7 +418,6 @@ pub fn view(app: &App) -> Option<Element<'_, Message>> {
         Some(tab) => layout_view(app, tab, &tab.layout, tab.layout.leaves().len()),
         None if drawer.view == DrawerView::Transfers => super::transfer_queue::view(app),
         None if drawer.view == DrawerView::History => super::history::view(app),
-        None if drawer.view == DrawerView::Tunnels => super::tunnel_list::view(app),
         None => container(label(empty_hint(app), palette.fg_dim))
             .width(Length::Fill)
             .height(Length::Fill)
@@ -362,8 +435,8 @@ pub fn view(app: &App) -> Option<Element<'_, Message>> {
     Some(
         container(page)
             .width(Length::Fill)
-            .height(Length::Fixed(drawer_height(app.window_size().height)))
-            .style(filled(palette.bg))
+            .height(Length::Fixed(app.drawer_px()))
+            .style(filled(palette.terminal))
             .into(),
     )
 }

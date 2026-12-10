@@ -1,12 +1,13 @@
 use crate::view::radius;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, svg};
-use iced::{Alignment, Border, Element, Length, Size, alignment, mouse};
+use iced::{Alignment, Element, Length, Size, alignment, mouse};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_ui::elevation::{Level, floating};
 
 use super::button::{Look, text_button};
 use super::file_list::CELL_WIDTH;
-use super::spacing::{DIALOG_GAP, DIALOG_PADDING, SM};
+use super::spacing::{LG, MD, SM};
 use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
 use crate::bookmarks::{BookmarksState, row_text};
@@ -21,8 +22,8 @@ pub const SYNC_WIDTH: f32 = 960.0;
 pub const SYNC_HEIGHT: f32 = 640.0;
 const SYNC_CHROME: f32 = 216.0;
 pub const PALETTE_WIDTH: f32 = 640.0;
-pub const PALETTE_HEIGHT: f32 = 420.0;
-pub const PALETTE_CHROME: f32 = 76.0;
+pub const PALETTE_HEIGHT: f32 = 444.0;
+pub const PALETTE_CHROME: f32 = 104.0;
 pub const BOOKMARKS_WIDTH: f32 = 560.0;
 pub const BOOKMARKS_HEIGHT: f32 = 380.0;
 const BOOKMARKS_CHROME: f32 = 127.0;
@@ -120,7 +121,7 @@ fn bookmarks_body<'a>(app: &'a App, state: &'a BookmarksState) -> Element<'a, Me
         rows = rows.push(bookmark_row(app, index, bookmark, selected == Some(index)));
     }
     if let Some(hint) = bookmarks_hint(state.items().len()) {
-        rows = rows.push(container(label(hint, palette.fg_dim)).padding(12));
+        rows = rows.push(container(label(hint, palette.fg_dim)).padding(MD));
     }
     let list = scrollable(rows)
         .style(crate::view::scroll::style(palette))
@@ -141,7 +142,7 @@ fn bookmarks_body<'a>(app: &'a App, state: &'a BookmarksState) -> Element<'a, Me
         ]
         .spacing(SM),
     ]
-    .spacing(DIALOG_GAP)
+    .spacing(MD)
     .into()
 }
 
@@ -155,17 +156,12 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Tool::Palette(state) => super::palette::body(app, state),
         Tool::Sync => super::sync::body(app, app.sync_view()),
     };
-    let surface = palette.surface;
-    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
+    let frame = floating(Level::Modal, radius::FLOATING, palette);
     let boxed = container(content)
-        .padding(DIALOG_PADDING)
+        .padding(LG)
         .width(Length::Fixed(size.width))
         .height(Length::Fixed(size.height))
-        .style(move |_| container::Style {
-            background: Some(iced::Background::Color(surface)),
-            border,
-            ..container::Style::default()
-        });
+        .style(move |_| frame);
     let blocked = mouse_area(boxed).on_press(Message::ToolIgnored).interaction(mouse::Interaction::Idle);
     let backdrop =
         mouse_area(crate::view::scrim(palette)).on_press(Message::ToolIgnored).interaction(mouse::Interaction::Idle);

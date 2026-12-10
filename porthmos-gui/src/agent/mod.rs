@@ -4,13 +4,12 @@ use std::time::{Duration, Instant};
 use porthmos_core::conversations::SavedStep;
 use porthmos_core::{
     AgentEvent, AgentId, AgentMode, Approval, ApprovalAsk, ApprovalCard, CardAnswer, CardId, FailureKind, FinishReason,
-    ReleasedText, SessionId, ToolOutcome, i18n,
+    ReleasedText, SessionId, ToolOutcome, change_preview, i18n,
 };
 
 use crate::view::agent::card::preview;
 
 pub const ARM_DELAY: Duration = Duration::from_millis(500);
-const COMMAND_TOOL: &str = "run_command";
 
 #[derive(Debug, Default)]
 pub struct Conversations {
@@ -25,6 +24,7 @@ pub struct Conversation {
     pub entries: Vec<Entry>,
     pub running: bool,
     pub usage: Option<(u64, u64)>,
+    pub limit: u64,
     pub card: Option<Card>,
     answered: Option<CardId>,
     agent: AgentId,
@@ -78,6 +78,7 @@ pub struct ToolRow {
     pub exit: Option<u32>,
     pub approval: Option<Approval>,
     pub output: Option<ReleasedText>,
+    pub reason: Option<String>,
     pub expanded: bool,
 }
 
@@ -109,6 +110,7 @@ pub struct Notice {
     pub text: String,
     pub is_error: bool,
     pub open_settings: bool,
+    pub can_continue: bool,
 }
 
 fn restored(step: SavedStep) -> Entry {
@@ -117,20 +119,20 @@ fn restored(step: SavedStep) -> Entry {
         SavedStep::Answer(text) => Entry::Answer(text),
         SavedStep::Tool { id, name, arguments, output, failed } => {
             let status = match &output {
+                Some(text) if failed => ToolStatus::Failed(failure_in(text.as_str())),
                 _ if failed => ToolStatus::Failed(FailureKind::Failed),
                 Some(_) => ToolStatus::Done { truncated: false },
                 None => ToolStatus::Stopped,
             };
             Entry::Tool(ToolRow {
-                command: (name == COMMAND_TOOL)
-                    .then(|| arguments.get("command")?.as_str().map(str::to_string))
-                    .flatten(),
+                command: change_preview(&name, &arguments),
                 arguments: arguments.to_string(),
                 id,
                 name,
                 status,
                 exit: None,
                 approval: None,
+                reason: None,
                 output: output.filter(|_| !failed),
                 expanded: false,
             })
@@ -138,8 +140,21 @@ fn restored(step: SavedStep) -> Entry {
     }
 }
 
+// A saved chat keeps only the sentence the model was told, so the kind is read back from it.
+fn failure_in(text: &str) -> FailureKind {
+    [
+        ("The owner declined", FailureKind::Declined),
+        ("The policy denied", FailureKind::Denied),
+        ("The tool timed out", FailureKind::TimedOut),
+        ("The call was cancelled", FailureKind::Cancelled),
+    ]
+    .into_iter()
+    .find_map(|(sentence, kind)| text.contains(sentence).then_some(kind))
+    .unwrap_or(FailureKind::Failed)
+}
+
 fn asks_to_run(approval: &ApprovalCard) -> bool {
-    approval.tool == COMMAND_TOOL && matches!(approval.ask, ApprovalAsk::Run { .. })
+    porthmos_core::changes_server(&approval.tool) && matches!(approval.ask, ApprovalAsk::Run { .. })
 }
 
 fn finish_key(reason: FinishReason) -> Option<&'static str> {
@@ -166,7 +181,14 @@ impl Conversation {
     }
 
     fn notice(&mut self, text: String, is_error: bool, open_settings: bool) {
-        self.entries.push(Entry::Notice(Notice { text, is_error, open_settings }));
+        self.entries.push(Entry::Notice(Notice { text, is_error, open_settings, can_continue: false }));
+    }
+
+    // Offers a button to carry on after a run that ended before the answer was whole.
+    fn continuable(&mut self) {
+        if let Some(Entry::Notice(notice)) = self.entries.last_mut() {
+            notice.can_continue = true;
+        }
     }
 
     fn row(&mut self, id: &str) -> Option<&mut ToolRow> {
@@ -212,8 +234,7 @@ impl Conversation {
                 _ => self.entries.push(Entry::Answer(delta)),
             },
             AgentEvent::ToolStarted { id, name, arguments } => {
-                let command =
-                    (name == COMMAND_TOOL).then(|| arguments.get("command")?.as_str().map(str::to_string)).flatten();
+                let command = change_preview(&name, &arguments);
                 self.entries.push(Entry::Tool(ToolRow {
                     id,
                     name,
@@ -223,6 +244,7 @@ impl Conversation {
                     exit: None,
                     approval: None,
                     output: None,
+                    reason: None,
                     expanded: false,
                 }));
             }
@@ -231,13 +253,13 @@ impl Conversation {
                     row.status = ToolStatus::Waiting;
                 }
             }
-            AgentEvent::ToolFinished { id, outcome, status, approval } => {
+            AgentEvent::ToolFinished { id, outcome, status, approval, reason } => {
                 let next_waits = self.card.as_ref().is_some_and(|card| asks_to_run(&card.approval));
                 if !next_waits && self.row(&id).is_some_and(|row| row.command.is_some()) {
                     self.unsent_command = false;
                 }
                 if let Some(row) = self.row(&id) {
-                    (row.exit, row.approval) = (status, approval);
+                    (row.exit, row.approval, row.reason) = (status, approval, reason);
                     match outcome {
                         ToolOutcome::Released { text, truncated } => {
                             row.status = ToolStatus::Done { truncated };
@@ -248,11 +270,26 @@ impl Conversation {
                     }
                 }
             }
-            AgentEvent::Usage { run_input_last, run_output, .. } => self.usage = Some((run_input_last, run_output)),
+            AgentEvent::Compacted { removed } => {
+                self.notice(i18n::plural("gui.agent.compacted", removed), false, false);
+            }
+            AgentEvent::Usage { run_input_last, run_output, limit, .. } => {
+                self.usage = Some((run_input_last, run_output));
+                self.limit = limit;
+            }
             AgentEvent::Finished(reason) => {
                 self.stop();
                 if let Some(key) = finish_key(reason) {
                     self.notice(i18n::text(key), false, false);
+                    if matches!(
+                        reason,
+                        FinishReason::AnswerCutOff
+                            | FinishReason::TurnLimit
+                            | FinishReason::OutputBudget
+                            | FinishReason::TimedOut
+                    ) {
+                        self.continuable();
+                    }
                 }
             }
             AgentEvent::Failed(_) => self.stop(),
@@ -267,10 +304,18 @@ impl Conversations {
             return None;
         }
         let fresh = self.last_agent + 1;
+        if let Some(conversation) = self.by_name.get_mut(name) {
+            for entry in &mut conversation.entries {
+                if let Entry::Notice(notice) = entry {
+                    notice.can_continue = false;
+                }
+            }
+        }
         let conversation = self.by_name.entry(name.to_string()).or_insert_with(|| Conversation {
             entries: Vec::new(),
             running: false,
             usage: None,
+            limit: 0,
             card: None,
             answered: None,
             agent: fresh,
@@ -321,6 +366,7 @@ impl Conversations {
         if let Some((_, conversation)) = self.running(agent) {
             conversation.stop();
             conversation.notice(message, true, false);
+            conversation.continuable();
         }
     }
 
@@ -415,6 +461,15 @@ impl Conversations {
         }
     }
 
+    /// This chat moved to another provider: its mode is forgotten and what came before is marked as left behind.
+    pub fn provider_changed_for(&mut self, name: &str) {
+        self.modes.remove(name);
+        if let Some(conversation) = self.by_name.get_mut(name) {
+            conversation.stale = true;
+            conversation.entries.retain(|entry| !matches!(entry, Entry::Notice(notice) if notice.open_settings));
+        }
+    }
+
     pub fn reset(&mut self, name: &str) -> Option<AgentId> {
         if self.by_name.get(name)?.running {
             return None;
@@ -441,6 +496,7 @@ impl Conversations {
             entries: steps.into_iter().map(restored).collect(),
             running: false,
             usage: None,
+            limit: 0,
             card: None,
             answered: None,
             agent,
@@ -459,8 +515,12 @@ impl Conversations {
     pub fn context_dropped(&mut self, agent: AgentId) {
         if let Some((_, conversation)) = self.running(agent) {
             let sent = conversation.entries.iter().rposition(|entry| matches!(entry, Entry::User(_)));
-            let notice =
-                Notice { text: i18n::text("gui.agent.context_dropped"), is_error: false, open_settings: false };
+            let notice = Notice {
+                text: i18n::text("gui.agent.context_dropped"),
+                is_error: false,
+                open_settings: false,
+                can_continue: false,
+            };
             conversation.entries.insert(sent.unwrap_or(conversation.entries.len()), Entry::Notice(notice));
         }
     }

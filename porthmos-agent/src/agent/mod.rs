@@ -20,6 +20,8 @@ const EVENT_BUFFER: usize = 64;
 const REPEAT_LIMIT: u32 = 3;
 const UNBOUNDED_RUN: Duration = Duration::from_secs(60 * 60 * 24 * 365);
 const WITHHELD_RESULT: &str = "The owner did not release this result.";
+const KEEP_WHOLE_MESSAGES: usize = 4;
+const ELIDED_NOTE: &str = "[This earlier result was removed to make room. Run the tool again if it is needed.]";
 const TOOL_PANICKED: &str = "the tool stopped unexpectedly";
 const WITHHELD_COMMAND: &str =
     "The command was run, but its output held secrets and was withheld. Check the server before repeating it.";
@@ -227,6 +229,25 @@ impl Shared {
         self.conversation().extend(messages);
     }
 
+    // Makes room by replacing the text of the oldest tool results with a short note, keeping what the model
+    // said and asked for and the newest messages whole. Returns how many results were shortened.
+    fn compact(&self) -> usize {
+        let mut conversation = self.conversation();
+        let keep_from = conversation.len().saturating_sub(KEEP_WHOLE_MESSAGES);
+        let mut removed = 0;
+        for message in &mut conversation[..keep_from] {
+            for block in &mut message.content {
+                if let Block::ToolResult { text, .. } = block
+                    && text.len() > ELIDED_NOTE.len() * 2
+                {
+                    *text = ELIDED_NOTE.to_string();
+                    removed += 1;
+                }
+            }
+        }
+        removed
+    }
+
     fn unfinished(&self) -> MutexGuard<'_, Option<Unfinished>> {
         self.unfinished.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -262,7 +283,11 @@ impl Shared {
     fn request(&self) -> TurnRequest {
         TurnRequest {
             model: self.config.model.clone(),
-            system: SYSTEM_PROMPT.into(),
+            system: if self.config.context.is_empty() {
+                SYSTEM_PROMPT.into()
+            } else {
+                format!("{SYSTEM_PROMPT}\n\n{}", self.config.context)
+            },
             messages: self.messages_snapshot(),
             tools: self.tools.tools(),
             max_output_tokens: self.config.max_output_tokens,
@@ -298,16 +323,27 @@ impl Shared {
             if channel.token.is_cancelled() {
                 return AgentEvent::Finished(FinishReason::Cancelled);
             }
-            let turn = match self.turn_with_retries(channel).await {
-                Ok(turn) => turn,
-                Err(error) if error.kind == ErrorKind::ContextTooLong => {
-                    return AgentEvent::Finished(FinishReason::ContextFull);
+            let turn = loop {
+                match self.turn_with_retries(channel).await {
+                    Ok(turn) => break turn,
+                    Err(error) if error.kind == ErrorKind::ContextTooLong => {
+                        let removed = self.compact();
+                        if removed == 0 {
+                            return AgentEvent::Finished(FinishReason::ContextFull);
+                        }
+                        channel.emit(AgentEvent::Compacted { removed }).await;
+                    }
+                    Err(error) => return AgentEvent::Failed(error),
                 }
-                Err(error) => return AgentEvent::Failed(error),
             };
             if let Some(turn_usage) = turn.usage {
                 run_output = run_output.saturating_add(turn_usage.output_tokens);
-                let event = AgentEvent::Usage { turn: turn_usage, run_input_last: turn_usage.input_tokens, run_output };
+                let event = AgentEvent::Usage {
+                    turn: turn_usage,
+                    run_input_last: turn_usage.input_tokens,
+                    run_output,
+                    limit: self.config.context_limit,
+                };
                 channel.emit(event).await;
             }
             if channel.token.is_cancelled() {
@@ -325,8 +361,14 @@ impl Shared {
                 };
                 return AgentEvent::Finished(reason);
             }
-            if turn.usage.is_some_and(|turn_usage| turn_usage.input_tokens >= self.config.context_limit) {
-                return AgentEvent::Finished(FinishReason::ContextFull);
+            if let Some(turn_usage) = turn.usage.filter(|usage| usage.input_tokens >= self.config.context_limit / 4 * 3)
+            {
+                let removed = self.compact();
+                if removed > 0 {
+                    channel.emit(AgentEvent::Compacted { removed }).await;
+                } else if turn_usage.input_tokens >= self.config.context_limit {
+                    return AgentEvent::Finished(FinishReason::ContextFull);
+                }
             }
             if run_output >= self.config.output_budget {
                 return AgentEvent::Finished(FinishReason::OutputBudget);
@@ -429,6 +471,7 @@ impl Shared {
         channel.emit(AgentEvent::ToolStarted { id: id.into(), name: name.into(), arguments: arguments.clone() }).await;
         let mut status = None;
         let mut approval = None;
+        let mut reason = None;
         let (text, is_error, outcome) = if !known {
             (error_text(UNKNOWN_TOOL), true, ToolOutcome::Failed(FailureKind::Failed))
         } else if skipped {
@@ -450,7 +493,22 @@ impl Shared {
                 }
                 Err(failure) => {
                     approval = failure.approval;
-                    let (text, is_error, outcome) = failed(failure.kind);
+                    if matches!(failure.kind, FailureKind::Failed | FailureKind::Declined) {
+                        reason = reason_text(&failure.message);
+                    }
+                    let (text, is_error, outcome) = match &reason {
+                        Some(reason) if failure.kind == FailureKind::Declined => (
+                            error_text(&format!(
+                                "The owner declined this call and said: {reason} Do not retry it; follow what they said."
+                            )),
+                            true,
+                            ToolOutcome::Failed(failure.kind),
+                        ),
+                        Some(reason) => {
+                            (error_text(&format!("The tool failed: {reason}")), true, ToolOutcome::Failed(failure.kind))
+                        }
+                        None => failed(failure.kind),
+                    };
                     if failure.kind == FailureKind::Withheld && self.tools.exclusive(name) {
                         (error_text(WITHHELD_COMMAND), is_error, outcome)
                     } else {
@@ -461,7 +519,9 @@ impl Shared {
         };
         let result = result_block(id, (text, is_error, outcome.clone()));
         self.note_result(&result);
-        channel.emit(AgentEvent::ToolFinished { id: id.into(), outcome: outcome.clone(), status, approval }).await;
+        channel
+            .emit(AgentEvent::ToolFinished { id: id.into(), outcome: outcome.clone(), status, approval, reason })
+            .await;
         ToolRun { result, outcome }
     }
 
@@ -483,6 +543,15 @@ impl Shared {
     }
 }
 
+const MAX_REASON_CHARS: usize = 400;
+
+// The reason a tool gave for failing, on one line and short enough to be cheap in the model's context.
+fn reason_text(message: &str) -> Option<String> {
+    let line = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line: String = line.chars().take(MAX_REASON_CHARS).collect();
+    (!line.is_empty()).then_some(line)
+}
+
 fn error_text(sentence: &str) -> String {
     format!("error: {sentence}")
 }
@@ -498,7 +567,9 @@ fn result_block(id: &str, (text, is_error, _): (String, bool, ToolOutcome)) -> B
 fn failure_sentence(kind: FailureKind) -> &'static str {
     match kind {
         FailureKind::Denied => "The policy denied this call.",
-        FailureKind::Declined => "The owner declined this call.",
+        FailureKind::Declined => {
+            "The owner declined this call. Do not retry it; say what you would do instead and let them choose."
+        }
         FailureKind::Withheld => "The result was withheld because it held secrets.",
         FailureKind::Failed => "The tool failed.",
         FailureKind::Busy => "The connection is busy; try again later.",

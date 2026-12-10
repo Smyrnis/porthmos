@@ -3,17 +3,19 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::Value;
 
-use super::resolve::{preview, read_resolved};
-use super::{PATH_CHARS, bad_arguments, exited_cleanly, lines, plain_text, report};
+use super::resolve::{preview, read_resolved, resolved_path};
+use super::{PATH_CHARS, bad_arguments, exited_cleanly, failed, lines, plain_text, report, run};
 use crate::arguments::{ArgumentError, Arguments};
 use crate::policy::Risk;
+use crate::quote::shell_quote;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
 
-const READ_SCHEMA: &str = r#"{"type":"object","properties":{"path":{"type":"string","maxLength":4096},"max_bytes":{"type":"integer","minimum":1,"maximum":262144}},"required":["path"],"additionalProperties":false}"#;
+const READ_SCHEMA: &str = r#"{"type":"object","properties":{"path":{"type":"string","maxLength":4096},"max_bytes":{"type":"integer","minimum":1,"maximum":262144},"offset":{"type":"integer","minimum":0}},"required":["path"],"additionalProperties":false}"#;
 const LIST_SCHEMA: &str = r#"{"type":"object","properties":{"path":{"type":"string","maxLength":4096}},"required":["path"],"additionalProperties":false}"#;
 const DEFAULT_MAX_BYTES: u64 = 65536;
 const MAX_BYTES: u64 = 262144;
+const MAX_OFFSET: u64 = 1 << 40;
 const MAX_ENTRIES: usize = 1000;
 const REDACTION_MARGIN: usize = 1024;
 const WITHHELD_MARK: &str = " [withheld]";
@@ -22,6 +24,7 @@ const ENTRY_KINDS: [&str; 4] = ["file", "dir", "link", "other"];
 pub(super) fn register(registry: &mut Registry) {
     registry.register(Arc::new(ReadFile));
     registry.register(Arc::new(ListDirectory));
+    registry.register(Arc::new(CompareFiles));
 }
 
 fn path_argument(arguments: &Value) -> Result<&str, ArgumentError> {
@@ -30,19 +33,24 @@ fn path_argument(arguments: &Value) -> Result<&str, ArgumentError> {
     parsed.text("path", PATH_CHARS)
 }
 
-fn read_arguments(arguments: &Value) -> Result<(&str, usize), ArgumentError> {
+fn read_arguments(arguments: &Value) -> Result<(&str, usize, u64), ArgumentError> {
     let parsed = Arguments::new(arguments)?;
-    parsed.reject_unknown(&["path", "max_bytes"])?;
+    parsed.reject_unknown(&["path", "max_bytes", "offset"])?;
     let max = parsed.number("max_bytes", 1..=MAX_BYTES)?.unwrap_or(DEFAULT_MAX_BYTES);
+    let offset = parsed.number("offset", 0..=MAX_OFFSET)?.unwrap_or(0);
     let path = parsed.text("path", PATH_CHARS)?;
     if path.ends_with('/') {
         return Err(ArgumentError::Invalid("path".to_string()));
     }
-    Ok((path, max as usize))
+    Ok((path, max as usize, offset))
 }
 
-fn read_script(quoted_path: &str, max: usize) -> String {
-    format!("head -c {} -- {quoted_path}", max + REDACTION_MARGIN + 1)
+fn read_script(quoted_path: &str, max: usize, offset: u64) -> String {
+    let head = max + REDACTION_MARGIN + 1;
+    if offset == 0 {
+        return format!("head -c {head} -- {quoted_path}");
+    }
+    format!("tail -c +{} -- {quoted_path} | head -c {head}", offset + 1)
 }
 
 fn list_script(quoted_directory: &str) -> String {
@@ -74,7 +82,7 @@ impl Tool for ReadFile {
     }
 
     fn description(&self) -> &'static str {
-        "Read a text file on the connected server. The optional max_bytes (default 65536, at most 262144) limits how much is returned and the result says when it was cut. Files that commonly hold secrets, such as .env files and private keys, are never returned."
+        "Read a text file on the connected server. The optional max_bytes (default 65536, at most 262144) limits how much is returned and the result says when it was cut; the optional offset (bytes to skip from the start, default 0) reads further into a long file. Files that commonly hold secrets, such as .env files and private keys, are never returned."
     }
 
     fn risk(&self) -> Risk {
@@ -86,13 +94,13 @@ impl Tool for ReadFile {
     }
 
     fn preview(&self, arguments: &Value) -> Result<String, ArgumentError> {
-        let (path, max) = read_arguments(arguments)?;
-        Ok(preview(path, |quoted| read_script(quoted, max)))
+        let (path, max, offset) = read_arguments(arguments)?;
+        Ok(preview(path, |quoted| read_script(quoted, max, offset)))
     }
 
     async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError> {
-        let (path, max) = read_arguments(arguments).map_err(bad_arguments)?;
-        let read = read_resolved(context, path, |quoted| read_script(quoted, max)).await?;
+        let (path, max, offset) = read_arguments(arguments).map_err(bad_arguments)?;
+        let read = read_resolved(context, path, |quoted| read_script(quoted, max, offset)).await?;
         exited_cleanly(read.output.status)?;
         let (bytes, truncated) = clip(read.output.stdout, max + REDACTION_MARGIN);
         Ok(ToolOutput { limit: Some(max), ..report(plain_text(bytes)?, truncated) })
@@ -148,6 +156,73 @@ impl Tool for ListDirectory {
             shown.push(format!("{kind}\t{size}\t{name}{mark}"));
         }
         Ok(report(lines(shown), truncated))
+    }
+}
+
+const COMPARE_SCHEMA: &str = r#"{"type":"object","properties":{"first":{"type":"string","maxLength":4096},"second":{"type":"string","maxLength":4096}},"required":["first","second"],"additionalProperties":false}"#;
+const COMPARE_BYTES: usize = 262144;
+const NO_DIFF: u32 = 3;
+
+fn compare_arguments(arguments: &Value) -> Result<(String, String), ArgumentError> {
+    let parsed = Arguments::new(arguments)?;
+    parsed.reject_unknown(&["first", "second"])?;
+    let first = parsed.text("first", PATH_CHARS)?.to_string();
+    Ok((first, parsed.text("second", PATH_CHARS)?.to_string()))
+}
+
+fn compare_script(first: &str, second: &str) -> String {
+    format!(
+        "command -v diff >/dev/null 2>&1 || exit {NO_DIFF}; for f in {first} {second}; do [ -f \"$f\" ] && [ -r \"$f\" ] || exit 1; done; {{ diff -u -- {first} {second}; [ $? -le 1 ] || echo 'diff could not compare the files'; }} | head -c {}",
+        COMPARE_BYTES + 1
+    )
+}
+
+pub(crate) struct CompareFiles;
+
+#[async_trait]
+impl Tool for CompareFiles {
+    fn name(&self) -> &'static str {
+        "compare_files"
+    }
+
+    fn description(&self) -> &'static str {
+        "Show the differences between two text files on the connected server as a unified diff. Files that commonly hold secrets are withheld."
+    }
+
+    fn risk(&self) -> Risk {
+        Risk::Read
+    }
+
+    fn schema(&self) -> &'static str {
+        COMPARE_SCHEMA
+    }
+
+    fn preview(&self, arguments: &Value) -> Result<String, ArgumentError> {
+        let (first, second) = compare_arguments(arguments)?;
+        Ok(compare_script(&shell_quote(&first), &shell_quote(&second)))
+    }
+
+    async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError> {
+        let (first, second) = compare_arguments(arguments).map_err(bad_arguments)?;
+        if context.rules.withheld(&first) || context.rules.withheld(&second) {
+            return Err(ToolError::Withheld);
+        }
+        let first = shell_quote(&resolved_path(context, &first).await?);
+        let second = shell_quote(&resolved_path(context, &second).await?);
+        let output = run(context, &compare_script(&first, &second)).await?;
+        if output.status == Some(NO_DIFF) {
+            return Err(failed("the server has no diff command"));
+        }
+        exited_cleanly(output.status)?;
+        let mut bytes = output.stdout;
+        let truncated = bytes.len() > COMPARE_BYTES;
+        bytes.truncate(COMPARE_BYTES);
+        let text = String::from_utf8_lossy(&bytes);
+        if text.contains('\0') {
+            return Err(ToolError::Withheld);
+        }
+        let text = if text.is_empty() { "the files are the same\n".to_string() } else { text.into_owned() };
+        Ok(report(text, truncated))
     }
 }
 

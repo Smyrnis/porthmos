@@ -55,7 +55,7 @@ fn rgb([red, green, blue]: [u8; 3]) -> Color {
 pub fn resolve(color: TermColor, is_foreground: bool, palette: &Palette) -> Color {
     match color {
         TermColor::Default if is_foreground => palette.fg,
-        TermColor::Default => palette.bg,
+        TermColor::Default => palette.terminal,
         TermColor::Rgb(red, green, blue) => Color::from_rgb8(red, green, blue),
         TermColor::Indexed(index) if usize::from(index) < ANSI_COLOURS => {
             let table = if palette.light { &LIGHT } else { &DARK };

@@ -12,7 +12,7 @@ use crate::processes::{Launcher, ProcessEvent, ProcessJob, Spawner};
 use crate::runtime::EventSource;
 use crate::settings_view::GuiSettings;
 use crate::shortcuts::Shortcuts;
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{ThemeSettings, palette_for};
 use porthmos_core::edit::launch::Platform;
 
 pub struct Harness {
@@ -97,10 +97,11 @@ impl Harness {
         let core = core
             .with_panel_settings(PanelKind::Local, local)
             .with_panel_settings(PanelKind::Remote, remote)
-            .with_remembered_open_groups(open_groups);
+            .with_remembered_open_groups(open_groups)
+            .with_remembered_two_panes(true);
         let (_sender, receiver) = tokio::sync::mpsc::unbounded_channel();
         let start = VfsPath::new("/home/tester");
-        let palette = Palette::new(&ThemeSettings::default());
+        let palette = palette_for(&ThemeSettings::default());
         let scratch = tempfile::tempdir().unwrap();
         let main = iced::window::Id::unique();
         let mut app = App::new(core, EventSource::new(receiver), start.clone(), palette, Shortcuts::default())

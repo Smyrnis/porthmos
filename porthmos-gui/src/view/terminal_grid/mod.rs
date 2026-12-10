@@ -1,7 +1,9 @@
 use iced::{
     Border, Color, Element, Font, Length, Pixels, Point, Rectangle, Shadow, Size,
     advanced::{
-        Clipboard, Layout, Shell, Widget, layout, mouse, renderer,
+        Clipboard, InputMethod, Layout, Shell, Widget,
+        input_method::{self, Preedit, Purpose},
+        layout, mouse, renderer,
         renderer::Quad,
         text::{self, Paragraph as _},
         widget::Tree,
@@ -10,6 +12,7 @@ use iced::{
     font::{Style as FontStyle, Weight},
 };
 use porthmos_term::{Cell, CellWidth, CursorShape, MouseButton, Side, Snapshot, Style, TermSize, ViewPoint};
+use porthmos_ui::terminal_mono;
 
 use crate::drawer::pointer::{PointerKind, cell_at, wheel_lines};
 
@@ -103,7 +106,7 @@ pub fn row_backgrounds(cells: &[Cell], palette: &Palette) -> Vec<BackgroundSpan>
     let mut spans: Vec<BackgroundSpan> = Vec::new();
     for (index, cell) in cells.iter().enumerate() {
         let (_, background) = cell_colours(cell, palette);
-        if background == palette.bg {
+        if background == palette.terminal {
             continue;
         }
         let column = index as u16;
@@ -284,7 +287,27 @@ pub struct PointerEvent {
     pub lines: i32,
 }
 
+pub fn compose(preedit: &mut Option<Preedit>, event: &input_method::Event) -> Option<String> {
+    match event {
+        input_method::Event::Preedit(content, selection) => {
+            let text_size = Some(Pixels(TEXT_SIZE));
+            *preedit = Some(Preedit { content: content.clone(), selection: selection.clone(), text_size });
+        }
+        input_method::Event::Commit(text) => {
+            *preedit = None;
+            return Some(text.clone());
+        }
+        input_method::Event::Opened | input_method::Event::Closed => *preedit = None,
+    }
+    None
+}
+
+pub fn composing(preedit: &Option<Preedit>) -> bool {
+    preedit.as_ref().is_some_and(|preedit| !preedit.content.is_empty())
+}
+
 struct State {
+    preedit: Option<Preedit>,
     metrics: Option<CellMetrics>,
     gate: ResizeGate,
     grab: Grab,
@@ -299,6 +322,7 @@ pub struct TerminalGrid<'a, Message> {
     focused: bool,
     on_resize: Box<dyn Fn(TermSize) -> Message + 'a>,
     on_pointer: Box<dyn Fn(PointerEvent) -> Message + 'a>,
+    on_commit: Option<Box<dyn Fn(String) -> Message + 'a>>,
     link: Vec<(u16, std::ops::Range<u16>)>,
 }
 
@@ -313,11 +337,17 @@ pub fn terminal_grid<'a, Message>(
         focused,
         on_resize: Box::new(on_resize),
         on_pointer: Box::new(on_pointer),
+        on_commit: None,
         link: Vec::new(),
     }
 }
 
-impl<Message> TerminalGrid<'_, Message> {
+impl<'a, Message> TerminalGrid<'a, Message> {
+    pub fn input_method(mut self, on_commit: impl Fn(String) -> Message + 'a) -> Self {
+        self.on_commit = Some(Box::new(on_commit));
+        self
+    }
+
     pub fn link(mut self, link: Vec<(u16, std::ops::Range<u16>)>) -> Self {
         self.link = link;
         self
@@ -326,9 +356,9 @@ impl<Message> TerminalGrid<'_, Message> {
 
 fn monospace(bold: bool, italic: bool) -> Font {
     Font {
-        weight: if bold { Weight::Bold } else { Weight::Normal },
+        weight: if bold { Weight::Medium } else { Weight::Normal },
         style: if italic { FontStyle::Italic } else { FontStyle::Normal },
-        ..Font::MONOSPACE
+        ..terminal_mono()
     }
 }
 
@@ -341,7 +371,7 @@ where
         bounds: Size::INFINITE,
         size: Pixels(TEXT_SIZE),
         line_height: text::LineHeight::Absolute(Pixels(LINE_HEIGHT)),
-        font: Font::MONOSPACE,
+        font: terminal_mono(),
         align_x: text::Alignment::Default,
         align_y: Vertical::Top,
         shaping: text::Shaping::Basic,
@@ -380,6 +410,7 @@ where
 
     fn state(&self) -> iced::advanced::widget::tree::State {
         iced::advanced::widget::tree::State::new(State {
+            preedit: None,
             metrics: None,
             gate: ResizeGate::default(),
             grab: Grab::default(),
@@ -413,7 +444,34 @@ where
         let publish = |shell: &mut Shell<'_, Message>, kind, point, side, clicks, lines| {
             shell.publish((self.on_pointer)(PointerEvent { kind, point, side, clicks, lines }));
         };
+        if self.on_commit.is_none() {
+            state.preedit = None;
+        }
         match event {
+            iced::Event::Window(iced::window::Event::RedrawRequested(_)) if self.on_commit.is_some() => {
+                let cursor = self.snapshot.cursor;
+                let origin = Point::new(
+                    bounds.x + f32::from(cursor.column) * metrics.width,
+                    bounds.y + f32::from(cursor.row) * metrics.height,
+                );
+                shell.request_input_method(&InputMethod::Enabled {
+                    cursor: Rectangle::new(origin, Size::new(metrics.width, metrics.height)),
+                    purpose: Purpose::Terminal,
+                    preedit: state.preedit.as_ref().map(Preedit::as_ref),
+                });
+            }
+            iced::Event::InputMethod(event) => {
+                if let Some(on_commit) = &self.on_commit {
+                    if let Some(text) = compose(&mut state.preedit, event) {
+                        shell.publish(on_commit(text));
+                    }
+                    shell.capture_event();
+                    shell.request_redraw();
+                }
+            }
+            iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { .. }) if composing(&state.preedit) => {
+                shell.capture_event();
+            }
             iced::Event::Mouse(mouse::Event::ButtonPressed(button)) if over => {
                 if let (Some(term), Some(position)) = (term_button(*button), cursor.position()) {
                     let click = mouse::Click::new(position, *button, state.last_click);
@@ -485,7 +543,7 @@ where
             Point::new(bounds.x + f32::from(column) * metrics.width, bounds.y + f32::from(row) * metrics.height)
         };
         renderer.with_layer(bounds, |renderer| {
-            renderer.fill_quad(quad(bounds), self.palette.bg);
+            renderer.fill_quad(quad(bounds), self.palette.terminal);
             let rows = self.snapshot.cells.chunks(columns).take(usize::from(self.snapshot.size.rows));
             for (row, cells) in rows.clone().enumerate() {
                 for span in row_backgrounds(cells, &self.palette) {
@@ -574,8 +632,7 @@ where
                     Point::new(bounds.x + bounds.width - SCROLL_THUMB_WIDTH, bounds.y + top),
                     Size::new(SCROLL_THUMB_WIDTH, height),
                 );
-                let mut thumb_quad = quad(thumb_bounds);
-                thumb_quad.border = Border { radius: (SCROLL_THUMB_WIDTH / 2.0).into(), ..Border::default() };
+                let thumb_quad = quad(thumb_bounds);
                 renderer.fill_quad(thumb_quad, self.palette.line_strong);
             }
         });

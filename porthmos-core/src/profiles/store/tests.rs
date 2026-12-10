@@ -91,6 +91,7 @@ fn save_to_creates_a_new_entry() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
 
     save_to(&path, &profile).unwrap();
@@ -117,6 +118,7 @@ fn save_to_overwrites_an_existing_entry_by_name() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
     save_to(&path, &profile).unwrap();
 
@@ -147,6 +149,7 @@ fn delete_from_removes_one_entry_and_leaves_others() {
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
@@ -165,6 +168,7 @@ fn delete_from_removes_one_entry_and_leaves_others() {
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
@@ -196,6 +200,7 @@ fn save_to_sets_file_permissions_to_owner_read_write_only() {
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
@@ -225,6 +230,7 @@ fn save_to_leaves_the_original_file_untouched_if_the_write_fails() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
     save_to(&path, &original).unwrap();
 
@@ -263,6 +269,7 @@ fn save_to_creates_the_parent_directory_if_missing() {
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
@@ -298,6 +305,7 @@ fn labels(group: &str, tags: &[&str]) -> Labels {
         tags: tags.iter().map(|tag| tag.to_string()).collect(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     }
 }
 
@@ -315,6 +323,7 @@ fn sample_profile(name: &str) -> ConnectionProfile {
         options: std::collections::BTreeMap::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     }
 }
 
@@ -455,6 +464,7 @@ fn saving_labels_keeps_a_marker_and_ignores_one_from_the_caller() {
         tags: Vec::new(),
         in_keyring: vec!["password".into()],
         color: None,
+        policy: Default::default(),
     };
     save_ssh_labels(&paths, "web2", &spoofed).unwrap();
     assert!(!load_ssh_labels(&paths).unwrap().contains_key("web2"));
@@ -525,6 +535,7 @@ fn save_many_to_adds_every_profile_and_keeps_the_existing_ones() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
     save_to(&path, &make("old")).unwrap();
 
@@ -553,6 +564,7 @@ fn save_many_to_leaves_the_original_file_untouched_if_the_write_fails() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     };
 
     assert!(save_many_to(&path, &[profile]).is_err());

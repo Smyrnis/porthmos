@@ -4,7 +4,9 @@ use std::{
 };
 
 use porthmos_agent::{Approval, CancelToken, FailureKind, ToolFailure, ToolHost, ToolText};
-use porthmos_broker::{ApprovedBy, Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, Mode, Tier};
+use porthmos_broker::{
+    ApprovedBy, Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, Desk, Mode, Tier,
+};
 use porthmos_provider::ToolDef;
 use porthmos_redact::PathRules;
 use porthmos_vfs::{CommandRunner, async_trait};
@@ -12,8 +14,7 @@ use tokio::sync::oneshot;
 
 use super::record::agent;
 
-const TOOL_FAILED: &str = "the tool failed";
-pub(super) const COMMAND_TOOL: &str = "run_command";
+pub(crate) mod sudo;
 
 pub(crate) struct CoreToolHost {
     broker: Arc<Broker>,
@@ -23,6 +24,8 @@ pub(crate) struct CoreToolHost {
     runner: Arc<dyn CommandRunner>,
     rules: PathRules,
     consent: Arc<dyn Consent>,
+    desk: Option<Arc<dyn Desk>>,
+    decline_note: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl CoreToolHost {
@@ -30,7 +33,17 @@ impl CoreToolHost {
         broker: Arc<Broker>, connection: String, tier: Option<Tier>, mode: Mode, runner: Arc<dyn CommandRunner>,
         rules: PathRules, consent: Arc<dyn Consent>,
     ) -> Self {
-        Self { broker, connection, tier, mode, runner, rules, consent }
+        Self { broker, connection, tier, mode, runner, rules, consent, desk: None, decline_note: Arc::default() }
+    }
+
+    pub(crate) fn with_decline_note(mut self, note: Arc<std::sync::Mutex<Option<String>>>) -> Self {
+        self.decline_note = note;
+        self
+    }
+
+    pub(crate) fn with_desk(mut self, desk: Option<Arc<dyn Desk>>) -> Self {
+        self.desk = desk;
+        self
     }
 }
 
@@ -73,7 +86,9 @@ fn failure_of(error: BrokerError) -> ToolFailure {
         }
     };
     let message = match error {
-        BrokerError::Failed(_) => TOOL_FAILED.to_string(),
+        BrokerError::Failed(reason) => porthmos_redact::redact_text(&reason).text,
+        BrokerError::BadArguments(error) => porthmos_redact::redact_text(&error.to_string()).text,
+        BrokerError::Declined => String::new(),
         other => other.to_string(),
     };
     ToolFailure { kind, message, approval: None }
@@ -82,7 +97,7 @@ fn failure_of(error: BrokerError) -> ToolFailure {
 #[async_trait]
 impl ToolHost for CoreToolHost {
     fn exclusive(&self, name: &str) -> bool {
-        name == COMMAND_TOOL
+        porthmos_broker::changes_server(name)
     }
 
     fn tools(&self) -> Vec<ToolDef> {
@@ -113,6 +128,7 @@ impl ToolHost for CoreToolHost {
             arguments,
             runner: Some(self.runner.as_ref()),
             rules: &self.rules,
+            desk: self.desk.as_deref(),
             timeout: None,
             output_cap: None,
             mode: Some(self.mode),
@@ -132,7 +148,18 @@ impl ToolHost for CoreToolHost {
         let approval = watched.approved.get().copied().map(approval_of);
         outcome
             .map(|result| ToolText { text: result.text, truncated: result.truncated, status: result.status, approval })
-            .map_err(|error| ToolFailure { approval, ..failure_of(error) })
+            .map_err(|error| {
+                let mut failure = failure_of(error);
+                if failure.kind == FailureKind::Declined {
+                    failure.message = self
+                        .decline_note
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .take()
+                        .unwrap_or_default();
+                }
+                ToolFailure { approval, ..failure }
+            })
     }
 }
 

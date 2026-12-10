@@ -108,8 +108,13 @@ fn run_window() -> Result<()> {
     let exit_paths = paths.clone();
     let started = runtime::start(env, paths)?;
     let update_mode = started.settings.update_mode;
-    let palette = theme::Palette::new(&started.theme);
-    let local_start = runtime::local_start(started.core.remembered_local_folder(), home, std::env::current_dir().ok());
+    let palette = theme::palette_for(&started.theme);
+    let local_start = runtime::local_start(
+        &started.settings.start_folder,
+        started.core.remembered_local_folder(),
+        home,
+        std::env::current_dir().ok(),
+    );
     let mut app = app::App::new(started.core, started.events, local_start, palette, started.shortcuts)
         .with_update_mode(update_mode)
         .with_settings(started.settings, started.config_file)
@@ -129,7 +134,7 @@ fn run_window() -> Result<()> {
     let mut app = app.with_main_window(main_id);
     app.set_window_memory(remembered.memory, memory_file);
     let slot = Mutex::new(Some((app, open_main)));
-    let result = iced::daemon(
+    let mut daemon = iced::daemon(
         move || {
             let (app, open_main) = slot.lock().unwrap().take().expect("the application boots once");
             (app, open_main.map(|_| app::Message::MainWindowOpened))
@@ -140,7 +145,12 @@ fn run_window() -> Result<()> {
     .subscription(app::App::subscription)
     .theme(|app: &app::App, _window| app.palette().iced_theme())
     .title(app::App::title_of)
-    .run();
+    .scale_factor(|app: &app::App, _| app.scale_factor())
+    .default_font(porthmos_ui::SANS);
+    for font in porthmos_ui::fonts() {
+        daemon = daemon.font(font);
+    }
+    let result = daemon.run();
     drop(guard);
     runtime.shutdown_timeout(RUNTIME_GRACE);
     install_update(&exit_paths, runtime::update_mode_on_exit(&exit_paths, update_mode));

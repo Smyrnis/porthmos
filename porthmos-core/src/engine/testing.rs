@@ -75,6 +75,7 @@ pub(crate) fn sample_entry(name: &str) -> ConnectionEntry {
         environment: None,
         local_model_only: false,
         color: None,
+        policy: None,
         name: name.to_string(),
         protocol: "fake".to_string(),
         host: format!("{name}.example.com"),

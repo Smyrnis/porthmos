@@ -1,8 +1,9 @@
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, row, scrollable, space};
-use iced::{Element, Font, Length, Padding};
+use iced::widget::{column, container, row, scrollable, space, text_input};
+use iced::{Element, Length, Padding};
 use porthmos_core::i18n::label as tr;
 use porthmos_core::{ApprovalAsk, ApprovalCard, CardAnswer, Caution, RunsAs, i18n, size_text};
+use porthmos_ui::{SANS, SANS_SEMIBOLD, code_mono};
 use unicode_width::UnicodeWidthChar;
 
 use super::provider_label;
@@ -12,7 +13,7 @@ use crate::theme::Palette;
 use crate::view::button::{Look, compact_button, text_button};
 use crate::view::spacing::{SM, XS};
 use crate::view::text_fit::{fit, multiline};
-use crate::view::{BOLD, filled, label, wrapped_label};
+use crate::view::{filled, label, wrapped_label};
 
 const PREVIEW_LINES: usize = 6;
 const PREVIEW_CHARS: usize = 600;
@@ -108,7 +109,18 @@ fn why(caution: Caution) -> String {
         Caution::Lockout => "gui.agent.card.why.lockout",
         Caution::Wide => "gui.agent.card.why.wide",
         Caution::Unreadable => "gui.agent.card.why.unreadable",
+        Caution::Overwrites => "gui.agent.card.why.overwrites",
+        Caution::Sends => "gui.agent.card.why.sends",
+        Caution::Opens => "gui.agent.card.why.opens",
     })
+}
+
+/// The "why this needs care" line of a command card, drawn in the warning colour.
+pub fn caution_line(ask: &ApprovalAsk) -> Option<String> {
+    match ask {
+        ApprovalAsk::Run { caution, .. } => caution.map(why),
+        ApprovalAsk::Send { .. } => None,
+    }
 }
 
 fn privilege_line(privilege: &RunsAs) -> Option<String> {
@@ -182,23 +194,34 @@ pub fn verbs(ask: &ApprovalAsk) -> (String, String) {
     }
 }
 
-pub fn remember_verb(ask: &ApprovalAsk) -> Option<String> {
-    matches!(ask, ApprovalAsk::Run { rememberable: true, .. }).then(|| tr("Always allow this command"))
+pub fn remember_verb(ask: &ApprovalAsk, tool: &str) -> Option<String> {
+    matches!(ask, ApprovalAsk::Run { rememberable: true, .. }).then(|| {
+        if porthmos_core::changes_server(tool) {
+            tr("Allow this command in this chat")
+        } else {
+            tr("Allow reads in this chat")
+        }
+    })
 }
 
-pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<'a, Message> {
+pub fn view<'a>(
+    shown: &Card, reason: &str, sudo_password: &str, window_height: f32, palette: &Palette,
+) -> Element<'a, Message> {
     let mut lines = summary(&shown.approval, shown.waiting).into_iter();
     let heading = lines.next().unwrap_or_default();
     let position = lines.next().unwrap_or_default();
     let question = lines.next().unwrap_or_default();
-    let heading = wrapped_label(heading, palette.fg_bright).font(BOLD).wrapping(Wrapping::WordOrGlyph);
+    let heading_color = if shown.approval.production { palette.err } else { palette.fg_bright };
+    let heading = wrapped_label(heading, heading_color).font(SANS_SEMIBOLD).wrapping(Wrapping::WordOrGlyph);
     let top = row![container(heading).width(Length::Fill), label(position, palette.fg_muted)].spacing(SM);
     let mut content = column![top, wrapped_label(question, palette.fg_bright)].spacing(XS);
+    let caution = caution_line(&shown.approval.ask);
     for line in lines {
-        content = content.push(wrapped_label(line, palette.fg_muted));
+        let color = if caution.as_ref() == Some(&line) { palette.warn } else { palette.fg_muted };
+        content = content.push(wrapped_label(line, color));
     }
     let text = wrapped_label(body(&shown.approval, shown.opened), palette.fg)
-        .font(Font::MONOSPACE)
+        .font(code_mono())
         .wrapping(Wrapping::WordOrGlyph);
     content = content.push(container(text).padding(SM).width(Length::Fill).style(filled(palette.bg)));
     for (title, claim) in claims(&shown.approval.ask) {
@@ -221,10 +244,27 @@ pub fn view<'a>(shown: &Card, window_height: f32, palette: &Palette) -> Element<
     ]
     .spacing(SM);
     let mut buttons = column![answers].spacing(XS);
-    if let Some(verb) = remember_verb(&shown.approval.ask) {
+    if let Some(verb) = remember_verb(&shown.approval.ask, &shown.approval.tool) {
         let remember = Some(Message::AgentCardAnswered(CardAnswer::Remember));
         let always = text_button(&verb, remember, Look::Normal, palette);
         buttons = buttons.push(row![space().width(Length::Fill), always]);
+    }
+    if matches!(shown.approval.ask, ApprovalAsk::Run { privilege: RunsAs::Elevated, .. }) {
+        let password = text_input(&tr("sudo password (used once, never shown to the agent)"), sudo_password)
+            .secure(true)
+            .style(crate::view::input::style(palette))
+            .on_input(Message::AgentSudoPasswordTyped)
+            .size(porthmos_ui::text::BODY)
+            .font(SANS);
+        buttons = buttons.push(password);
+    }
+    if matches!(shown.approval.ask, ApprovalAsk::Run { .. }) {
+        let why = text_input(&tr("Reason for declining (optional)"), reason)
+            .style(crate::view::input::style(palette))
+            .on_input(Message::AgentDeclineReasonTyped)
+            .size(porthmos_ui::text::BODY)
+            .font(SANS);
+        buttons = buttons.push(why);
     }
     let scrolled =
         scrollable(content).spacing(XS).id(App::agent_card_body_id()).style(crate::view::scroll::style(palette));

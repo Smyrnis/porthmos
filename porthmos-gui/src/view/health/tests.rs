@@ -5,7 +5,7 @@ use porthmos_core::{
     PROCESS_ACTION_MAX_AGE, ProcessSort,
 };
 
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{ThemeSettings, palette_for};
 use porthmos_core::theme::ColorScheme;
 
 use super::*;
@@ -297,7 +297,7 @@ fn a_failing_update_keeps_the_retry_first_reason_even_when_the_kept_list_is_also
 #[test]
 fn load_never_colours_a_metric() {
     for scheme in [ColorScheme::dark(), ColorScheme::light(), ColorScheme::high_contrast()] {
-        let palette = Palette::new(&ThemeSettings::default().with_scheme(scheme));
+        let palette = palette_for(&ThemeSettings::default().with_scheme(scheme));
         assert_eq!(meter_color(&palette), palette.idle);
     }
     assert_eq!(load_word(Gauge::Load, 0.05), None);
@@ -310,4 +310,29 @@ fn load_never_colours_a_metric() {
 fn the_overview_stacks_when_the_two_columns_do_not_fit() {
     assert!(stacks_summary(SUMMARY_WIDTH + 300.0));
     assert!(!stacks_summary(1000.0));
+}
+
+#[test]
+fn graph_bars_scale_to_the_peak_and_stay_visible() {
+    assert_eq!(bar_height(0.0), 1.0);
+    assert_eq!(bar_height(5.0), bar_height(1.0));
+    assert_eq!(of_peak(&[Some(50), None, Some(200)]), (200, vec![Some(0.25), None, Some(1.0)]));
+    assert_eq!(of_peak(&[Some(0), None]), (0, vec![Some(0.0), None]));
+    assert_eq!(span_text(&Default::default()), None);
+}
+
+#[test]
+fn the_graph_row_fits_the_summary_column() {
+    let peak_text = 14.0 * 8.0;
+    let row = NAME_WIDTH + GRAPH_WIDTH + peak_text + 2.0 * super::SM;
+    assert!(row <= SUMMARY_WIDTH - 2.0 * super::MD, "{row} does not fit {SUMMARY_WIDTH}");
+}
+
+#[test]
+fn the_history_span_is_singular_for_one_second() {
+    let start = std::time::Instant::now();
+    let sample = |at| crate::health_view::Sample { at, cpu: None, memory: None, network: None };
+    let history = [sample(start), sample(start + std::time::Duration::from_secs(1))].into_iter().collect();
+    let text = span_text(&history).unwrap();
+    assert!(!text.contains("seconds"), "{text}");
 }

@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use porthmos_monitor::{MAX_INITIAL_LINES, MAX_LOG_LINE_BYTES, UnitName};
+use porthmos_monitor::{MAX_INITIAL_LINES, MAX_LOG_LINE_BYTES, SHELL_COMMAND, UnitName};
+use porthmos_vfs::CommandOutput;
 use serde_json::Value;
 
-use super::resolve::{preview, read_resolved};
-use super::{PATH_CHARS, bad_arguments, exited_cleanly, plain_text, report, run};
+use super::resolve::{preview, read_resolved, resolved_path};
+use super::{PATH_CHARS, bad_arguments, exited_cleanly, failed, plain_text, report, run};
 use crate::arguments::{ArgumentError, Arguments};
 use crate::policy::Risk;
 use crate::quote::shell_quote;
@@ -20,10 +21,15 @@ const DEFAULT_LINES: u64 = 200;
 const MAX_LINES: u64 = 2000;
 pub(super) const LOG_BYTES: usize = 262144;
 const WINDOW_EXCEEDED: u32 = 3;
+const FOLLOW_SCHEMA: &str = r#"{"type":"object","properties":{"unit":{"type":"string","maxLength":256},"path":{"type":"string","maxLength":4096},"seconds":{"type":"integer","minimum":1,"maximum":15}},"additionalProperties":false}"#;
+const DEFAULT_SECONDS: u64 = 10;
+const MAX_SECONDS: u64 = 15;
+const NO_TIMEOUT: u32 = 4;
 
 pub(super) fn register(registry: &mut Registry) {
     registry.register(Arc::new(ReadLogs));
     registry.register(Arc::new(SearchLogs));
+    registry.register(Arc::new(FollowLogs));
 }
 
 enum Source {
@@ -37,14 +43,8 @@ struct Request {
     pattern: Option<String>,
 }
 
-fn request(arguments: &Value, searching: bool) -> Result<Request, ArgumentError> {
-    let parsed = Arguments::new(arguments)?;
-    parsed.reject_unknown(if searching {
-        &["unit", "path", "pattern", "lines"]
-    } else {
-        &["unit", "path", "lines"]
-    })?;
-    let source = match (parsed.optional_text("unit", UNIT_CHARS)?, parsed.optional_text("path", PATH_CHARS)?) {
+fn source(parsed: &Arguments<'_>) -> Result<Source, ArgumentError> {
+    Ok(match (parsed.optional_text("unit", UNIT_CHARS)?, parsed.optional_text("path", PATH_CHARS)?) {
         (Some(unit), None) => {
             Source::Unit(UnitName::new(unit).ok_or_else(|| ArgumentError::Invalid("unit".to_string()))?)
         }
@@ -52,7 +52,17 @@ fn request(arguments: &Value, searching: bool) -> Result<Request, ArgumentError>
         (None, Some(_)) => return Err(ArgumentError::Invalid("path".to_string())),
         (None, None) => return Err(ArgumentError::Missing("unit or path".to_string())),
         (Some(_), Some(_)) => return Err(ArgumentError::Invalid("unit or path".to_string())),
-    };
+    })
+}
+
+fn request(arguments: &Value, searching: bool) -> Result<Request, ArgumentError> {
+    let parsed = Arguments::new(arguments)?;
+    parsed.reject_unknown(if searching {
+        &["unit", "path", "pattern", "lines"]
+    } else {
+        &["unit", "path", "lines"]
+    })?;
+    let source = source(&parsed)?;
     let lines = parsed.number("lines", 1..=MAX_LINES)?.unwrap_or(DEFAULT_LINES);
     let pattern = if searching {
         let pattern = parsed.text("pattern", PATTERN_CHARS)?;
@@ -123,6 +133,80 @@ async fn call_logs(context: &ToolContext<'_>, arguments: &Value, searching: bool
     let mut finished = finish(output.stdout)?;
     finished.truncated |= window_exceeded;
     Ok(finished)
+}
+
+fn follow_request(arguments: &Value) -> Result<(Source, u64), ArgumentError> {
+    let parsed = Arguments::new(arguments)?;
+    parsed.reject_unknown(&["unit", "path", "seconds"])?;
+    let seconds = parsed.number("seconds", 1..=MAX_SECONDS)?.unwrap_or(DEFAULT_SECONDS);
+    Ok((source(&parsed)?, seconds))
+}
+
+fn follow_script(command: &str) -> String {
+    format!("command -v timeout >/dev/null 2>&1 || exit {NO_TIMEOUT}; {command} | tail -c {}", LOG_BYTES + 1)
+}
+
+fn follow_journal(unit: &UnitName, seconds: u64) -> String {
+    let unit = shell_quote(unit.as_str());
+    follow_script(&format!("timeout {seconds} journalctl -f -n 0 --all -o short-iso -u {unit} 2>&1"))
+}
+
+fn follow_file(quoted_path: &str, seconds: u64) -> String {
+    let checked = format!("[ -f {quoted_path} ] && [ -r {quoted_path} ] || exit 1;");
+    format!("{checked} {}", follow_script(&format!("timeout {seconds} tail -n 0 -F -- {quoted_path} 2>/dev/null")))
+}
+
+async fn watch(context: &ToolContext<'_>, script: String) -> Result<CommandOutput, ToolError> {
+    let ran = context.runner.run_with_input(SHELL_COMMAND, script.as_bytes()).await;
+    ran.map_err(|_| failed("the command could not be run"))
+}
+
+pub(crate) struct FollowLogs;
+
+#[async_trait]
+impl Tool for FollowLogs {
+    fn name(&self) -> &'static str {
+        "follow_logs"
+    }
+
+    fn description(&self) -> &'static str {
+        "Watch one log on the connected server for a short time and return only the lines written meanwhile: give either a systemd service name as unit or a log file as path, never both. The optional seconds (default 10, at most 15) sets how long. Use it to see what a log says while something happens."
+    }
+
+    fn risk(&self) -> Risk {
+        Risk::Read
+    }
+
+    fn schema(&self) -> &'static str {
+        FOLLOW_SCHEMA
+    }
+
+    fn preview(&self, arguments: &Value) -> Result<String, ArgumentError> {
+        let (source, seconds) = follow_request(arguments)?;
+        Ok(match &source {
+            Source::Unit(unit) => follow_journal(unit, seconds),
+            Source::Path(path) => preview(path, |quoted| follow_file(quoted, seconds)),
+        })
+    }
+
+    async fn call(&self, context: &ToolContext<'_>, arguments: &Value) -> Result<ToolOutput, ToolError> {
+        let (source, seconds) = follow_request(arguments).map_err(bad_arguments)?;
+        let output = match &source {
+            Source::Unit(unit) => watch(context, follow_journal(unit, seconds)).await?,
+            Source::Path(path) => {
+                if context.rules.withheld(path) {
+                    return Err(ToolError::Withheld);
+                }
+                let resolved = resolved_path(context, path).await?;
+                watch(context, follow_file(&shell_quote(&resolved), seconds)).await?
+            }
+        };
+        if output.status == Some(NO_TIMEOUT) {
+            return Err(failed("the server has no timeout command, so the log cannot be watched"));
+        }
+        exited_cleanly(output.status)?;
+        finish(output.stdout)
+    }
 }
 
 pub(crate) struct ReadLogs;

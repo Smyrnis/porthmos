@@ -277,3 +277,14 @@ fn a_protected_state_file_is_never_overwritten_by_remembering_open_groups() {
 
     assert!(!t.engine.host.paths.state_file().exists());
 }
+
+#[test]
+fn the_number_of_panes_is_remembered() {
+    let mut t = test_engine();
+
+    t.engine.remember_two_panes(true);
+    assert!(crate::state::load(&t.engine.host.paths).state.two_panes);
+
+    t.engine.remember_two_panes(false);
+    assert!(!crate::state::load(&t.engine.host.paths).state.two_panes);
+}

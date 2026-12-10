@@ -103,20 +103,20 @@ fn service_command_is_exact_for_every_verb_and_privilege() {
         (ServiceVerb::Disable, "disable"),
     ] {
         assert_eq!(
-            service_command(verb, &unit, Privilege::Direct),
+            service_command(InitSystem::Systemd, verb, &unit, Privilege::Direct),
             format!("systemctl {word} nginx.service </dev/null")
         );
         assert_eq!(
-            service_command(verb, &unit, Privilege::Sudo),
+            service_command(InitSystem::Systemd, verb, &unit, Privilege::Sudo),
             format!("sudo -n systemctl {word} nginx.service </dev/null")
         );
     }
     assert_eq!(
-        service_command(ServiceVerb::Restart, &unit, Privilege::Direct),
+        service_command(InitSystem::Systemd, ServiceVerb::Restart, &unit, Privilege::Direct),
         "systemctl restart nginx.service </dev/null"
     );
     assert_eq!(
-        service_command(ServiceVerb::Restart, &named("getty@tty1.service"), Privilege::Sudo),
+        service_command(InitSystem::Systemd, ServiceVerb::Restart, &named("getty@tty1.service"), Privilege::Sudo),
         "sudo -n systemctl restart getty@tty1.service </dev/null"
     );
 }
@@ -124,7 +124,7 @@ fn service_command_is_exact_for_every_verb_and_privilege() {
 #[test]
 fn status_command_is_exact_and_never_sudo() {
     assert_eq!(
-        status_command(&named("nginx.service")),
+        status_command(InitSystem::Systemd, &named("nginx.service")),
         "systemctl status --no-pager --lines=20 nginx.service </dev/null"
     );
 }
@@ -255,7 +255,7 @@ fn control_and_bidi_characters_are_stripped_from_text() {
 
 #[test]
 fn no_systemd_is_reported_from_the_alpine_fixture() {
-    assert!(matches!(parse_services(&render(ALPINE), &token()), ParsedServices::NoSystemd));
+    assert!(matches!(parse_services(&render(ALPINE), &token()), ParsedServices::NoInit));
 }
 
 #[test]
@@ -275,7 +275,7 @@ fn empty_truncated_and_non_utf8_output_never_panics() {
     let full = render(DEBIAN);
     for length in 0..full.len() {
         match parse_services(&full[..length], &token()) {
-            ParsedServices::Garbled | ParsedServices::Linux(_) | ParsedServices::NoSystemd => {}
+            ParsedServices::Garbled | ParsedServices::Linux(_) | ParsedServices::NoInit => {}
             ParsedServices::Unsupported { os } => panic!("truncated at {length} became {os}"),
         }
     }
@@ -286,7 +286,7 @@ fn empty_truncated_and_non_utf8_output_never_panics() {
     }
     assert!(matches!(
         parse_services(&hostile, &token()),
-        ParsedServices::Linux(_) | ParsedServices::Garbled | ParsedServices::NoSystemd
+        ParsedServices::Linux(_) | ParsedServices::Garbled | ParsedServices::NoInit
     ));
 }
 
@@ -432,7 +432,7 @@ fn assert_a_real_run_parses(shell: &[&str]) {
         return;
     }
     match parse_services(&output.stdout, &token) {
-        ParsedServices::Linux(_) | ParsedServices::NoSystemd => {}
+        ParsedServices::Linux(_) | ParsedServices::NoInit => {}
         other => panic!("a Linux host should parse under {shell:?}, got {other:?}"),
     }
 }
@@ -459,5 +459,76 @@ fn a_systemd_directory_without_a_systemctl_binary_is_no_systemd() {
     let _ = std::fs::remove_dir_all(&directory);
     let Ok(output) = output else { return };
 
-    assert!(matches!(parse_services(&output.stdout, &token), ParsedServices::NoSystemd));
+    // Other init systems found on the host (a CI image with /etc/init.d, say) are a different answer.
+    let parsed = parse_services(&output.stdout, &token);
+    assert!(
+        !matches!(&parsed, ParsedServices::Linux(snapshot) if format!("{:?}", snapshot.init).contains("Systemd")),
+        "{parsed:?}"
+    );
+}
+
+fn listed(init: &str, units: &str, files: &str) -> ServicesSnapshot {
+    let output =
+        format!("@@ab:os\nLinux\n@@ab:uid\n0\n@@ab:systemd\n{init}\n@@ab:units\n{units}@@ab:files\n{files}@@ab:end\n");
+    match parse_services(output.as_bytes(), &Token::from_hex("ab").unwrap()) {
+        ParsedServices::Linux(snapshot) => *snapshot,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn states(snapshot: &ServicesSnapshot) -> Vec<(&str, &str, Option<BootState>)> {
+    snapshot.units.iter().map(|unit| (unit.name.as_str(), unit.sub.as_str(), unit.boot)).collect()
+}
+
+#[test]
+fn openrc_services_are_read_with_their_runlevel() {
+    let snapshot = listed(
+        "openrc",
+        " sshd        [  started  ]\n sysctl      [  stopped  ]\n modules     [  crashed  ]\n",
+        "      sshd |      default\n    sysctl | boot\n",
+    );
+
+    assert_eq!(snapshot.init, InitSystem::OpenRc);
+    assert_eq!(
+        states(&snapshot),
+        [
+            ("sshd", "running", Some(BootState::Enabled)),
+            ("sysctl", "dead", Some(BootState::Static)),
+            ("modules", "crashed", Some(BootState::Disabled)),
+        ]
+    );
+}
+
+#[test]
+fn runit_sysv_and_openwrt_services_are_read() {
+    let runit = listed("runit", "demo|run: /var/service/demo: (pid 51) 5s\nntpd|\n", "demo\n");
+    assert_eq!(
+        states(&runit),
+        [("demo", "running", Some(BootState::Enabled)), ("ntpd", "dead", Some(BootState::Disabled))]
+    );
+
+    let sysv = listed("sysv", " [ + ]  ssh\n [ ? ]  hwclock.sh\n", "ssh\nssh\n");
+    assert_eq!(
+        states(&sysv),
+        [("ssh", "running", Some(BootState::Enabled)), ("hwclock.sh", "unknown", Some(BootState::Disabled))]
+    );
+
+    let procd = listed("procd", "cron|0|running\nlog|1|inactive\nboot|0|Syntax: /etc/init.d/boot [command]\n", "");
+    assert_eq!(
+        states(&procd),
+        [
+            ("cron", "running", Some(BootState::Enabled)),
+            ("log", "dead", Some(BootState::Disabled)),
+            ("boot", "unknown", Some(BootState::Enabled)),
+        ]
+    );
+}
+
+#[test]
+fn a_service_name_that_could_carry_a_command_is_left_out_and_systemd_stays_strict() {
+    let snapshot = listed("sysv", " [ + ]  a;reboot\n [ + ]  ../x\n [ + ]  -f\n [ + ]  cron\n", "");
+
+    assert_eq!(snapshot.units.len(), 1);
+    assert!(UnitName::for_init(InitSystem::Systemd, "reboot.target").is_none());
+    assert!(UnitName::for_init(InitSystem::OpenRc, "../x").is_none());
 }

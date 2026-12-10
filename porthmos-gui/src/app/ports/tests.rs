@@ -260,7 +260,7 @@ fn the_pane_and_filter_are_kept_across_events_and_tab_switches() {
     harness.press(Message::PortsFilterChanged("ssh".into()));
 
     harness.feed(Event::Ports { session: 3, state: PortsEvent::Snapshot(Box::new(snapshot())) });
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::TransfersViewSelected);
     harness.press(Message::HealthSectionChosen(HealthSection::Ports));
 
     assert_eq!(harness.app.ports().pane, PortsPane::Connections);

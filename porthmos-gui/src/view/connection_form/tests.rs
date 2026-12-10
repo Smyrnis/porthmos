@@ -37,3 +37,13 @@ fn the_chosen_environment_is_the_tier_shown_beside_the_title() {
     assert_eq!(chosen_tier(&[environment("")]), None);
     assert_eq!(chosen_tier(&[field("Host", true)]), None);
 }
+
+#[test]
+fn the_chosen_swatch_has_the_accent_edge() {
+    let palette = crate::theme::palette_for(&crate::theme::ThemeSettings::default());
+    let status = iced::widget::button::Status::Active;
+    let color = palette.server[0];
+
+    assert_eq!(swatch_face(color, true, &palette, status).border.color, palette.accent);
+    assert_eq!(swatch_face(color, false, &palette, status).border.color, palette.line_strong);
+}

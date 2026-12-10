@@ -1,24 +1,33 @@
-use iced::widget::{checkbox, column, container, row, scrollable, text_input};
-use iced::{Alignment, Element, Font, Length};
+use iced::widget::{button, checkbox, column, container, pick_list, row, scrollable, space, text_input, tooltip};
+use iced::{Alignment, Element, Length};
 use porthmos_core::RefreshTab;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_core::theme::{ACCENT_CHOICES, Rgb};
+use porthmos_ui::SANS;
+use porthmos_ui::card::{card, heading};
+use porthmos_ui::form_row::form_row;
 
-use super::button::{Look, nav_item, text_button};
-use super::spacing::{LG, MD, SM, XL, XS};
-use super::{bold_label, hairline_across, label, page_title, wrapped_label};
+use super::button::{Look, hinted, nav_item, text_button};
+use super::spacing::{LG, MD, SM, XS};
+use super::{hairline_across, label, page_title};
 use crate::app::{App, Message};
 use crate::refresh;
-use crate::settings_view::{LogsField, SettingsCategory, SettingsMessage, SettingsSection, SettingsState, logs_bounds};
-use crate::shortcuts::{Action, Shortcuts};
+use crate::settings_view::{
+    AgentPage, DateFormat, FontRole, LogsField, RowDensity, SettingsCategory, SettingsMessage, SettingsSection,
+    SettingsState, StartFolder, logs_bounds, setting_matches,
+};
+use crate::shortcuts::{Action, Platform, Shortcuts};
 use crate::theme::Palette;
+use crate::theme::color_of;
 
 mod agent;
 pub use agent::warned_model_label;
 
 pub use agent::{ChatGptState, KeyState};
 
-const PAGE_WIDTH: f32 = 720.0;
+const TEXT_FIELD_WIDTH: f32 = 280.0;
+const SWATCH: f32 = 22.0;
 const SHORTCUT_ROW_MIN_WIDTH: f32 = 560.0;
 const UNBOUND: &str = "\u{2014}";
 fn capture_hint() -> String {
@@ -81,140 +90,154 @@ pub fn stacks_shortcut_buttons(workspace_width: f32) -> bool {
     workspace_width < SHORTCUT_ROW_MIN_WIDTH
 }
 
-pub fn shortcut_text(shortcuts: &Shortcuts, action: Action) -> String {
-    let labels: Vec<String> = shortcuts.chords_for(action).iter().map(|chord| chord.label()).collect();
+pub fn shortcut_text(shortcuts: &Shortcuts, action: Action, platform: Platform) -> String {
+    let labels: Vec<String> = shortcuts.chords_for(action).iter().map(|chord| chord.label_on(platform)).collect();
     if labels.is_empty() { UNBOUND.to_string() } else { labels.join(", ") }
 }
 
-fn section<'a>(title: &str, palette: &Palette) -> Element<'a, Message> {
-    column![bold_label(title.to_string(), palette.fg_bright), hairline_across(palette)].spacing(8).into()
+struct Item<'a> {
+    label: String,
+    help: Option<String>,
+    control: Element<'a, Message>,
 }
 
-fn shortcut_row<'a>(app: &App, state: &SettingsState, action: Action) -> Element<'a, Message> {
-    let palette = app.palette();
-    let capturing = state.capturing == Some(action);
-    let current = if capturing {
-        wrapped_label(capture_hint(), palette.accent)
-    } else {
-        wrapped_label(shortcut_text(app.shortcuts(), action), palette.fg_dim)
-    };
-    let change_look = if capturing { Look::Primary } else { Look::Normal };
-    let reset = reset_enabled(app.shortcuts(), action).then_some(Message::SettingsResetPressed(action));
-    let told = row![
-        container(wrapped_label(action.title().to_string(), palette.fg)).width(Length::FillPortion(1)),
-        container(current).width(Length::FillPortion(1)),
-    ]
-    .spacing(SM)
-    .align_y(Alignment::Center);
-    let buttons = row![
-        text_button(&tr("Change"), Some(Message::SettingsChangePressed(action)), change_look, palette),
-        text_button(&tr("Reset"), reset, Look::Normal, palette),
-    ]
-    .spacing(SM);
-    if stacks_shortcut_buttons(app.frame().workspace.width) {
-        column![told, buttons].spacing(XS).padding([XS, 0.0]).into()
-    } else {
-        row![told, buttons].spacing(SM).align_y(Alignment::Center).into()
+struct Group<'a> {
+    title: String,
+    items: Vec<Item<'a>>,
+    note: Option<String>,
+}
+
+fn item<'a>(label: String, help: Option<String>, control: impl Into<Element<'a, Message>>) -> Item<'a> {
+    Item { label, help, control: control.into() }
+}
+
+fn group<'a>(title: String, items: Vec<Item<'a>>) -> Group<'a> {
+    Group { title, items, note: None }
+}
+
+fn restart_note() -> Option<String> {
+    Some(tr("Takes effect the next time Porthmos starts."))
+}
+
+// Two options sit side by side as buttons; more than that go into a drop down.
+const MAX_BUTTON_CHOICES: usize = 2;
+const TEXT_SIZE_FIELD_WIDTH: f32 = 72.0;
+const DROPDOWN_WIDTH: f32 = 200.0;
+
+#[derive(Clone)]
+struct Pick<T> {
+    value: T,
+    title: String,
+}
+
+impl<T> PartialEq for Pick<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.title == other.title
     }
 }
 
-fn update_choices<'a>(app: &App) -> Element<'a, Message> {
-    let palette = app.palette();
-    let current = app.gui_settings().update_mode;
-    let mut line = row![].spacing(8);
-    for (mode, title) in App::update_mode_choices() {
-        let look = if mode == current { Look::Chosen } else { Look::Normal };
-        line = line.push(text_button(&title, Some(Message::SettingsUpdateModeChosen(mode)), look, palette));
+impl<T> std::fmt::Display for Pick<T> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.title)
     }
-    line.wrap().into()
 }
 
-fn reopen_choices<'a>(app: &App) -> Element<'a, Message> {
-    let palette = app.palette();
-    let current = app.gui_settings().reopen;
-    let mut line = row![].spacing(8);
-    for (mode, title) in App::reopen_choices() {
-        let look = if mode == current { Look::Chosen } else { Look::Normal };
-        line = line.push(text_button(&title, Some(Message::SettingsReopenChosen(mode)), look, palette));
+fn choices<'a, T: PartialEq + Clone + 'a>(
+    options: impl IntoIterator<Item = (T, String)>, current: &T, chosen: fn(T) -> Message, palette: &Palette,
+) -> Element<'a, Message> {
+    let options: Vec<(T, String)> = options.into_iter().collect();
+    if options.len() > MAX_BUTTON_CHOICES {
+        let picks: Vec<Pick<T>> = options.into_iter().map(|(value, title)| Pick { value, title }).collect();
+        let selected = picks.iter().find(|pick| pick.value == *current).cloned();
+        return pick_list(picks, selected, move |pick: Pick<T>| chosen(pick.value))
+            .text_size(porthmos_ui::text::BODY)
+            .font(SANS)
+            .padding([XS, SM])
+            .style(crate::view::dropdown::style(palette))
+            .menu_style(crate::view::dropdown::menu_style(palette))
+            .width(Length::Fixed(DROPDOWN_WIDTH))
+            .into();
     }
-    line.wrap().into()
-}
-
-fn theme_choices<'a>(app: &App) -> Element<'a, Message> {
-    let palette = app.palette();
-    let current = app.gui_settings().theme_base;
-    let mut line = row![].spacing(8);
-    for (base, title) in App::theme_choices() {
-        let look = if base == current { Look::Chosen } else { Look::Normal };
-        line = line.push(text_button(&title, Some(Message::SettingsThemeChosen(base)), look, palette));
+    let mut line = row![].spacing(XS);
+    for (value, title) in options {
+        let look = if value == *current { Look::Chosen } else { Look::Normal };
+        line = line.push(text_button(&title, Some(chosen(value)), look, palette));
     }
-    line.wrap().into()
+    line.into()
 }
 
-fn appearance_section<'a>(app: &'a App) -> Element<'a, Message> {
-    let palette = app.palette();
-    column![
-        section(&tr("Appearance"), palette),
-        wrapped_label(tr("Colour theme:"), palette.fg),
-        theme_choices(app),
-        wrapped_label(theme_help(), palette.fg_dim),
-    ]
-    .spacing(8)
-    .into()
+fn toggle<'a>(on: bool, chosen: impl Fn(bool) -> Message + 'a, palette: &Palette) -> Element<'a, Message> {
+    checkbox(on).on_toggle(chosen).style(crate::view::checkbox::style(palette)).into()
 }
 
-fn language_choices<'a>(app: &App) -> Element<'a, Message> {
-    let palette = app.palette();
-    let current = app.gui_settings().language.clone();
-    let mut line = row![].spacing(8);
-    for (code, title) in App::language_choices() {
-        let look = if code == current { Look::Chosen } else { Look::Normal };
-        line = line.push(text_button(&title, Some(Message::SettingsLanguageChosen(code)), look, palette));
-    }
-    line.wrap().into()
+fn field<'a>(
+    placeholder: &str, value: &str, width: f32, typed: impl Fn(String) -> Message + 'a, applied: Message,
+    palette: &Palette,
+) -> text_input::TextInput<'a, Message> {
+    text_input(placeholder, value)
+        .style(crate::view::input::style(palette))
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
+        .width(Length::Fixed(width))
+        .on_input(typed)
+        .on_submit(applied)
 }
 
-fn language_section<'a>(app: &'a App) -> Element<'a, Message> {
-    let palette = app.palette();
-    column![
-        section(&tr("Language"), palette),
-        wrapped_label(tr("Language of the interface:"), palette.fg),
-        language_choices(app),
-        wrapped_label(tr("Applies at once. Automatic follows the language of the system."), palette.fg_dim),
-    ]
-    .spacing(8)
-    .into()
+fn language_group<'a>(app: &'a App) -> Group<'a> {
+    let control =
+        choices(App::language_choices(), &app.gui_settings().language, Message::SettingsLanguageChosen, app.palette());
+    let help = tr("Applies at once. Automatic follows the language of the system.");
+    group(tr("Language"), vec![item(tr("Language of the interface"), Some(help), control)])
 }
 
-fn startup_section<'a>(app: &'a App) -> Element<'a, Message> {
+fn startup_group<'a>(app: &'a App, state: &'a SettingsState) -> Group<'a> {
+    let control =
+        choices(App::reopen_choices(), &app.gui_settings().reopen, Message::SettingsReopenChosen, app.palette());
+    let help = tr("Only saved connections are remembered, and only while this is on.");
     let palette = app.palette();
-    column![
-        section(&tr("Startup"), palette),
-        wrapped_label(tr("Connections that were open when you last quit:"), palette.fg),
-        reopen_choices(app),
-        wrapped_label(tr("Only saved connections are remembered, and only while this is on."), palette.fg_dim),
-    ]
-    .spacing(8)
-    .into()
+    let start = choices(
+        [(StartFolder::Last, tr("Last folder")), (StartFolder::Home, tr("Home folder"))],
+        &app.gui_settings().start_folder,
+        Message::SettingsStartChosen,
+        palette,
+    );
+    let fixed = field(
+        &tr("A folder to start in"),
+        &state.start_folder_text,
+        TEXT_FIELD_WIDTH,
+        Message::SettingsStartTyped,
+        Message::SettingsStartApplied,
+        palette,
+    );
+    group(
+        tr("Startup"),
+        vec![
+            item(tr("Reopen connections open when you last quit"), Some(help), control),
+            item(tr("Start in"), Some(tr("The local folder shown when Porthmos starts.")), start),
+            item(tr("Fixed start folder"), Some(tr("Overrides the choice above. Leave empty to use it.")), fixed),
+        ],
+    )
 }
 
-fn connection_section<'a>(app: &'a App) -> Element<'a, Message> {
+fn updates_group<'a>(app: &'a App) -> Group<'a> {
     let palette = app.palette();
-    let reconnect = checkbox(app.gui_settings().reconnect)
-        .label(tr("Reconnect automatically when a connection drops"))
-        .text_size(13.0)
-        .on_toggle(Message::SettingsReconnectToggled)
-        .style(crate::view::checkbox::style(palette));
-    column![
-        section(&tr("Connections"), palette),
-        reconnect,
-        wrapped_label(
-            tr("Tries up to five times, then asks you to connect by hand. Stops at once if a password is refused."),
-            palette.fg_dim
-        ),
-    ]
-    .spacing(8)
-    .into()
+    let control = choices(
+        App::update_mode_choices(),
+        &app.gui_settings().update_mode,
+        Message::SettingsUpdateModeChosen,
+        palette,
+    );
+    let check = Message::ActionRequested(Action::CheckForUpdates);
+    let now = text_button(&tr("Check now"), Some(check), Look::Normal, palette);
+    let mut shown = group(
+        tr("Updates"),
+        vec![
+            item(tr("Check for new versions"), None, control),
+            item(tr("Current version"), Some(env!("CARGO_PKG_VERSION").to_string()), now),
+        ],
+    );
+    shown.note = restart_note();
+    shown
 }
 
 fn refresh_label(tab: RefreshTab) -> String {
@@ -229,46 +252,32 @@ pub fn refresh_field_enabled(app: &App, tab: RefreshTab) -> bool {
     refresh::setting(&app.gui_settings().refresh, tab).auto
 }
 
-fn refresh_row<'a>(app: &'a App, state: &'a SettingsState, tab: RefreshTab) -> Element<'a, Message> {
+fn refresh_group<'a>(app: &'a App, state: &'a SettingsState) -> Group<'a> {
     let palette = app.palette();
-    let enabled = refresh_field_enabled(app, tab);
-    let toggle = checkbox(enabled)
-        .label(refresh_label(tab))
-        .text_size(13.0)
-        .on_toggle(move |on| Message::SettingsRefreshToggled(tab, on))
-        .style(crate::view::checkbox::style(palette));
-    let mut seconds = text_input(REFRESH_PLACEHOLDER, &state.refresh_text[refresh::index(tab)])
-        .style(crate::view::input::style(palette))
-        .size(13.0)
-        .width(Length::Fixed(COMPARE_LIMIT_FIELD_WIDTH))
-        .font(Font::DEFAULT);
-    if enabled {
-        seconds = seconds
-            .on_input(move |text| Message::SettingsRefreshTyped(tab, text))
-            .on_submit(Message::SettingsRefreshApplied(tab));
-    }
-    let apply = enabled.then_some(Message::SettingsRefreshApplied(tab));
-    column![
-        toggle,
-        row![
+    let items = refresh::ALL.into_iter().map(|tab| {
+        let enabled = refresh_field_enabled(app, tab);
+        let mut seconds = text_input(REFRESH_PLACEHOLDER, &state.refresh_text[refresh::index(tab)])
+            .style(crate::view::input::style(palette))
+            .size(porthmos_ui::text::BODY)
+            .width(Length::Fixed(COMPARE_LIMIT_FIELD_WIDTH))
+            .font(SANS);
+        if enabled {
+            seconds = seconds
+                .on_input(move |text| Message::SettingsRefreshTyped(tab, text))
+                .on_submit(Message::SettingsRefreshApplied(tab));
+        }
+        let control = row![
+            toggle(enabled, move |on| Message::SettingsRefreshToggled(tab, on), palette),
             seconds,
             label(refresh_unit_label(), palette.fg_dim),
-            text_button(&tr("Apply"), apply, Look::Normal, palette)
         ]
-        .spacing(8)
-        .align_y(Alignment::Center),
-    ]
-    .spacing(8)
-    .into()
-}
-
-fn refresh_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
-    let palette = app.palette();
-    let mut rows = column![section(&tr("Automatic refresh"), palette)].spacing(8);
-    for tab in refresh::ALL {
-        rows = rows.push(refresh_row(app, state, tab));
-    }
-    rows.push(wrapped_label(refresh_help(), palette.fg_dim)).into()
+        .spacing(SM)
+        .align_y(Alignment::Center);
+        item(refresh_label(tab), None, control)
+    });
+    let mut shown = group(tr("Automatic refresh"), items.collect());
+    shown.note = Some(refresh_help());
+    shown
 }
 
 pub fn logs_field_label(field: LogsField) -> String {
@@ -280,224 +289,398 @@ pub fn logs_field_label(field: LogsField) -> String {
     i18n::text_with(key, &[("min", &min.to_string()), ("max", &max.to_string())])
 }
 
-fn logs_row<'a>(app: &'a App, state: &'a SettingsState, field: LogsField) -> Element<'a, Message> {
+fn logs_group<'a>(app: &'a App, state: &'a SettingsState) -> Group<'a> {
     let palette = app.palette();
-    let (shown, placeholder) = match field {
-        LogsField::MaxLines => (&state.logs_max_text, LOGS_MAX_PLACEHOLDER),
-        LogsField::InitialLines => (&state.logs_initial_text, LOGS_INITIAL_PLACEHOLDER),
+    let items = [
+        (LogsField::MaxLines, &state.logs_max_text, LOGS_MAX_PLACEHOLDER),
+        (LogsField::InitialLines, &state.logs_initial_text, LOGS_INITIAL_PLACEHOLDER),
+    ]
+    .map(|(which, shown, placeholder)| {
+        let control = field(
+            placeholder,
+            shown,
+            LOGS_FIELD_WIDTH,
+            move |text| Message::SettingsLogsTyped(which, text),
+            Message::SettingsLogsApplied(which),
+            palette,
+        );
+        item(logs_field_label(which), None, control)
+    });
+    group(tr("Logs"), items.into())
+}
+
+fn accent_names() -> [String; 6] {
+    [tr("Blue"), tr("Teal"), tr("Green"), tr("Orange"), tr("Red"), tr("Grey")]
+}
+
+fn swatch<'a>(color: Rgb, name: String, chosen: bool, palette: &Palette) -> Element<'a, Message> {
+    let edge = if chosen { palette.fg_bright } else { palette.line_strong };
+    let fill = color_of(color);
+    let face = button(space().width(SWATCH).height(SWATCH))
+        .padding(0)
+        .on_press(Message::SettingsAccentChosen(Some(color)))
+        .style(move |_, _| iced::widget::button::Style {
+            background: Some(fill.into()),
+            border: iced::Border { color: edge, width: if chosen { 2.0 } else { 1.0 }, radius: 0.0.into() },
+            ..Default::default()
+        });
+    hinted(face.into(), name, tooltip::Position::Top, palette)
+}
+
+fn accent_choice<'a>(app: &'a App) -> Element<'a, Message> {
+    let palette = app.palette();
+    let current = app.gui_settings().accent;
+    let look = if current.is_none() { Look::Chosen } else { Look::Normal };
+    let own = text_button(&tr("Theme default"), Some(Message::SettingsAccentChosen(None)), look, palette);
+    let mut line = row![own].spacing(SM).align_y(Alignment::Center);
+    for (color, name) in ACCENT_CHOICES.into_iter().zip(accent_names()) {
+        line = line.push(swatch(color, name, current == Some(color), palette));
+    }
+    line.into()
+}
+
+fn appearance_groups<'a>(app: &'a App) -> Vec<Group<'a>> {
+    let palette = app.palette();
+    let theme = choices(App::theme_choices(), &app.gui_settings().theme_base, Message::SettingsThemeChosen, palette);
+    let accent_help = tr("Used for focus, selection and the main button. A colour set in theme.toml wins.");
+    let sizes = field(
+        "13",
+        app.settings_state().map_or("", |state| &state.text_size_text),
+        TEXT_SIZE_FIELD_WIDTH,
+        Message::SettingsTextSizeTyped,
+        Message::SettingsTextSizeApplied,
+        palette,
+    );
+    let density = choices(
+        RowDensity::ALL.map(|density| (density, density.title())),
+        &app.gui_settings().row_density,
+        Message::SettingsRowDensityChosen,
+        palette,
+    );
+    let dates = choices(
+        DateFormat::ALL.map(|format| (format, format.title())),
+        &app.gui_settings().date_format,
+        Message::SettingsDateFormatChosen,
+        palette,
+    );
+    let state = app.settings_state();
+    let terminal_font = field(
+        "IBM Plex Mono",
+        state.map_or("", |state| &state.terminal_font_text),
+        TEXT_FIELD_WIDTH,
+        |text| Message::SettingsFontTyped(FontRole::Terminal, text),
+        Message::SettingsFontApplied(FontRole::Terminal),
+        palette,
+    );
+    let code_font = field(
+        "IBM Plex Mono",
+        state.map_or("", |state| &state.code_font_text),
+        TEXT_FIELD_WIDTH,
+        |text| Message::SettingsFontTyped(FontRole::Code, text),
+        Message::SettingsFontApplied(FontRole::Code),
+        palette,
+    );
+    let font_help =
+        tr("An installed monospaced font. Leave empty for the bundled one. Takes effect when Porthmos starts.");
+    vec![
+        group(
+            tr("Theme"),
+            vec![
+                item(tr("Colour theme"), Some(theme_help()), theme),
+                item(tr("Accent colour"), Some(accent_help), accent_choice(app)),
+            ],
+        ),
+        group(
+            tr("Text and density"),
+            vec![
+                item(tr("Interface text size"), Some(tr("Scales the whole window.")), sizes),
+                item(tr("Row density"), Some(tr("Height of the rows in the file list.")), density),
+                item(tr("Date format"), Some(tr("How modified times are shown in lists.")), dates),
+            ],
+        ),
+        group(
+            tr("Fonts"),
+            vec![
+                item(tr("Terminal font"), Some(font_help.clone()), terminal_font),
+                item(tr("Code font"), Some(font_help), code_font),
+            ],
+        ),
+    ]
+}
+
+fn connections_group<'a>(app: &'a App) -> Group<'a> {
+    let palette = app.palette();
+    let reconnect = toggle(app.gui_settings().reconnect, Message::SettingsReconnectToggled, palette);
+    let help = tr("Tries up to five times, then asks you to connect by hand. Stops at once if a password is refused.");
+    let import = text_button(&tr("Import\u{2026}"), Some(Message::SettingsImportPressed), Look::Normal, palette);
+    let import_help = tr("Hosts in ~/.ssh/config are already listed. Import brings in other formats.");
+    group(
+        tr("Connections"),
+        vec![
+            item(tr("Reconnect automatically when a connection drops"), Some(help), reconnect),
+            item(tr("Import connections"), Some(import_help), import),
+        ],
+    )
+}
+
+fn editing_group<'a>(app: &'a App, state: &'a SettingsState) -> Group<'a> {
+    let palette = app.palette();
+    let editor = field(
+        &editor_placeholder(),
+        &state.editor_text,
+        TEXT_FIELD_WIDTH,
+        Message::SettingsEditorTyped,
+        Message::SettingsEditorApplied,
+        palette,
+    )
+    .id(App::settings_editor_id());
+    let upload = toggle(app.gui_settings().auto_upload, Message::SettingsAutoUploadToggled, palette);
+    let limit = field(
+        COMPARE_LIMIT_PLACEHOLDER,
+        &state.compare_limit_text,
+        COMPARE_LIMIT_FIELD_WIDTH,
+        Message::SettingsCompareLimitTyped,
+        Message::SettingsCompareLimitApplied,
+        palette,
+    );
+    let mut shown = group(
+        tr("Editing"),
+        vec![
+            item(tr("Editor"), Some(editor_help()), editor),
+            item(tr("Upload edited files without asking"), None, upload),
+            item(compare_limit_label(), Some(compare_limit_help()), limit),
+        ],
+    );
+    shown.note = restart_note();
+    shown
+}
+
+fn search_group<'a>(app: &'a App, state: &'a SettingsState) -> Group<'a> {
+    let palette = app.palette();
+    let preview = toggle(app.gui_settings().search_preview, Message::SettingsSearchPreviewToggled, palette);
+    let depth = field(
+        SEARCH_DEPTH_PLACEHOLDER,
+        &state.search_depth_text,
+        COMPARE_LIMIT_FIELD_WIDTH,
+        Message::SettingsSearchDepthTyped,
+        Message::SettingsSearchDepthApplied,
+        palette,
+    );
+    let results = field(
+        SEARCH_RESULTS_PLACEHOLDER,
+        &state.search_results_text,
+        COMPARE_LIMIT_FIELD_WIDTH,
+        Message::SettingsSearchResultsTyped,
+        Message::SettingsSearchResultsApplied,
+        palette,
+    );
+    let mut shown = group(
+        tr("Search"),
+        vec![
+            item(tr("Show a preview of the file under the cursor"), None, preview),
+            item(search_depth_label(), None, depth),
+            item(search_results_label(), Some(search_limits_help()), results),
+        ],
+    );
+    shown.note = restart_note();
+    shown
+}
+
+fn terminal_group<'a>(app: &'a App, state: &'a SettingsState) -> Group<'a> {
+    let palette = app.palette();
+    let embedded = toggle(app.gui_settings().embedded_terminal, Message::SettingsEmbeddedTerminalToggled, palette);
+    let command = field(
+        &terminal_placeholder(),
+        &state.terminal_text,
+        TEXT_FIELD_WIDTH,
+        Message::SettingsTerminalTyped,
+        Message::SettingsTerminalApplied,
+        palette,
+    )
+    .id(App::settings_terminal_id());
+    group(
+        tr("Terminal"),
+        vec![
+            item(tr("Open terminals inside the window"), None, embedded),
+            item(tr("External terminal"), Some(terminal_help()), command),
+        ],
+    )
+}
+
+fn shortcut_item<'a>(app: &App, state: &SettingsState, action: Action) -> Item<'a> {
+    let palette = app.palette();
+    let capturing = state.capturing == Some(action);
+    let current = if capturing {
+        label(capture_hint(), palette.accent)
+    } else {
+        label(shortcut_text(app.shortcuts(), action, state.keys_for), palette.fg_muted)
     };
-    let input = text_input(placeholder, shown)
-        .style(crate::view::input::style(palette))
-        .size(13.0)
-        .width(Length::Fixed(LOGS_FIELD_WIDTH))
-        .font(Font::DEFAULT)
-        .on_input(move |text| Message::SettingsLogsTyped(field, text))
-        .on_submit(Message::SettingsLogsApplied(field));
-    column![
-        wrapped_label(logs_field_label(field), palette.fg),
-        row![input, text_button(&tr("Apply"), Some(Message::SettingsLogsApplied(field)), Look::Normal, palette)]
-            .spacing(8)
-            .align_y(Alignment::Center),
+    let change_look = if capturing { Look::Primary } else { Look::Normal };
+    let reset = reset_enabled(app.shortcuts(), action).then_some(Message::SettingsResetPressed(action));
+    let control = row![
+        current,
+        text_button(&tr("Change"), Some(Message::SettingsChangePressed(action)), change_look, palette),
+        text_button(&tr("Reset"), reset, Look::Normal, palette),
     ]
-    .spacing(8)
-    .into()
+    .spacing(SM)
+    .align_y(Alignment::Center);
+    let changed = reset_enabled(app.shortcuts(), action).then(|| tr("Changed from the default"));
+    item(action.title().to_string(), changed, control)
 }
 
-fn logs_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
+pub fn shortcut_group_of(action: Action) -> usize {
+    if action.name().starts_with("terminal") {
+        2
+    } else if action.needs_files() {
+        0
+    } else {
+        1
+    }
+}
+
+fn shortcut_groups<'a>(app: &'a App, state: &'a SettingsState) -> Vec<Group<'a>> {
     let palette = app.palette();
-    column![
-        section(&tr("Logs"), palette),
-        logs_row(app, state, LogsField::MaxLines),
-        logs_row(app, state, LogsField::InitialLines),
-    ]
-    .spacing(8)
-    .into()
+    let platform = choices(
+        Platform::ALL.map(|platform| (platform, platform.name().to_string())),
+        &state.keys_for,
+        Message::SettingsKeysForChosen,
+        palette,
+    );
+    let modified = Action::all().any(|action| reset_enabled(app.shortcuts(), action));
+    let reset = modified.then_some(Message::SettingsResetAllPressed);
+    let mut shown = vec![group(
+        tr("Keyboard shortcuts"),
+        vec![
+            item(tr("Show keys for"), None, platform),
+            item(tr("Reset every shortcut"), None, text_button(&tr("Reset all"), reset, Look::Normal, palette)),
+        ],
+    )];
+    for (index, title) in [tr("Files"), tr("General"), tr("Terminal")].into_iter().enumerate() {
+        let items = Action::all()
+            .filter(|action| shortcut_group_of(*action) == index)
+            .map(|action| shortcut_item(app, state, action));
+        shown.push(group(title, items.collect()));
+    }
+    shown
 }
 
-fn restart_line<'a>(palette: &Palette) -> Element<'a, Message> {
-    wrapped_label(tr("Takes effect the next time Porthmos starts."), palette.fg_dim).into()
+fn groups<'a>(app: &'a App, state: &'a SettingsState, which: SettingsSection) -> Vec<Group<'a>> {
+    match which {
+        SettingsSection::Language => vec![language_group(app)],
+        SettingsSection::Startup => vec![startup_group(app, state)],
+        SettingsSection::Updates => vec![updates_group(app)],
+        SettingsSection::Refresh => vec![refresh_group(app, state)],
+        SettingsSection::Logs => vec![logs_group(app, state)],
+        SettingsSection::Appearance => appearance_groups(app),
+        SettingsSection::Editing => vec![editing_group(app, state)],
+        SettingsSection::Search => vec![search_group(app, state)],
+        SettingsSection::Terminal => vec![terminal_group(app, state)],
+        SettingsSection::Connections => vec![connections_group(app)],
+        SettingsSection::Shortcuts => shortcut_groups(app, state),
+        SettingsSection::Agent => {
+            let open = Message::SettingsCategoryChosen(SettingsCategory::Agent);
+            let button = text_button(&tr("Open"), Some(open), Look::Normal, app.palette());
+            let help = AgentPage::ALL.map(AgentPage::title).join(", ");
+            vec![group(tr("Agent"), vec![item(tr("Agent"), Some(help), button)])]
+        }
+    }
 }
 
-fn editing_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
-    let palette = app.palette();
-    let input = text_input(&editor_placeholder(), &state.editor_text)
-        .style(crate::view::input::style(palette))
-        .id(App::settings_editor_id())
-        .on_input(Message::SettingsEditorTyped)
-        .on_submit(Message::SettingsEditorApplied)
-        .size(13.0)
-        .font(Font::DEFAULT);
-    let auto_upload = checkbox(app.gui_settings().auto_upload)
-        .label(tr("Upload edited files without asking"))
-        .text_size(13.0)
-        .on_toggle(Message::SettingsAutoUploadToggled)
-        .style(crate::view::checkbox::style(palette));
-    let compare_limit = text_input(COMPARE_LIMIT_PLACEHOLDER, &state.compare_limit_text)
-        .style(crate::view::input::style(palette))
-        .on_input(Message::SettingsCompareLimitTyped)
-        .on_submit(Message::SettingsCompareLimitApplied)
-        .size(13.0)
-        .width(Length::Fixed(COMPARE_LIMIT_FIELD_WIDTH))
-        .font(Font::DEFAULT);
-    column![
-        section(&tr("Editing"), palette),
-        row![input, text_button(&tr("Apply"), Some(Message::SettingsEditorApplied), Look::Normal, palette)]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        wrapped_label(editor_help(), palette.fg_dim),
-        auto_upload,
-        wrapped_label(compare_limit_label(), palette.fg),
-        row![
-            compare_limit,
-            text_button(&tr("Apply"), Some(Message::SettingsCompareLimitApplied), Look::Normal, palette)
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center),
-        wrapped_label(compare_limit_help(), palette.fg_dim),
-        restart_line(palette),
-    ]
-    .spacing(8)
-    .into()
+fn group_card<'a>(shown: Group<'a>, stacked: bool, palette: &Palette) -> Element<'a, Message> {
+    let mut rows = column![].spacing(MD);
+    for item in shown.items {
+        rows = rows.push(form_row(item.label, item.help, item.control, stacked, palette));
+    }
+    if let Some(note) = shown.note {
+        rows = rows.push(super::wrapped_label(note, palette.fg_dim));
+    }
+    card(heading(shown.title, palette), Some(rows.into()), palette)
 }
 
-fn search_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
-    let palette = app.palette();
-    let preview = checkbox(app.gui_settings().search_preview)
-        .label(tr("Show a preview of the file under the cursor"))
-        .text_size(13.0)
-        .on_toggle(Message::SettingsSearchPreviewToggled)
-        .style(crate::view::checkbox::style(palette));
-    let depth = text_input(SEARCH_DEPTH_PLACEHOLDER, &state.search_depth_text)
-        .style(crate::view::input::style(palette))
-        .on_input(Message::SettingsSearchDepthTyped)
-        .on_submit(Message::SettingsSearchDepthApplied)
-        .size(13.0)
-        .width(Length::Fixed(COMPARE_LIMIT_FIELD_WIDTH))
-        .font(Font::DEFAULT);
-    let results = text_input(SEARCH_RESULTS_PLACEHOLDER, &state.search_results_text)
-        .style(crate::view::input::style(palette))
-        .on_input(Message::SettingsSearchResultsTyped)
-        .on_submit(Message::SettingsSearchResultsApplied)
-        .size(13.0)
-        .width(Length::Fixed(COMPARE_LIMIT_FIELD_WIDTH))
-        .font(Font::DEFAULT);
-    column![
-        section(&tr("Search"), palette),
-        preview,
-        wrapped_label(search_depth_label(), palette.fg),
-        row![depth, text_button(&tr("Apply"), Some(Message::SettingsSearchDepthApplied), Look::Normal, palette)]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        wrapped_label(search_results_label(), palette.fg),
-        row![results, text_button(&tr("Apply"), Some(Message::SettingsSearchResultsApplied), Look::Normal, palette)]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        wrapped_label(search_limits_help(), palette.fg_dim),
-        restart_line(palette),
-    ]
-    .spacing(8)
-    .into()
+fn matching<'a>(mut shown: Group<'a>, query: &str) -> Option<Group<'a>> {
+    if !setting_matches(query, &[&shown.title]) {
+        shown.items.retain(|item| setting_matches(query, &[&item.label, item.help.as_deref().unwrap_or_default()]));
+    }
+    (!shown.items.is_empty()).then_some(shown)
 }
 
-fn terminal_section<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
-    let palette = app.palette();
-    let input = text_input(&terminal_placeholder(), &state.terminal_text)
-        .style(crate::view::input::style(palette))
-        .id(App::settings_terminal_id())
-        .on_input(Message::SettingsTerminalTyped)
-        .on_submit(Message::SettingsTerminalApplied)
-        .size(13.0)
-        .font(Font::DEFAULT);
-    let embedded = checkbox(app.gui_settings().embedded_terminal)
-        .label(tr("Open terminals inside the window"))
-        .text_size(13.0)
-        .on_toggle(Message::SettingsEmbeddedTerminalToggled)
-        .style(crate::view::checkbox::style(palette));
-    column![
-        section(&tr("Terminal"), palette),
-        embedded,
-        row![input, text_button(&tr("Apply"), Some(Message::SettingsTerminalApplied), Look::Normal, palette)]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        wrapped_label(terminal_help(), palette.fg_dim),
-    ]
-    .spacing(8)
-    .into()
+#[cfg(test)]
+pub fn shown_titles(app: &App, state: &SettingsState) -> Vec<String> {
+    shown_groups(app, state).into_iter().map(|group| group.title).collect()
 }
 
-fn updates_section<'a>(app: &'a App) -> Element<'a, Message> {
-    let palette = app.palette();
-    column![
-        section(&tr("Updates"), palette),
-        wrapped_label(tr("Check for new versions:"), palette.fg),
-        update_choices(app),
-        restart_line(palette),
-    ]
-    .spacing(8)
-    .into()
+fn shown_groups<'a>(app: &'a App, state: &'a SettingsState) -> Vec<Group<'a>> {
+    if state.search.trim().is_empty() {
+        return state.category.sections().iter().flat_map(|section| groups(app, state, *section)).collect();
+    }
+    SettingsCategory::ALL
+        .into_iter()
+        .flat_map(SettingsCategory::sections)
+        .flat_map(|section| groups(app, state, *section))
+        .filter_map(|group| matching(group, &state.search))
+        .collect()
+}
+
+fn agent_page<'a>(app: &'a App, state: &'a SettingsState) -> Element<'a, Message> {
+    let pages = choices(
+        AgentPage::ALL.map(|page| (page, page.title())),
+        &state.agent_page,
+        Message::SettingsAgentPageChosen,
+        app.palette(),
+    );
+    column![pages, agent::section_view(app, state)].spacing(MD).into()
 }
 
 fn message_line<'a>(state: &SettingsState, palette: &Palette) -> Element<'a, Message> {
     let line = match &state.message {
         Some(SettingsMessage::Error(text)) => label(text.clone(), palette.err),
         Some(SettingsMessage::Note(text)) => label(text.clone(), palette.fg_dim),
-        None => label(String::new(), palette.fg_dim),
+        None => label(tr("Settings are saved as you change them"), palette.fg_dim),
     };
     container(line).width(Length::Fill).clip(true).into()
-}
-
-fn section_view<'a>(app: &'a App, state: &'a SettingsState, which: SettingsSection) -> Element<'a, Message> {
-    let palette = app.palette();
-    match which {
-        SettingsSection::Shortcuts => {
-            let mut shortcuts = column![section(&tr("Keyboard shortcuts"), palette)].spacing(XS);
-            for action in Action::all() {
-                shortcuts = shortcuts.push(shortcut_row(app, state, action));
-            }
-            shortcuts.into()
-        }
-        SettingsSection::Appearance => appearance_section(app),
-        SettingsSection::Editing => editing_section(app, state),
-        SettingsSection::Terminal => terminal_section(app, state),
-        SettingsSection::Search => search_section(app, state),
-        SettingsSection::Language => language_section(app),
-        SettingsSection::Startup => startup_section(app),
-        SettingsSection::Connections => connection_section(app),
-        SettingsSection::Updates => updates_section(app),
-        SettingsSection::Refresh => refresh_section(app, state),
-        SettingsSection::Logs => logs_section(app, state),
-        SettingsSection::Agent => agent::section_view(app, state),
-    }
 }
 
 pub fn side(app: &App) -> Option<Element<'_, Message>> {
     let state = app.settings_state()?;
     let palette = app.palette();
-    let mut entries = column![].spacing(2);
+    let search = text_input(&tr("Search settings"), &state.search)
+        .style(crate::view::input::style(palette))
+        .on_input(Message::SettingsSearchTyped)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
+    let mut entries = column![search].spacing(XS);
     for category in SettingsCategory::ALL {
-        let selected = category == state.category;
-        entries =
-            entries.push(nav_item(&category.title(), selected, Message::SettingsCategoryChosen(category), palette));
+        let selected = state.search.is_empty() && category == state.category;
+        let press = Message::SettingsCategoryChosen(category);
+        entries = entries.push(nav_item(&category.title(), selected, press, palette));
     }
-    Some(scrollable(container(entries).padding(8)).style(crate::view::scroll::style(palette)).into())
+    Some(scrollable(container(entries).padding(SM)).style(crate::view::scroll::style(palette)).into())
 }
 
 pub fn page(app: &App) -> Option<Element<'_, Message>> {
     let state = app.settings_state()?;
     let palette = app.palette();
-    let mut content = column![].spacing(XL);
-    for section in state.category.sections() {
-        content = content.push(section_view(app, state, *section));
-    }
+    let searching = !state.search.trim().is_empty();
+    let stacked = stacks_shortcut_buttons(app.frame().workspace.width);
+    let content: Element<Message> = if !searching && state.category == SettingsCategory::Agent {
+        agent_page(app, state)
+    } else {
+        let shown = shown_groups(app, state);
+        if shown.is_empty() {
+            label(tr("No matches."), palette.fg_dim).into()
+        } else {
+            column(shown.into_iter().map(|group| group_card(group, stacked, palette))).spacing(MD).into()
+        }
+    };
+    let title = if searching { tr("Settings") } else { state.category.title() };
     let room = iced::Padding { right: LG, ..iced::Padding::ZERO };
-    let list = scrollable(container(content).max_width(PAGE_WIDTH).padding(room))
+    let list = scrollable(container(content).width(Length::Fill).padding(room))
         .style(crate::view::scroll::style(palette))
         .id(App::settings_list_id())
         .width(Length::Fill)
         .height(Length::Fill);
     let page =
-        column![page_title(tr("Settings"), palette), hairline_across(palette), list, message_line(state, palette)]
-            .spacing(MD);
+        column![page_title(title, palette), hairline_across(palette), list, message_line(state, palette)].spacing(MD);
     Some(container(page).padding(LG).width(Length::Fill).height(Length::Fill).into())
 }
 

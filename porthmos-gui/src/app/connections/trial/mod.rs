@@ -89,8 +89,10 @@ impl App {
                     self.core.send(Command::Answer { request_id, answer: None, save: false });
                 }
             }
-            Question::TrustHostKey { .. } | Question::TrustCertificate { .. } => {
-                self.core.send(Command::Answer { request_id, answer: None, save: false });
+            question @ (Question::TrustHostKey { .. } | Question::TrustCertificate { .. }) => {
+                self.modals.push(crate::modal::Modal::Question(crate::dialogs::Dialog::from_question(
+                    request_id, question, None,
+                )));
             }
         }
     }

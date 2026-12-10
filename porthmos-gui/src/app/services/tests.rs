@@ -252,7 +252,7 @@ fn the_filters_are_kept_across_events_and_tab_switches() {
     harness.press(Message::ServicesStatusFilterChanged(StatusFilter::Running));
 
     harness.feed(Event::Services { session: 3, state: ServicesEvent::Snapshot(Box::new(snapshot())) });
-    harness.press(Message::TunnelsViewSelected);
+    harness.press(Message::TransfersViewSelected);
     harness.press(Message::HealthSectionChosen(HealthSection::Services));
 
     assert_eq!(harness.app.services().filter, "ssh");

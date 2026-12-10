@@ -2,10 +2,10 @@ use iced::widget::text_input::Status;
 use iced::{Background, Color};
 
 use super::{bare, face};
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{Palette, ThemeSettings, palette_for};
 
 fn palette() -> Palette {
-    Palette::new(&ThemeSettings::default())
+    palette_for(&ThemeSettings::default())
 }
 
 fn fill(style: &iced::widget::text_input::Style) -> Color {

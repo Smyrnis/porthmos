@@ -33,6 +33,7 @@ fn labels_are_empty_without_group_and_tags() {
             tags: Vec::new(),
             in_keyring: Vec::new(),
             color: None,
+            policy: Default::default(),
         }
         .is_empty()
     );
@@ -48,6 +49,7 @@ fn labels_with_only_a_marker_are_not_empty() {
             tags: Vec::new(),
             in_keyring: vec!["password".into()],
             color: None,
+            policy: Default::default(),
         }
         .is_empty()
     );
@@ -62,6 +64,7 @@ fn label_markers_are_omitted_when_empty() {
         tags: Vec::new(),
         in_keyring: Vec::new(),
         color: None,
+        policy: Default::default(),
     })
     .unwrap();
     assert!(!written.contains("in_keyring"), "{written}");

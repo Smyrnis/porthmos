@@ -50,6 +50,8 @@ impl Engine {
         self.agent_run.agents.insert(
             agent,
             Bound {
+                decline_note: Default::default(),
+                sudo_password: Default::default(),
                 session,
                 generation,
                 provider_epoch: self.agent_run.provider_epoch,
@@ -87,6 +89,13 @@ impl Engine {
                 self.agent_run.agents.remove(&agent);
                 self.emit(Event::ConversationDeleted { agent });
             }
+        }
+        self.list_conversations(connection);
+    }
+
+    pub(crate) fn rename_conversation(&mut self, connection: String, id: String, title: String) {
+        if let Err(error) = conversations::set_title(&self.host.paths.conversations_dir(), &connection, &id, &title) {
+            self.report(Severity::Error, format!("{error:#}"));
         }
         self.list_conversations(connection);
     }

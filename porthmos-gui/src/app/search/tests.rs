@@ -1000,7 +1000,7 @@ fn choose(harness: &mut Harness, rail: Rail) {
 
 #[test]
 fn leaving_search_cancels_it() {
-    for rail in [Rail::Files, Rail::Connections, Rail::Settings, Rail::Tunnels] {
+    for rail in [Rail::Files, Rail::Connections, Rail::Settings, Rail::Activity] {
         let mut harness = Harness::new();
         open_search(&mut harness);
         search(&mut harness, "a");

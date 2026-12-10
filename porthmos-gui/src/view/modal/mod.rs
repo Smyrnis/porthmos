@@ -1,4 +1,7 @@
+use crate::view::spacing::{LG, MD, SM};
 use porthmos_core::Caution;
+use porthmos_ui::SANS;
+use porthmos_ui::elevation::{Level, floating};
 mod conflict;
 mod edit_diff;
 mod health;
@@ -15,7 +18,7 @@ mod tunnel_form;
 
 use crate::view::radius;
 use iced::widget::{checkbox, column, container, row, stack, text, text_input};
-use iced::{Border, Element, Font, Length, alignment};
+use iced::{Element, Length, alignment};
 use porthmos_core::i18n::label as tr;
 
 use super::button::{Look, text_button};
@@ -62,7 +65,27 @@ fn disconnect_text(name: &str, tunnels: usize, terminals: usize, transfers: usiz
 }
 
 pub(super) fn body_text<'a>(content: String, palette: &Palette) -> Element<'a, Message> {
-    text(content).size(13.0).font(Font::DEFAULT).color(palette.fg).into()
+    text(content).size(porthmos_ui::text::BODY).font(SANS).color(palette.fg).into()
+}
+
+fn mono_box<'a>(content: String, palette: &Palette) -> Element<'a, Message> {
+    let face = porthmos_ui::card::face(palette);
+    let shown = text(content)
+        .size(porthmos_ui::text::BODY)
+        .font(porthmos_ui::code_mono())
+        .color(palette.fg_bright)
+        .wrapping(text::Wrapping::Glyph);
+    container(shown).padding(SM).width(Length::Fill).style(move |_| face).into()
+}
+
+fn production_banner<'a>(server: &str, palette: &Palette) -> Element<'a, Message> {
+    let color = palette.warn;
+    let words = porthmos_core::i18n::text_with("gui.delete.production", &[("name", &fit(server, NAME_CELLS))]);
+    container(wrapped_label(words, color))
+        .padding(SM)
+        .width(Length::Fill)
+        .style(move |_| crate::view::environment::chip_face(color))
+        .into()
 }
 
 fn name_input<'a>(value: &str, palette: &Palette) -> Element<'a, Message> {
@@ -71,13 +94,13 @@ fn name_input<'a>(value: &str, palette: &Palette) -> Element<'a, Message> {
         .id(App::dialog_input_id())
         .on_input(Message::ModalTyped)
         .on_submit(Message::ModalAccepted)
-        .size(13.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::BODY)
+        .font(SANS)
         .into()
 }
 
 fn name_prompt<'a>(value: &str, error: &Option<String>, palette: &Palette) -> Element<'a, Message> {
-    let mut content = column![name_input(value, palette)].spacing(6);
+    let mut content = column![name_input(value, palette)].spacing(SM);
     if let Some(error) = error {
         content = content.push(label(error.clone(), palette.err));
     }
@@ -110,19 +133,20 @@ fn permissions_body<'a>(mode: u32, recursive: bool, has_folder: bool, palette: &
         .text_size(13.0)
         .on_toggle(Message::PermissionsRecursiveToggled)
         .style(crate::view::checkbox::style(palette));
-    column![grid, inside].spacing(12).into()
+    column![grid, inside].spacing(MD).into()
 }
 
 fn permissions_grid<'a>(mode: u32, palette: &Palette) -> Element<'a, Message> {
     let cell = |content: Element<'a, Message>| container(content).width(Length::Fixed(PERMISSION_CELL_WIDTH));
-    let mut header = row![label(String::new(), palette.fg_dim).width(Length::Fixed(PERMISSION_LABEL_WIDTH))].spacing(8);
+    let mut header =
+        row![label(String::new(), palette.fg_dim).width(Length::Fixed(PERMISSION_LABEL_WIDTH))].spacing(SM);
     for (kind, _) in PERMISSION_KINDS {
         header = header.push(cell(label(tr(kind), palette.fg_dim).into()));
     }
-    let mut rows = column![header].spacing(10);
+    let mut rows = column![header].spacing(MD);
     for (class, unit) in PERMISSION_CLASSES {
         let mut line = row![label(tr(class), palette.fg_dim).width(Length::Fixed(PERMISSION_LABEL_WIDTH))]
-            .spacing(8)
+            .spacing(SM)
             .align_y(alignment::Vertical::Center);
         for (_, weight) in PERMISSION_KINDS {
             let bit = unit * weight;
@@ -135,7 +159,7 @@ fn permissions_grid<'a>(mode: u32, palette: &Palette) -> Element<'a, Message> {
         }
         rows = rows.push(line);
     }
-    let mut specials = column![].spacing(6);
+    let mut specials = column![].spacing(SM);
     for (name, bit) in PERMISSION_SPECIALS {
         specials = specials.push(
             checkbox(mode & bit != 0)
@@ -146,20 +170,23 @@ fn permissions_grid<'a>(mode: u32, palette: &Palette) -> Element<'a, Message> {
         );
     }
     column![rows, specials, label(format!("{}   {}", mode_text(mode), symbolic(mode)), palette.fg_dim)]
-        .spacing(12)
+        .spacing(MD)
         .into()
 }
 
 fn buttons<'a>(accept: &str, decline: &str, palette: &Palette) -> Element<'a, Message> {
     row![primary_button(accept, Message::ModalAccepted, palette), button(decline, Message::ModalDeclined, palette)]
-        .spacing(8)
+        .spacing(SM)
         .into()
 }
 
 fn cautious_buttons<'a>(accept: &str, decline: &str, palette: &Palette) -> Element<'a, Message> {
-    row![button(accept, Message::ModalAccepted, palette), primary_button(decline, Message::ModalDeclined, palette)]
-        .spacing(8)
-        .into()
+    row![
+        text_button(accept, Some(Message::ModalAccepted), Look::Danger, palette),
+        primary_button(decline, Message::ModalDeclined, palette)
+    ]
+    .spacing(SM)
+    .into()
 }
 
 fn conflict_explanation() -> String {
@@ -180,7 +207,7 @@ fn conflict_content<'a>(diff: &DiffPane, palette: &Palette) -> Element<'a, Messa
             wrapped_label(edit_diff::failed_text(message), palette.err),
             body_text(conflict_explanation(), palette),
         ]
-        .spacing(8)
+        .spacing(SM)
         .into(),
         DiffPane::Idle | DiffPane::Comparing => body_text(conflict_explanation(), palette),
     }
@@ -192,16 +219,16 @@ fn conflict_buttons<'a>(diff: &DiffPane, palette: &Palette) -> Element<'a, Messa
     let cancel = button(&tr("Cancel"), Message::EditAnswered(EditChoice::Cancel), palette);
     match diff {
         DiffPane::Ready(_) => {
-            row![overwrite, keep, cancel, button(&tr("Back"), Message::EditDiffBack, palette)].spacing(8).into()
+            row![overwrite, keep, cancel, button(&tr("Back"), Message::EditDiffBack, palette)].spacing(SM).into()
         }
         DiffPane::Comparing => {
             row![text_button(&tr("Comparing\u{2026}"), None, Look::Normal, palette), overwrite, keep, cancel]
-                .spacing(8)
+                .spacing(SM)
                 .into()
         }
         DiffPane::Idle | DiffPane::Failed(_) => {
             row![button(&tr("Show differences"), Message::EditShowDiff, palette), overwrite, keep, cancel]
-                .spacing(8)
+                .spacing(SM)
                 .into()
         }
     }
@@ -217,9 +244,11 @@ pub fn vertical_place(modal: Option<&Modal>) -> alignment::Vertical {
 pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
     let palette = app.palette();
     let (title, content, buttons) = match app.modal()? {
-        Modal::Question(Dialog::Confirm { title, body, .. }) => {
-            (title.clone(), body_text(body.clone(), palette), cautious_buttons(&tr("Yes"), &tr("No"), palette))
-        }
+        Modal::Question(Dialog::Confirm { title, body, fingerprint, .. }) => (
+            title.clone(),
+            column![body_text(body.clone(), palette), mono_box(fingerprint.clone(), palette)].spacing(SM).into(),
+            cautious_buttons(&tr("Trust and connect"), &tr("Cancel"), palette),
+        ),
         Modal::Question(Dialog::Password { title, prompt, text: typed, save, .. }) => {
             let input = text_input("", typed.as_str())
                 .style(crate::view::input::style(palette))
@@ -227,9 +256,9 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
                 .secure(true)
                 .on_input(|value| Message::DialogTyped(Typed::new(value)))
                 .on_submit(Message::ModalAccepted)
-                .size(13.0)
-                .font(Font::DEFAULT);
-            let mut content = column![body_text(prompt.clone(), palette), input].spacing(8);
+                .size(porthmos_ui::text::BODY)
+                .font(SANS);
+            let mut content = column![body_text(prompt.clone(), palette), input].spacing(SM);
             if let Some(save) = save {
                 content = content.push(
                     checkbox(*save)
@@ -315,7 +344,7 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
                         primary_button(&tr("Upload"), Message::EditAnswered(EditChoice::Upload), palette),
                         button(&tr("Discard"), Message::EditAnswered(EditChoice::Cancel), palette),
                     ]
-                    .spacing(8)
+                    .spacing(SM)
                     .into(),
                 ),
                 EditQuestionKind::Conflict => (title, conflict_content(diff, palette), conflict_buttons(diff, palette)),
@@ -386,6 +415,11 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             ),
             cautious_buttons(&tr("Remove"), &tr("Cancel"), palette),
         ),
+        Modal::ConfirmRemovePolicy { name, used_by } => (
+            tr("Remove policy"),
+            body_text(policy_removal_text(name, *used_by), palette),
+            cautious_buttons(&tr("Remove"), &tr("Cancel"), palette),
+        ),
         Modal::ConfirmDeleteConversation { title, .. } => (
             tr("Delete conversation"),
             body_text(
@@ -441,14 +475,14 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             cautious_buttons(&services::accept(*verb), &tr("Cancel"), palette),
         ),
         Modal::ConfirmDockerPrune { kind, privilege, .. } => (
-            tr("Remove unused\u{2026}"),
+            crate::view::docker::prune_title(*kind),
             crate::view::docker::prune_body(*kind, *privilege, palette),
             cautious_buttons(&tr("Remove"), &tr("Cancel"), palette),
         ),
         Modal::DockerInput { kind, text, error, .. } => {
             let (title, accept) = match kind {
                 porthmos_core::ResourceKind::Images => (tr("Pull an image"), tr("Pull")),
-                _ => (tr("Bring up a project"), tr("Up")),
+                _ => (tr("Bring up a project"), tr("Bring up")),
             };
             let prompt = label(crate::docker_view::prompt(*kind), palette.fg_muted);
             let body = column![prompt, name_prompt(text, error, palette)].spacing(crate::view::spacing::SM);
@@ -469,9 +503,13 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             health::renice_body(name, *pid, text, error, palette),
             buttons(&tr("Change"), &tr("Cancel"), palette),
         ),
-        Modal::ConfirmDelete { entries, place, count, .. } => {
+        Modal::ConfirmDelete { side, entries, place, count } => {
             let lines = delete_lines(entries, place, count.as_ref()).join("\n");
-            (tr("Delete"), body_text(lines, palette), cautious_buttons(&tr("Delete"), &tr("Cancel"), palette))
+            let mut content = column![body_text(lines, palette)].spacing(SM);
+            if let Some(server) = app.production_server(*side) {
+                content = content.push(production_banner(&server, palette));
+            }
+            (tr("Delete"), content.into(), cautious_buttons(&tr("Delete"), &tr("Cancel"), palette))
         }
     };
     let width = match app.modal() {
@@ -484,17 +522,12 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         }
         _ => DIALOG_WIDTH,
     };
-    let border = Border { color: palette.line_strong, width: 1.0, radius: radius::CONTROL.into() };
-    let surface = palette.surface;
-    let body = column![bold_label(title, palette.fg_bright), content, buttons].spacing(12);
-    let boxed = container(body).padding(16).width(Length::Fill).max_width(width).style(move |_| container::Style {
-        background: Some(iced::Background::Color(surface)),
-        border,
-        ..container::Style::default()
-    });
+    let frame = floating(Level::Modal, radius::FLOATING, palette);
+    let body = column![bold_label(title, palette.fg_bright), content, buttons].spacing(MD);
+    let boxed = container(body).padding(LG).width(Length::Fill).max_width(width).style(move |_| frame);
     let backdrop = crate::view::scrim(palette);
     let placed = container(boxed)
-        .padding(16)
+        .padding(LG)
         .width(Length::Fill)
         .height(Length::Fill)
         .align_x(alignment::Horizontal::Center)
@@ -510,12 +543,24 @@ pub fn production_paste_question(server: &str, why: Caution, text: &str) -> Stri
         Caution::Lockout => "gui.terminal.paste_why.lockout",
         Caution::Wide => "gui.terminal.paste_why.wide",
         Caution::Unreadable => "gui.terminal.paste_why.unreadable",
+        Caution::Overwrites => "gui.terminal.paste_why.overwrites",
+        Caution::Sends => "gui.terminal.paste_why.sends",
+        Caution::Opens => "gui.terminal.paste_why.opens",
     });
     let preview = crate::drawer::paste::paste_preview(text);
     porthmos_core::i18n::text_with(
         "gui.terminal.production_paste",
         &[("server", server), ("why", &why), ("preview", &preview)],
     )
+}
+
+pub fn policy_removal_text(name: &str, used_by: usize) -> String {
+    let name = crate::view::text_fit::fit(name, 60);
+    let values = [("name", name.as_str())];
+    match used_by {
+        0 => porthmos_core::i18n::text_with("gui.agent.policy.remove_unused", &values),
+        _ => porthmos_core::i18n::plural_with("gui.agent.policy.remove_used", used_by, &values),
+    }
 }
 
 #[cfg(test)]

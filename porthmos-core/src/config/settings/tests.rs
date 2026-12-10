@@ -896,6 +896,7 @@ fn a_full_agent_table_loads() {
             output_budget: 12_000,
             run_timeout_secs: 90,
             tool_result_bytes: 2048,
+            policies: Default::default(),
         }
     );
     let config = settings.agent.config();
@@ -1102,4 +1103,20 @@ fn a_compatible_server_keeps_the_case_of_its_name() {
 
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(settings.agent.provider.to_string(), "compatible:MyGate");
+}
+
+#[test]
+fn policies_are_read_and_a_damaged_one_always_asks() {
+    let (settings, warnings) = parsed(
+        "[agent.policies.\"Web servers\"]\nmode = \"auto\"\ndeny_commands = [\"reboot\"]\n\
+         [agent.policies.broken]\nmode = \"yolo\"\n\
+         [agent.policies.listless]\nmode = \"allow\"\ndeny_commands = 3\n",
+    );
+
+    let policies = &settings.agent.policies;
+    assert_eq!(policies["Web servers"].mode, crate::AgentMode::Auto);
+    assert_eq!(policies["Web servers"].rules.deny, ["reboot"]);
+    assert_eq!(policies["broken"].mode, crate::AgentMode::Ask);
+    assert_eq!(policies["listless"].mode, crate::AgentMode::Ask);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
 }

@@ -164,6 +164,10 @@ pub enum Modal {
     ConfirmDeleteTunnel {
         key: TunnelKey,
     },
+    ConfirmRemovePolicy {
+        name: String,
+        used_by: usize,
+    },
     ConfirmSignal {
         session: porthmos_core::SessionId,
         pid: u32,
@@ -226,6 +230,7 @@ impl Modal {
                 | Modal::ConfirmDeleteTunnel { .. }
                 | Modal::ConfirmDeleteSnippet { .. }
                 | Modal::ConfirmDeleteConversation { .. }
+                | Modal::ConfirmRemovePolicy { .. }
                 | Modal::ConfirmRemoveKey { .. }
                 | Modal::ConfirmSignal { .. }
                 | Modal::ConfirmServiceAction { .. }

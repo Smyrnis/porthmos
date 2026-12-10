@@ -2,7 +2,8 @@ use std::{collections::BTreeSet, time::Duration};
 
 use porthmos_core::{Message, Snippet, SnippetOutcome, SnippetResult};
 
-use super::{Blocked, RunDialog, RunPhase, RunSummary, RunView, SnippetsState, TargetChoice, TargetInfo, TargetMode};
+use super::{Blocked, DIFF_LINES, LineMark, RunDialog, RunPhase, RunSummary, RunView, SnippetsState, TargetChoice};
+use super::{TargetInfo, TargetMode, diff_lines};
 
 fn snippet(name: &str, folder: &str, command: &str, tags: &[&str]) -> Snippet {
     Snippet {
@@ -311,4 +312,35 @@ fn a_run_that_failed_opens_its_output_by_itself() {
 
     assert!(!view.rows[0].expanded);
     assert!(view.rows[1].expanded);
+}
+
+#[test]
+fn servers_with_the_same_output_are_grouped_with_the_largest_group_first() {
+    let mut view = RunView::new(1, "v", "uname -r", &list(&["a", "b", "c", "d"]));
+    for (name, output) in [("a", "6.1\n"), ("b", "5.4\n"), ("c", "5.4")] {
+        view.apply_outcome(1, name, SnippetOutcome::Finished(result(Some(0), output, "")));
+    }
+
+    let groups: Vec<Vec<&str>> = view.groups().into_iter().map(|group| group.connections).collect();
+
+    assert_eq!(groups, [vec!["b", "c"], vec!["a"]]);
+    assert_eq!(view.without_output(), ["d"]);
+    assert!(view.comparable());
+}
+
+#[test]
+fn a_difference_shows_what_is_added_and_what_is_missing() {
+    let lines = diff_lines("one\ntwo\nthree", "one\n2\nthree\nfour").unwrap();
+
+    assert_eq!(
+        lines,
+        [
+            (LineMark::Same, "one"),
+            (LineMark::Missing, "two"),
+            (LineMark::OnlyHere, "2"),
+            (LineMark::Same, "three"),
+            (LineMark::OnlyHere, "four"),
+        ]
+    );
+    assert!(diff_lines(&"x\n".repeat(DIFF_LINES + 1), "x").is_none());
 }

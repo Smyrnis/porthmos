@@ -10,6 +10,9 @@ fn the_history_hint_depends_on_the_filter() {
 
 #[test]
 fn the_list_fills_the_bottom_panel_below_its_bars() {
-    assert_eq!(list_height(800.0), drawer_height(800.0) - DRAWER_HEADER_HEIGHT - BAR_HEIGHT - 2.0);
-    assert_eq!(list_height(10.0), ROW_HEIGHT);
+    assert_eq!(
+        list_height(drawer_height(800.0, None)),
+        drawer_height(800.0, None) - DRAWER_HEADER_HEIGHT - BAR_HEIGHT - 2.0
+    );
+    assert_eq!(list_height(drawer_height(10.0, None)), ROW_HEIGHT);
 }

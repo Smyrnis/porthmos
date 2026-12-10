@@ -25,6 +25,8 @@ pub struct UiState {
     pub reopen_active: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open_groups: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub two_panes: bool,
 }
 
 pub struct StateLoad {

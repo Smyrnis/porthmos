@@ -1,3 +1,4 @@
+use crate::view::spacing::SM;
 use iced::widget::{column, pick_list};
 use iced::{Element, Length};
 use porthmos_core::i18n;
@@ -23,7 +24,7 @@ pub fn body<'a>(dialog: &InstallDialog, palette: &Palette) -> Element<'a, Messag
     let picker = pick_list(dialog.targets.clone(), dialog.chosen.clone(), Message::KeyUseTargetChosen)
         .placeholder(tr("Choose a connection"))
         .text_size(13.0)
-        .padding([6.0, 8.0])
+        .padding([SM, SM])
         .style(crate::view::dropdown::style(palette))
         .menu_style(crate::view::dropdown::menu_style(palette))
         .width(Length::Fill);
