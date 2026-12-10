@@ -42,7 +42,15 @@ pub struct Saved {
 
 impl Saved {
     pub fn new(connection: &str, updated: DateTime<Utc>, destination: Destination, messages: Vec<Message>) -> Self {
-        Self { version: VERSION, connection: connection.to_string(), updated, destination, messages, title: None, remembered: Vec::new() }
+        Self {
+            version: VERSION,
+            connection: connection.to_string(),
+            updated,
+            destination,
+            messages,
+            title: None,
+            remembered: Vec::new(),
+        }
     }
 }
 

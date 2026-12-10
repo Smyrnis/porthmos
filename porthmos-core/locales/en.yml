@@ -1692,7 +1692,7 @@ gui:
     rules_deny_help: "The agent is never allowed to run these. This catches mistakes; it is not a sandbox, since a script can hide a command."
     never_send_help: "These add to the built-in list of .env files, private keys and credentials. *.vault matches that name anywhere and /srv/secret/** matches everything in that folder. A command the agent runs can still print such a file."
     policy_heading: "Policy: %{name}"
-    policies_help: "A policy limits the agent on the connections you give it to. Its command lists add to the two above. To use one, open a connection's settings and choose it under Agent policy. To switch a whole tool off, add tool:write_file (or another tool name) to the always refused list."
+    policies_help: "A policy limits the agent on the connections you give it to. Its command lists add to the two lists in Rules. To use one, open a connection's settings and choose it under Agent policy. To switch a whole tool off, add tool:write_file (or another tool name) to the always refused list."
     already_used: "Already used by %{name}"
     logs_range: "Enter a whole number from %{min} to %{max}."
     logs_max_label: "Most lines to keep (%{min} to %{max})"

@@ -144,7 +144,7 @@ pub fn claims(ask: &ApprovalAsk) -> Vec<(String, String)> {
 
 pub fn summary(approval: &ApprovalCard, waiting: usize) -> Vec<String> {
     let connection = fit(&approval.connection, NAME_CELLS);
-    let tool = fit(&approval.tool, NAME_CELLS);
+    let tool = fit(&approval.tool.replace('_', " "), NAME_CELLS);
     let heading = if approval.production {
         i18n::text_with("gui.agent.card.heading", &[("connection", &connection)])
     } else {
