@@ -228,7 +228,7 @@ async fn run_is_refused_until_the_variables_are_filled_and_the_value_is_quoted()
 }
 
 #[tokio::test]
-async fn choosing_all_includes_unconnected_connections_and_the_ones_that_cannot_run() {
+async fn choosing_all_includes_unconnected_connections_but_not_the_ones_that_cannot_run() {
     let mut harness = ready(vec![snippet("disk", "df -h")]);
     connect(&mut harness, 3, "alpha");
     harness.sent();
@@ -238,7 +238,7 @@ async fn choosing_all_includes_unconnected_connections_and_the_ones_that_cannot_
     harness.press(Message::ModalAccepted);
 
     let sent = runs(&harness.sent());
-    assert_eq!(sent[0].2, ["alpha", "beta", "files"]);
+    assert_eq!(sent[0].2, ["alpha", "beta"]);
 }
 
 #[tokio::test]

@@ -27,7 +27,7 @@ fn the_button_and_summary_count_connections_and_say_what_will_connect() {
     assert_eq!(targets_text(&dialog(TargetChoice::Connected)), "1 connection");
     assert_eq!(
         targets_text(&dialog(TargetChoice::All)),
-        "3 connections \u{b7} 1 will be connected first \u{b7} 1 can't run commands"
+        "2 connections \u{b7} 1 will be connected first"
     );
 }
 
