@@ -1233,6 +1233,7 @@ fn the_saved_list_is_narrowed_by_title_ignoring_case() {
         connection: "web".into(),
         list: Some(vec![info("Disk is full"), info("nginx down")]),
         filter: " DISK ".into(),
+        renaming: None,
     };
     let titles: Vec<&str> = saved.shown().map(|info| info.title.as_str()).collect();
     assert_eq!(titles, ["Disk is full"]);

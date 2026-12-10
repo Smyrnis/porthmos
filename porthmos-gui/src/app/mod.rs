@@ -184,6 +184,9 @@ pub enum Message {
     AgentSavedPressed,
     AgentSavedFilterTyped(String),
     AgentDeclineReasonTyped(String),
+    AgentSavedRenamePressed(String),
+    AgentSavedRenameTyped(String),
+    AgentSavedRenameSubmitted,
     AgentSavedChosen(String),
     AgentSavedDeletePressed(String),
     AgentRowToggled(String),
@@ -2079,6 +2082,9 @@ impl App {
             | Message::AgentSavedPressed
             | Message::AgentSavedFilterTyped(_)
             | Message::AgentDeclineReasonTyped(_)
+            | Message::AgentSavedRenamePressed(_)
+            | Message::AgentSavedRenameTyped(_)
+            | Message::AgentSavedRenameSubmitted
             | Message::AgentSavedChosen(_)
             | Message::AgentSavedDeletePressed(_)
             | Message::AgentRowToggled(_)

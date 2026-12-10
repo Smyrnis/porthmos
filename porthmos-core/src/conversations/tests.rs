@@ -94,3 +94,21 @@ fn only_the_newest_are_kept_and_they_follow_a_rename() {
     forget(dir.path(), "front").unwrap();
     assert!(list(dir.path(), "front").is_empty());
 }
+
+#[test]
+fn a_name_given_to_a_chat_shows_in_the_list_and_survives_carrying_the_chat_on() {
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), "1", &saved("web", 1, "why is it down")).unwrap();
+    assert_eq!(list(dir.path(), "web")[0].title, "why is it down");
+
+    set_title(dir.path(), "web", "1", "  Nginx outage \n").unwrap();
+    assert_eq!(list(dir.path(), "web")[0].title, "Nginx outage");
+
+    save(dir.path(), "1", &saved("web", 2, "why is it down")).unwrap();
+    assert_eq!(list(dir.path(), "web")[0].title, "Nginx outage");
+
+    set_title(dir.path(), "web", "1", "").unwrap();
+    assert_eq!(list(dir.path(), "web")[0].title, "why is it down");
+    set_title(dir.path(), "db", "1", "stolen").unwrap();
+    assert_eq!(list(dir.path(), "web")[0].title, "why is it down");
+}

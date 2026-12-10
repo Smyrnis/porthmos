@@ -52,6 +52,8 @@ pub struct SavedList {
     pub connection: String,
     pub list: Option<Vec<ConversationInfo>>,
     pub filter: String,
+    /// The chat being renamed and the name typed so far.
+    pub renaming: Option<(String, String)>,
 }
 
 impl SavedList {
@@ -242,7 +244,8 @@ impl App {
         if self.agent_saved().is_some() {
             self.agent.saved = None;
         } else if let Some(connection) = self.agent_name().map(str::to_string) {
-            self.agent.saved = Some(SavedList { connection: connection.clone(), list: None, filter: String::new() });
+            self.agent.saved =
+                Some(SavedList { connection: connection.clone(), list: None, filter: String::new(), renaming: None });
             self.core.send(Command::ListConversations { connection });
         }
     }
@@ -397,6 +400,25 @@ impl App {
                 }
             }
             Message::AgentSavedPressed => self.toggle_saved(),
+            Message::AgentSavedRenamePressed(id) => {
+                if let Some(saved) = self.agent.saved.as_mut() {
+                    let title = saved.list.iter().flatten().find(|info| info.id == id).map(|info| info.title.clone());
+                    saved.renaming = title.map(|title| (id, title));
+                }
+            }
+            Message::AgentSavedRenameTyped(text) => {
+                if let Some((_, typed)) = self.agent.saved.as_mut().and_then(|saved| saved.renaming.as_mut()) {
+                    *typed = text;
+                }
+            }
+            Message::AgentSavedRenameSubmitted => {
+                if let Some(saved) = self.agent.saved.as_mut()
+                    && let Some((id, title)) = saved.renaming.take()
+                {
+                    let connection = saved.connection.clone();
+                    self.core.send(Command::RenameConversation { connection, id, title });
+                }
+            }
             Message::AgentDeclineReasonTyped(text) => self.agent.decline_reason = text,
             Message::AgentSavedFilterTyped(text) => {
                 if let Some(saved) = self.agent.saved.as_mut() {

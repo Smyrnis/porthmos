@@ -92,6 +92,13 @@ impl Engine {
         self.list_conversations(connection);
     }
 
+    pub(crate) fn rename_conversation(&mut self, connection: String, id: String, title: String) {
+        if let Err(error) = conversations::set_title(&self.host.paths.conversations_dir(), &connection, &id, &title) {
+            self.report(Severity::Error, format!("{error:#}"));
+        }
+        self.list_conversations(connection);
+    }
+
     pub(crate) fn conversations_renamed(&mut self, old: &str, new: &str) {
         if let Err(error) = conversations::rename(&self.host.paths.conversations_dir(), old, new) {
             self.report(Severity::Warning, format!("{error:#}"));

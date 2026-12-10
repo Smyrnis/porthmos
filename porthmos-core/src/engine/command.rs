@@ -502,6 +502,11 @@ pub enum Command {
         connection: String,
         id: String,
     },
+    RenameConversation {
+        connection: String,
+        id: String,
+        title: String,
+    },
     AgentDecide {
         agent: AgentId,
         card: CardId,

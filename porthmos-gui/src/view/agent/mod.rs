@@ -428,7 +428,20 @@ fn saved_list<'a>(palette: &Palette, saved: &SavedList, date: DateFormat) -> Ele
             .style(flat(palette, palette.fg, true));
         let delete =
             remove_button(Message::AgentSavedDeletePressed(info.id.clone()), tr("Delete conversation"), palette);
-        let line = row![open, delete].spacing(XS).align_y(alignment::Vertical::Center);
+        let rename = compact_button(&tr("Rename"), Some(Message::AgentSavedRenamePressed(info.id.clone())), palette);
+        let line = match &saved.renaming {
+            Some((id, typed)) if *id == info.id => {
+                let input = text_input(&tr("Name"), typed)
+                    .style(crate::view::input::style(palette))
+                    .on_input(Message::AgentSavedRenameTyped)
+                    .on_submit(Message::AgentSavedRenameSubmitted)
+                    .size(porthmos_ui::text::BODY)
+                    .font(SANS);
+                let save = compact_button(&tr("Save"), Some(Message::AgentSavedRenameSubmitted), palette);
+                row![input, save].spacing(XS).align_y(alignment::Vertical::Center)
+            }
+            _ => row![open, rename, delete].spacing(XS).align_y(alignment::Vertical::Center),
+        };
         shown = shown.push(line);
     }
     scrollable(shown).height(Length::Fill).style(crate::view::scroll::style(palette)).into()
