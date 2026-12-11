@@ -1574,7 +1574,11 @@ impl App {
                 return Task::batch([self.native_task(), theme]);
             }
             Message::SystemThemeChanged(mode) => self.follow_system_theme(mode == iced::theme::Mode::Light),
-            Message::ShutdownFinished => return iced::exit(),
+            Message::ShutdownFinished => {
+                // Stops the Wayland reader thread before the window system frees the display.
+                self.attached = None;
+                return iced::exit();
+            }
             Message::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers;
                 self.clear_link_hover_without_ctrl();
