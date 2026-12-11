@@ -162,7 +162,7 @@ jobs:
         run: |
           ./installer/build.ps1 -Exe "target\${{ matrix.target }}\release\$env:PROGRAM.exe" -Version $env:VERSION -Out dist
           ./installer/check.ps1 -Setup "dist\$env:PROGRAM-$env:VERSION-setup.exe" -Version $env:VERSION
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ needs.plan.outputs.product }}-${{ matrix.target }}
           path: dist/*
@@ -210,7 +210,7 @@ jobs:
           --out latest.json
       - name: Hand the manifest to the release job
         if: github.event_name == 'push'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-files
           path: |
@@ -229,7 +229,7 @@ jobs:
           $tool verify --in latest.json --sig latest.json.sig --public-key "$public"
       - name: Keep the dry run for inspection
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dry-run
           path: |
