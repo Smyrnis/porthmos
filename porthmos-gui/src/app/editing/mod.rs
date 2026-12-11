@@ -1,18 +1,21 @@
+use porthmos_core::i18n::label as tr;
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use porthmos_core::diff::DiffOutcome;
 use porthmos_core::edit::{EditChoice, EditQuestionKind, EditorCommand, EditorExit};
-use porthmos_core::{Command, Severity};
+use porthmos_core::{Command, Message, Severity};
 
 use super::App;
-use crate::editing::CommandSpec;
-use crate::editing::{EditorKind, Platform, classify, default_app_spec, editor_spec};
-use crate::modal::Modal;
+use crate::modal::{DiffPane, Modal};
 use crate::processes::{ProcessEvent, ProcessJob};
+use porthmos_core::edit::launch::{CommandSpec, EditorKind, Platform, classify, default_app_spec, editor_spec};
 
 #[derive(Debug, Clone, Copy)]
 pub enum JobRole {
     Edit { edit_id: u64, default_app: bool },
     Terminal,
+    Link,
 }
 
 impl App {
@@ -36,8 +39,8 @@ impl App {
         };
         let file = match panel.target_entries().as_slice() {
             [entry] if !entry.is_dir => entry.clone(),
-            [] | [_] => return self.push_notice(Severity::Warning, "Can't edit a folder".to_string()),
-            _ => return self.push_notice(Severity::Warning, "Select one file to edit".to_string()),
+            [] | [_] => return self.push_notice(Severity::Warning, tr("Can't edit a folder")),
+            _ => return self.push_notice(Severity::Warning, tr("Select one file to edit")),
         };
         if let Some(location) = self.location_of(self.active) {
             self.core.send(Command::EditFile { location, path: file.path });
@@ -62,7 +65,12 @@ impl App {
         let platform: Platform = self.launcher.platform();
         match classify(&editor, platform) {
             EditorKind::Window => self.spawn_edit(edit_id, editor_spec(&editor, &file), Vec::new(), Vec::new(), false),
-            EditorKind::Terminal => match self.launcher.terminal(editor_spec(&editor, &file), Vec::new(), true) {
+            EditorKind::Terminal => match self.launcher.terminal(
+                editor_spec(&editor, &file),
+                Vec::new(),
+                true,
+                self.gui_settings.terminal.as_deref(),
+            ) {
                 Ok(launch) => self.spawn_edit(edit_id, launch.spec, launch.env, launch.cleanup, false),
                 Err(error) => self.finish_edit(edit_id, EditorExit::LaunchFailed(error.to_string())),
             },
@@ -82,6 +90,7 @@ impl App {
         let (edit_id, default_app) = match role {
             JobRole::Edit { edit_id, default_app } => (edit_id, default_app),
             JobRole::Terminal => return self.terminal_finished(exit),
+            JobRole::Link => return self.link_finished(exit),
         };
         if default_app {
             if exit == EditorExit::Success {
@@ -98,7 +107,7 @@ impl App {
         let queued =
             self.modals.any(|modal| matches!(modal, Modal::EditQuestion { edit_id: queued, .. } if *queued == edit_id));
         if !queued {
-            self.modals.push(Modal::EditQuestion { edit_id, name, kind });
+            self.modals.push(Modal::EditQuestion { edit_id, name, kind, diff: DiffPane::Idle });
         }
     }
 
@@ -109,6 +118,42 @@ impl App {
             (false, _) => EditChoice::Cancel,
         };
         self.core.send(Command::ResolveEdit { edit_id, choice });
+    }
+
+    pub(in crate::app) fn edit_show_diff(&mut self) {
+        let Some(Modal::EditQuestion { edit_id, kind: EditQuestionKind::Conflict, diff, .. }) = self.modals.front_mut()
+        else {
+            return;
+        };
+        if matches!(diff, DiffPane::Comparing | DiffPane::Ready(_)) {
+            return;
+        }
+        *diff = DiffPane::Comparing;
+        let edit_id = *edit_id;
+        self.core.send(Command::ShowEditDiff { edit_id });
+    }
+
+    pub(in crate::app) fn edit_diff_ready(&mut self, edit_id: u64, result: Result<Arc<DiffOutcome>, Message>) {
+        let Some(Modal::EditQuestion { edit_id: shown, diff, .. }) = self.modals.front_mut() else {
+            return;
+        };
+        if *shown != edit_id || *diff != DiffPane::Comparing {
+            return;
+        }
+        *diff = match result {
+            Ok(outcome) => DiffPane::Ready(outcome),
+            Err(message) => DiffPane::Failed(message),
+        };
+    }
+
+    pub(in crate::app) fn edit_diff_back(&mut self) -> bool {
+        match self.modals.front_mut() {
+            Some(Modal::EditQuestion { diff, .. }) if *diff != DiffPane::Idle => {
+                *diff = DiffPane::Idle;
+                true
+            }
+            _ => false,
+        }
     }
 
     pub(in crate::app) fn edit_answered(&mut self, choice: EditChoice) {

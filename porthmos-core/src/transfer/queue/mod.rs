@@ -7,6 +7,8 @@ use std::{
 
 use porthmos_vfs::VfsPath;
 
+use crate::Message;
+
 use super::{
     job::{Destination, Direction, JobStatus, TransferJob},
     rows::{QueueRow, RowFailure, RowKind, RowState},
@@ -161,6 +163,7 @@ pub struct TransferQueue {
     jobs: BTreeMap<u64, TransferJob>,
     batch_labels: HashMap<u64, String>,
     unkept_times_flagged: HashSet<u64>,
+    unkept_permissions_flagged: HashSet<u64>,
     next_id: u64,
     next_batch_id: u64,
     rows: BTreeMap<u64, RowCounters>,
@@ -266,6 +269,12 @@ impl TransferQueue {
         id
     }
 
+    pub fn rename_batch(&mut self, batch_id: u64, before: &str, after: &str) {
+        if let Some(label) = self.batch_labels.get_mut(&batch_id) {
+            *label = label.replacen(before, after, 1);
+        }
+    }
+
     pub fn batch_label(&self, batch_id: u64) -> Option<&str> {
         self.batch_labels.get(&batch_id).map(String::as_str)
     }
@@ -274,6 +283,7 @@ impl TransferQueue {
         if !self.batch_row.contains_key(&batch_id) {
             self.batch_labels.remove(&batch_id);
             self.unkept_times_flagged.remove(&batch_id);
+            self.unkept_permissions_flagged.remove(&batch_id);
         }
     }
 
@@ -283,6 +293,14 @@ impl TransferQueue {
 
     pub fn has_unkept_times_flag(&self, batch_id: u64) -> bool {
         self.unkept_times_flagged.contains(&batch_id)
+    }
+
+    pub fn flag_unkept_permissions(&mut self, batch_id: u64) -> bool {
+        self.unkept_permissions_flagged.insert(batch_id)
+    }
+
+    pub fn has_unkept_permissions_flag(&self, batch_id: u64) -> bool {
+        self.unkept_permissions_flagged.contains(&batch_id)
     }
 
     pub fn jobs(&self) -> impl Iterator<Item = &TransferJob> {
@@ -671,7 +689,7 @@ impl TransferQueue {
         self.queued.len()
     }
 
-    pub fn fail_queued_for_session(&mut self, session_id: u64, reason: &str) -> usize {
+    pub fn fail_queued_for_session(&mut self, session_id: u64, reason: &Message) -> usize {
         let ids: Vec<u64> = self
             .queued
             .iter()
@@ -679,12 +697,12 @@ impl TransferQueue {
             .map(|(_, id)| *id)
             .collect();
         for id in &ids {
-            self.update(*id, |job| job.status = JobStatus::Failed(reason.to_string()));
+            self.update(*id, |job| job.status = JobStatus::Failed(reason.clone()));
         }
         ids.len()
     }
 
-    pub fn fail_or_retry(&mut self, id: u64, message: String) -> bool {
+    pub fn fail_or_retry(&mut self, id: u64, message: Message) -> bool {
         let Some(job) = self.jobs.get(&id) else {
             return false;
         };

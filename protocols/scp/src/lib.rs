@@ -1,6 +1,5 @@
 mod commands;
 mod fs;
-mod listing;
 mod streams;
 mod wire;
 
@@ -73,6 +72,11 @@ impl Protocol for Scp {
             required: false,
             kind: OptionKind::Text { default: "" },
         });
+        form.options.push(porthmos_ssh::PROXY_JUMP_FIELD);
+        form.options.push(porthmos_ssh::PROXY_FIELD);
+        form.options.push(porthmos_ssh::PROXY_USER_FIELD);
+        form.options.push(porthmos_ssh::PROXY_PASSWORD_FIELD);
+        form.options.push(porthmos_ssh::PROXY_COMMAND_FIELD);
         form
     }
 

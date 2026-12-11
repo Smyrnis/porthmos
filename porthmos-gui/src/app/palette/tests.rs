@@ -33,6 +33,8 @@ fn ctrl(harness: &mut Harness, character: &str) {
 
 fn profile(name: &str) -> ConnectionEntry {
     ConnectionEntry {
+        environment: None,
+        local_model_only: false,
         name: name.to_string(),
         protocol: "sftp".to_string(),
         host: "h".to_string(),
@@ -45,6 +47,8 @@ fn profile(name: &str) -> ConnectionEntry {
         saved_password: false,
         in_keyring: Vec::new(),
         source: ConnectionSource::Profile,
+        color: None,
+        policy: Default::default(),
     }
 }
 
@@ -144,7 +148,7 @@ fn profiles_arriving_while_another_tool_is_open_leave_it_alone() {
 
     harness.feed(Event::Profiles(vec![profile("alpha")]));
 
-    assert!(matches!(harness.app.tool(), Some(Tool::Search(_))));
+    assert!(harness.app.search_state().is_some());
 }
 
 #[test]
@@ -243,7 +247,8 @@ fn a_command_that_opens_a_tool_replaces_the_palette() {
 
     named(&mut harness, Named::Enter);
 
-    assert!(matches!(harness.app.tool(), Some(Tool::Search(_))));
+    assert!(harness.app.tool().is_none());
+    assert!(harness.app.search_state().is_some());
 }
 
 #[test]
@@ -266,7 +271,7 @@ fn commands_that_cannot_act_are_not_listed() {
     list_local(&mut harness, vec![file(&start, "a.txt")]);
     open(&mut harness);
     let without = labels(&harness);
-    for missing in ["Edit", "Preview", "Synchronize…", "Open terminal here", "Copy to other panel", "Rename"] {
+    for missing in ["Edit", "Preview", "Synchronize…", "Copy to other panel", "Rename…"] {
         assert!(!without.contains(&missing.to_string()), "{missing} listed in {without:?}");
     }
 
@@ -276,8 +281,9 @@ fn commands_that_cannot_act_are_not_listed() {
     harness.press(Message::PanelClicked(PanelSide::Local, 1));
     open(&mut harness);
     let with = labels(&harness);
+    assert!(without.contains(&"Open terminal here".to_string()), "{without:?}");
 
-    for present in ["Edit", "Preview", "Synchronize…", "Open terminal here", "Copy to other panel", "Rename"] {
+    for present in ["Edit", "Preview", "Synchronize…", "Open terminal here", "Copy to other panel", "Rename…"] {
         assert!(with.contains(&present.to_string()), "{present} missing from {with:?}");
     }
 }
@@ -329,6 +335,7 @@ fn enter_on_a_file_of_the_connection_shows_that_panel() {
     let mut harness = Harness::new();
     connect(&mut harness, 1, "alpha", false);
     list_session(&mut harness, 1, vec![file(&VfsPath::new("/srv"), "a.txt"), file(&VfsPath::new("/srv"), "b.txt")]);
+    harness.press(Message::PanelClicked(PanelSide::Local, 0));
     assert_eq!(harness.app.active_side(), PanelSide::Local);
     open(&mut harness);
     typed(&mut harness, "#b.txt");
@@ -443,8 +450,8 @@ fn hints_show_the_bound_shortcut() {
     let entries = state(&harness).hits();
     let hint_of = |label: &str| entries.iter().find(|entry| entry.label == label).map(|entry| entry.hint.clone());
 
-    assert_eq!(hint_of("Bookmarks…"), Some(Some("Ctrl+B".to_string())));
-    assert_eq!(hint_of("Search…"), Some(Some("Ctrl+F".to_string())));
+    assert_eq!(hint_of("Bookmarks…"), Some(Some(crate::shortcuts::platform_label("Ctrl+B"))));
+    assert_eq!(hint_of("Search…"), Some(Some(crate::shortcuts::platform_label("Ctrl+F"))));
     assert_eq!(hint_of("Connection manager"), Some(None));
 }
 
@@ -478,8 +485,212 @@ fn the_palette_survives_a_window_resize() {
     let mut harness = Harness::new();
     open(&mut harness);
 
-    harness.press(Message::WindowResized(Size::new(480.0, 320.0)));
+    harness.resize(Size::new(480.0, 320.0));
 
     assert!(palette_open(&harness));
     assert!(state(&harness).hit_count() > 0);
+}
+
+#[tokio::test]
+async fn the_terminal_copy_and_paste_commands_need_a_terminal() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    let without = labels(&harness);
+    for missing in ["Copy terminal selection", "Paste into terminal"] {
+        assert!(!without.contains(&missing.to_string()), "{missing} listed in {without:?}");
+    }
+    named(&mut harness, Named::Escape);
+
+    harness.app.open_embedded_terminal(crate::drawer::TerminalSource::Local);
+    harness.press(Message::ActionRequested(Action::Palette));
+
+    let with = labels(&harness);
+    for present in ["Copy terminal selection", "Paste into terminal"] {
+        assert!(with.contains(&present.to_string()), "{present} missing from {with:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_terminal_tab_commands_need_a_terminal_and_stepping_needs_two() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    let without = labels(&harness);
+    for missing in ["Close terminal tab", "Next terminal tab", "Previous terminal tab"] {
+        assert!(!without.contains(&missing.to_string()), "{missing} listed in {without:?}");
+    }
+    assert!(without.contains(&"New terminal tab".to_string()), "{without:?}");
+    named(&mut harness, Named::Escape);
+
+    harness.app.open_embedded_terminal(crate::drawer::TerminalSource::Local);
+    harness.press(Message::ActionRequested(Action::Palette));
+    let one = labels(&harness);
+    assert!(one.contains(&"Close terminal tab".to_string()), "{one:?}");
+    assert!(!one.contains(&"Next terminal tab".to_string()), "{one:?}");
+    named(&mut harness, Named::Escape);
+
+    harness.app.open_embedded_terminal(crate::drawer::TerminalSource::Local);
+    harness.press(Message::ActionRequested(Action::Palette));
+    let two = labels(&harness);
+    for present in ["Next terminal tab", "Previous terminal tab"] {
+        assert!(two.contains(&present.to_string()), "{present} missing from {two:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_directory_commands_appear_once_the_terminal_reports_a_folder() {
+    let mut harness = Harness::new();
+    harness.app.open_embedded_terminal(crate::drawer::TerminalSource::Local);
+    harness.press(Message::ActionRequested(Action::Palette));
+    let before = labels(&harness);
+    assert!(!before.contains(&"Open terminal folder in file pane".to_string()), "{before:?}");
+    assert!(!before.contains(&"Move terminal to file pane folder".to_string()), "{before:?}");
+    named(&mut harness, Named::Escape);
+
+    let id = harness.app.drawer().active_pane().unwrap().id;
+    harness.press(Message::TerminalEventReceived(
+        id,
+        porthmos_term::TerminalEvent::WorkingDirectory(porthmos_term::WorkingDirectory {
+            host: String::new(),
+            path: "/tmp".to_string(),
+        }),
+    ));
+    harness.press(Message::ActionRequested(Action::Palette));
+
+    let after = labels(&harness);
+    assert!(after.contains(&"Open terminal folder in file pane".to_string()), "{after:?}");
+    assert_eq!(after.contains(&"Move terminal to file pane folder".to_string()), cfg!(not(windows)), "{after:?}");
+}
+
+#[tokio::test]
+async fn splitting_and_closing_a_pane_need_a_terminal() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    let without = labels(&harness);
+    assert!(!without.contains(&"Close terminal pane".to_string()), "{without:?}");
+    assert!(!without.contains(&"Split terminal side by side".to_string()), "{without:?}");
+    named(&mut harness, Named::Escape);
+
+    harness.app.open_embedded_terminal(crate::drawer::TerminalSource::Local);
+    harness.press(Message::ActionRequested(Action::Palette));
+
+    let with = labels(&harness);
+    for present in ["Split terminal side by side", "Split terminal stacked", "Close terminal pane"] {
+        assert!(with.contains(&present.to_string()), "{present} missing from {with:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_focus_commands_need_two_panes_in_the_active_tab() {
+    let mut harness = Harness::new();
+    harness.app.open_embedded_terminal(crate::drawer::TerminalSource::Local);
+    harness.press(Message::ActionRequested(Action::Palette));
+    let one = labels(&harness);
+    assert!(!one.contains(&"Focus terminal pane on the left".to_string()), "{one:?}");
+    named(&mut harness, Named::Escape);
+
+    harness.app.split_terminal(crate::drawer::layout::Direction::Right);
+    harness.press(Message::ActionRequested(Action::Palette));
+    let two = labels(&harness);
+    for present in [
+        "Focus terminal pane on the left",
+        "Focus terminal pane on the right",
+        "Focus terminal pane above",
+        "Focus terminal pane below",
+    ] {
+        assert!(two.contains(&present.to_string()), "{present} missing from {two:?}");
+    }
+}
+
+#[test]
+fn the_palette_lists_show_ports() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    typed(&mut harness, "show ports");
+
+    assert_eq!(labels(&harness).first().map(String::as_str), Some("Show ports"));
+}
+
+#[test]
+fn the_palette_lists_show_logs() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+
+    typed(&mut harness, "show logs");
+
+    assert_eq!(labels(&harness).first().map(String::as_str), Some("Show logs"));
+}
+
+#[test]
+fn the_palette_shows_and_hides_the_agent_panel() {
+    let mut harness = Harness::new();
+    for open_after in [true, false] {
+        open(&mut harness);
+        typed(&mut harness, "show or hide the agent");
+        named(&mut harness, Named::Enter);
+
+        assert_eq!(harness.app.agent_open(), open_after);
+        assert!(harness.app.tool().is_none());
+    }
+}
+
+#[test]
+fn a_connected_host_is_offered_disconnect_but_not_connect() {
+    let mut harness = Harness::new();
+    harness.feed(Event::Profiles(vec![profile("alpha")]));
+    connect(&mut harness, 1, "alpha", false);
+    harness.sent();
+    open(&mut harness);
+    typed(&mut harness, "@alpha");
+
+    named(&mut harness, Named::Enter);
+
+    assert_eq!(harness.sent(), [Command::Disconnect { session: 1 }]);
+}
+
+#[test]
+fn a_connection_that_comes_up_while_the_palette_is_open_is_no_longer_offered() {
+    let mut harness = Harness::new();
+    harness.feed(Event::Profiles(vec![profile("alpha")]));
+    open(&mut harness);
+    typed(&mut harness, "@");
+
+    connect(&mut harness, 1, "alpha", false);
+    assert_eq!(labels(&harness), ["Disconnect alpha"]);
+
+    harness.feed(Event::SessionHealth { session: 1, healthy: false });
+    assert!(labels(&harness).contains(&"Connect alpha".to_string()));
+
+    harness.feed(Event::Disconnected { session: 1, name: "alpha".to_string() });
+    assert_eq!(labels(&harness), ["Connect alpha"]);
+}
+
+#[test]
+fn outside_files_the_palette_offers_no_file_command_and_a_file_result_goes_to_files() {
+    let mut harness = Harness::new();
+    let start = harness.start_folder();
+    list_local(&mut harness, vec![file(&start, "notes.txt")]);
+    harness.app.set_workspace(crate::workspace::Workspace::Logs);
+
+    open(&mut harness);
+    let offered = labels(&harness);
+    assert!(!offered.contains(&Action::Refresh.title()), "{offered:?}");
+    assert!(offered.contains(&Action::Search.title()), "{offered:?}");
+
+    typed(&mut harness, "#notes");
+    named(&mut harness, Named::Enter);
+    assert_eq!(harness.app.workspace(), crate::workspace::Workspace::Files);
+}
+
+#[test]
+fn a_settings_command_opens_settings_on_that_category() {
+    let mut harness = Harness::new();
+    open(&mut harness);
+    typed(&mut harness, ">settings: appearance");
+
+    named(&mut harness, Named::Enter);
+
+    assert!(harness.app.tool().is_none());
+    let state = harness.app.settings_state().expect("settings are open");
+    assert_eq!(state.category, crate::settings_view::SettingsCategory::Appearance);
 }

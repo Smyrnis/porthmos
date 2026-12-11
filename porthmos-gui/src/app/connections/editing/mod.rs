@@ -1,5 +1,7 @@
 use iced::Task;
 use iced::widget::{Id, operation};
+use porthmos_core::i18n;
+use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::{ConnectionEntry, ConnectionSource};
 use porthmos_core::{Command, Severity};
 
@@ -7,8 +9,12 @@ use super::super::{App, Message};
 use crate::connections::form::FormState;
 use crate::connections::{LabelsState, MissingChoice, Screen, announcement};
 
-const NO_PROTOCOLS: &str = "No protocols are available in this build";
-const SSH_CONFIG_DELETE: &str = "This connection is defined in ~/.ssh/config and can't be deleted here";
+fn no_protocols() -> String {
+    tr("No protocols are available in this build")
+}
+fn ssh_config_delete() -> String {
+    tr("This connection is defined in ~/.ssh/config and can't be deleted here")
+}
 
 impl App {
     pub fn screen(&self) -> Option<&Screen> {
@@ -21,11 +27,12 @@ impl App {
 
     pub(in crate::app) fn profiles_arrived(&mut self, entries: Vec<ConnectionEntry>) {
         if let Some(text) = announcement(&entries, &mut self.announced_orphans) {
-            self.push_notice(Severity::Warning, format!("{text} They are marked \u{26A0} in the connection list."));
+            self.push_notice(Severity::Warning, format!("{text} {}", i18n::text("missing.marked")));
         }
         self.manager.replace(entries);
         if let Some(name) = self.reveal.take() {
             self.manager.reveal(&name);
+            self.remember_open_groups();
         }
         self.palette_profiles_changed();
     }
@@ -53,13 +60,17 @@ impl App {
     }
 
     fn open_add_form(&mut self) -> Task<Message> {
-        match FormState::new(self.core.protocols(), None) {
+        if self.keeps_unfinished_page() {
+            return Task::none();
+        }
+        let policies = self.policy_names();
+        match FormState::new(self.core.protocols(), None).map(|state| state.with_policies(policies)) {
             Some(state) => {
-                self.set_screen(Some(Screen::Form(Box::new(state))));
+                self.show_page(Screen::Form(Box::new(state)));
                 operation::focus(App::form_input_id("name"))
             }
             None => {
-                self.push_notice(Severity::Warning, NO_PROTOCOLS.to_string());
+                self.push_notice(Severity::Warning, no_protocols());
                 Task::none()
             }
         }
@@ -70,15 +81,17 @@ impl App {
             return Task::none();
         };
         match entry.source {
-            ConnectionSource::Profile => match FormState::new(self.core.protocols(), Some(&entry)) {
+            ConnectionSource::Profile => match FormState::new(self.core.protocols(), Some(&entry))
+                .map(|state| state.with_policies(self.policy_names()))
+            {
                 Some(state) => {
-                    self.set_screen(Some(Screen::Form(Box::new(state))));
+                    self.show_page(Screen::Form(Box::new(state)));
                     return operation::focus(App::form_input_id("name"));
                 }
-                None => self.push_notice(Severity::Warning, NO_PROTOCOLS.to_string()),
+                None => self.push_notice(Severity::Warning, no_protocols()),
             },
             ConnectionSource::SshConfig => {
-                self.set_screen(Some(Screen::Labels(LabelsState::for_entry(&entry))));
+                self.show_page(Screen::Labels(LabelsState::for_entry(&entry)));
                 return operation::focus(App::form_input_id("group"));
             }
             ConnectionSource::MissingSshHost | ConnectionSource::ShadowedSshHost => {
@@ -98,9 +111,13 @@ impl App {
                 let name = entry.name.clone();
                 self.set_screen(Some(Screen::ConfirmDelete { name }));
             }
-            ConnectionSource::SshConfig => self.push_notice(Severity::Info, SSH_CONFIG_DELETE.to_string()),
+            ConnectionSource::SshConfig => self.push_notice(Severity::Info, ssh_config_delete()),
             ConnectionSource::MissingSshHost | ConnectionSource::ShadowedSshHost => {}
         }
+    }
+
+    pub(in crate::app) fn remember_open_groups(&self) {
+        self.core.send(Command::RememberOpenGroups { groups: self.manager.open_groups() });
     }
 
     fn save_form(&mut self) {
@@ -109,6 +126,7 @@ impl App {
         };
         if let Err(message) = state.check() {
             state.error = Some(message);
+            state.advanced = true;
             return;
         }
         state.test = None;
@@ -124,10 +142,26 @@ impl App {
         let Some(Screen::Labels(labels)) = self.connections_screen.as_ref() else {
             return;
         };
-        let (name, group, tags, forget) =
-            (labels.name.clone(), labels.group.clone(), labels.tags.clone(), labels.forget_password);
+        let local_model_only = labels.local_model_only;
+        let color = labels.color.clone();
+        let policy = labels.policy.clone();
+        let (name, group, tags, environment, forget) = (
+            labels.name.clone(),
+            labels.group.clone(),
+            labels.tags.clone(),
+            labels.environment.clone(),
+            labels.forget_password,
+        );
         self.reveal = Some(name.clone());
-        self.core.send(Command::SaveSshLabels { name: name.clone(), group, tags });
+        self.core.send(Command::SaveSshLabels {
+            name: name.clone(),
+            group,
+            tags,
+            environment,
+            local_model_only,
+            color,
+            policy,
+        });
         if forget {
             self.core.send(Command::ForgetSshPassword { alias: name });
         }
@@ -146,7 +180,10 @@ impl App {
 
     pub(in crate::app::connections) fn form_mut(&mut self) -> Option<&mut FormState> {
         match self.connections_screen.as_mut() {
-            Some(Screen::Form(state)) => Some(state),
+            Some(Screen::Form(state)) => {
+                state.discard_armed = false;
+                Some(state)
+            }
             _ => None,
         }
     }
@@ -199,6 +236,11 @@ impl App {
                 }
             }
             Message::FormSavePressed => self.save_form(),
+            Message::FormAdvancedToggled => {
+                if let Some(Screen::Form(state)) = self.connections_screen.as_mut() {
+                    state.advanced = !state.advanced;
+                }
+            }
             Message::LabelsGroupTyped(group) => {
                 if let Some(labels) = self.labels_mut() {
                     labels.group = group;
@@ -207,6 +249,26 @@ impl App {
             Message::LabelsTagsTyped(tags) => {
                 if let Some(labels) = self.labels_mut() {
                     labels.tags = tags;
+                }
+            }
+            Message::LabelsEnvironmentChosen(environment) => {
+                if let Some(labels) = self.labels_mut() {
+                    labels.environment = environment;
+                }
+            }
+            Message::LabelsPolicyChosen(policy) => {
+                if let Some(Screen::Labels(labels)) = self.connections_screen.as_mut() {
+                    labels.policy = policy;
+                }
+            }
+            Message::LabelsColorChosen(color) => {
+                if let Some(labels) = self.labels_mut() {
+                    labels.color = color;
+                }
+            }
+            Message::LabelsLocalModelOnlyToggled(on) => {
+                if let Some(labels) = self.labels_mut() {
+                    labels.local_model_only = on;
                 }
             }
             Message::LabelsForgetToggled(forget) => {

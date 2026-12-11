@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -11,7 +12,7 @@ use super::{
     MoveBatch, without_symlinks,
 };
 use crate::{
-    Severity,
+    Message, Severity, failure_report,
     tasks::Scope,
     transfer::{
         self, Direction, JobStatus, TransferJob, TransferOutcome,
@@ -20,17 +21,16 @@ use crate::{
         plan::{DirectoryPlan, PlanOutcome},
         rows::{QueueRow, RowKind},
     },
-    user_message,
 };
 
 impl Engine {
     pub(super) fn filesystems_for(
         &self, session_id: u64, direction: Direction,
     ) -> Option<(Arc<dyn FileSystem>, Arc<dyn FileSystem>)> {
-        let remote = self.sessions.get(&session_id)?.fs.clone();
+        let remote = self.book.sessions.get(&session_id)?.fs.clone();
         Some(match direction {
-            Direction::Upload => (self.local_fs.clone(), remote),
-            Direction::Download => (remote, self.local_fs.clone()),
+            Direction::Upload => (self.host.local_fs.clone(), remote),
+            Direction::Download => (remote, self.host.local_fs.clone()),
         })
     }
 
@@ -45,8 +45,8 @@ impl Engine {
             (Location::Local, Location::Session(session_id)) => (session_id, Direction::Upload),
             (Location::Session(session_id), Location::Local) => (session_id, Direction::Download),
             _ => {
-                let gerund = if moving { "Moving" } else { "Copying" };
-                self.report(Severity::Warning, format!("{gerund} between two remote sessions isn't supported yet"));
+                let key = if moving { "transfer.between_remotes.move" } else { "transfer.between_remotes.copy" };
+                self.report(Severity::Warning, i18n::text(key));
                 return;
             }
         };
@@ -61,25 +61,32 @@ impl Engine {
     fn start_copy_plan(
         &mut self, session_id: u64, direction: Direction, entries: Vec<Entry>, dest_dir: VfsPath, moving: bool,
     ) {
-        let verb = if moving { "Move" } else { "Copy" };
+        let kind = if moving { "move" } else { "copy" };
         let Some((source, destination)) = self.filesystems_for(session_id, direction) else {
-            self.report(Severity::Error, format!("{verb} failed: session disconnected"));
+            self.report(Severity::Error, i18n::text(&format!("transfer.disconnected.{kind}")));
             return;
         };
 
         let mut display_name = match entries.as_slice() {
             [entry] => entry.name.clone(),
-            _ => format!("{} items", entries.len()),
+            [first, second] => format!("{}, {}", first.name, second.name),
+            [first, second, rest @ ..] => format!(
+                "{}, {}, {}",
+                first.name,
+                second.name,
+                i18n::text_with("common.and_more", &[("count", &rest.len().to_string())])
+            ),
+            [] => i18n::plural("common.items", 0),
         };
         if moving {
-            display_name.push_str(" (move)");
+            display_name = i18n::text_with("transfer.move_suffix", &[("name", &display_name)]);
         }
         let batch_id = self.transfers.start_batch(display_name.clone());
         if moving {
             let roots = entries.iter().filter(|entry| entry.is_dir).map(|entry| entry.path.clone()).collect();
-            self.moves.insert(batch_id, MoveBatch { session_id, direction, roots });
+            self.work.moves.insert(batch_id, MoveBatch { session_id, direction, roots });
         }
-        self.planning.push(PlanningScan { batch_id, session_id, direction, display_name });
+        self.work.planning.push(PlanningScan { batch_id, session_id, direction, display_name });
 
         let internal = self.internal.clone();
         self.tasks.spawn("plan-copy", Scope::Planning(batch_id), move |cancel| async move {
@@ -100,7 +107,10 @@ impl Engine {
                 Ok((PlanOutcome::Cancelled, _)) => TransferEvent::PlanCancelled { batch_id, session_id, direction },
                 Err(err) => {
                     tracing::debug!("{err:?}");
-                    TransferEvent::PlanFailed { batch_id, message: user_message(format!("{verb} failed"), &err) }
+                    TransferEvent::PlanFailed {
+                        batch_id,
+                        message: failure_report(i18n::text(&format!("transfer.plan_failed.{kind}")), &err),
+                    }
                 }
             };
             let _ = internal.send(Internal::Transfer(event));
@@ -109,8 +119,8 @@ impl Engine {
 
     pub(crate) fn fill_transfer_slots(&mut self) {
         loop {
-            let sessions = &self.sessions;
-            let startable = self.transfers.startable_limited(self.max_parallel, |session_id| {
+            let sessions = &self.book.sessions;
+            let startable = self.transfers.startable_limited(self.work.max_parallel, |session_id| {
                 sessions.get(&session_id).and_then(|session| session.fs.transfer_limit())
             });
             if startable.is_empty() {
@@ -131,9 +141,9 @@ impl Engine {
 
         let Some((source, destination)) = self.filesystems_for(session_id, job.direction) else {
             if let Some(mut job) = self.transfers.get_mut(id) {
-                job.status = JobStatus::Failed("session disconnected".to_string());
+                job.status = JobStatus::Failed(Message::from(i18n::text("common.session_disconnected")));
             }
-            self.report(Severity::Error, format!("Transfer failed: {display_name} \u{2014} session disconnected"));
+            self.report(Severity::Error, i18n::text_with("transfer.job_disconnected", &[("name", &display_name)]));
             self.refresh_transfer_destination(id);
             return;
         };
@@ -146,10 +156,12 @@ impl Engine {
         let (source_path, destination_path) = job.source_and_destination();
         let resume = job.resume && !job.remove_source;
         let keep_modified = job.modified;
+        let uploads = job.direction == Direction::Upload;
         drop(job);
+        let trail = uploads.then(|| self.trail_of(session_id));
 
         let internal = self.internal.clone();
-        let limit = self.speed_limit.clone();
+        let limit = self.work.speed_limit.clone();
         self.tasks.spawn("transfer", Scope::Transfer(id), move |cancel| async move {
             let progress = internal.clone();
             let result = transfer::execute_preserving(
@@ -166,11 +178,21 @@ impl Engine {
                 },
             )
             .await;
+            if let Some(trail) = &trail {
+                let summary = destination_path.to_string();
+                match &result {
+                    Ok(executed) if executed.outcome == TransferOutcome::Cancelled => {}
+                    other => trail.result("upload", &summary, other),
+                }
+            }
 
             let event = match result {
                 Ok(executed) => {
                     if !executed.times_kept {
                         let _ = internal.send(Internal::Transfer(TransferEvent::TimesNotKept { id }));
+                    }
+                    if !executed.permissions_kept {
+                        let _ = internal.send(Internal::Transfer(TransferEvent::PermissionsNotKept { id }));
                     }
                     TransferEvent::Finished { id, outcome: executed.outcome }
                 }
@@ -178,12 +200,25 @@ impl Engine {
                     tracing::debug!("{err:?}");
                     TransferEvent::Failed {
                         id,
-                        message: user_message(format!("Transfer failed: {display_name}"), &err),
+                        message: failure_report(
+                            i18n::text_with("transfer.job_failed", &[("name", &display_name)]),
+                            &err,
+                        ),
                     }
                 }
             };
             let _ = internal.send(Internal::Transfer(event));
         });
+    }
+
+    fn batch_and_destination_name(&self, id: u64) -> Option<(u64, String)> {
+        let job = self.transfers.get(id)?;
+        let batch_id = job.batch_id?;
+        let connection = match job.direction {
+            Direction::Upload => self.session_name(job.session_id),
+            Direction::Download => crate::delete_prompt::this_computer(),
+        };
+        Some((batch_id, connection))
     }
 
     pub(crate) fn handle_transfer_event(&mut self, event: TransferEvent) {
@@ -199,10 +234,10 @@ impl Engine {
                     return;
                 }
                 if outcome == TransferOutcome::Completed && self.removes_source(id) {
-                    self.pause_stops.remove(&id);
+                    self.work.pause_stops.remove(&id);
                     return self.remove_moved_source(id);
                 }
-                self.pause_stops.remove(&id);
+                self.work.pause_stops.remove(&id);
                 if let Some(mut job) = self.transfers.get_mut(id) {
                     job.status = match outcome {
                         TransferOutcome::Completed => JobStatus::Completed,
@@ -229,7 +264,7 @@ impl Engine {
                     tracing::debug!("{message}");
                     return;
                 }
-                self.pause_stops.remove(&id);
+                self.work.pause_stops.remove(&id);
                 let known = self.transfers.get(id).is_some();
                 if cancelled && let Some(mut job) = self.transfers.get_mut(id) {
                     job.status = JobStatus::Cancelled;
@@ -256,8 +291,11 @@ impl Engine {
             TransferEvent::PlanReady { batch_id, session_id, direction, plan } => {
                 self.clear_planning(batch_id);
 
-                if !self.sessions.contains_key(&session_id) {
-                    self.report(Severity::Error, format!("{} failed: session disconnected", self.verb_of(batch_id)));
+                if !self.book.sessions.contains_key(&session_id) {
+                    self.report(
+                        Severity::Error,
+                        i18n::text(&format!("transfer.disconnected.{}", self.verb_of(batch_id))),
+                    );
                     self.forget_batch(batch_id);
                     return;
                 }
@@ -266,6 +304,7 @@ impl Engine {
             }
             TransferEvent::PlanFailed { batch_id, message } => {
                 let scan = self
+                    .work
                     .planning
                     .iter()
                     .find(|scan| scan.batch_id == batch_id)
@@ -287,18 +326,10 @@ impl Engine {
                 self.sync_folders_ready(batch_id, session_id, direction, plan)
             }
             TransferEvent::TimesNotKept { id } => {
-                let Some((batch_id, session_id, direction)) = self
-                    .transfers
-                    .get(id)
-                    .and_then(|job| job.batch_id.map(|batch| (batch, job.session_id, job.direction)))
-                else {
+                let Some((batch_id, connection)) = self.batch_and_destination_name(id) else {
                     return;
                 };
                 if self.transfers.flag_unkept_times(batch_id) {
-                    let connection = match direction {
-                        Direction::Upload => self.session_name(session_id),
-                        Direction::Download => "this computer".to_string(),
-                    };
                     self.report(
                         Severity::Warning,
                         format!(
@@ -307,13 +338,24 @@ impl Engine {
                     );
                 }
             }
+            TransferEvent::PermissionsNotKept { id } => {
+                let Some((batch_id, connection)) = self.batch_and_destination_name(id) else {
+                    return;
+                };
+                if self.transfers.flag_unkept_permissions(batch_id) {
+                    self.report(
+                        Severity::Warning,
+                        i18n::text_with("transfer.permissions_not_kept", &[("place", &connection)]),
+                    );
+                }
+            }
             TransferEvent::PartialsRemoved { session_id } => self.refresh_destination(session_id, Direction::Upload),
             TransferEvent::PlanCancelled { batch_id, session_id, direction } => {
                 self.clear_planning(batch_id);
                 let verb = self.verb_of(batch_id);
                 self.forget_batch(batch_id);
-                if self.sessions.contains_key(&session_id) {
-                    self.info(format!("{verb} cancelled"));
+                if self.book.sessions.contains_key(&session_id) {
+                    self.info(i18n::text(&format!("transfer.cancelled.{verb}")));
                 }
                 self.refresh_destination(session_id, direction);
             }
@@ -329,21 +371,21 @@ impl Engine {
             return;
         }
         let automatic: Option<Vec<Resolution>> =
-            conflicts.iter().map(|index| self.on_conflict.resolution_for(&plan.files[*index])).collect();
+            conflicts.iter().map(|index| self.work.on_conflict.resolution_for(&plan.files[*index])).collect();
         if let Some(answers) = automatic {
             self.apply_plan_ready(batch_id, session_id, direction, plan, &answers, false);
             return;
         }
         let files: Vec<ConflictInfo> = conflicts.iter().map(|index| ConflictInfo::from(&plan.files[*index])).collect();
-        self.reviews.push_back(ConflictReview { batch_id, session_id, direction, plan });
+        self.work.reviews.push_back(ConflictReview { batch_id, session_id, direction, plan });
         self.emit(Event::ConflictsFound { batch_id, files });
     }
 
     pub(crate) fn resolve_conflicts(&mut self, batch_id: u64, answers: Option<Vec<Resolution>>) {
-        let Some(index) = self.reviews.iter().position(|review| review.batch_id == batch_id) else {
+        let Some(index) = self.work.reviews.iter().position(|review| review.batch_id == batch_id) else {
             return;
         };
-        let Some(review) = self.reviews.remove(index) else {
+        let Some(review) = self.work.reviews.remove(index) else {
             return;
         };
         match answers {
@@ -358,7 +400,7 @@ impl Engine {
             None => {
                 let verb = self.verb_of(review.batch_id);
                 self.forget_batch(review.batch_id);
-                self.info(format!("{verb} cancelled"));
+                self.info(i18n::text(&format!("transfer.cancelled.{verb}")));
                 self.refresh_destination(review.session_id, review.direction);
             }
         }
@@ -366,8 +408,8 @@ impl Engine {
 
     pub(crate) fn drop_conflict_reviews(&mut self, should_drop: impl Fn(&ConflictReview) -> bool) -> usize {
         let dropped: Vec<u64> =
-            self.reviews.iter().filter(|review| should_drop(review)).map(|review| review.batch_id).collect();
-        self.reviews.retain(|review| !should_drop(review));
+            self.work.reviews.iter().filter(|review| should_drop(review)).map(|review| review.batch_id).collect();
+        self.work.reviews.retain(|review| !should_drop(review));
         for batch_id in &dropped {
             self.forget_batch(*batch_id);
         }
@@ -379,8 +421,10 @@ impl Engine {
 
     fn destination_can_set_modified(&self, session_id: u64, direction: Direction) -> bool {
         match direction {
-            Direction::Upload => self.sessions.get(&session_id).is_some_and(|session| session.fs.can_set_modified()),
-            Direction::Download => self.local_fs.can_set_modified(),
+            Direction::Upload => {
+                self.book.sessions.get(&session_id).is_some_and(|session| session.fs.can_set_modified())
+            }
+            Direction::Download => self.host.local_fs.can_set_modified(),
         }
     }
 
@@ -391,8 +435,15 @@ impl Engine {
         let skipped_symlinks = plan.skipped_symlinks;
         let renamed = std::mem::take(&mut plan.renamed);
         let keeps_times = preserve_times || self.destination_can_set_modified(session_id, direction);
-        let moving = self.moves.contains_key(&batch_id);
+        let moving = self.work.moves.contains_key(&batch_id);
+        let only_name = match plan.files.as_slice() {
+            [only] => Some(only.display_name.clone()),
+            _ => None,
+        };
         let resolved = transfer::conflicts::resolve(plan, answers);
+        if let (Some(before), [only]) = (only_name, resolved.files.as_slice()) {
+            self.transfers.rename_batch(batch_id, &before, &only.display_name);
+        }
         let (files, kept_originals) = if moving {
             self.vet_move(session_id, resolved.files)
         } else {
@@ -435,34 +486,26 @@ impl Engine {
             }
         }
         if skipped_symlinks > 0 {
-            let plural = if skipped_symlinks == 1 { "" } else { "s" };
-            self.report(Severity::Warning, format!("Skipped {skipped_symlinks} symlink{plural}"));
+            self.report(Severity::Warning, i18n::plural("transfer.skipped_symlinks", skipped_symlinks));
         }
         if !renamed.is_empty() {
             self.report(Severity::Warning, transfer::names::renamed_notice(&renamed));
         }
         if resolved.skipped > 0 {
-            let plural = if resolved.skipped == 1 { "" } else { "s" };
-            self.info(format!("Skipped {} existing file{plural}", resolved.skipped));
+            self.info(i18n::plural("transfer.skipped_existing", resolved.skipped));
         }
         if resolved.skipped_partials > 0 {
-            let plural = if resolved.skipped_partials == 1 { "" } else { "s" };
-            self.info(format!("Skipped {} partly copied file{plural}", resolved.skipped_partials));
+            self.info(i18n::plural("transfer.skipped_partial", resolved.skipped_partials));
         }
         if resolved.blocked_by_folder > 0 {
-            let reason = if resolved.blocked_by_folder == 1 {
-                "file because a folder with the same name exists"
-            } else {
-                "files because folders with the same names exist"
-            };
-            self.report(Severity::Warning, format!("Skipped {} {reason}", resolved.blocked_by_folder));
+            self.report(Severity::Warning, i18n::plural("transfer.skipped_blocked", resolved.blocked_by_folder));
         }
         self.forget_batch(batch_id);
         self.fill_transfer_slots();
     }
 
     pub(crate) fn clear_planning(&mut self, batch_id: u64) {
-        self.planning.retain(|scan| scan.batch_id != batch_id);
+        self.work.planning.retain(|scan| scan.batch_id != batch_id);
         self.tasks.forget(Scope::Planning(batch_id));
     }
 
@@ -483,7 +526,7 @@ impl Engine {
     pub(crate) fn refresh_destination(&self, session_id: u64, direction: Direction) {
         match direction {
             Direction::Upload => {
-                if self.sessions.contains_key(&session_id) {
+                if self.book.sessions.contains_key(&session_id) {
                     self.emit(Event::LocationChanged { location: Location::Session(session_id) });
                 }
             }
@@ -508,12 +551,12 @@ impl Engine {
     }
 
     pub(crate) fn cancel_all_work(&mut self) {
-        let scans: Vec<u64> = self.planning.iter().map(|scan| scan.batch_id).collect();
+        let scans: Vec<u64> = self.work.planning.iter().map(|scan| scan.batch_id).collect();
         for batch_id in scans {
             self.tasks.cancel(Scope::Planning(batch_id));
         }
         let running: Vec<u64> = self.transfers.active_jobs().map(|job| job.id).collect();
-        self.pause_stops.clear();
+        self.work.pause_stops.clear();
         for id in running {
             self.tasks.cancel(Scope::Transfer(id));
         }
@@ -530,13 +573,13 @@ impl Engine {
 
     pub(crate) fn cancel_session_transfers(&mut self, session_id: u64) -> usize {
         let scans: Vec<u64> =
-            self.planning.iter().filter(|scan| scan.session_id == session_id).map(|scan| scan.batch_id).collect();
+            self.work.planning.iter().filter(|scan| scan.session_id == session_id).map(|scan| scan.batch_id).collect();
         for batch_id in &scans {
             self.tasks.cancel(Scope::Planning(*batch_id));
         }
         let active_ids = self.transfers.active_ids_for_session(session_id);
         for id in &active_ids {
-            self.pause_stops.remove(id);
+            self.work.pause_stops.remove(id);
             self.tasks.cancel(Scope::Transfer(*id));
         }
         scans.len() + active_ids.len()
@@ -544,7 +587,7 @@ impl Engine {
 
     pub(crate) fn cancel_row(&mut self, kind: RowKind) {
         if let RowKind::Scan(batch_id) = kind {
-            if self.planning.iter().any(|scan| scan.batch_id == batch_id) {
+            if self.work.planning.iter().any(|scan| scan.batch_id == batch_id) {
                 self.tasks.cancel(Scope::Planning(batch_id));
             }
             self.drop_conflict_reviews(|review| review.batch_id == batch_id);
@@ -566,7 +609,7 @@ impl Engine {
                     }
                 }
                 JobStatus::InProgress => {
-                    self.pause_stops.remove(id);
+                    self.work.pause_stops.remove(id);
                     self.tasks.cancel(Scope::Transfer(*id));
                 }
                 _ => {}
@@ -599,14 +642,21 @@ impl Engine {
         let RowKind::Batch(batch_id) = row.kind else {
             return;
         };
-        let cause = failure.message.rsplit_once('\n').map_or(failure.message.as_str(), |(_, cause)| cause);
+        let cause = failure
+            .message
+            .cause()
+            .map(|cause| cause.rsplit('\n').next().unwrap_or(cause))
+            .unwrap_or_else(|| failure.message.summary());
         self.announce(
             Severity::Error,
-            format!(
-                "{} of {} failed: {failed} of {} files \u{2014} {cause} (see Ctrl+T)",
-                self.verb_of(batch_id),
-                row.label,
-                row.files_total
+            i18n::text_with(
+                &format!("transfer.batch_failed.{}", self.verb_of(batch_id)),
+                &[
+                    ("label", &row.label),
+                    ("failed", &failed.to_string()),
+                    ("total", &row.files_total.to_string()),
+                    ("cause", cause),
+                ],
             ),
         );
     }
@@ -626,7 +676,7 @@ impl Engine {
                 Some(target) => {
                     if target != session_id {
                         self.transfers.rebind_session(id, target);
-                        if let Some(moving) = batch_id.and_then(|batch_id| self.moves.get_mut(&batch_id)) {
+                        if let Some(moving) = batch_id.and_then(|batch_id| self.work.moves.get_mut(&batch_id)) {
                             moving.session_id = target;
                         }
                     }
@@ -641,7 +691,7 @@ impl Engine {
             }
         }
         for name in reconnect {
-            self.report(Severity::Warning, format!("Can't retry: reconnect to {name} first"));
+            self.report(Severity::Warning, i18n::text_with("transfer.retry_reconnect", &[("name", &name)]));
         }
         if self.transfers.retry_jobs(&ready) > 0 {
             self.fill_transfer_slots();
@@ -649,12 +699,12 @@ impl Engine {
     }
 
     fn usable_session_for(&self, session_id: u64) -> Option<u64> {
-        let usable = |id: &u64| self.sessions.contains_key(id) && !self.lost_sessions.contains(id);
+        let usable = |id: &u64| self.book.sessions.contains_key(id) && !self.book.lost_sessions.contains(id);
         if usable(&session_id) {
             return Some(session_id);
         }
         let name = self.session_name(session_id);
-        self.sessions.iter().rev().find(|(id, live)| live.name == name && usable(id)).map(|(id, _)| *id)
+        self.book.sessions.iter().rev().find(|(id, live)| live.name == name && usable(id)).map(|(id, _)| *id)
     }
 
     pub(crate) fn clear_finished_rows(&mut self) {
@@ -701,7 +751,9 @@ impl Engine {
                     removed_local |= std::fs::remove_file(part).is_ok();
                 }
                 Direction::Upload => {
-                    remote_parts.entry(job.session_id).or_default().push(format!("{}{PART_SUFFIX}", job.remote_path))
+                    if let Some(session_id) = self.usable_session_for(job.session_id) {
+                        remote_parts.entry(session_id).or_default().push(format!("{}{PART_SUFFIX}", job.remote_path));
+                    }
                 }
             }
         }
@@ -709,7 +761,7 @@ impl Engine {
             self.emit(Event::LocationChanged { location: Location::Local });
         }
         for (session_id, parts) in remote_parts {
-            let Some(session) = self.sessions.get(&session_id) else {
+            let Some(session) = self.book.sessions.get(&session_id) else {
                 continue;
             };
             let fs = session.fs.clone();

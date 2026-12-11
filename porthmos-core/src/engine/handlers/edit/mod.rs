@@ -1,18 +1,20 @@
+use crate::i18n;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicBool},
 };
 
-use chrono::{DateTime, Utc};
+use chrono::DateTime;
 use porthmos_lfs::{checked_os_path, from_os_path};
 use porthmos_vfs::{ErrorKind, FileSystem, ProtocolError, VfsPath};
 use tokio::io::AsyncWriteExt;
 
 use super::super::{Engine, Event, Internal, Location};
 use crate::{
-    Severity,
+    Message, Severity,
     config::settings::EditSettings,
+    diff::DiffOutcome,
     edit::{
         EditChoice, EditQuestionKind, EditorCommand, EditorExit, MAX_EDIT_BYTES, conflict_copy_name, hash_file,
         printable, resolve_editor,
@@ -22,6 +24,8 @@ use crate::{
     transfer::{self, TransferOutcome},
     user_message,
 };
+
+mod diff;
 
 #[derive(Clone)]
 pub(crate) struct TempCopy {
@@ -46,6 +50,16 @@ pub(crate) struct EditSession {
     pending: Option<EditQuestionKind>,
     awaiting_editor: bool,
     saving: bool,
+    diffing: bool,
+    diff_cancel: Option<Arc<AtomicBool>>,
+}
+
+impl EditSession {
+    fn stop_diff(&self) {
+        if let Some(cancel) = &self.diff_cancel {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
 }
 
 pub(crate) enum Prepared {
@@ -58,6 +72,7 @@ pub(crate) enum EditEvent {
     Prepared { edit_id: u64, result: Prepared },
     Inspected { edit_id: u64, result: Result<bool, String>, aborted: Option<i32> },
     Conflict { edit_id: u64 },
+    Diffed { edit_id: u64, result: Result<DiffOutcome, Message> },
     Uploaded { edit_id: u64, result: Result<String, String> },
 }
 
@@ -82,7 +97,7 @@ impl EditState {
 }
 
 fn editor_failure(message: &str) -> String {
-    format!("Couldn't start the editor ({message}). Set $EDITOR or [edit] editor")
+    i18n::text_with("edit.editor_failed", &[("cause", message)])
 }
 
 fn remove_dir(dir: &Path) {
@@ -94,19 +109,21 @@ async fn prepare(
     cancel: Arc<AtomicBool>,
 ) -> Prepared {
     let shown = printable(&name);
-    let failed = |err: &dyn std::fmt::Display| Prepared::Failed(user_message(format!("Edit failed: {shown}"), err));
+    let failed = |err: &dyn std::fmt::Display| {
+        Prepared::Failed(user_message(i18n::text_with("edit.failed", &[("name", &shown)]), err))
+    };
     let before = match fs.stat(&remote).await {
         Ok(metadata) => metadata,
         Err(err) => return failed(&err),
     };
     if before.is_dir() {
-        return Prepared::Failed("Can't edit a folder".to_string());
+        return Prepared::Failed(i18n::text("edit.is_folder"));
     }
     if before.size > MAX_EDIT_BYTES {
-        return Prepared::Failed(format!("{shown} is too large to edit (limit 64 MiB)"));
+        return Prepared::Failed(i18n::text_with("edit.too_large", &[("name", &shown)]));
     }
     if let Err(err) = create_private_dir(&dir) {
-        return Prepared::Failed(format!("Couldn't create a temporary folder for editing: {err}"));
+        return Prepared::Failed(i18n::text_with("edit.temp_dir_failed", &[("cause", &err.to_string())]));
     }
     let file = dir.join(local.name_rules().sanitize(&name));
     match transfer::run(fs.as_ref(), &remote, local.as_ref(), &from_os_path(&file), &cancel, false, |_| {}).await {
@@ -161,14 +178,14 @@ struct UploadJob {
     baseline: Baseline,
     name: String,
     mode: UploadMode,
-    at: DateTime<Utc>,
+    at: DateTime<chrono::FixedOffset>,
 }
 
 async fn upload(job: UploadJob, fs: Arc<dyn FileSystem>, local: Arc<dyn FileSystem>) -> EditEvent {
     let UploadJob { edit_id, remote, file, baseline, name, mode, at } = job;
     let failed = |err: &dyn std::fmt::Display| EditEvent::Uploaded {
         edit_id,
-        result: Err(user_message(format!("Upload failed: {}", printable(&name)), err)),
+        result: Err(user_message(i18n::text_with("edit.upload_failed", &[("name", &printable(&name))]), err)),
     };
     if mode == UploadMode::Checked {
         let changed = match fs.stat(&remote).await {
@@ -185,7 +202,7 @@ async fn upload(job: UploadJob, fs: Arc<dyn FileSystem>, local: Arc<dyn FileSyst
         UploadMode::Checked | UploadMode::Forced => remote,
     };
     if mode == UploadMode::Copy && fs.stat(&target).await.is_ok() {
-        return failed(&format!("{} already exists", target));
+        return failed(&i18n::text_with("edit.already_exists", &[("name", &target.to_string())]));
     }
     match write_in_place(fs.as_ref(), local.as_ref(), &file, &target).await {
         Ok(()) => EditEvent::Uploaded {
@@ -198,7 +215,7 @@ async fn upload(job: UploadJob, fs: Arc<dyn FileSystem>, local: Arc<dyn FileSyst
 
 impl Engine {
     pub(crate) fn edit_file(&mut self, location: Location, path: VfsPath) {
-        let editor = match resolve_editor(self.edit.settings.editor.as_deref(), &self.env) {
+        let editor = match resolve_editor(self.edit.settings.editor.as_deref(), &self.host.env) {
             Ok(editor) => editor,
             Err(message) => {
                 self.report(Severity::Error, editor_failure(&message));
@@ -227,6 +244,8 @@ impl Engine {
                 pending: None,
                 awaiting_editor: false,
                 saving: false,
+                diffing: false,
+                diff_cancel: None,
             },
         );
         edit_id
@@ -241,7 +260,7 @@ impl Engine {
             }
         };
         if os_path.is_dir() {
-            self.report(Severity::Warning, "Can't edit a folder");
+            self.report(Severity::Warning, i18n::text("edit.is_folder"));
             return;
         }
         let edit_id = self.new_edit_session(Location::Local, path.clone(), editor.clone());
@@ -253,15 +272,15 @@ impl Engine {
 
     fn edit_remote_file(&mut self, session_id: u64, path: VfsPath, editor: EditorCommand) {
         let Some(fs) = self.fs_for(Location::Session(session_id)) else {
-            self.report(Severity::Error, "Edit failed: session disconnected");
+            self.report(Severity::Error, i18n::text("edit.session_gone"));
             return;
         };
         let edit_id = self.new_edit_session(Location::Session(session_id), path.clone(), editor);
         let name = self.edit.sessions[&edit_id].name.clone();
-        let dir = self.paths.edit_dir().join(format!("{}-{edit_id}", (self.clock)().timestamp_millis()));
-        let local = self.local_fs.clone();
+        let dir = self.host.paths.edit_dir().join(format!("{}-{edit_id}", self.now().timestamp_millis()));
+        let local = self.host.local_fs.clone();
         let internal = self.internal.clone();
-        self.info(format!("Downloading {} to edit\u{2026}", printable(&name)));
+        self.info(i18n::text_with("edit.downloading", &[("name", &printable(&name))]));
         self.tasks.spawn("edit-download", Scope::Edit(edit_id), move |cancel| async move {
             let result = prepare(fs, local, path, dir, name, cancel).await;
             let _ = internal.send(Internal::Edit(EditEvent::Prepared { edit_id, result }));
@@ -277,10 +296,11 @@ impl Engine {
 
     fn drop_edit(&mut self, edit_id: u64) {
         self.tasks.forget(Scope::Edit(edit_id));
-        if let Some(session) = self.edit.sessions.remove(&edit_id)
-            && let Some(temp) = session.temp
-        {
-            remove_dir(&temp.dir);
+        if let Some(session) = self.edit.sessions.remove(&edit_id) {
+            session.stop_diff();
+            if let Some(temp) = session.temp {
+                remove_dir(&temp.dir);
+            }
         }
     }
 
@@ -289,6 +309,7 @@ impl Engine {
             EditEvent::Prepared { edit_id, result } => self.finish_prepare(edit_id, result),
             EditEvent::Inspected { edit_id, result, aborted } => self.finish_inspect(edit_id, result, aborted),
             EditEvent::Conflict { edit_id } => self.ask_edit(edit_id, EditQuestionKind::Conflict),
+            EditEvent::Diffed { edit_id, result } => self.finish_diff(edit_id, result),
             EditEvent::Uploaded { edit_id, result } => self.finish_upload(edit_id, result),
         }
     }
@@ -303,7 +324,7 @@ impl Engine {
                 if self.tasks.take_cancelled(Scope::Edit(edit_id)) {
                     self.edit.sessions.remove(&edit_id);
                     remove_dir(&temp.dir);
-                    self.info("Edit cancelled");
+                    self.info(i18n::text("edit.cancelled"));
                     return;
                 }
                 let Some(session) = self.edit.sessions.get_mut(&edit_id) else {
@@ -319,7 +340,7 @@ impl Engine {
             Prepared::Cancelled => {
                 self.tasks.forget(Scope::Edit(edit_id));
                 self.edit.sessions.remove(&edit_id);
-                self.info("Edit cancelled");
+                self.info(i18n::text("edit.cancelled"));
             }
             Prepared::Failed(message) => {
                 self.tasks.forget(Scope::Edit(edit_id));
@@ -345,7 +366,7 @@ impl Engine {
             }
             (Location::Local, EditorExit::Status(code)) => {
                 self.drop_edit(edit_id);
-                self.report(Severity::Warning, format!("Editor exited with status {code}"));
+                self.report(Severity::Warning, i18n::text_with("edit.editor_status", &[("code", &code.to_string())]));
                 self.emit(Event::LocationChanged { location: Location::Local });
             }
             (Location::Local, EditorExit::Success) => {
@@ -364,7 +385,7 @@ impl Engine {
         session.saving = true;
         let (Some(temp), Some(baseline)) = (session.temp.clone(), session.baseline) else {
             self.drop_edit(edit_id);
-            self.report(Severity::Error, "Edit failed: the temporary copy is missing");
+            self.report(Severity::Error, i18n::text("edit.temp_missing"));
             return;
         };
         let internal = self.internal.clone();
@@ -385,21 +406,23 @@ impl Engine {
         };
         let name = printable(&session.name);
         match (result, aborted) {
-            (Err(message), _) => {
-                self.keep_edit(edit_id, Severity::Error, &format!("Couldn't read the edited copy of {name}: {message}"))
-            }
+            (Err(message), _) => self.keep_edit(
+                edit_id,
+                Severity::Error,
+                &i18n::text_with("edit.read_failed", &[("name", &name), ("cause", &message)]),
+            ),
             (Ok(false), None) => {
                 self.drop_edit(edit_id);
-                self.info(format!("No changes to {name}"));
+                self.info(i18n::text_with("edit.no_changes", &[("name", &name)]));
             }
             (Ok(false), Some(code)) => {
                 self.drop_edit(edit_id);
-                self.report(Severity::Warning, format!("Editor exited with status {code}; nothing was uploaded"));
+                self.report(Severity::Warning, i18n::text_with("edit.not_uploaded", &[("code", &code.to_string())]));
             }
             (Ok(true), Some(code)) => self.keep_edit(
                 edit_id,
                 Severity::Warning,
-                &format!("Editor exited with status {code}; nothing was uploaded"),
+                &i18n::text_with("edit.not_uploaded", &[("code", &code.to_string())]),
             ),
             (Ok(true), None) if self.edit.settings.auto_upload => self.start_upload(edit_id, UploadMode::Checked),
             (Ok(true), None) => self.ask_edit(edit_id, EditQuestionKind::Upload),
@@ -419,11 +442,15 @@ impl Engine {
         let Some(session) = self.edit.sessions.remove(&edit_id) else {
             return;
         };
+        session.stop_diff();
         let reason = printable(&reason.replace('\n', " "));
         match session.temp {
             Some(temp) => self.report(
                 severity,
-                format!("{reason}; your changes are kept in {}", printable(&temp.file.display().to_string())),
+                i18n::text_with(
+                    "edit.changes_kept",
+                    &[("reason", &reason), ("path", &printable(&temp.file.display().to_string()))],
+                ),
             ),
             None => self.report(severity, reason),
         }
@@ -448,7 +475,11 @@ impl Engine {
     }
 
     pub(crate) fn resolve_edit(&mut self, edit_id: u64, choice: EditChoice) {
-        let Some(kind) = self.edit.sessions.get_mut(&edit_id).and_then(|session| session.pending.take()) else {
+        let Some(kind) = self.edit.sessions.get_mut(&edit_id).and_then(|session| {
+            session.diffing = false;
+            session.stop_diff();
+            session.pending.take()
+        }) else {
             return;
         };
         match (kind, choice) {
@@ -456,7 +487,7 @@ impl Engine {
             (EditQuestionKind::Conflict, EditChoice::Upload) => self.start_upload(edit_id, UploadMode::Forced),
             (EditQuestionKind::Conflict, EditChoice::KeepCopy) => self.start_upload(edit_id, UploadMode::Copy),
             (_, EditChoice::Cancel) | (EditQuestionKind::Upload, EditChoice::KeepCopy) => {
-                self.keep_edit(edit_id, Severity::Warning, "Edit cancelled")
+                self.keep_edit(edit_id, Severity::Warning, &i18n::text("edit.cancelled"))
             }
         }
     }
@@ -474,13 +505,21 @@ impl Engine {
             self.keep_edit(
                 edit_id,
                 Severity::Error,
-                &format!("Upload failed: session disconnected ({})", printable(&name)),
+                &i18n::text_with("edit.upload_gone", &[("name", &printable(&name))]),
             );
             return;
         };
-        let local = self.local_fs.clone();
+        let local = self.host.local_fs.clone();
         let internal = self.internal.clone();
-        let job = UploadJob { edit_id, remote, file: temp.file, baseline, name, mode, at: (self.clock)() };
+        let job = UploadJob {
+            edit_id,
+            remote,
+            file: temp.file,
+            baseline,
+            name,
+            mode,
+            at: self.now().with_timezone(&(self.host.local_offset)()),
+        };
         self.tasks.spawn("edit-upload", Scope::Edit(edit_id), move |_| async move {
             let event = upload(job, fs, local).await;
             let _ = internal.send(Internal::Edit(event));
@@ -491,11 +530,16 @@ impl Engine {
         let Some(location) = self.edit.sessions.get(&edit_id).map(|session| session.location) else {
             return;
         };
+        if let Some(trail) = self.trail_at(location) {
+            let remote =
+                self.edit.sessions.get(&edit_id).map(|session| session.remote_path.to_string()).unwrap_or_default();
+            trail.result("save_edit", &remote, &result);
+        }
         match result {
             Ok(name) => {
                 self.drop_edit(edit_id);
                 self.emit(Event::LocationChanged { location });
-                self.info(format!("Uploaded {}", printable(&name)));
+                self.info(i18n::text_with("edit.uploaded", &[("name", &printable(&name))]));
             }
             Err(message) => self.keep_edit(edit_id, Severity::Error, &message),
         }

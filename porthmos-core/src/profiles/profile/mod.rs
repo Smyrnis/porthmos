@@ -3,7 +3,11 @@ use std::collections::BTreeMap;
 use porthmos_vfs::Target;
 use serde::{Deserialize, Serialize};
 
-use super::{PASSWORD_MARKER, labels::Labels};
+use super::{
+    PASSWORD_MARKER,
+    environment::{EnvironmentTier, ServerColor},
+    labels::Labels,
+};
 
 pub const DEFAULT_PROTOCOL: &str = "sftp";
 
@@ -32,6 +36,13 @@ pub struct ConnectionProfile {
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub in_keyring: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
+    #[serde(default, skip_serializing_if = "super::environment::is_false")]
+    pub local_model_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    pub policy: Option<String>,
     #[serde(flatten)]
     pub options: BTreeMap<String, String>,
 }
@@ -50,6 +61,13 @@ struct StoredProfile {
     tags: Vec<String>,
     #[serde(default)]
     in_keyring: Vec<String>,
+    #[serde(default, deserialize_with = "super::environment::lenient_text")]
+    environment: Option<String>,
+    #[serde(default, deserialize_with = "super::environment::lenient_flag")]
+    local_model_only: bool,
+    #[serde(default, deserialize_with = "super::environment::lenient_text")]
+    color: Option<String>,
+    policy: Option<String>,
     #[serde(flatten)]
     options: BTreeMap<String, String>,
 }
@@ -66,6 +84,10 @@ impl From<StoredProfile> for ConnectionProfile {
             group: stored.group,
             tags: stored.tags,
             in_keyring: stored.in_keyring,
+            environment: stored.environment,
+            local_model_only: stored.local_model_only,
+            color: stored.color,
+            policy: stored.policy,
             options: stored.options,
         }
     }
@@ -82,6 +104,10 @@ impl std::fmt::Debug for ConnectionProfile {
             .field("group", &self.group)
             .field("tags", &self.tags)
             .field("in_keyring", &self.in_keyring)
+            .field("environment", &self.environment)
+            .field("local_model_only", &self.local_model_only)
+            .field("color", &self.color)
+            .field("policy", &self.policy)
             .field("options", &self.options.keys().collect::<Vec<_>>())
             .finish()
     }
@@ -114,6 +140,10 @@ pub struct ConnectionEntry {
     pub tags: Vec<String>,
     pub saved_password: bool,
     pub in_keyring: Vec<String>,
+    pub environment: Option<String>,
+    pub local_model_only: bool,
+    pub color: Option<String>,
+    pub policy: Option<String>,
     pub source: ConnectionSource,
 }
 
@@ -131,12 +161,20 @@ impl std::fmt::Debug for ConnectionEntry {
             .field("tags", &self.tags)
             .field("saved_password", &self.saved_password)
             .field("in_keyring", &self.in_keyring)
+            .field("environment", &self.environment)
+            .field("local_model_only", &self.local_model_only)
+            .field("color", &self.color)
+            .field("policy", &self.policy)
             .field("source", &self.source)
             .finish()
     }
 }
 
 impl ConnectionEntry {
+    pub fn bucket(&self) -> Option<&str> {
+        self.options.get("bucket").map(|bucket| bucket.trim()).filter(|bucket| !bucket.is_empty())
+    }
+
     pub fn from_profile(profile: ConnectionProfile, default_port: u16) -> Self {
         Self {
             name: profile.name,
@@ -150,6 +188,10 @@ impl ConnectionEntry {
             tags: profile.tags,
             saved_password: profile.in_keyring.iter().any(|marker| marker == PASSWORD_MARKER),
             in_keyring: profile.in_keyring,
+            environment: profile.environment,
+            local_model_only: profile.local_model_only,
+            color: profile.color,
+            policy: profile.policy,
             source: ConnectionSource::Profile,
         }
     }
@@ -167,6 +209,10 @@ impl ConnectionEntry {
             tags: Vec::new(),
             saved_password: false,
             in_keyring: Vec::new(),
+            environment: None,
+            local_model_only: false,
+            color: None,
+            policy: None,
             source: ConnectionSource::SshConfig,
         }
     }
@@ -184,8 +230,20 @@ impl ConnectionEntry {
             tags: labels.tags,
             saved_password: false,
             in_keyring: Vec::new(),
+            environment: labels.environment,
+            local_model_only: labels.local_model_only,
+            color: labels.color,
+            policy: labels.policy,
             source,
         }
+    }
+
+    pub fn tier(&self) -> Option<EnvironmentTier> {
+        self.environment.as_deref().and_then(EnvironmentTier::parse)
+    }
+
+    pub fn server_color(&self) -> Option<ServerColor> {
+        self.color.as_deref().and_then(ServerColor::parse)
     }
 
     pub fn option(&self, key: &str) -> Option<&str> {

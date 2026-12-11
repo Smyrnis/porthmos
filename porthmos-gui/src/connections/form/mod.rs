@@ -1,16 +1,34 @@
+use porthmos_core::i18n;
+use porthmos_core::i18n::label as tr;
 use std::collections::BTreeMap;
 use std::fmt;
 
 use porthmos_core::profiles::{ConnectionEntry, ProfileDraft, SecretEdit};
-use porthmos_core::{ConnectionForm, OptionField, OptionKind, ProtocolInfo};
+use porthmos_core::{ConnectionForm, OptionField, OptionKind, ProtocolInfo, ServerColor};
 
 use super::trial::{TestPrompt, TestState};
 use crate::dialogs::Typed;
 
 const UNAVAILABLE_PORT: u16 = 22;
 const PASSWORD: &str = "password";
-const COMMON_KEYS: [&str; 9] =
-    ["protocol", "name", "group", "tags", "host", "port", "username", "password", "remote_path"];
+const ENVIRONMENT: &str = "environment";
+const COLOR: &str = "color";
+const POLICY: &str = "policy";
+const LOCAL_MODEL_ONLY: &str = "local_model_only";
+const COMMON_KEYS: [&str; 12] = [
+    POLICY,
+    "protocol",
+    "name",
+    "group",
+    "tags",
+    ENVIRONMENT,
+    LOCAL_MODEL_ONLY,
+    "host",
+    "port",
+    "username",
+    "password",
+    "remote_path",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
@@ -18,9 +36,99 @@ pub struct Choice {
     pub label: String,
 }
 
+pub fn environment_choices() -> Vec<Choice> {
+    [("", "Not set"), ("dev", "Development"), ("staging", "Staging"), ("prod", "Production")]
+        .into_iter()
+        .map(|(value, label)| Choice { value: value.to_string(), label: tr(label) })
+        .collect()
+}
+
+pub fn environment_choice(value: &str) -> Choice {
+    let choices = environment_choices();
+    choices.iter().find(|choice| choice.value == value).cloned().unwrap_or_else(|| choices[0].clone())
+}
+
+pub fn color_choices() -> Vec<Choice> {
+    let named = ServerColor::ALL.into_iter().map(|color| {
+        let label = match color {
+            ServerColor::Pink => "Pink",
+            ServerColor::Orange => "Orange",
+            ServerColor::Yellow => "Yellow",
+            ServerColor::Green => "Green",
+            ServerColor::Blue => "Blue",
+            ServerColor::Purple => "Purple",
+        };
+        (color.as_str(), label)
+    });
+    [("", "None")]
+        .into_iter()
+        .chain(named)
+        .map(|(value, label)| Choice { value: value.to_string(), label: tr(label) })
+        .collect()
+}
+
+pub fn color_choice(value: &str) -> Choice {
+    let choices = color_choices();
+    choices.iter().find(|choice| choice.value == value).cloned().unwrap_or_else(|| choices[0].clone())
+}
+
+pub fn policy_choices(names: &[String], assigned: &str) -> Vec<Choice> {
+    let missing = (!assigned.is_empty() && !names.iter().any(|name| name == assigned)).then_some(assigned);
+    let named = names.iter().map(String::as_str).chain(missing);
+    std::iter::once(Choice { value: String::new(), label: tr("None") })
+        .chain(named.map(|name| Choice { value: name.to_string(), label: name.to_string() }))
+        .collect()
+}
+
+pub fn policy_choice(choices: &[Choice], assigned: &str) -> Choice {
+    choices.iter().find(|choice| choice.value == assigned).unwrap_or(&choices[0]).clone()
+}
+
+pub fn saved_environment(entry: &ConnectionEntry) -> String {
+    entry.tier().map(|tier| tier.as_str().to_string()).or_else(|| entry.environment.clone()).unwrap_or_default()
+}
+
 impl fmt::Display for Choice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.label)
+    }
+}
+
+const SIGN_IN: [&str; 5] = ["username", "password", "identity_file", "key", "token"];
+const ORGANIZE: [&str; 6] = ["group", "tags", "environment", "color", "policy", "local_model_only"];
+const ADVANCED: [&str; 7] =
+    ["remote_path", "passive", "proxy", "proxy_user", "proxy_password", "proxy_command", "proxy_jump"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Server,
+    SignIn,
+    Organize,
+    Advanced,
+}
+
+impl Section {
+    pub const ALL: [Section; 4] = [Section::Server, Section::SignIn, Section::Organize, Section::Advanced];
+
+    pub fn of(key: &str, required: bool) -> Section {
+        if SIGN_IN.contains(&key) {
+            Section::SignIn
+        } else if ORGANIZE.contains(&key) {
+            Section::Organize
+        } else if ADVANCED.contains(&key) && !required {
+            Section::Advanced
+        } else {
+            Section::Server
+        }
+    }
+
+    pub fn title(self) -> String {
+        tr(match self {
+            Section::Server => "Server",
+            Section::SignIn => "Sign in",
+            Section::Organize => "Organize",
+            Section::Advanced => "Advanced",
+        })
     }
 }
 
@@ -48,6 +156,7 @@ struct Secret {
 
 pub struct FormState {
     protocols: Vec<ProtocolInfo>,
+    policies: Vec<String>,
     original: Option<ConnectionEntry>,
     protocol: String,
     values: BTreeMap<String, String>,
@@ -56,6 +165,9 @@ pub struct FormState {
     pub error: Option<String>,
     pub test: Option<TestState>,
     pub prompt: Option<TestPrompt>,
+    pub discard_armed: bool,
+    pub advanced: bool,
+    opened: (String, BTreeMap<String, String>),
 }
 
 impl fmt::Debug for FormState {
@@ -101,6 +213,10 @@ impl FormState {
                 values.insert("name".to_string(), entry.name.clone());
                 values.insert("group".to_string(), entry.group.clone().unwrap_or_default());
                 values.insert("tags".to_string(), entry.tags.join(", "));
+                values.insert(ENVIRONMENT.to_string(), saved_environment(entry));
+                values.insert(COLOR.to_string(), entry.color.clone().unwrap_or_default());
+                values.insert(POLICY.to_string(), entry.policy.clone().unwrap_or_default());
+                values.insert(LOCAL_MODEL_ONLY.to_string(), entry.local_model_only.to_string());
                 values.insert("host".to_string(), entry.host.clone());
                 values.insert("port".to_string(), entry.port.to_string());
                 values.insert("username".to_string(), entry.username.clone());
@@ -113,14 +229,16 @@ impl FormState {
                 port_untouched = entry.port == form.port.default;
             }
             None => {
-                for key in ["name", "group", "tags", "host", "username", "remote_path"] {
+                for key in ["name", "group", "tags", ENVIRONMENT, "host", "username", "remote_path"] {
                     values.insert(key.to_string(), String::new());
                 }
                 values.insert("port".to_string(), form.port.default.to_string());
+                values.insert(LOCAL_MODEL_ONLY.to_string(), false.to_string());
             }
         }
         let mut state = FormState {
             protocols: protocols.to_vec(),
+            policies: Vec::new(),
             original: original.cloned(),
             protocol,
             values,
@@ -129,13 +247,29 @@ impl FormState {
             error: None,
             test: None,
             prompt: None,
+            discard_armed: false,
+            advanced: original.is_some_and(|entry| {
+                ADVANCED.iter().any(|key| entry.options.get(*key).is_some_and(|value| !value.is_empty()))
+            }),
+            opened: Default::default(),
         };
         state.fill_defaults();
+        state.opened = (state.protocol.clone(), state.values.clone());
         Some(state)
     }
 
     fn form(&self) -> ConnectionForm {
         form_in(&self.protocols, &self.protocol)
+    }
+
+    pub fn changed(&self) -> bool {
+        !self.secrets.is_empty() || self.opened.0 != self.protocol || self.opened.1 != self.values
+    }
+
+    pub fn escape_discards(&mut self) -> bool {
+        let discards = !self.changed() || self.discard_armed;
+        self.discard_armed = !discards;
+        discards
     }
 
     fn fill_defaults(&mut self) {
@@ -146,8 +280,8 @@ impl FormState {
         }
     }
 
-    pub fn title(&self) -> &'static str {
-        if self.original.is_some() { "Edit connection" } else { "Add connection" }
+    pub fn title(&self) -> String {
+        tr(if self.original.is_some() { "Edit connection" } else { "Add connection" })
     }
 
     #[cfg(test)]
@@ -166,7 +300,10 @@ impl FormState {
             .map(|info| Choice { value: info.id.to_string(), label: info.display_name.to_string() })
             .collect();
         if !self.protocols.iter().any(|info| info.id == self.protocol) {
-            choices.push(Choice { value: self.protocol.clone(), label: format!("{} (not available)", self.protocol) });
+            choices.push(Choice {
+                value: self.protocol.clone(),
+                label: i18n::text_with("form.protocol_unavailable", &[("id", &self.protocol)]),
+            });
         }
         choices
     }
@@ -257,6 +394,47 @@ impl FormState {
         FieldView { key: key.to_string(), label: label.to_string(), required, kind: FieldKind::Text(value) }
     }
 
+    fn flag(&self) -> bool {
+        self.values.get(LOCAL_MODEL_ONLY).is_some_and(|value| value == "true")
+    }
+
+    fn environment_view(&self) -> FieldView {
+        let selected = environment_choice(self.values.get(ENVIRONMENT).map_or("", String::as_str));
+        FieldView {
+            key: ENVIRONMENT.to_string(),
+            label: "Environment".to_string(),
+            required: false,
+            kind: FieldKind::Choice { choices: environment_choices(), selected },
+        }
+    }
+
+    fn color_view(&self) -> FieldView {
+        let selected = color_choice(self.values.get(COLOR).map_or("", String::as_str));
+        FieldView {
+            key: COLOR.to_string(),
+            label: "Colour".to_string(),
+            required: false,
+            kind: FieldKind::Choice { choices: color_choices(), selected },
+        }
+    }
+
+    pub fn with_policies(mut self, policies: Vec<String>) -> FormState {
+        self.policies = policies;
+        self
+    }
+
+    fn policy_view(&self) -> Option<FieldView> {
+        let assigned = self.values.get(POLICY).map_or("", String::as_str);
+        let choices = policy_choices(&self.policies, assigned);
+        let selected = policy_choice(&choices, assigned);
+        (choices.len() > 1).then(|| FieldView {
+            key: POLICY.to_string(),
+            label: "Agent policy".to_string(),
+            required: false,
+            kind: FieldKind::Choice { choices, selected },
+        })
+    }
+
     pub fn fields(&self) -> Vec<FieldView> {
         let form = self.form();
         let choices = self.protocol_choices();
@@ -271,6 +449,14 @@ impl FormState {
             self.text_view("name", "Name", true),
             self.text_view("group", "Group", false),
             self.text_view("tags", "Tags", false),
+            self.environment_view(),
+            FieldView {
+                key: LOCAL_MODEL_ONLY.to_string(),
+                label: "Never send to a cloud model".to_string(),
+                required: false,
+                kind: FieldKind::Toggle(self.flag()),
+            },
+            self.color_view(),
             self.text_view("host", form.host.label, form.host.required),
             self.text_view("port", form.port.label, false),
             self.text_view("username", form.username.label, form.username.required),
@@ -279,6 +465,10 @@ impl FormState {
         ];
         for field in &form.options {
             fields.push(self.option_view(field));
+        }
+        if let Some(view) = self.policy_view() {
+            let after = fields.iter().position(|field| field.key == COLOR).map_or(fields.len(), |at| at + 1);
+            fields.insert(after, view);
         }
         fields
     }
@@ -316,7 +506,7 @@ impl FormState {
     }
 
     pub fn check(&self) -> Result<(), String> {
-        self.draft().validate(&self.form(), self.original.as_ref()).map(|_| ())
+        self.draft().validate(&self.form(), self.original.as_ref()).map(|_| ()).map_err(|problem| problem.message)
     }
 
     pub fn draft(&self) -> ProfileDraft {
@@ -332,6 +522,10 @@ impl FormState {
             remote_path: text("remote_path"),
             group: text("group"),
             tags: text("tags"),
+            environment: text(ENVIRONMENT),
+            color: text(COLOR),
+            policy: text(POLICY),
+            local_model_only: self.flag(),
             ..ProfileDraft::default()
         };
         for field in &form.options {

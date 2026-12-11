@@ -7,15 +7,16 @@ use std::{
 };
 
 use async_trait::async_trait;
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 use crate::{
-    DirItem, Entry, ErrorKind, FileKind, FileSystem, Metadata, NameRules, ProtocolError, Reader, VfsPath, Writer,
+    CommandRunner, DirItem, Entry, ErrorKind, FileKind, FileSystem, Metadata, NameRules, PortForwarder, ProtocolError,
+    Reader, ShellSize, ShellStream, VfsPath, Writer,
 };
 
 #[derive(Debug, Clone)]
 enum Node {
-    File { data: Vec<u8>, modified: Option<u64> },
+    File { data: Vec<u8>, modified: Option<u64>, mode: Option<u32> },
     Dir,
     Symlink(VfsPath),
 }
@@ -23,7 +24,8 @@ enum Node {
 #[derive(Default)]
 struct Tree {
     nodes: BTreeMap<VfsPath, Node>,
-    failing_read_dirs: BTreeSet<VfsPath>,
+    folder_modes: BTreeMap<VfsPath, u32>,
+    failing_read_dirs: BTreeMap<VfsPath, ErrorKind>,
     failing_reads: BTreeSet<VfsPath>,
     unopenable: BTreeSet<VfsPath>,
     hanging_reads: BTreeMap<VfsPath, usize>,
@@ -37,6 +39,8 @@ struct Tree {
     hanging_stats: BTreeSet<VfsPath>,
     server_info: Option<String>,
     failing_shutdowns: BTreeSet<VfsPath>,
+    refused_permissions: BTreeSet<VfsPath>,
+    refused_deletes: BTreeSet<VfsPath>,
     written_sizes: Vec<(VfsPath, u64)>,
 }
 
@@ -75,8 +79,8 @@ impl Tree {
 
 fn metadata_of(node: &Node) -> Metadata {
     match node {
-        Node::File { data, modified } => {
-            Metadata { size: data.len() as u64, modified: *modified, kind: FileKind::File, permissions: None }
+        Node::File { data, modified, mode } => {
+            Metadata { size: data.len() as u64, modified: *modified, kind: FileKind::File, permissions: *mode }
         }
         Node::Dir => Metadata { size: 0, modified: None, kind: FileKind::Dir, permissions: None },
         Node::Symlink(_) => Metadata { size: 0, modified: None, kind: FileKind::Symlink, permissions: None },
@@ -97,9 +101,15 @@ pub struct FakeFs {
     resume_backoff: u64,
     home: VfsPath,
     time_support: bool,
+    permission_support: bool,
     time_resolution: u64,
     holds_connection: bool,
     name_rules: NameRules,
+    remove_dir_support: bool,
+    shell_sizes: Option<Arc<Mutex<Vec<ShellSize>>>>,
+    shell_commands: Arc<Mutex<Vec<String>>>,
+    forwarder: Option<Arc<dyn PortForwarder>>,
+    runner: Option<Arc<dyn CommandRunner>>,
 }
 
 impl Default for FakeFs {
@@ -115,12 +125,41 @@ impl FakeFs {
             resume_backoff: 0,
             home: VfsPath::new("/home/user"),
             time_support: true,
+            permission_support: true,
             time_resolution: 2,
             holds_connection: false,
             name_rules: NameRules::Permissive,
+            remove_dir_support: true,
+            shell_sizes: None,
+            shell_commands: Arc::default(),
+            forwarder: None,
+            runner: None,
         };
         fs.dir("/home/user");
         fs
+    }
+
+    pub fn with_shell(mut self) -> Self {
+        self.shell_sizes = Some(Arc::default());
+        self
+    }
+
+    pub fn with_forwarder(mut self, forwarder: Arc<dyn PortForwarder>) -> Self {
+        self.forwarder = Some(forwarder);
+        self
+    }
+
+    pub fn with_runner(mut self, runner: Arc<dyn CommandRunner>) -> Self {
+        self.runner = Some(runner);
+        self
+    }
+
+    pub fn shell_sizes(&self) -> Vec<ShellSize> {
+        self.shell_sizes.as_ref().map(|sizes| sizes.lock().unwrap().clone()).unwrap_or_default()
+    }
+
+    pub fn shell_commands(&self) -> Vec<String> {
+        self.shell_commands.lock().unwrap().clone()
     }
 
     pub fn denying_stat(&self, path: impl Into<VfsPath>) -> &Self {
@@ -189,7 +228,45 @@ impl FakeFs {
         let path = path.into();
         let mut tree = self.tree.lock().unwrap();
         tree.insert_ancestors(&path);
-        tree.nodes.insert(path, Node::File { data: data.to_vec(), modified });
+        tree.nodes.insert(path, Node::File { data: data.to_vec(), modified, mode: None });
+        self
+    }
+
+    pub fn file_with_mode(&self, path: impl Into<VfsPath>, data: &[u8], modified: Option<u64>, mode: u32) -> &Self {
+        let path = path.into();
+        let mut tree = self.tree.lock().unwrap();
+        tree.insert_ancestors(&path);
+        tree.nodes.insert(path, Node::File { data: data.to_vec(), modified, mode: Some(mode) });
+        self
+    }
+
+    pub fn mode_of(&self, path: impl Into<VfsPath>) -> Option<u32> {
+        let path = path.into();
+        let tree = self.tree.lock().unwrap();
+        match tree.nodes.get(&path) {
+            Some(Node::File { mode, .. }) => *mode,
+            Some(Node::Dir) => tree.folder_modes.get(&path).copied(),
+            _ => None,
+        }
+    }
+
+    pub fn refuse_permissions(&self, path: impl Into<VfsPath>) -> &Self {
+        self.tree.lock().unwrap().refused_permissions.insert(path.into());
+        self
+    }
+
+    pub fn refusing_delete(&self, path: impl Into<VfsPath>) -> &Self {
+        self.tree.lock().unwrap().refused_deletes.insert(path.into());
+        self
+    }
+
+    pub fn without_remove_dir(mut self) -> Self {
+        self.remove_dir_support = false;
+        self
+    }
+
+    pub fn with_permission_support(mut self, supported: bool) -> Self {
+        self.permission_support = supported;
         self
     }
 
@@ -202,7 +279,11 @@ impl FakeFs {
     }
 
     pub fn fail_read_dir(&self, path: impl Into<VfsPath>) -> &Self {
-        self.tree.lock().unwrap().failing_read_dirs.insert(path.into());
+        self.fail_read_dir_with(path, ErrorKind::PermissionDenied)
+    }
+
+    pub fn fail_read_dir_with(&self, path: impl Into<VfsPath>, kind: ErrorKind) -> &Self {
+        self.tree.lock().unwrap().failing_read_dirs.insert(path.into(), kind);
         self
     }
 
@@ -333,6 +414,58 @@ impl AsyncWrite for FakeWriter {
 
 #[async_trait]
 impl FileSystem for FakeFs {
+    fn can_forward(&self) -> bool {
+        self.forwarder.is_some()
+    }
+
+    fn forwarder(&self) -> Option<Arc<dyn PortForwarder>> {
+        self.forwarder.clone()
+    }
+
+    fn runner(&self) -> Option<Arc<dyn CommandRunner>> {
+        self.runner.clone()
+    }
+
+    fn can_open_shell(&self) -> bool {
+        self.shell_sizes.is_some()
+    }
+
+    async fn open_shell(
+        &self, _term: &str, _size: ShellSize, _env: &[(&str, &str)],
+    ) -> Result<ShellStream, ProtocolError> {
+        let Some(sizes) = self.shell_sizes.clone() else {
+            return Err(ProtocolError::new(
+                ErrorKind::Unsupported,
+                anyhow::anyhow!("this connection can't open a terminal"),
+            ));
+        };
+        let (written, mut incoming) = tokio::io::duplex(64 * 1024);
+        let (mut outgoing, output) = tokio::io::duplex(64 * 1024);
+        let (exit_sender, exit) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            let mut buffer = [0u8; 4096];
+            while let Ok(count) = incoming.read(&mut buffer).await {
+                if count == 0 || outgoing.write_all(&buffer[..count]).await.is_err() {
+                    break;
+                }
+            }
+            let _ = outgoing.shutdown().await;
+            let _ = exit_sender.send(Some(0));
+        });
+        Ok(ShellStream {
+            reader: Box::new(output),
+            writer: Box::new(written),
+            resize: Box::new(move |size| sizes.lock().unwrap().push(size)),
+            exit,
+        })
+    }
+
+    async fn open_command(&self, command: &str, term: &str, size: ShellSize) -> Result<ShellStream, ProtocolError> {
+        let stream = self.open_shell(term, size, &[]).await?;
+        self.shell_commands.lock().unwrap().push(command.to_string());
+        Ok(stream)
+    }
+
     async fn set_modified(&self, path: &VfsPath, seconds: u64) -> Result<(), ProtocolError> {
         if !self.time_support {
             return Err(ProtocolError::new(
@@ -352,6 +485,34 @@ impl FileSystem for FakeFs {
 
     fn can_set_modified(&self) -> bool {
         self.time_support
+    }
+
+    async fn set_permissions(&self, path: &VfsPath, mode: u32) -> Result<(), ProtocolError> {
+        if !self.permission_support {
+            return Err(ProtocolError::new(
+                ErrorKind::Unsupported,
+                anyhow::anyhow!("this connection can't set permissions"),
+            ));
+        }
+        let mut tree = self.tree.lock().unwrap();
+        if tree.refused_permissions.contains(path) {
+            return Err(ProtocolError::new(ErrorKind::PermissionDenied, anyhow::anyhow!("permission change refused")));
+        }
+        match tree.nodes.get_mut(path) {
+            Some(Node::File { mode: stored, .. }) => {
+                *stored = Some(mode);
+                Ok(())
+            }
+            Some(Node::Dir) => {
+                tree.folder_modes.insert(path.clone(), mode);
+                Ok(())
+            }
+            _ => Err(not_found(path)),
+        }
+    }
+
+    fn can_set_permissions(&self) -> bool {
+        self.permission_support
     }
 
     fn name_rules(&self) -> NameRules {
@@ -402,8 +563,8 @@ impl FileSystem for FakeFs {
 
     async fn read_dir(&self, dir: &VfsPath) -> Result<Vec<DirItem>, ProtocolError> {
         let tree = self.tree.lock().unwrap();
-        if tree.failing_read_dirs.contains(dir) {
-            return Err(ProtocolError::new(ErrorKind::PermissionDenied, anyhow::anyhow!("Permission denied")));
+        if let Some(kind) = tree.failing_read_dirs.get(dir) {
+            return Err(ProtocolError::new(*kind, anyhow::anyhow!("Directory listing failed")));
         }
         if !tree.is_dir(dir) {
             return Err(not_found(dir));
@@ -468,6 +629,9 @@ impl FileSystem for FakeFs {
     }
 
     async fn remove_dir(&self, path: &VfsPath) -> Result<(), ProtocolError> {
+        if !self.remove_dir_support {
+            return Err(ProtocolError::new(ErrorKind::Unsupported, anyhow::anyhow!("remove_dir is not supported")));
+        }
         let mut tree = self.tree.lock().unwrap();
         match tree.nodes.get(path) {
             None => Err(not_found(path)),
@@ -486,6 +650,9 @@ impl FileSystem for FakeFs {
         let mut tree = self.tree.lock().unwrap();
         if !tree.nodes.contains_key(path) {
             return Err(not_found(path));
+        }
+        if tree.refused_deletes.contains(path) {
+            return Err(ProtocolError::new(ErrorKind::PermissionDenied, anyhow::anyhow!("{} can't be deleted", path)));
         }
         tree.nodes.retain(|candidate, _| !candidate.starts_with(path));
         Ok(())
@@ -551,7 +718,7 @@ impl FileSystem for FakeFs {
                 offset
             }
             _ => {
-                tree.nodes.insert(path.clone(), Node::File { data: Vec::new(), modified: None });
+                tree.nodes.insert(path.clone(), Node::File { data: Vec::new(), modified: None, mode: None });
                 0
             }
         };

@@ -1,6 +1,11 @@
-use std::{collections::BTreeMap, future::Future, pin::Pin};
+use crate::i18n;
+use std::{
+    collections::{BTreeMap, HashMap},
+    future::Future,
+    pin::Pin,
+};
 
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use zeroize::Zeroizing;
 
 use super::super::super::{Engine, Internal};
@@ -19,7 +24,20 @@ pub(crate) struct KeyringDone {
     pub(crate) errors: Vec<String>,
 }
 
-pub(crate) type KeyringJob = Pin<Box<dyn Future<Output = Internal> + Send>>;
+type KeyringJob = Pin<Box<dyn Future<Output = Internal> + Send>>;
+
+#[derive(Default)]
+pub(crate) struct KeyringState {
+    queue: Option<UnboundedSender<KeyringJob>>,
+    last_id: u64,
+    pub(in crate::engine) latest: HashMap<String, u64>,
+}
+
+impl KeyringState {
+    pub(crate) fn close_queue(&mut self) {
+        self.queue = None;
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SecretOwner {
@@ -52,11 +70,11 @@ pub(crate) fn ssh_account(alias: &str) -> String {
 }
 
 pub(crate) fn save_failed(name: &str, err: impl std::fmt::Display) -> String {
-    format!("Couldn't save the password for {name} in the system keyring: {err}")
+    i18n::text_with("keyring.save_failed", &[("name", name), ("cause", &err.to_string())])
 }
 
 fn remove_failed(name: &str, err: impl std::fmt::Display) -> String {
-    format!("Couldn't remove the password for {name} from the system keyring: {err}")
+    i18n::text_with("keyring.remove_failed", &[("name", name), ("cause", &err.to_string())])
 }
 
 pub(crate) struct SecretChanges {
@@ -93,12 +111,12 @@ impl SecretChanges {
 
 impl Engine {
     fn enqueue_keyring_job(&mut self, owner: &SecretOwner, job: impl FnOnce(u64) -> KeyringJob) {
-        self.next_keyring_job += 1;
-        let id = self.next_keyring_job;
-        self.latest_keyring_job.insert(owner.key(), id);
+        self.keyring.last_id += 1;
+        let id = self.keyring.last_id;
+        self.keyring.latest.insert(owner.key(), id);
         let internal = self.internal.clone();
         let tasks = self.tasks.clone();
-        let queue = self.keyring_jobs.get_or_insert_with(|| {
+        let queue = self.keyring.queue.get_or_insert_with(|| {
             let (queue, mut jobs) = unbounded_channel::<KeyringJob>();
             tasks.spawn("keyring-queue", Scope::Background, move |_| async move {
                 while let Some(job) = jobs.recv().await {
@@ -129,7 +147,7 @@ impl Engine {
     }
 
     fn profile_markers(&self, name: &str) -> Vec<String> {
-        store::load(&self.paths)
+        store::load(&self.host.paths)
             .ok()
             .and_then(|profiles| profiles.into_iter().find(|profile| profile.name == name))
             .map(|profile| profile.in_keyring)
@@ -137,7 +155,7 @@ impl Engine {
     }
 
     pub(crate) fn ssh_markers(&self, alias: &str) -> Vec<String> {
-        store::load_ssh_labels(&self.paths)
+        store::load_ssh_labels(&self.host.paths)
             .ok()
             .and_then(|records| records.get(alias).map(|record| record.in_keyring.clone()))
             .unwrap_or_default()
@@ -145,8 +163,8 @@ impl Engine {
 
     fn write_markers(&mut self, owner: &SecretOwner, markers: &[String]) {
         let written = match owner {
-            SecretOwner::Profile(name) => store::set_profile_markers(&self.paths, name, markers).map(|_| ()),
-            SecretOwner::SshHost(alias) => store::set_ssh_markers(&self.paths, alias, markers),
+            SecretOwner::Profile(name) => store::set_profile_markers(&self.host.paths, name, markers).map(|_| ()),
+            SecretOwner::SshHost(alias) => store::set_ssh_markers(&self.host.paths, alias, markers),
         };
         if let Err(err) = written {
             self.report(Severity::Error, err.to_string());
@@ -314,9 +332,9 @@ impl Engine {
 
     pub(crate) fn finish_keyring_job(&mut self, done: KeyringDone) {
         let KeyringDone { job, owner, rollback, restore, errors } = done;
-        let latest = self.latest_keyring_job.get(&owner.key()) == Some(&job);
+        let latest = self.keyring.latest.get(&owner.key()) == Some(&job);
         if latest {
-            self.latest_keyring_job.remove(&owner.key());
+            self.keyring.latest.remove(&owner.key());
         }
         for error in errors {
             self.report(Severity::Error, error);
@@ -329,7 +347,7 @@ impl Engine {
             let mut markers: Vec<String> = current.into_iter().filter(|marker| !rollback.contains(marker)).collect();
             markers.extend(restore.into_iter().filter(|marker| !markers.contains(marker)).collect::<Vec<_>>());
             let exists = match &owner {
-                SecretOwner::Profile(name) => store::load(&self.paths)
+                SecretOwner::Profile(name) => store::load(&self.host.paths)
                     .ok()
                     .is_some_and(|profiles| profiles.iter().any(|profile| &profile.name == name)),
                 SecretOwner::SshHost(_) => true,

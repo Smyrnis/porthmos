@@ -4,7 +4,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
 
-use chrono::Utc;
 use porthmos_lfs::from_os_path;
 use porthmos_vfs::VfsPath;
 use porthmos_vfs::{FileSystem, testing::FakeFs};
@@ -38,7 +37,7 @@ fn notices_of(events: &[Event]) -> Vec<(Severity, String)> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::Notice { severity, message } => Some((*severity, message.clone())),
+            Event::Notice { severity, message } => Some((*severity, message.to_string())),
             _ => None,
         })
         .collect()
@@ -54,7 +53,7 @@ fn a_local_file_is_edited_in_place_without_a_temporary_copy() {
     let events = t.drain();
     let (_, file, _) = find_ready(&events).expect("EditReady");
     assert_eq!(file, path);
-    assert!(!t.engine.paths.edit_dir().exists());
+    assert!(!t.engine.host.paths.edit_dir().exists());
 }
 
 #[cfg(windows)]
@@ -108,7 +107,7 @@ fn a_folder_is_refused() {
 fn the_editor_comes_from_the_setting_then_the_environment() {
     let mut t = test_engine();
     let path = local_file(&t, "l.txt");
-    t.engine.env.editor = Some("nano -w".to_string());
+    t.engine.host.env.editor = Some("nano -w".to_string());
 
     t.engine.handle_command(Command::EditFile { location: Location::Local, path: from_os_path(&path.clone()) });
     let (_, _, from_env) = find_ready(&t.drain()).unwrap();
@@ -231,7 +230,7 @@ async fn a_remote_file_is_downloaded_to_a_private_temporary_copy() {
     let (_, file, editor) = find_ready(&events).expect("EditReady");
     assert_eq!(std::fs::read(&file).unwrap(), b"old content");
     assert_eq!(file.file_name().unwrap(), "a.txt");
-    assert!(file.starts_with(t.engine.paths.edit_dir()));
+    assert!(file.starts_with(t.engine.host.paths.edit_dir()));
     assert_eq!(mode(&file), 0o600);
     assert_eq!(mode(file.parent().unwrap()), 0o700);
     assert_eq!(editor.program, "vi");
@@ -285,7 +284,7 @@ async fn a_remote_folder_is_refused_without_a_temporary_copy() {
 
     assert!(find_ready(&events).is_none());
     assert!(error_notices(&events).iter().any(|message| message == "Can't edit a folder"));
-    assert!(!t.engine.paths.edit_dir().exists());
+    assert!(!t.engine.host.paths.edit_dir().exists());
 }
 
 #[tokio::test]
@@ -298,7 +297,7 @@ async fn a_remote_file_over_the_limit_is_refused_before_downloading() {
 
     assert!(find_ready(&events).is_none());
     assert!(error_notices(&events).iter().any(|message| message == "big is too large to edit (limit 64 MiB)"));
-    assert!(!t.engine.paths.edit_dir().exists());
+    assert!(!t.engine.host.paths.edit_dir().exists());
 }
 
 #[tokio::test]
@@ -323,7 +322,7 @@ async fn a_remote_file_that_cannot_be_read_leaves_no_temporary_copy() {
 
     assert!(find_ready(&events).is_none());
     assert!(!error_notices(&events).is_empty());
-    let leftovers = std::fs::read_dir(t.engine.paths.edit_dir()).map(|dir| dir.count()).unwrap_or(0);
+    let leftovers = std::fs::read_dir(t.engine.host.paths.edit_dir()).map(|dir| dir.count()).unwrap_or(0);
     assert_eq!(leftovers, 0);
 }
 
@@ -348,7 +347,7 @@ async fn cancelling_everything_during_the_download_removes_the_temporary_copy() 
     let events = t.drain();
     assert!(find_ready(&events).is_none());
     assert!(notices_of(&events).contains(&(Severity::Info, "Edit cancelled".to_string())));
-    let leftovers = std::fs::read_dir(t.engine.paths.edit_dir()).map(|dir| dir.count()).unwrap_or(0);
+    let leftovers = std::fs::read_dir(t.engine.host.paths.edit_dir()).map(|dir| dir.count()).unwrap_or(0);
     assert_eq!(leftovers, 0);
     assert!(t.engine.edit.sessions.is_empty());
 }
@@ -659,7 +658,8 @@ async fn a_session_lost_before_the_upload_keeps_the_copy() {
 #[tokio::test]
 async fn a_conflict_copy_name_that_already_exists_fails_the_upload_and_overwrites_nothing() {
     let mut t = test_engine();
-    t.engine.clock = || chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 9, 30, 10, 15, 0).unwrap();
+    t.engine.host.clock = || crate::engine::testing::utc(2026, 9, 30, 10, 15, 0);
+    t.engine.host.local_offset = || chrono::FixedOffset::east_opt(0).unwrap();
     let (session, fs) = remote_session(&mut t);
     let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
     let file = t.engine.edit.sessions[&edit_id].temp.as_ref().unwrap().file.clone();
@@ -816,9 +816,9 @@ async fn finishing_before_the_editor_was_ever_started_is_ignored() {
 #[tokio::test]
 async fn an_existing_temporary_folder_is_never_reused() {
     let mut t = test_engine();
-    t.engine.clock = || chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 9, 30, 10, 15, 0).unwrap();
+    t.engine.host.clock = || crate::engine::testing::utc(2026, 9, 30, 10, 15, 0);
     let (session, _fs) = remote_session(&mut t);
-    let taken = t.engine.paths.edit_dir().join(format!("{}-0", (t.engine.clock)().timestamp_millis()));
+    let taken = t.engine.host.paths.edit_dir().join(format!("{}-0", (t.engine.host.clock)().timestamp_millis()));
     std::fs::create_dir_all(&taken).unwrap();
     std::fs::write(taken.join("precious"), b"someone else's copy").unwrap();
 
@@ -838,7 +838,7 @@ async fn a_download_that_finished_just_before_cancelling_does_not_open_the_edito
         VfsPath::from(REMOTE),
         EditorCommand { program: "vi".to_string(), args: Vec::new() },
     );
-    let dir = t.engine.paths.edit_dir().join("finished-download");
+    let dir = t.engine.host.paths.edit_dir().join("finished-download");
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("a.txt");
     std::fs::write(&file, b"old content").unwrap();
@@ -938,7 +938,7 @@ async fn a_question_that_arrives_during_shutdown_is_not_asked() {
 #[tokio::test]
 async fn a_remote_name_the_local_side_cannot_store_is_cleaned_inside_the_edit_folder() {
     let mut t = test_engine();
-    t.engine.local_fs = Arc::new(
+    t.engine.host.local_fs = Arc::new(
         porthmos_lfs::LocalFs::new(t.dir.path().to_path_buf()).with_name_rules(porthmos_vfs::NameRules::Windows),
     );
     let (session, fs) = t.add_session("prod");
@@ -950,9 +950,325 @@ async fn a_remote_name_the_local_side_cannot_store_is_cleaned_inside_the_edit_fo
     for name in ["..\\..\\x.txt", "C:\\evil.bat", "a:b.txt"] {
         let events = open_remote(&mut t, session, &format!("/home/user/{name}")).await;
         let (_, file, _) = find_ready(&events).expect("EditReady");
-        assert_eq!(file.parent().unwrap().parent().unwrap(), t.engine.paths.edit_dir(), "{file:?}");
+        assert_eq!(file.parent().unwrap().parent().unwrap(), t.engine.host.paths.edit_dir(), "{file:?}");
         files.push(file.file_name().unwrap().to_string_lossy().into_owned());
     }
 
     assert_eq!(files, [".._.._x.txt", "C__evil.bat", "a_b.txt"]);
+}
+
+#[tokio::test]
+async fn the_conflict_copy_is_stamped_with_the_local_time() {
+    let mut t = test_engine();
+    t.engine.host.clock = || crate::engine::testing::utc(2026, 10, 31, 15, 22, 19);
+    t.engine.host.local_offset = || chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+
+    t.engine.handle_command(Command::ResolveEdit { edit_id, choice: EditChoice::KeepCopy });
+    t.run_internal().await;
+
+    assert_eq!(fs.contents("/home/user/a.conflict-20261031-172219.txt").unwrap(), b"mine");
+}
+
+fn diff_replies(events: &[Event]) -> Vec<(u64, Result<std::sync::Arc<crate::diff::DiffOutcome>, String>)> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::EditDiff { edit_id, result } => {
+                Some((*edit_id, result.clone().map_err(|message| message.to_string())))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+async fn diff_reply(t: &mut TestEngine, edit_id: u64) -> Result<std::sync::Arc<crate::diff::DiffOutcome>, String> {
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+    t.run_internal().await;
+    let mut replies = diff_replies(&t.drain());
+    assert_eq!(replies.len(), 1, "exactly one reply expected");
+    let (id, result) = replies.remove(0);
+    assert_eq!(id, edit_id);
+    result
+}
+
+#[tokio::test]
+async fn showing_the_differences_of_a_conflict_returns_the_changed_lines() {
+    use crate::diff::{DiffKind, DiffOutcome};
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here\n", 10).await;
+    let file = t.engine.edit.sessions[&edit_id].temp.as_ref().unwrap().file.clone();
+    std::fs::write(&file, b"mine\n").unwrap();
+
+    let outcome = diff_reply(&mut t, edit_id).await.unwrap();
+
+    let DiffOutcome::Changes(lines) = outcome.as_ref() else {
+        panic!("expected changes, got {outcome:?}");
+    };
+    let rows: Vec<(DiffKind, &str)> = lines.iter().map(|line| (line.kind, line.text.as_str())).collect();
+    assert_eq!(rows, vec![(DiffKind::Removed, "someone else was here"), (DiffKind::Added, "mine")]);
+}
+
+#[tokio::test]
+async fn a_remote_file_deleted_after_the_conflict_is_remote_gone() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+    fs.delete(&VfsPath::new(REMOTE)).await.unwrap();
+
+    let outcome = diff_reply(&mut t, edit_id).await.unwrap();
+
+    assert_eq!(*outcome, crate::diff::DiffOutcome::RemoteGone);
+}
+
+#[tokio::test]
+async fn a_remote_file_over_the_limit_is_too_large() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, &vec![b'x'; 1024 * 1024 + 1], 10).await;
+
+    let outcome = diff_reply(&mut t, edit_id).await.unwrap();
+
+    assert_eq!(*outcome, crate::diff::DiffOutcome::TooLarge { limit: 1024 * 1024 });
+}
+
+#[tokio::test]
+async fn a_remote_file_exactly_at_the_limit_is_compared() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, &vec![b'x'; 1024 * 1024], 10).await;
+
+    let outcome = diff_reply(&mut t, edit_id).await.unwrap();
+
+    assert!(matches!(*outcome, crate::diff::DiffOutcome::Changes(_)), "{outcome:?}");
+}
+
+#[tokio::test]
+async fn a_larger_configured_limit_allows_a_bigger_file() {
+    let mut t = test_engine();
+    t.engine.edit.settings.compare_limit_mib = 2;
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, &vec![b'x'; 1024 * 1024 + 512 * 1024], 10).await;
+
+    let outcome = diff_reply(&mut t, edit_id).await.unwrap();
+
+    assert!(matches!(*outcome, crate::diff::DiffOutcome::Changes(_)), "{outcome:?}");
+}
+
+#[tokio::test]
+async fn a_local_copy_over_the_limit_is_too_large() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let (edit_id, _) = edit_to(&mut t, session, &vec![b'y'; 1024 * 1024 + 1]).await;
+    fs.file(REMOTE, b"small", Some(10));
+    finish(&mut t, edit_id).await;
+    t.run_internal().await;
+    assert!(question_of(&t.drain()).is_some());
+
+    let outcome = diff_reply(&mut t, edit_id).await.unwrap();
+
+    assert_eq!(*outcome, crate::diff::DiffOutcome::TooLarge { limit: 1024 * 1024 });
+}
+
+#[tokio::test]
+async fn a_remote_file_that_cannot_be_read_gives_an_error_and_the_question_stays_answerable() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+    fs.fail_reads(REMOTE);
+
+    let result = diff_reply(&mut t, edit_id).await;
+
+    assert!(result.is_err(), "{result:?}");
+    t.engine.handle_command(Command::ResolveEdit { edit_id, choice: EditChoice::KeepCopy });
+    t.run_internal().await;
+    let names: Vec<String> =
+        fs.list(&VfsPath::new("/home/user")).await.unwrap().into_iter().map(|entry| entry.name).collect();
+    assert!(names.iter().any(|name| name.starts_with("a.conflict-")), "{names:?}");
+}
+
+#[tokio::test]
+async fn a_diff_request_with_no_conflict_pending_is_ignored() {
+    let mut t = test_engine();
+    let (session, _fs) = remote_session(&mut t);
+    let (edit_id, _) = edit_to(&mut t, session, b"mine").await;
+
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+
+    assert!(diff_replies(&t.drain()).is_empty());
+    assert!(t.engine.tasks.live_names().is_empty());
+}
+
+#[tokio::test]
+async fn a_diff_request_while_the_upload_question_is_pending_is_ignored() {
+    let mut t = test_engine();
+    t.engine.edit.settings.auto_upload = false;
+    let (session, _fs) = remote_session(&mut t);
+    let (edit_id, _) = edit_to(&mut t, session, b"mine").await;
+    finish(&mut t, edit_id).await;
+    assert_eq!(question_of(&t.drain()).map(|question| question.2), Some(EditQuestionKind::Upload));
+
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+
+    assert!(diff_replies(&t.drain()).is_empty());
+    assert!(t.engine.tasks.live_names().is_empty());
+}
+
+#[tokio::test]
+async fn asking_twice_while_comparing_answers_once() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+    t.run_internal().await;
+
+    assert_eq!(diff_replies(&t.drain()).len(), 1);
+}
+
+#[tokio::test]
+async fn the_diff_can_be_asked_for_again_after_it_answered() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+
+    diff_reply(&mut t, edit_id).await.unwrap();
+    diff_reply(&mut t, edit_id).await.unwrap();
+}
+
+#[tokio::test]
+async fn resolving_while_comparing_drops_the_reply() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+    t.engine.handle_command(Command::ResolveEdit { edit_id, choice: EditChoice::KeepCopy });
+    t.run_internal().await;
+    t.run_internal().await;
+
+    assert!(diff_replies(&t.drain()).is_empty());
+    assert!(t.engine.edit.sessions.is_empty());
+}
+
+#[tokio::test]
+async fn a_diff_leaves_the_temporary_copy_and_the_pending_question_untouched() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+    let file = t.engine.edit.sessions[&edit_id].temp.as_ref().unwrap().file.clone();
+
+    diff_reply(&mut t, edit_id).await.unwrap();
+
+    assert_eq!(std::fs::read(&file).unwrap(), b"mine");
+    assert_eq!(fs.contents(REMOTE).unwrap(), b"someone else was here");
+    t.engine.handle_command(Command::ResolveEdit { edit_id, choice: EditChoice::Upload });
+    t.run_internal().await;
+    assert_eq!(fs.contents(REMOTE).unwrap(), b"mine");
+}
+
+#[tokio::test]
+async fn a_session_lost_before_the_diff_is_requested_gives_an_error_and_keeps_the_copy() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+    let file = t.engine.edit.sessions[&edit_id].temp.as_ref().unwrap().file.clone();
+    t.engine.handle_command(Command::Disconnect { session });
+    t.drain();
+
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+
+    let replies = diff_replies(&t.drain());
+    assert_eq!(replies.len(), 1);
+    assert!(replies[0].1.as_ref().unwrap_err().contains("session disconnected"), "{replies:?}");
+    assert_eq!(std::fs::read(&file).unwrap(), b"mine");
+    assert!(t.engine.edit.sessions.contains_key(&edit_id));
+}
+
+#[tokio::test]
+async fn a_diff_for_an_unknown_edit_is_ignored() {
+    let mut t = test_engine();
+
+    t.engine.handle_command(Command::ShowEditDiff { edit_id: 99 });
+
+    assert!(t.drain().is_empty());
+    assert!(t.engine.tasks.live_names().is_empty());
+}
+
+#[tokio::test]
+async fn cancelling_a_comparison_in_flight_answers_with_an_error_so_the_question_is_not_lost() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+    fs.hanging_reads(REMOTE, 4);
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+
+    t.engine.tasks.cancel(Scope::Edit(edit_id));
+    t.run_internal().await;
+
+    let replies = diff_replies(&t.drain());
+    assert_eq!(replies.len(), 1);
+    assert!(replies[0].1.as_ref().unwrap_err().contains("cancelled"), "{replies:?}");
+    assert!(!t.engine.edit.sessions[&edit_id].diffing);
+}
+
+#[tokio::test]
+async fn resolving_while_comparing_stops_the_comparison_task() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+    fs.hanging_reads(REMOTE, 4);
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+
+    t.engine.handle_command(Command::ResolveEdit { edit_id, choice: EditChoice::Cancel });
+    t.run_internal().await;
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+    assert!(diff_replies(&t.drain()).is_empty());
+    assert!(!t.engine.tasks.live_names().contains(&"edit-diff"));
+}
+
+#[tokio::test]
+async fn closing_the_session_while_comparing_stops_the_comparison_task() {
+    let mut t = test_engine();
+    let (session, fs) = remote_session(&mut t);
+    let edit_id = conflicted(&mut t, session, &fs, b"someone else was here", 10).await;
+    fs.hanging_reads(REMOTE, 4);
+    t.engine.handle_command(Command::ShowEditDiff { edit_id });
+
+    t.engine.handle_command(Command::ResolveEdit { edit_id, choice: EditChoice::KeepCopy });
+    t.run_internal().await;
+    t.run_internal().await;
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+    assert!(!t.engine.tasks.live_names().contains(&"edit-diff"));
+}
+
+fn cursor_of(size: usize) -> porthmos_vfs::Reader {
+    Box::new(std::io::Cursor::new(vec![b'x'; size]))
+}
+
+#[tokio::test]
+async fn a_stream_longer_than_its_reported_size_is_cut_off_at_the_limit() {
+    use super::diff::{Loaded, read_capped};
+    let cancel = AtomicBool::new(false);
+
+    let over = read_capped(&mut cursor_of(1001), 1000, &cancel).await.unwrap();
+    let exact = read_capped(&mut cursor_of(1000), 1000, &cancel).await.unwrap();
+
+    assert!(matches!(over, Loaded::TooLarge));
+    assert!(matches!(exact, Loaded::Whole(bytes) if bytes.len() == 1000));
+}
+
+#[tokio::test]
+async fn reading_stops_as_soon_as_the_cancel_flag_is_set() {
+    use super::diff::{Loaded, read_capped};
+    let cancel = AtomicBool::new(true);
+
+    let loaded = read_capped(&mut cursor_of(10), 1000, &cancel).await.unwrap();
+
+    assert!(matches!(loaded, Loaded::Cancelled));
 }

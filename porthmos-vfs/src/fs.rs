@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::{
-    DirItem, Entry, ErrorKind, Metadata, NameRules, ProtocolError, SearchQuery, SearchSender, VfsPath,
-    search::walk_search,
+    CommandRunner, DirItem, Entry, ErrorKind, Metadata, NameRules, PortForwarder, ProtocolError, SearchQuery,
+    SearchSender, ShellSize, ShellStream, VfsPath, search::walk_search,
 };
 
 pub type Reader = Box<dyn AsyncRead + Send + Unpin>;
@@ -39,6 +39,26 @@ pub trait FileSystem: Send + Sync {
     async fn connection_alive(&self) -> Option<bool> {
         None
     }
+    fn can_open_shell(&self) -> bool {
+        false
+    }
+    async fn open_shell(
+        &self, _term: &str, _size: ShellSize, _env: &[(&str, &str)],
+    ) -> Result<ShellStream, ProtocolError> {
+        Err(ProtocolError::new(ErrorKind::Unsupported, anyhow::anyhow!("this connection can't open a terminal")))
+    }
+    async fn open_command(&self, _command: &str, _term: &str, _size: ShellSize) -> Result<ShellStream, ProtocolError> {
+        Err(ProtocolError::new(ErrorKind::Unsupported, anyhow::anyhow!("this connection can't open a terminal")))
+    }
+    fn can_forward(&self) -> bool {
+        false
+    }
+    fn forwarder(&self) -> Option<Arc<dyn PortForwarder>> {
+        None
+    }
+    fn runner(&self) -> Option<Arc<dyn CommandRunner>> {
+        None
+    }
     fn transfer_limit(&self) -> Option<usize> {
         None
     }
@@ -53,6 +73,14 @@ pub trait FileSystem: Send + Sync {
     }
 
     fn can_set_modified(&self) -> bool {
+        false
+    }
+
+    async fn set_permissions(&self, _path: &VfsPath, _mode: u32) -> Result<(), ProtocolError> {
+        Err(ProtocolError::new(ErrorKind::Unsupported, anyhow::anyhow!("this connection can't set permissions")))
+    }
+
+    fn can_set_permissions(&self) -> bool {
         false
     }
 

@@ -1,8 +1,11 @@
 pub mod form;
 pub mod trial;
 
+use porthmos_core::i18n;
+use porthmos_core::i18n::label as tr;
 use std::collections::HashSet;
 
+use porthmos_core::ConnectionState;
 use porthmos_core::connections_tree::{self, TreeRow};
 use porthmos_core::profiles::{ConnectionEntry, ConnectionSource};
 
@@ -21,6 +24,14 @@ pub struct Manager {
 }
 
 impl Manager {
+    pub fn with_open_groups(groups: Vec<String>) -> Self {
+        Self { expanded: groups.into_iter().collect(), ..Self::default() }
+    }
+
+    pub fn open_groups(&self) -> Vec<String> {
+        connections_tree::open_groups(&self.entries, &self.expanded)
+    }
+
     pub fn replace(&mut self, entries: Vec<ConnectionEntry>) {
         self.entries = entries;
         let gone = match &self.cursor {
@@ -163,6 +174,8 @@ pub enum Screen {
     ConfirmDelete { name: String },
     Labels(LabelsState),
     MissingHost { name: String, shadowed: bool },
+    ImportSource(crate::import_view::ImportSourceState),
+    ImportReview(crate::import_view::ImportView),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,6 +183,10 @@ pub struct LabelsState {
     pub name: String,
     pub group: String,
     pub tags: String,
+    pub environment: String,
+    pub color: String,
+    pub policy: String,
+    pub local_model_only: bool,
     pub saved_password: bool,
     pub forget_password: bool,
     pub error: Option<String>,
@@ -181,6 +198,10 @@ impl LabelsState {
             name: entry.name.clone(),
             group: entry.group.clone().unwrap_or_default(),
             tags: entry.tags.join(", "),
+            environment: form::saved_environment(entry),
+            color: entry.color.clone().unwrap_or_default(),
+            policy: entry.policy.clone().unwrap_or_default(),
+            local_model_only: entry.local_model_only,
             saved_password: entry.saved_password,
             forget_password: false,
             error: None,
@@ -214,20 +235,26 @@ impl Manager {
     }
 }
 
-pub fn details_lines(entry: &ConnectionEntry, protocol_name: &str, connected: bool) -> Vec<(String, String)> {
+pub fn details_lines(entry: &ConnectionEntry, protocol_name: &str, link: ConnectionState) -> Vec<(String, String)> {
     let mut lines = vec![
-        ("Protocol".to_string(), protocol_name.to_string()),
-        ("Host".to_string(), entry.host.clone()),
-        ("Port".to_string(), entry.port.to_string()),
-        ("User".to_string(), entry.username.clone()),
-        ("Group".to_string(), entry.group.clone().unwrap_or_default()),
-        ("Tags".to_string(), entry.tags.join(", ")),
-        ("Saved password".to_string(), if entry.saved_password { "yes" } else { "" }.to_string()),
-        ("Start folder".to_string(), entry.options.get("remote_path").cloned().unwrap_or_default()),
+        (tr("Protocol"), protocol_name.to_string()),
+        (tr("Host"), entry.host.clone()),
+        (tr("Port"), entry.port.to_string()),
+        (tr("User"), entry.username.clone()),
+        (tr("Bucket"), entry.bucket().map(|bucket| bucket.to_string()).unwrap_or_default()),
+        (tr("Group"), entry.group.clone().unwrap_or_default()),
+        (tr("Tags"), entry.tags.join(", ")),
+        (tr("Saved password"), if entry.saved_password { tr("yes") } else { String::new() }),
+        (tr("Start folder"), entry.options.get("remote_path").cloned().unwrap_or_default()),
     ];
     lines.retain(|(_, value)| !value.is_empty());
-    let status = if connected { "Connected" } else { "Not connected" };
-    lines.push(("Status".to_string(), status.to_string()));
+    let status = match link {
+        ConnectionState::Disconnected => tr("Not connected"),
+        ConnectionState::Connecting => tr("Connecting"),
+        ConnectionState::Connected => tr("Connected"),
+        ConnectionState::Lost => tr("Connection lost"),
+    };
+    lines.push((tr("Status"), status));
     lines
 }
 
@@ -248,27 +275,13 @@ pub fn announcement(entries: &[ConnectionEntry], announced: &mut HashSet<String>
     }
     let mut sentences = Vec::new();
     if !missing.is_empty() {
-        sentences.push(format!("These labelled hosts are no longer in ~/.ssh/config: {}.", missing.join(", ")));
+        sentences.push(i18n::text_with("missing.gone", &[("hosts", &missing.join(", "))]));
     }
     if !shadowed.is_empty() {
-        sentences.push(format!(
-            "These labelled hosts are hidden by a saved connection of the same name: {}.",
-            shadowed.join(", ")
-        ));
+        sentences.push(i18n::text_with("missing.hidden", &[("hosts", &shadowed.join(", "))]));
     }
     announced.extend(missing.into_iter().chain(shadowed));
     Some(sentences.join(" "))
-}
-
-pub fn badge(entry: &ConnectionEntry) -> String {
-    entry.protocol.to_uppercase()
-}
-
-pub fn subtitle(entry: &ConnectionEntry) -> String {
-    if entry.source.is_orphan_labels() {
-        return "labels only".to_string();
-    }
-    format!("{}@{}:{}", entry.username, entry.host, entry.port)
 }
 
 #[cfg(test)]

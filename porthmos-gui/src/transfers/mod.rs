@@ -1,3 +1,5 @@
+use porthmos_core::i18n;
+use porthmos_core::i18n::label as tr;
 use std::ops::Range;
 
 use porthmos_core::transfer::TransferSnapshot;
@@ -7,13 +9,13 @@ use porthmos_core::{Command, Entry, Location, VfsPath};
 use crate::geometry::visible_range;
 
 const SEPARATOR: &str = " · ";
-const SPEED_LIMIT_HINT: &str = "Use a number with K, M or G (for example 500K), or off";
+fn speed_limit_hint() -> String {
+    tr("Use a number with k, M or G (for example 500k), or off")
+}
 const QUEUE_OVERSCAN: usize = 4;
 const KIBI: u64 = 1024;
 pub const QUEUE_ROW_HEIGHT: f32 = 28.0;
-pub const QUEUE_HEIGHT: f32 = 220.0;
 pub const QUEUE_HEADER_HEIGHT: f32 = 30.0;
-pub const QUEUE_LIST_HEIGHT: f32 = QUEUE_HEIGHT - QUEUE_HEADER_HEIGHT - 1.0;
 
 pub fn transfer_command(moving: bool, from: (Location, Vec<Entry>), to: (Location, VfsPath)) -> Command {
     let (from, entries) = from;
@@ -43,6 +45,10 @@ impl TransferState {
         self.snapshot.speed_limit
     }
 
+    pub fn finished_count(&self) -> usize {
+        self.snapshot.rows.iter().filter(|row| row.is_finished()).count()
+    }
+
     pub fn has_unfinished(&self) -> bool {
         self.snapshot.rows.iter().any(|row| !row.is_finished())
     }
@@ -56,8 +62,7 @@ impl TransferState {
             .collect();
         let mut parts = Vec::new();
         if !working.is_empty() {
-            let noun = if working.len() == 1 { "transfer" } else { "transfers" };
-            let mut text = format!("{} {noun}", working.len());
+            let mut text = i18n::plural("gui.transfers.count", working.len());
             let total: u64 = working.iter().map(|row| row.bytes_total).sum();
             if total > 0 {
                 let done: u64 = working.iter().map(|row| row.bytes_done).sum();
@@ -66,7 +71,10 @@ impl TransferState {
             parts.push(text);
         }
         if self.snapshot.awaiting_answers > 0 {
-            parts.push(format!("{} waiting for an answer", self.snapshot.awaiting_answers));
+            parts.push(i18n::text_with(
+                "gui.transfers.waiting",
+                &[("count", &self.snapshot.awaiting_answers.to_string())],
+            ));
         }
         (!parts.is_empty()).then(|| parts.join(SEPARATOR))
     }
@@ -94,14 +102,14 @@ impl RowButton {
         }
     }
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            RowButton::Pause => "Pause",
-            RowButton::Resume => "Resume",
-            RowButton::Cancel => "Cancel",
-            RowButton::Retry => "Retry",
-            RowButton::MoveUp => "▲",
-            RowButton::MoveDown => "▼",
+            RowButton::Pause => tr("Pause"),
+            RowButton::Resume => tr("Resume"),
+            RowButton::Cancel => tr("Cancel"),
+            RowButton::Retry => tr("Retry"),
+            RowButton::MoveUp => "▲".to_string(),
+            RowButton::MoveDown => "▼".to_string(),
         }
     }
 }
@@ -110,25 +118,24 @@ fn is_paused(row: &QueueRow) -> bool {
     row.paused || row.state == RowState::Paused
 }
 
-pub fn state_word(row: &QueueRow) -> &'static str {
+pub fn state_word(row: &QueueRow) -> String {
     match row.state {
-        RowState::Scanning => "Scanning",
-        RowState::AwaitingAnswer => "Waiting for an answer",
-        RowState::Running | RowState::Queued if row.paused => "Paused",
-        RowState::Running => "Running",
-        RowState::Queued => "Queued",
-        RowState::Paused => "Paused",
-        RowState::Done => "Done",
-        RowState::PartlyFailed(_) => "Partly failed",
-        RowState::Failed => "Failed",
-        RowState::Cancelled => "Cancelled",
+        RowState::Scanning => tr("Scanning"),
+        RowState::AwaitingAnswer => tr("Waiting for an answer"),
+        RowState::Running | RowState::Queued if row.paused => tr("Paused"),
+        RowState::Running => tr("Running"),
+        RowState::Queued => tr("Queued"),
+        RowState::Paused => tr("Paused"),
+        RowState::Done => tr("Done"),
+        RowState::PartlyFailed(_) => tr("Partly failed"),
+        RowState::Failed => tr("Failed"),
+        RowState::Cancelled => tr("Cancelled"),
     }
 }
 
 pub fn failure_detail(row: &QueueRow) -> Option<String> {
     row.failure.as_ref().map(|failure| {
-        let attempts = if failure.attempts == 1 { "attempt" } else { "attempts" };
-        format!("{} {attempts}{SEPARATOR}{}", failure.attempts, failure.message)
+        format!("{}{SEPARATOR}{}", i18n::plural("gui.attempts", failure.attempts as usize), failure.message)
     })
 }
 
@@ -154,7 +161,7 @@ pub fn parse_speed_limit(text: &str) -> Result<Option<u64>, String> {
     if text.is_empty() || text.eq_ignore_ascii_case("off") {
         return Ok(None);
     }
-    let bad = || SPEED_LIMIT_HINT.to_string();
+    let bad = || speed_limit_hint().to_string();
     let (digits, multiplier) = match text.char_indices().last() {
         Some((at, unit)) if unit.is_ascii_alphabetic() => {
             let multiplier = match unit.to_ascii_uppercase() {
@@ -172,7 +179,7 @@ pub fn parse_speed_limit(text: &str) -> Result<Option<u64>, String> {
     }
     let bytes = digits.parse::<u64>().ok().and_then(|count| count.checked_mul(multiplier)).ok_or_else(bad)?;
     if bytes == 0 {
-        return Err("The speed limit must be above zero; type off for none".to_string());
+        return Err(tr("The speed limit must be above zero; type off for none"));
     }
     Ok(Some(bytes))
 }
@@ -186,13 +193,12 @@ pub fn format_speed_limit(limit: Option<u64>) -> String {
     }
 }
 
-pub fn queue_window(total: usize, offset: f32) -> Range<usize> {
-    visible_range(offset, QUEUE_LIST_HEIGHT, QUEUE_ROW_HEIGHT, total, QUEUE_OVERSCAN)
+pub fn queue_window(total: usize, offset: f32, viewport: f32) -> Range<usize> {
+    visible_range(offset, viewport, QUEUE_ROW_HEIGHT, total, QUEUE_OVERSCAN)
 }
 
 #[derive(Debug, Default)]
 pub struct QueuePane {
-    open: bool,
     dismissed: bool,
     scroll: f32,
     speed_text: Option<String>,
@@ -200,26 +206,20 @@ pub struct QueuePane {
 }
 
 impl QueuePane {
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
-
-    pub fn toggle(&mut self, unfinished: bool) {
-        if self.open {
-            self.open = false;
-            self.dismissed = unfinished;
-        } else {
-            self.open = true;
-            self.dismissed = false;
-        }
-    }
-
-    pub fn snapshot_changed(&mut self, unfinished: bool) {
+    pub fn wants_opening(&mut self, unfinished: bool) -> bool {
         if !unfinished {
             self.dismissed = false;
-        } else if !self.dismissed {
-            self.open = true;
         }
+        unfinished && !self.dismissed
+    }
+
+    pub fn dismiss(&mut self, unfinished: bool) {
+        self.dismissed = unfinished;
+    }
+
+    pub fn reopened(&mut self) {
+        self.dismissed = false;
+        self.scroll = 0.0;
     }
 
     pub fn scroll(&self) -> f32 {

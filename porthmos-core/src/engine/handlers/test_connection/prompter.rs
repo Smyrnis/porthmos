@@ -65,6 +65,25 @@ pub(super) struct TestPrompter {
     pub(super) untrusted: Option<NotTrusted>,
 }
 
+impl TestPrompter {
+    // The owner is asked, as when connecting; a refusal leaves the host marked as not trusted.
+    async fn ask_to_trust(&mut self, question: Question, unknown: NotTrusted) -> Option<Answer> {
+        let (request_id, receiver) = self.questions.register();
+        let _forget = Forget { questions: self.questions.clone(), request_id };
+        self.shared.begin_wait();
+        let asked = self.events.send(Event::TestQuestion { test_id: self.test_id, request_id, question });
+        let answer = if asked.is_ok() { receiver.await.ok().flatten() } else { None };
+        self.shared.end_wait();
+        match answer {
+            Some((Answer::Confirmed, _)) => Some(Answer::Confirmed),
+            _ => {
+                self.untrusted = Some(unknown);
+                None
+            }
+        }
+    }
+}
+
 #[async_trait]
 impl Prompter for TestPrompter {
     async fn ask(&mut self, question: Question) -> Option<Answer> {
@@ -84,13 +103,13 @@ impl Prompter for TestPrompter {
                     _ => None,
                 }
             }
-            Question::TrustHostKey { key_type, fingerprint, .. } => {
-                self.untrusted = Some(NotTrusted::HostKey { key_type, fingerprint });
-                None
+            Question::TrustHostKey { ref key_type, ref fingerprint, .. } => {
+                let unknown = NotTrusted::HostKey { key_type: key_type.clone(), fingerprint: fingerprint.clone() };
+                self.ask_to_trust(question, unknown).await
             }
-            Question::TrustCertificate { fingerprint, subject, .. } => {
-                self.untrusted = Some(NotTrusted::Certificate { fingerprint, subject });
-                None
+            Question::TrustCertificate { ref fingerprint, ref subject, .. } => {
+                let unknown = NotTrusted::Certificate { fingerprint: fingerprint.clone(), subject: subject.clone() };
+                self.ask_to_trust(question, unknown).await
             }
         }
     }

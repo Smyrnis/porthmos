@@ -1,5 +1,6 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use porthmos_core::i18n::label as tr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -23,6 +24,8 @@ pub enum Action {
     PreviousTab,
     NewFolder,
     Rename,
+    Permissions,
+    Properties,
     Delete,
     Copy,
     Move,
@@ -30,18 +33,66 @@ pub enum Action {
     Preview,
     Edit,
     Terminal,
+    TerminalExternal,
+    TerminalToggle,
+    TerminalFocus,
+    TerminalCopy,
+    TerminalPaste,
+    TerminalSearch,
+    TerminalNewTab,
+    TerminalCloseTab,
+    TerminalNextTab,
+    TerminalPreviousTab,
+    TerminalClosePane,
+    TerminalSplitRight,
+    TerminalSplitDown,
+    TerminalFocusLeft,
+    TerminalFocusRight,
+    TerminalFocusUp,
+    TerminalFocusDown,
+    TerminalOpenDirectory,
+    TerminalChangeDirectory,
+    ShowTunnels,
+    NewTunnel,
+    ShowSnippets,
+    ShowAudit,
+    NewSnippet,
+    ImportSnippets,
+    ExportSnippets,
+    ShowKeys,
+    GenerateKey,
+    ImportKey,
+    ShowHealth,
+    ShowServices,
+    ShowPorts,
+    ShowLogs,
+    ShowContainers,
     Search,
     Bookmarks,
     BookmarkHere,
     History,
     Sync,
+    CompareFolders,
+    ToggleAgent,
+    ShowFiles,
+    ShowConnections,
+    ShowActivity,
+    TwoPanes,
     Palette,
     Settings,
     CheckForUpdates,
     Quit,
+    AskAgentAboutSelection,
+    CopyAgentConversation,
+    AskAgentAboutLog,
+    AskAgentAboutService,
+    AskAgentAboutProcess,
+    AskAgentAboutFile,
+    RestartService,
+    ShowServiceLogs,
 }
 
-const NAMES: [(Action, &str); 36] = [
+const NAMES: [(Action, &str); 86] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -62,6 +113,8 @@ const NAMES: [(Action, &str); 36] = [
     (Action::PreviousTab, "previous_tab"),
     (Action::NewFolder, "new_folder"),
     (Action::Rename, "rename"),
+    (Action::Permissions, "permissions"),
+    (Action::Properties, "properties"),
     (Action::Delete, "delete"),
     (Action::Copy, "copy"),
     (Action::Move, "move"),
@@ -69,15 +122,63 @@ const NAMES: [(Action, &str); 36] = [
     (Action::Preview, "preview"),
     (Action::Edit, "edit"),
     (Action::Terminal, "terminal"),
+    (Action::TerminalExternal, "terminal_external"),
+    (Action::TerminalToggle, "terminal_toggle"),
+    (Action::TerminalFocus, "terminal_focus"),
+    (Action::TerminalCopy, "terminal_copy"),
+    (Action::TerminalPaste, "terminal_paste"),
+    (Action::TerminalSearch, "terminal_search"),
+    (Action::TerminalNewTab, "terminal_new_tab"),
+    (Action::TerminalCloseTab, "terminal_close_tab"),
+    (Action::TerminalNextTab, "terminal_next_tab"),
+    (Action::TerminalPreviousTab, "terminal_previous_tab"),
+    (Action::TerminalClosePane, "terminal_close_pane"),
+    (Action::TerminalSplitRight, "terminal_split_right"),
+    (Action::TerminalSplitDown, "terminal_split_down"),
+    (Action::TerminalFocusLeft, "terminal_focus_left"),
+    (Action::TerminalFocusRight, "terminal_focus_right"),
+    (Action::TerminalFocusUp, "terminal_focus_up"),
+    (Action::TerminalFocusDown, "terminal_focus_down"),
+    (Action::TerminalOpenDirectory, "terminal_open_directory"),
+    (Action::TerminalChangeDirectory, "terminal_change_directory"),
+    (Action::ShowTunnels, "show_tunnels"),
+    (Action::NewTunnel, "new_tunnel"),
+    (Action::ShowSnippets, "show_snippets"),
+    (Action::ShowAudit, "show_audit"),
+    (Action::NewSnippet, "new_snippet"),
+    (Action::ImportSnippets, "import_snippets"),
+    (Action::ExportSnippets, "export_snippets"),
+    (Action::ShowKeys, "show_keys"),
+    (Action::GenerateKey, "generate_key"),
+    (Action::ImportKey, "import_key"),
+    (Action::ShowHealth, "show_health"),
+    (Action::ShowServices, "show_services"),
+    (Action::ShowPorts, "show_ports"),
+    (Action::ShowLogs, "show_logs"),
+    (Action::ShowContainers, "show_containers"),
     (Action::Search, "search"),
     (Action::Bookmarks, "bookmarks"),
     (Action::BookmarkHere, "bookmark_here"),
     (Action::History, "history"),
     (Action::Sync, "sync"),
+    (Action::CompareFolders, "compare_folders"),
+    (Action::ToggleAgent, "toggle_agent"),
+    (Action::ShowFiles, "show_files"),
+    (Action::ShowConnections, "show_connections"),
+    (Action::ShowActivity, "show_activity"),
+    (Action::TwoPanes, "two_panes"),
     (Action::Palette, "palette"),
     (Action::Settings, "settings"),
     (Action::CheckForUpdates, "check_for_updates"),
     (Action::Quit, "quit"),
+    (Action::AskAgentAboutSelection, "ask_agent_about_selection"),
+    (Action::CopyAgentConversation, "copy_agent_conversation"),
+    (Action::AskAgentAboutLog, "ask_agent_about_log"),
+    (Action::AskAgentAboutService, "ask_agent_about_service"),
+    (Action::AskAgentAboutProcess, "ask_agent_about_process"),
+    (Action::AskAgentAboutFile, "ask_agent_about_file"),
+    (Action::RestartService, "restart_service"),
+    (Action::ShowServiceLogs, "show_service_logs"),
 ];
 
 const NAMED_KEYS: [(&str, Named); 30] = [
@@ -114,6 +215,41 @@ const NAMED_KEYS: [(&str, Named); 30] = [
 ];
 
 impl Action {
+    pub fn needs_files(self) -> bool {
+        use Action::*;
+        matches!(
+            self,
+            MoveUp
+                | MoveDown
+                | PageUp
+                | PageDown
+                | Home
+                | End
+                | Open
+                | Parent
+                | SwitchPanel
+                | ToggleSelect
+                | SelectAll
+                | ToggleHidden
+                | CycleSort
+                | Refresh
+                | StartFilter
+                | ClearFilter
+                | NewFolder
+                | Rename
+                | Permissions
+                | Properties
+                | Delete
+                | Copy
+                | Move
+                | Preview
+                | Edit
+                | BookmarkHere
+                | Sync
+                | CompareFolders
+        )
+    }
+
     fn from_name(name: &str) -> Option<Action> {
         NAMES.iter().find(|(_, known)| *known == name).map(|(action, _)| *action)
     }
@@ -126,44 +262,94 @@ impl Action {
         NAMES.iter().find(|(action, _)| *action == self).map_or("", |(_, name)| *name)
     }
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Action::MoveUp => "Move up",
-            Action::MoveDown => "Move down",
-            Action::PageUp => "Page up",
-            Action::PageDown => "Page down",
-            Action::Home => "Go to the first entry",
-            Action::End => "Go to the last entry",
-            Action::Open => "Open",
-            Action::Parent => "Go to the parent folder",
-            Action::SwitchPanel => "Switch panel",
-            Action::ToggleSelect => "Select or deselect",
-            Action::SelectAll => "Select all",
-            Action::ToggleHidden => "Show or hide hidden files",
-            Action::CycleSort => "Change sort order",
-            Action::Refresh => "Refresh",
-            Action::StartFilter => "Filter files",
-            Action::ClearFilter => "Clear the filter",
-            Action::NextTab => "Next connection tab",
-            Action::PreviousTab => "Previous connection tab",
-            Action::NewFolder => "New folder",
-            Action::Rename => "Rename",
-            Action::Delete => "Delete",
-            Action::Copy => "Copy to other panel",
-            Action::Move => "Move to other panel",
-            Action::ToggleQueue => "Show or hide transfers",
-            Action::Preview => "Preview",
-            Action::Edit => "Edit",
-            Action::Terminal => "Open terminal here",
-            Action::Search => "Search\u{2026}",
-            Action::Bookmarks => "Bookmarks\u{2026}",
-            Action::BookmarkHere => "Bookmark this folder",
-            Action::History => "Transfer history\u{2026}",
-            Action::Sync => "Synchronize\u{2026}",
-            Action::Palette => "Command palette\u{2026}",
-            Action::Settings => "Settings",
-            Action::CheckForUpdates => "Check for updates",
-            Action::Quit => "Quit",
+            Action::MoveUp => tr("Move up"),
+            Action::MoveDown => tr("Move down"),
+            Action::PageUp => tr("Page up"),
+            Action::PageDown => tr("Page down"),
+            Action::Home => tr("Go to the first entry"),
+            Action::End => tr("Go to the last entry"),
+            Action::Open => tr("Open"),
+            Action::Parent => tr("Go to the parent folder"),
+            Action::SwitchPanel => tr("Switch panel"),
+            Action::ToggleSelect => tr("Select or deselect"),
+            Action::SelectAll => tr("Select all"),
+            Action::ToggleHidden => tr("Show or hide hidden files"),
+            Action::CycleSort => tr("Change sort order"),
+            Action::Refresh => tr("Refresh"),
+            Action::StartFilter => tr("Filter files"),
+            Action::ClearFilter => tr("Clear the filter"),
+            Action::NextTab => tr("Next connection"),
+            Action::PreviousTab => tr("Previous connection"),
+            Action::NewFolder => tr("New folder\u{2026}"),
+            Action::Rename => tr("Rename\u{2026}"),
+            Action::Permissions => tr("Permissions\u{2026}"),
+            Action::Properties => tr("Properties\u{2026}"),
+            Action::Delete => tr("Delete\u{2026}"),
+            Action::Copy => tr("Copy to other panel"),
+            Action::Move => tr("Move to other panel"),
+            Action::ToggleQueue => tr("Show or hide transfers"),
+            Action::Preview => tr("Preview"),
+            Action::Edit => tr("Edit"),
+            Action::Terminal => tr("Open terminal here"),
+            Action::TerminalExternal => tr("Open external terminal here"),
+            Action::TerminalToggle => tr("Show or hide the bottom panel"),
+            Action::TerminalFocus => tr("Focus terminal"),
+            Action::TerminalCopy => tr("Copy terminal selection"),
+            Action::AskAgentAboutSelection => tr("Ask the agent about the terminal selection"),
+            Action::CopyAgentConversation => tr("Copy the agent conversation"),
+            Action::AskAgentAboutLog => tr("Ask the agent about this log"),
+            Action::AskAgentAboutService => tr("Ask the agent about the selected service"),
+            Action::AskAgentAboutProcess => tr("Ask the agent about the selected process"),
+            Action::AskAgentAboutFile => tr("Ask the agent about the selected file"),
+            Action::RestartService => tr("Restart the selected service"),
+            Action::ShowServiceLogs => tr("Show logs of the selected service"),
+            Action::TerminalPaste => tr("Paste into terminal"),
+            Action::TerminalSearch => tr("Search terminal"),
+            Action::TerminalNewTab => tr("New terminal tab"),
+            Action::TerminalCloseTab => tr("Close terminal tab"),
+            Action::TerminalNextTab => tr("Next terminal tab"),
+            Action::TerminalPreviousTab => tr("Previous terminal tab"),
+            Action::TerminalClosePane => tr("Close terminal pane"),
+            Action::TerminalSplitRight => tr("Split terminal side by side"),
+            Action::TerminalSplitDown => tr("Split terminal stacked"),
+            Action::TerminalFocusLeft => tr("Focus terminal pane on the left"),
+            Action::TerminalFocusRight => tr("Focus terminal pane on the right"),
+            Action::TerminalFocusUp => tr("Focus terminal pane above"),
+            Action::TerminalFocusDown => tr("Focus terminal pane below"),
+            Action::TerminalOpenDirectory => tr("Open terminal folder in file pane"),
+            Action::TerminalChangeDirectory => tr("Move terminal to file pane folder"),
+            Action::ShowTunnels => tr("Show tunnels"),
+            Action::NewTunnel => tr("New tunnel\u{2026}"),
+            Action::ShowSnippets => tr("Show snippets"),
+            Action::ShowAudit => tr("Show audit log"),
+            Action::NewSnippet => tr("New snippet\u{2026}"),
+            Action::ImportSnippets => tr("Import snippets\u{2026}"),
+            Action::ExportSnippets => tr("Export snippets\u{2026}"),
+            Action::ShowKeys => tr("Show SSH keys"),
+            Action::GenerateKey => tr("Generate SSH key\u{2026}"),
+            Action::ImportKey => tr("Import SSH key\u{2026}"),
+            Action::ShowHealth => tr("Show health"),
+            Action::ShowServices => tr("Show services"),
+            Action::ShowPorts => tr("Show ports"),
+            Action::ShowLogs => tr("Show logs"),
+            Action::ShowContainers => tr("Show containers"),
+            Action::Search => tr("Search\u{2026}"),
+            Action::Bookmarks => tr("Bookmarks\u{2026}"),
+            Action::BookmarkHere => tr("Bookmark this folder"),
+            Action::History => tr("Transfer history\u{2026}"),
+            Action::Sync => tr("Synchronize\u{2026}"),
+            Action::CompareFolders => tr("Compare folders"),
+            Action::ToggleAgent => tr("Show or hide the agent"),
+            Action::ShowFiles => tr("Show files"),
+            Action::ShowConnections => tr("Show connections"),
+            Action::ShowActivity => tr("Show transfers"),
+            Action::TwoPanes => tr("Show one or two panes"),
+            Action::Palette => tr("Command palette\u{2026}"),
+            Action::Settings => tr("Settings"),
+            Action::CheckForUpdates => tr("Check for updates"),
+            Action::Quit => tr("Quit"),
         }
     }
 }
@@ -207,6 +393,55 @@ impl Chord {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    Linux,
+    Windows,
+    Mac,
+}
+
+/// A chord label written with Linux names ("Ctrl+Shift+A"), spelled the way this platform shows it.
+#[cfg(test)]
+pub(crate) fn platform_label(linux: &str) -> String {
+    let names = Platform::Linux.modifier_names();
+    let own = Platform::current().modifier_names();
+    linux
+        .split('+')
+        .map(|part| names.iter().position(|name| *name == part).map_or(part, |i| own[i]))
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+impl Platform {
+    pub const ALL: [Platform; 3] = [Platform::Linux, Platform::Windows, Platform::Mac];
+
+    pub fn current() -> Platform {
+        if cfg!(target_os = "macos") {
+            Platform::Mac
+        } else if cfg!(target_os = "windows") {
+            Platform::Windows
+        } else {
+            Platform::Linux
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Platform::Linux => "Linux",
+            Platform::Windows => "Windows",
+            Platform::Mac => "macOS",
+        }
+    }
+
+    fn modifier_names(self) -> [&'static str; 4] {
+        match self {
+            Platform::Linux => ["Ctrl", "Alt", "Shift", "Super"],
+            Platform::Windows => ["Ctrl", "Alt", "Shift", "Win"],
+            Platform::Mac => ["\u{2303}", "\u{2325}", "\u{21e7}", "\u{2318}"],
+        }
+    }
+}
+
 impl Chord {
     pub fn spec(&self) -> String {
         let mut text = String::new();
@@ -231,19 +466,18 @@ impl Chord {
     }
 
     pub fn label(&self) -> String {
-        let mut parts = Vec::new();
-        if self.modifiers.control() {
-            parts.push("Ctrl".to_string());
-        }
-        if self.modifiers.alt() {
-            parts.push("Alt".to_string());
-        }
-        if self.modifiers.shift() {
-            parts.push("Shift".to_string());
-        }
-        if self.modifiers.logo() {
-            parts.push(if cfg!(target_os = "macos") { "Cmd" } else { "Super" }.to_string());
-        }
+        self.label_on(Platform::current())
+    }
+
+    pub fn label_on(&self, platform: Platform) -> String {
+        let held = [self.modifiers.control(), self.modifiers.alt(), self.modifiers.shift(), self.modifiers.logo()];
+        let mut parts: Vec<String> = platform
+            .modifier_names()
+            .into_iter()
+            .zip(held)
+            .filter(|(_, held)| *held)
+            .map(|(name, _)| name.to_string())
+            .collect();
         parts.push(match &self.key {
             Key::Named(named) => {
                 let name = NAMED_KEYS.iter().find(|(_, known)| known == named).map_or("", |(name, _)| *name);
@@ -270,12 +504,16 @@ fn normalized(key: &Key) -> Key {
     }
 }
 
+const PANEL_LETTERS: [&str; 3] = ["a", "b", "j"];
+
 pub fn is_reserved(chord: &Chord) -> bool {
     let modifiers = chord.modifiers;
     let alt_only = modifiers == Modifiers::ALT;
     let window_switch = alt_only && matches!(chord.key, Key::Named(Named::F4 | Named::Tab));
     let fullscreen = modifiers.is_empty() && chord.key == Key::Named(Named::F11);
-    let terminal_chord = modifiers.contains(Modifiers::CTRL | Modifiers::SHIFT);
+    let panel_chord = modifiers == Modifiers::CTRL | Modifiers::SHIFT
+        && matches!(&chord.key, Key::Character(letter) if PANEL_LETTERS.contains(&letter.as_str()));
+    let terminal_chord = modifiers.contains(Modifiers::CTRL | Modifiers::SHIFT) && !panel_chord;
     let system_key = cfg!(not(target_os = "macos")) && modifiers.logo();
     window_switch || fullscreen || terminal_chord || system_key
 }
@@ -292,6 +530,16 @@ pub struct KeyPress {
     pub modified_key: Key,
     pub modifiers: Modifiers,
     pub text: Option<String>,
+}
+
+pub fn latinized(key: Key, physical: iced::keyboard::key::Physical, modifiers: Modifiers) -> Key {
+    if !modifiers.control() {
+        return key;
+    }
+    match key.to_latin(physical) {
+        Some(letter) if key != Key::Character(letter.to_string().into()) => Key::Character(letter.to_string().into()),
+        _ => key,
+    }
 }
 
 pub fn effective(press: &KeyPress) -> (Key, Modifiers) {
@@ -341,6 +589,7 @@ impl Default for Shortcuts {
             (named(Named::Enter), none, Action::Open),
             (named(Named::Backspace), none, Action::Parent),
             (named(Named::Tab), none, Action::SwitchPanel),
+            (character("\\"), Modifiers::CTRL, Action::TwoPanes),
             (named(Named::Space), none, Action::ToggleSelect),
             (character("a"), Modifiers::COMMAND, Action::SelectAll),
             (character("h"), Modifiers::CTRL, Action::ToggleHidden),
@@ -361,11 +610,20 @@ impl Default for Shortcuts {
             (character("d"), Modifiers::CTRL, Action::BookmarkHere),
             (character("y"), Modifiers::CTRL, Action::History),
             (character("u"), Modifiers::CTRL, Action::Sync),
+            (character("="), none, Action::CompareFolders),
+            (character("a"), Modifiers::CTRL | Modifiers::SHIFT, Action::ToggleAgent),
+            (character("j"), Modifiers::CTRL, Action::TerminalToggle),
+            (character("j"), Modifiers::CTRL | Modifiers::SHIFT, Action::TerminalToggle),
+            (character("k"), Modifiers::CTRL, Action::Palette),
             (character("p"), Modifiers::CTRL, Action::Palette),
             (character(","), Modifiers::CTRL, Action::Settings),
             (named(Named::F7), none, Action::NewFolder),
             (named(Named::F2), none, Action::Rename),
+            (character("p"), Modifiers::SHIFT, Action::Permissions),
+            (named(Named::Enter), Modifiers::ALT, Action::Properties),
             (named(Named::Delete), none, Action::Delete),
+            (character("r"), none, Action::RestartService),
+            (character("l"), none, Action::ShowServiceLogs),
             (named(Named::F8), none, Action::Delete),
             (character("q"), Modifiers::COMMAND, Action::Quit),
         ];

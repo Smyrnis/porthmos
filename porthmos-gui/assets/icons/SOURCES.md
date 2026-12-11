@@ -43,17 +43,42 @@ JetBrains product logos and trademarks are not used.
 | actions/delete.svg | platform/icons/src/expui/general/delete_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/refresh.svg | platform/icons/src/expui/general/refresh_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/search.svg | platform/icons/src/expui/general/search_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
-| actions/settings.svg | platform/icons/src/expui/general/settings_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
-| actions/add.svg | platform/icons/src/expui/general/add_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/moreHorizontal.svg | platform/icons/src/expui/general/moreHorizontal_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/up.svg | platform/icons/src/expui/general/up_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/chevronLeft.svg | platform/icons/src/expui/general/chevronLeft_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/chevronRight.svg | platform/icons/src/expui/general/chevronRight_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/chevronDown.svg | platform/icons/src/expui/general/chevronDown_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/closeSmall.svg | platform/icons/src/expui/general/closeSmall_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
-| actions/upload.svg | platform/icons/src/expui/general/upload_dark.svg | Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/edit.svg | platform/icons/src/expui/general/edit_dark.svg | Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/addDirectory.svg | platform/icons/src/expui/actions/addDirectory_dark.svg | Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 | actions/moveToRight.svg | platform/icons/src/expui/actions/moveToRight_dark.svg | Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license. |
 
 Not vendored because the upstream file has no license header: fileTypes/c, cpp, h, Csharp, swiftLang, jupyter, rst. Those file types use the generic text icon.
+
+Drawn for Porthmos (MIT license, same as the project; each file carries that in its header):
+
+| file | what it is |
+|---|---|
+| main/terminal.svg | terminal window with a prompt, the button that opens a terminal on this computer |
+| main/remoteTerminal.svg | the same window with a globe badge, the button that opens a terminal on the connection |
+| main/symlink.svg | a file box with an arrow pointing out of it, the icon of a symbolic link |
+| main/computer.svg | a monitor on a stand, this computer in the icon strip |
+| main/bookmark.svg | a bookmark ribbon, the bookmarks button in the toolbar |
+| main/upload.svg | an arrow leaving a tray, upload |
+| main/sync.svg | two opposite arrows, compare and sync |
+| main/twoPanes.svg | a window split in two, the two panes toggle |
+| main/filter.svg | a funnel, filter this folder |
+
+From Lucide (https://lucide.dev, ISC License, see LICENSE-LUCIDE.txt), drawn with a #CED0D6 stroke; each file carries that in its header:
+
+| file | lucide icon |
+|---|---|
+| rail/files.svg | folder |
+| rail/connections.svg | server |
+| rail/health.svg | activity |
+| rail/tunnels.svg | arrow-left-right |
+| rail/settings.svg | sliders-horizontal |
+| rail/panelBottom.svg | panel-bottom |
+| rail/panelRight.svg | panel-right |
+| rail/plus.svg | plus |
+| rail/import.svg | download |

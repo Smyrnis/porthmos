@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 
 use porthmos_core::{Location, SessionId};
 
+use crate::settings_view::SettingsCategory;
 use crate::shortcuts::Action;
 
 pub mod matcher;
@@ -21,8 +22,10 @@ pub enum Group {
 pub enum Target {
     Command(Action),
     ConnectionManager,
+    Settings(SettingsCategory),
     Connect(String),
     Disconnect(SessionId),
+    Reopen,
     File { location: Location, name: String },
 }
 
@@ -70,8 +73,11 @@ impl PaletteState {
     }
 
     pub fn replace_entries(&mut self, entries: Vec<Entry>) {
+        let chosen = self.selected_entry().map(|entry| entry.target.clone());
         self.entries = entries;
         self.refresh();
+        let kept = self.hits.iter().position(|index| Some(&self.entries[*index].target) == chosen.as_ref());
+        self.selected = kept.unwrap_or(0);
     }
 
     pub fn hits(&self) -> Vec<&Entry> {
@@ -102,6 +108,17 @@ impl PaletteState {
         }
         let last = self.hits.len() as isize - 1;
         self.selected = (self.selected as isize + delta).clamp(0, last) as usize;
+    }
+
+    pub fn heading_before(&self, row: usize) -> Option<Group> {
+        let group = |row: usize| self.hits.get(row).map(|index| self.entries[*index].group);
+        let own = group(row)?;
+        (row == 0 || group(row - 1) != Some(own)).then_some(own)
+    }
+
+    pub fn selected_line(&self) -> usize {
+        let headings = (0..=self.selected).filter(|row| self.heading_before(*row).is_some()).count();
+        if self.selected == 0 { 0 } else { self.selected + headings }
     }
 
     pub fn selected_entry(&self) -> Option<&Entry> {

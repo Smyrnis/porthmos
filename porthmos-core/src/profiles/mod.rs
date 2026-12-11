@@ -1,4 +1,5 @@
 pub mod draft;
+pub mod environment;
 pub mod labels;
 pub mod profile;
 pub mod store;
@@ -6,7 +7,8 @@ pub mod store;
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
-pub use draft::{ProfileDraft, SecretEdit};
+pub use draft::{DraftProblem, ProfileDraft, SecretEdit};
+pub use environment::{EnvironmentTier, ServerColor};
 pub use labels::Labels;
 use porthmos_vfs::{Environment, Protocol};
 pub use profile::{ConnectionEntry, ConnectionProfile, ConnectionSource, DEFAULT_PROTOCOL};
@@ -52,6 +54,10 @@ pub fn list_all(paths: &Paths, protocols: &[Arc<dyn Protocol>], env: &Environmen
         if let Some(found) = labels.remove(&entry.name) {
             entry.group = found.group;
             entry.tags = found.tags;
+            entry.environment = found.environment;
+            entry.color = found.color;
+            entry.policy = found.policy;
+            entry.local_model_only = found.local_model_only;
             entry.saved_password = found.in_keyring.iter().any(|marker| marker == PASSWORD_MARKER);
             entry.in_keyring = found.in_keyring;
         }

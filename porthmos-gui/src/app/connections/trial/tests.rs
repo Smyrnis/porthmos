@@ -35,7 +35,7 @@ fn connected_report() -> TestOutcome {
 }
 
 fn password_question() -> Question {
-    Question::Password { username: "me".to_string(), name: "prod".to_string() }
+    Question::Password { username: "me".to_string(), name: "prod".to_string(), secret: "Password", retry: false }
 }
 
 fn start(harness: &mut Harness) -> u64 {
@@ -158,8 +158,9 @@ fn closing_the_manager_cancels_a_running_test() {
     let mut harness = new_form();
     start(&mut harness);
 
-    named(&mut harness, Named::Escape);
-    named(&mut harness, Named::Escape);
+    for _ in 0..3 {
+        named(&mut harness, Named::Escape);
+    }
 
     assert_eq!(harness.sent(), vec![Command::CancelTest]);
     assert!(!harness.app.manager_open());
@@ -197,6 +198,32 @@ fn a_password_question_opens_a_prompt() {
 
     let prompt = form(&harness).prompt.as_ref().unwrap();
     assert_eq!((prompt.request_id, prompt.username.as_str(), prompt.name.as_str()), (9, "me", "prod"));
+}
+
+#[test]
+fn a_secret_that_is_not_a_password_is_named_in_the_prompt() {
+    let mut harness = new_form();
+    let id = start(&mut harness);
+    let question = Question::Password {
+        username: "AK".to_string(),
+        name: "s3".to_string(),
+        secret: "Secret access key",
+        retry: false,
+    };
+
+    harness.feed(Event::TestQuestion { test_id: id, request_id: 9, question });
+
+    assert_eq!(form(&harness).prompt.as_ref().unwrap().heading(), "Secret access key for AK@s3");
+}
+
+#[test]
+fn an_ordinary_password_prompt_keeps_the_password_wording() {
+    let mut harness = new_form();
+    let id = start(&mut harness);
+
+    harness.feed(Event::TestQuestion { test_id: id, request_id: 9, question: password_question() });
+
+    assert_eq!(form(&harness).prompt.as_ref().unwrap().heading(), "Password for me@prod");
 }
 
 #[test]
@@ -239,7 +266,7 @@ fn escape_cancels_the_prompt_and_keeps_the_form() {
 }
 
 #[test]
-fn a_trust_question_is_answered_none_without_a_prompt() {
+fn a_trust_question_opens_the_trust_dialog_instead_of_being_refused() {
     let mut harness = new_form();
     let id = start(&mut harness);
     let question = Question::TrustHostKey {
@@ -252,9 +279,9 @@ fn a_trust_question_is_answered_none_without_a_prompt() {
 
     harness.feed(Event::TestQuestion { test_id: id, request_id: 4, question });
 
-    assert_eq!(harness.sent(), vec![Command::Answer { request_id: 4, answer: None, save: false }]);
+    assert!(harness.sent().is_empty());
     assert!(form(&harness).prompt.is_none());
-    assert!(harness.app.modal().is_none());
+    assert!(harness.app.modal().is_some());
 }
 
 #[test]
@@ -318,7 +345,34 @@ fn closing_without_a_form_open_sends_nothing() {
     let mut harness = harness();
     open_manager(&mut harness);
 
-    harness.press(Message::ManagerClosed);
+    harness.press(Message::RailChosen(crate::view::rail::Rail::Files));
 
     assert!(harness.sent().is_empty());
+}
+
+#[test]
+fn a_test_asking_again_says_the_last_password_was_not_accepted() {
+    use crate::connections::trial::TestPrompt;
+    let heading = |retry| TestPrompt::new(1, "me".to_string(), "prod".to_string(), "Password", retry).heading();
+    let rejected = porthmos_core::i18n::text("gui.password.rejected");
+
+    assert!(!heading(false).contains(&rejected));
+    assert_eq!(heading(true), format!("{rejected}\n{}", heading(false)));
+}
+
+#[test]
+fn adding_while_a_test_runs_keeps_the_page_and_the_test() {
+    let mut harness = with_profiles(vec![saved("prod")]);
+    select(&mut harness, 0);
+    harness.press(Message::ManagerEditPressed);
+    harness.sent();
+    let test_id = start(&mut harness);
+
+    harness.press(Message::ManagerAddPressed);
+
+    assert!(harness.sent().is_empty());
+    harness.feed(Event::TestFinished { test_id, outcome: connected_report() });
+    assert!(
+        matches!(harness.app.screen(), Some(Screen::Form(state)) if state.original_name() == Some("prod") && state.test.is_some())
+    );
 }

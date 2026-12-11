@@ -2,10 +2,16 @@
 # Copy this file to ~/.config/porthmos/config.toml
 # (or $XDG_CONFIG_HOME/porthmos/config.toml). Every value below is the default.
 
+[general]
+# Language of the menus, dialogs and messages: "auto" follows PORTHMOS_LANG,
+# LC_ALL or LANG; "en" (English) or "el" (Greek) chooses one. Settings has this
+# too and applies it at once.
+language = "auto"
+
 [panel]
 # Show dotfiles when a folder is opened.
 show_hidden = false
-# "name" or "size"
+# "name", "size", "modified" or "type"
 sort_key = "name"
 # "ascending" or "descending"
 sort_order = "ascending"
@@ -22,12 +28,27 @@ on_conflict = "ask"
 # Porthmos asks first. A remote file that changed while you edited is always
 # asked about.
 auto_upload = true
+# The largest file, per side and in MiB (1 to 64), that "Show differences" in
+# the conflict question will compare. Bigger files are not compared.
+compare_limit_mib = 1
 # Editor command; empty means $VISUAL, then $EDITOR, then "vi" ("notepad.exe"
 # on Windows). The editor must wait until you close the file ("code --wait",
 # not "code"). On Windows a program installed as a .cmd shim is found by its
 # plain name, and a path is written as a TOML single-quoted string so the
 # backslashes stay literal: editor = 'C:\Program Files\Notepad++\notepad++.exe'
 editor = ""
+
+[terminal]
+# Open terminals inside the window (F4 on a connection or a local folder). Set
+# to false to always hand them to the program below instead.
+embedded = true
+
+# Terminal program the window app opens for "Open terminal here". Empty means
+# $TERMINAL, then x-terminal-emulator, then a list of common terminals. Write the
+# program with any arguments ("kitty --single-instance"); the command to run
+# is added after them. Put {command} where it belongs when the program needs it
+# elsewhere: command = "wt.exe new-tab {command}".
+command = ""
 
 [update]
 # What Porthmos does about new versions:
@@ -39,87 +60,188 @@ mode = "auto"
 # Hours between automatic checks, from 1 to 720.
 interval_hours = 24
 
-# Key bindings. A key is written as a name ("f5", "tab", "enter", "esc",
-# "space", "up", "down", "left", "right", "home", "end", "backspace",
-# "delete" or a single character such as "c" or "?"), optionally prefixed with
-# "ctrl+", "alt+" or "shift+". An action takes one key or a list of keys; an
-# empty list unbinds it. Leave an action out to keep its default. Windows
-# Terminal keeps "ctrl+shift+" keys, "alt+enter", "f11" and "alt+f4" for
-# itself, so binding them has no effect there.
+[search]
+# Show the start of the file under the cursor in a pane below the search
+# results. The pane follows the cursor and scrolls with the mouse wheel. Off by
+# default.
+preview = false
+# How far a search goes. max_depth is how many folder levels below the starting
+# folder are read (1 to 64). max_results is how many matches are kept before the
+# search stops and says the list was cut short (10 to 10000). Folders such as
+# .git and node_modules are searched too.
+max_depth = 16
+max_results = 1000
+
+[startup]
+# Reopen the saved connections that were open when you last quit.
+#   "off"  - do nothing, and remember nothing (the default)
+#   "ask"  - show them in the empty remote panel and the command palette
+#            ("Reopen last connections"); nothing connects until you choose it
+#   "auto" - connect to them one after another when the app starts
+# Passwords, key passphrases and host-key questions are asked as usual, one
+# connection at a time; connections whose password is saved in the keyring
+# open without a prompt. Each connection returns to the folder it was last in.
+# The window app also has this in Settings.
+reopen = "off"
+
+[connection]
+# Reconnect by itself when a connection drops. It tries again after 2, 5, 10,
+# 20 and 40 seconds, then says to connect by hand; the remote panel returns to
+# the folder it was in. It stops at once if a password is refused or a prompt
+# is declined, so a wrong saved password cannot lock the account. Transfers of
+# the lost connection are cancelled; press retry on them afterwards.
+# The window app also has this in Settings.
+reconnect = false
+
+# The Health, Services and Ports views refresh by hand (the Refresh button).
+# With auto = true a view also refreshes by itself while it is open. The interval
+# is in seconds, from 2 to 300. Settings has these too.
+[refresh.health]
+auto = false
+interval_seconds = 10
+
+[refresh.services]
+auto = false
+interval_seconds = 10
+
+[refresh.ports]
+auto = false
+interval_seconds = 10
+
+# The log viewer. max_lines is how many lines it keeps in
+# memory per log, from 1000 to 200000; the oldest lines are dropped first.
+# initial_lines is how many of the latest lines it loads when a log is opened,
+# from 0 to 5000. Settings has these too.
+[logs]
+max_lines = 20000
+initial_lines = 500
+
+# Files that must never leave your machine when an AI agent reads a remote
+# file. Porthmos already withholds .env files, private keys, credentials files
+# and anything under ~/.ssh except public keys, known_hosts and config. A
+# pattern with no "/" matches a file name anywhere ("*.vault"); one with a "/"
+# matches the whole path ("/srv/secret/**"). "*" stays inside one folder and
+# "**" crosses folders. The lists below add to the built-in ones; they never
+# remove from them.
 #
-# Keys belong to a screen. A key is looked up in the table of the current
-# screen first, then in [keys.global]. The same key may mean different things
-# on different screens. Every table below lists the defaults for its screen.
+#   [redaction]
+#   never_send_paths = ["*.vault", "/etc/myapp/secrets/**"]
 #
-# Older files used one flat entry per action directly under [keys], for
-# example `copy = "f5"`. Those still work: a flat entry sets the action's keys
-# on every screen that uses it, so it also removes the letter alternates shown
-# here. Write `copy = ["c", "f5"]`, or use the tables below, to keep both.
-[keys.global]
-quit = ["q", "f10"]
-help = ["?", "f1"]
-back = "esc"
-up = ["up", "k"]
-down = ["down", "j"]
-open = "enter"
-toggle_select = "space"
-filter = "/"
-open_connections = "f9"
-open_terminal = "f4"
-add_connection = "f6"
-refresh = "ctrl+r"
-cancel_transfer = "ctrl+c"
-toggle_hidden = "ctrl+h"
-cycle_sort = "ctrl+s"
-bookmark_here = "ctrl+d"
-open_bookmarks = "ctrl+b"
-open_search = "ctrl+f"
-open_transfers = "ctrl+t"
-open_history = "ctrl+y"
-open_sync = "ctrl+u"
-open_palette = "ctrl+p"
-cycle_session = "ctrl+n"
+# One connection can have its own extra patterns, named like the connection:
+#
+#   [redaction.hosts.prod-web-1]
+#   never_send_paths = ["/srv/customers/**"]
 
-[keys.files]
-switch_panel = "tab"
-copy = ["c", "f5"]
-move = ["m", "f6"]
-mkdir = ["n", "f7"]
-delete = ["d", "f8"]
-rename = ["r", "f2"]
-edit = ["e", "f3"]
-preview = "p"
-open_transfers = "t"
-session_1 = "1"
-session_2 = "2"
-session_3 = "3"
-session_4 = "4"
-session_5 = "5"
-session_6 = "6"
-session_7 = "7"
-session_8 = "8"
-session_9 = "9"
+# The AI agent that looks into a server through its tools. The API key
+# is never written here; it is kept in the operating system keyring. "provider"
+# is "anthropic", "openai", "chatgpt" or one of the servers below. An empty "model" means the provider's default
+# ("claude-sonnet-5-5" for anthropic; openai has none, so name one). A limit
+# outside its range is ignored with a warning. The values below are the defaults.
+#
+#   [agent]
+#   provider = "anthropic"
+#   model = ""
+#   max_turns = 20
+#   context_limit = 150000
+#   output_budget = 50000
+#   run_timeout_secs = 600
+#   tool_result_bytes = 49152
+#
+# Commands that run without asking in Auto mode, and commands that are always
+# refused. "*" matches any text. Settings has these too.
+#
+#   [agent]
+#   allow_commands = ["systemctl status *", "df -h"]
+#   deny_commands = ["rm -rf *"]
 
-[keys.connections]
-rename = ["e", "f2"]
-add_connection = "n"
-disconnect = ["x", "f8"]
-delete_connection = "delete"
+# Named policies limit the agent on the connections that use them. "mode" is
+# the highest mode allowed: "read-only", "ask", "auto" or "allow" (the default). Their lists
+# add to the ones above. Settings has these too.
+#
+#   [agent.policies.careful]
+#   mode = "ask"
+#   allow_commands = []
+#   deny_commands = ["reboot"]
 
-[keys.transfers]
-pause = "p"
-open = "r"
-delete = ["x", "f8"]
-refresh = "c"
-speed_limit = "ctrl+l"
-row_up = "K"
-row_down = "J"
+# Servers for the agent's "ollama", "lmstudio", "llamacpp" and
+# "compatible:<name>" providers. "http" is only for this computer; anything else
+# needs "https". "runs_here" is your word that the models run on this computer,
+# which connections marked "local model only" require. A key, if the server
+# wants one, is kept in the system keyring for that address. The addresses below
+# are the defaults; a compatible server has none and its address ends in "/v1".
+#
+#   [providers.ollama]
+#   address = "http://localhost:11434"
+#   runs_here = false
+#   context_window = 16384
+#
+#   [providers.compatible.gateway]
+#   address = "https://llm.example/v1"
 
-[keys.history]
-delete = ["c", "f8"]
+# Key bindings, named after the action. A value is one chord or a list of
+# chords; an empty list unbinds it. Settings has these too. The defaults are
+# listed in documentation/general/keybindings.md.
+#
+#   [gui.keys]
+#   copy = "F5"
+#   palette = ["Ctrl+P"]
+#
+# The accent colour used for focus and progress, as "#rrggbb".
+#
+#   [gui.theme]
+#   accent = "#9fb3c8"
 
-[theme]
-# Accent colour used for focus and progress, as "#rrggbb".
-accent = "#9fb3c8"
-# "black" paints the whole screen #000000. "terminal" keeps your terminal's own background.
-background = "black"
+# The window app also reads these; Settings writes them for you.
+#
+#   [gui]
+#   text_size = 13           # a whole number from 9 to 32; scales the whole window
+#   row_density = "regular"  # file list rows: "compact", "regular" or "roomy"
+#   date_format = "iso"      # modified times: "iso", "local" or "relative"
+#   start_folder = "last"    # where the local panel opens: "last", "home" or an absolute path
+#   terminal_font = ""       # an installed monospaced font; empty uses the bundled one
+#   code_font = ""           # the same, for previews and logs
+#
+# Colours live in their own file next to this one, theme.toml.
+# It is optional: leave a colour out to keep its default. Colours are written
+# as "#rrggbb". An accent set in theme.toml wins over the accent above and
+# over [gui.theme]. Changes are read when the app starts.
+#
+# The colours start from a base, chosen with a line before [colors]:
+#
+#   base = "system"          # the default: dark or light, as the system is set
+#   base = "dark"            # dark whatever the system says
+#   base = "high-contrast"   # dark, with stronger text, lines and borders
+#   base = "light"           # dark text on a light background
+#
+# The colours below are the defaults of the dark base. Example:
+#
+#   [colors]
+#   window = "#16171a"              # behind the panels; follows bg when left out
+#   bg = "#111214"                  # panel background
+#   surface = "#1d1e22"             # toasts and popups
+#   fg = "#e3e4e8"                  # normal text
+#   fg_bright = "#f5f5f7"           # headings, names, typed text
+#   fg_focus = "#ffffff"            # the name under the cursor
+#   fg_muted = "#a5a7af"            # secondary text
+#   fg_dim = "#92949c"              # hints and disabled text
+#   line = "#25262b"                # thin separators
+#   line_strong = "#36373d"         # borders of popups
+#   row_focus = "#1d2c45"           # the cursor row in the active panel
+#   row_focus_inactive = "#26282d"  # the cursor row in the other panel
+#   accent = "#4a93ff"              # focus and progress
+#   ok = "#3fb67a"                  # success
+#   ok_dim = "#3aa56f"              # finished progress
+#   err = "#f0675f"                 # errors
+#   idle = "#4c4c54"                # unfilled progress
+#   paused = "#9a9aa3"              # paused transfers
+#   inactive_file = "#a4a4ac"       # file names in the other panel
+#   inactive_dir = "#bcbcc4"        # folder names in the other panel
+#   warn = "#e0a33a"                # warnings in logs and previews
+#   syntax_keyword = "#c4a3dd"      # keywords in file previews
+#   syntax_string = "#a5c58a"       # strings
+#   syntax_number = "#d9a07c"       # numbers and constants
+#   syntax_type = "#7fc4c4"         # types and classes
+#   syntax_function = "#8fb4e8"     # functions
+#   raised = "#26272c"              # segment tracks and hover fills
+#   elevated = "#28292e"            # menus, tooltips and dialogs
+#   terminal = "#0c0d0e"            # behind terminal text

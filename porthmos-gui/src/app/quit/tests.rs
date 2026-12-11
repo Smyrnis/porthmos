@@ -11,8 +11,9 @@ use crate::testing::Harness;
 use super::super::*;
 
 const EDIT_TEXT: &str = "An edit is still being saved to the server. Quit anyway? The remote file may be left incomplete; your copy stays in the state folder.";
-const TRANSFER_TEXT: &str =
-    "Some transfers are still running or queued. Quit anyway? Unfinished transfers can be resumed next time.";
+fn transfer_text() -> String {
+    porthmos_core::transfer::quit_with_transfers_text()
+}
 
 fn key(harness: &mut Harness, key: Key, modifiers: Modifiers) {
     let text = match &key {
@@ -94,8 +95,8 @@ fn both_reasons_are_reported_together() {
 #[test]
 fn the_texts_match_the_terminal_front_end() {
     assert_eq!(quit_text(false, true), EDIT_TEXT);
-    assert_eq!(quit_text(true, false), TRANSFER_TEXT);
-    assert_eq!(quit_text(true, true), format!("{EDIT_TEXT}\n\n{TRANSFER_TEXT}"));
+    assert_eq!(quit_text(true, false), transfer_text());
+    assert_eq!(quit_text(true, true), format!("{EDIT_TEXT}\n\n{}", transfer_text()));
 }
 
 #[test]
@@ -115,7 +116,7 @@ fn accepting_closes_and_declining_does_not() {
 }
 
 #[test]
-fn enter_accepts_and_escape_declines() {
+fn enter_and_escape_both_keep_the_app_open_while_work_is_running() {
     let mut harness = Harness::new();
     harness.feed(Event::EditsBusy(true));
     harness.press(Message::CloseRequested);
@@ -125,7 +126,8 @@ fn enter_accepts_and_escape_declines() {
     harness.press(Message::CloseRequested);
     key(&mut harness, Key::Named(Named::Enter), Modifiers::empty());
 
-    assert!(harness.app.is_closing());
+    assert!(!harness.app.is_closing());
+    assert!(harness.app.modal().is_none());
 }
 
 #[test]
@@ -160,4 +162,101 @@ fn a_close_request_while_closing_is_ignored() {
     harness.press(Message::CloseRequested);
 
     assert!(harness.app.modal().is_none());
+}
+
+#[test]
+fn closing_starts_only_the_shutdown() {
+    let mut harness = Harness::new();
+
+    let units = harness.app.update(Message::CloseRequested).units();
+
+    assert_eq!(units, 1);
+}
+
+#[test]
+fn closing_the_main_window_with_search_shown_starts_only_the_shutdown() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::Search));
+    let main = harness.main_id();
+
+    let units = harness.app.update(Message::WindowCloseRequested(main)).units();
+
+    assert!(harness.app.is_closing());
+    assert_eq!(units, 1);
+}
+
+#[test]
+fn the_quit_confirmation_raises_the_main_window() {
+    let mut harness = Harness::new();
+    running_transfer(&mut harness, RowState::Running);
+    harness.press(Message::ManagerToggled);
+    let main = harness.main_id();
+
+    let units = harness.app.update(Message::WindowCloseRequested(main)).units();
+
+    assert!(matches!(harness.app.modal(), Some(Modal::ConfirmQuit { .. })));
+    assert_eq!(units, 1);
+}
+
+#[test]
+fn asking_twice_does_not_raise_the_main_window_again() {
+    let mut harness = Harness::new();
+    running_transfer(&mut harness, RowState::Running);
+    harness.press(Message::CloseRequested);
+
+    let units = harness.app.update(Message::CloseRequested).units();
+
+    assert_eq!(units, 0);
+}
+
+#[test]
+fn closing_the_main_window_with_a_running_search_cancels_it() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::Search));
+    harness.press(Message::SearchTyped("a".to_string()));
+    harness.sent();
+    let main = harness.main_id();
+
+    let units = harness.app.update(Message::WindowCloseRequested(main)).units();
+
+    assert_eq!(units, 1);
+    assert!(harness.sent().contains(&Command::CancelSearch));
+}
+
+#[test]
+fn quitting_saves_the_window_sizes_and_positions() {
+    let mut harness = Harness::with_window_memory(Default::default());
+    let main = harness.main_id();
+    harness.press(Message::WindowSizeSettled(main, iced::Size::new(900.0, 600.0), false));
+    harness.press(Message::WindowMoveSettled(main, iced::Point::new(25.0, 35.0), false));
+
+    harness.press(Message::CloseRequested);
+
+    let saved = crate::window_memory::WindowMemory::load(&harness.window_memory_file()).memory;
+    assert_eq!(&saved, &harness.app.window_memory);
+    let settings = saved.applied_to(crate::main_window::settings());
+    assert_eq!(settings.size, iced::Size::new(900.0, 600.0));
+}
+
+#[test]
+fn nothing_is_saved_while_a_quit_is_waiting_for_confirmation() {
+    let mut harness = Harness::with_window_memory(Default::default());
+    running_transfer(&mut harness, RowState::Running);
+
+    harness.press(Message::CloseRequested);
+
+    assert!(!harness.app.is_closing());
+    assert!(!harness.window_memory_file().exists());
+}
+
+#[test]
+fn a_failed_save_does_not_stop_the_app_from_quitting() {
+    let mut harness = Harness::new();
+    let blocker = harness.scratch().join("blocker");
+    std::fs::write(&blocker, "a file, not a folder").unwrap();
+    harness.app.set_window_memory(Default::default(), blocker.join("gui-windows.toml"));
+
+    harness.press(Message::CloseRequested);
+
+    assert!(harness.app.is_closing());
 }

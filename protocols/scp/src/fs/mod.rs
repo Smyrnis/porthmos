@@ -5,6 +5,7 @@ use std::{
 };
 
 use porthmos_ssh::{ExecChannel, Output, Session, exec, open_exec};
+use porthmos_vfs::posix::{self as listing, Line};
 use porthmos_vfs::{
     DirItem, Entry, ErrorKind, FileSystem, Metadata, ProtocolError, Reader, VfsPath, Writer, async_trait,
 };
@@ -12,7 +13,6 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::{
     commands::{self, failure},
-    listing::{self, Line},
     streams::{ChannelReader, ChannelWriter, Finisher, Pump, checked_exit, read_line, read_reply, within},
     wire::parse_header,
 };
@@ -193,6 +193,34 @@ impl FileSystem for ScpFs {
         self.session.server_version()
     }
 
+    fn can_open_shell(&self) -> bool {
+        true
+    }
+
+    fn can_forward(&self) -> bool {
+        true
+    }
+
+    fn forwarder(&self) -> Option<Arc<dyn porthmos_vfs::PortForwarder>> {
+        Some(Arc::new(porthmos_ssh::SshForwarder::new(self.session.clone())))
+    }
+
+    fn runner(&self) -> Option<Arc<dyn porthmos_vfs::CommandRunner>> {
+        Some(Arc::new(porthmos_ssh::SshRunner::new(self.session.clone())))
+    }
+
+    async fn open_shell(
+        &self, term: &str, size: porthmos_vfs::ShellSize, env: &[(&str, &str)],
+    ) -> Result<porthmos_vfs::ShellStream, ProtocolError> {
+        porthmos_ssh::open_shell_stream(&self.session, term, size, env).await
+    }
+
+    async fn open_command(
+        &self, command: &str, term: &str, size: porthmos_vfs::ShellSize,
+    ) -> Result<porthmos_vfs::ShellStream, ProtocolError> {
+        porthmos_ssh::open_command_stream(&self.session, command, term, size).await
+    }
+
     async fn connection_alive(&self) -> Option<bool> {
         Some(!self.session.is_closed())
     }
@@ -253,6 +281,18 @@ impl FileSystem for ScpFs {
     }
 
     fn can_set_modified(&self) -> bool {
+        true
+    }
+
+    async fn set_permissions(&self, path: &VfsPath, mode: u32) -> Result<(), ProtocolError> {
+        let output = self.run(&commands::chmod(path, mode)).await?;
+        match output.status {
+            Some(0) => Ok(()),
+            status => Err(failure(&output.stderr, status, path, "chmod")),
+        }
+    }
+
+    fn can_set_permissions(&self) -> bool {
         true
     }
 

@@ -1,11 +1,11 @@
+use crate::i18n;
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
 use porthmos_vfs::VfsPath;
 
 use super::super::{Engine, Event};
 use crate::{
-    Severity,
+    Message, Severity,
     history::{History, HistoryEntry, HistoryResult, MAX_FAILED_FILES, render_entries},
     transfer::{
         Direction, JobStatus, RowChange, TransferJob,
@@ -38,6 +38,10 @@ impl HistoryLog {
 
     pub(crate) fn remember_session(&mut self, session_id: u64, name: String) {
         self.session_names.insert(session_id, name);
+    }
+
+    pub(crate) fn skip_recording(&mut self, kind: RowKind) {
+        self.recorded.insert(kind);
     }
 }
 
@@ -73,26 +77,26 @@ fn history_result(state: RowState) -> HistoryResult {
     }
 }
 
-fn new_entry(
-    finished_at: DateTime<Utc>, connection: String, direction: Direction, label: String, result: HistoryResult,
-) -> HistoryEntry {
-    HistoryEntry {
-        finished_at,
-        connection,
-        direction,
-        label,
-        local_path: String::new(),
-        remote_path: String::new(),
-        files_done: 0,
-        files_total: 0,
-        bytes: 0,
-        result,
-        failed_count: 0,
-        failed_files: Vec::new(),
-    }
-}
-
 impl Engine {
+    fn history_entry(
+        &self, connection: String, direction: Direction, label: String, result: HistoryResult,
+    ) -> HistoryEntry {
+        HistoryEntry {
+            finished_at: self.now(),
+            connection,
+            direction,
+            label,
+            local_path: String::new(),
+            remote_path: String::new(),
+            files_done: 0,
+            files_total: 0,
+            bytes: 0,
+            result,
+            failed_count: 0,
+            failed_files: Vec::new(),
+        }
+    }
+
     pub(crate) fn publish_history(&self) {
         self.emit(Event::History(self.history.store.newest_first()));
     }
@@ -104,7 +108,8 @@ impl Engine {
     }
 
     pub(crate) fn session_name(&self, session_id: u64) -> String {
-        self.sessions
+        self.book
+            .sessions
             .get(&session_id)
             .map(|session| session.name.clone())
             .or_else(|| self.history.session_names.get(&session_id).cloned())
@@ -112,11 +117,9 @@ impl Engine {
     }
 
     fn scan_session(&self, batch_id: u64) -> Option<u64> {
-        self.planning
-            .iter()
-            .find(|scan| scan.batch_id == batch_id)
-            .map(|scan| scan.session_id)
-            .or_else(|| self.reviews.iter().find(|review| review.batch_id == batch_id).map(|review| review.session_id))
+        self.work.planning.iter().find(|scan| scan.batch_id == batch_id).map(|scan| scan.session_id).or_else(|| {
+            self.work.reviews.iter().find(|review| review.batch_id == batch_id).map(|review| review.session_id)
+        })
     }
 
     pub(crate) fn store_entry(&mut self, entry: HistoryEntry) {
@@ -152,10 +155,10 @@ impl Engine {
 
     fn report_history_failure(&mut self, message: String, clearing: bool) {
         if clearing {
-            self.report(Severity::Warning, format!("Couldn't clear transfer history: {message}"));
+            self.report(Severity::Warning, i18n::text_with("history.clear_failed", &[("cause", &message)]));
         } else if !self.history.write_warned {
             self.history.write_warned = true;
-            self.report(Severity::Warning, format!("Couldn't save transfer history: {message}"));
+            self.report(Severity::Warning, i18n::text_with("history.save_failed", &[("cause", &message)]));
         } else {
             tracing::debug!("{message}");
         }
@@ -180,10 +183,16 @@ impl Engine {
         for kind in kinds {
             match self.transfers.row(kind) {
                 None => {
+                    if let RowKind::Batch(batch_id) = kind {
+                        self.forget_pending_deletions(batch_id);
+                    }
                     self.history.recorded.remove(&kind);
                     self.history.counted.remove(&kind);
                 }
                 Some(row) if row.is_finished() => {
+                    if let RowKind::Batch(batch_id) = kind {
+                        self.finish_pending_deletions(batch_id, row.state == RowState::Done);
+                    }
                     if self.history.recorded.insert(kind) {
                         let entry = self.entry_for_row(&row);
                         self.log_failed_jobs(&row, &entry.connection);
@@ -247,14 +256,17 @@ impl Engine {
                 .sum(),
             failed_count: failed.len(),
             failed_files: failed.iter().take(MAX_FAILED_FILES).map(|job| job.display_name.clone()).collect(),
-            ..new_entry((self.clock)(), connection, row.direction, row.label.clone(), history_result(row.state))
+            ..self.history_entry(connection, row.direction, row.label.clone(), history_result(row.state))
         }
     }
 
-    pub(crate) fn record_failed_scan(&mut self, session_id: u64, direction: Direction, label: String, message: &str) {
+    pub(crate) fn record_failed_scan(
+        &mut self, session_id: u64, direction: Direction, label: String, message: &Message,
+    ) {
         let connection = self.session_name(session_id);
         tracing::error!(target: "porthmos::transfers", connection = %connection, file = %label, "{message}");
-        self.store_entry(new_entry((self.clock)(), connection, direction, label, HistoryResult::Failed));
+        let entry = self.history_entry(connection, direction, label, HistoryResult::Failed);
+        self.store_entry(entry);
         self.publish_history();
     }
 

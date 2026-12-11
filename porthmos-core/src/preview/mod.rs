@@ -3,6 +3,9 @@ use std::{
     time::Duration,
 };
 
+pub mod colour;
+
+use porthmos_highlight::Highlighted;
 use porthmos_vfs::{ErrorKind, FileSystem, Metadata, ProtocolError, Reader, VfsPath};
 use tokio::{io::AsyncReadExt, time::Instant};
 
@@ -13,6 +16,12 @@ const TICK: Duration = Duration::from_millis(100);
 const CHUNK: usize = 16 * 1024;
 const MODE_TYPE_MASK: u32 = 0o170000;
 const SPECIAL_MODE_TYPES: [u32; 4] = [0o010000, 0o020000, 0o060000, 0o140000];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PreviewSlot {
+    Tool,
+    Pane,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PreviewContent {
@@ -26,6 +35,7 @@ pub struct Preview {
     pub shown: usize,
     pub truncated: bool,
     pub content: PreviewContent,
+    pub colours: Option<Highlighted>,
 }
 
 pub fn classify(mut bytes: Vec<u8>, truncated: bool) -> PreviewContent {
@@ -122,7 +132,13 @@ pub async fn read_preview(
     let truncated = bytes.len() > limit;
     bytes.truncate(limit);
     let shown = bytes.len();
-    Ok(Preview { size: known_size(metadata.size, shown), shown, truncated, content: classify(bytes, truncated) })
+    Ok(Preview {
+        size: known_size(metadata.size, shown),
+        shown,
+        truncated,
+        content: classify(bytes, truncated),
+        colours: None,
+    })
 }
 
 #[cfg(test)]

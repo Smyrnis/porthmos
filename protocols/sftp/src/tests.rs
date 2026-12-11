@@ -154,7 +154,7 @@ fn the_shell_uses_the_explicit_address_when_the_connection_no_longer_matches_its
     let mut target = Sftp.discover(&env).unwrap().remove(0);
     target.host = "10.0.0.9".into();
 
-    assert_eq!(shell_args(&target, &env), ["-p", "2200", "alice@10.0.0.9"]);
+    assert_eq!(shell_args(&target, &env), ["-p", "2200", "-J", "bastion", "alice@10.0.0.9"]);
 }
 
 #[test]
@@ -222,6 +222,44 @@ fn the_sftp_form_offers_an_optional_identity_file() {
             required: false,
             kind: porthmos_vfs::OptionKind::Text { default: "" },
         })
+    );
+}
+
+#[test]
+fn the_sftp_form_offers_an_optional_jump_host_after_the_identity_file() {
+    let form = Sftp.connection_form();
+
+    let keys: Vec<&str> = form.options.iter().map(|field| field.key).collect();
+    assert_eq!(keys, ["identity_file", "proxy_jump", "proxy", "proxy_user", "proxy_password", "proxy_command"]);
+    let jump = form.option("proxy_jump").expect("a jump host field");
+    assert_eq!((jump.label, jump.required), ("Jump host", false));
+}
+
+#[test]
+fn the_sftp_form_offers_an_optional_proxy_and_proxy_command() {
+    let form = Sftp.connection_form();
+
+    let proxy = form.option("proxy").expect("a proxy field");
+    assert_eq!((proxy.label, proxy.required), ("Proxy", false));
+    assert_eq!(proxy, &porthmos_ssh::PROXY_FIELD);
+    let command = form.option("proxy_command").expect("a proxy command field");
+    assert_eq!((command.label, command.required), ("Proxy command", false));
+    assert_eq!(command, &porthmos_ssh::PROXY_COMMAND_FIELD);
+}
+
+#[test]
+fn the_sftp_form_keeps_the_proxy_password_secret() {
+    let form = Sftp.connection_form();
+
+    let user = form.option("proxy_user").expect("a proxy user field");
+    assert_eq!(
+        (user.label, user.required, &user.kind),
+        ("Proxy user", false, &porthmos_vfs::OptionKind::Text { default: "" })
+    );
+    let password = form.option("proxy_password").expect("a proxy password field");
+    assert_eq!(
+        (password.label, password.required, &password.kind),
+        ("Proxy password", false, &porthmos_vfs::OptionKind::Secret)
     );
 }
 

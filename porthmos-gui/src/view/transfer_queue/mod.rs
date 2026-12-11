@@ -1,17 +1,21 @@
-use iced::widget::{column, container, responsive, row, scrollable, space, text_input};
-use iced::{Alignment, Element, Font, Length, alignment};
+use iced::widget::{column, container, responsive, row, scrollable, space, text_input, tooltip};
+use iced::{Alignment, Element, Length, alignment};
+use porthmos_core::i18n::label as tr;
 use porthmos_core::transfer::Direction;
 use porthmos_core::transfer::rows::{QueueRow, RowState, percent_of};
+use porthmos_ui::SANS;
 
-use super::button::compact_button;
+use super::button::{compact_button, hinted};
 use super::file_list::{PADDING, line_cells};
+use super::spacing::{LG, SM};
 use super::text_fit::fit;
-use super::{bold_label, filled, hairline_across, label};
+use super::{filled, hairline_across, label};
 use crate::app::{App, Message};
+use crate::geometry::HAIRLINE;
 use crate::theme::Palette;
 use crate::transfers::{
-    QUEUE_HEADER_HEIGHT, QUEUE_HEIGHT, QUEUE_ROW_HEIGHT, failure_detail, failure_text, format_speed_limit,
-    queue_window, row_buttons, state_word,
+    QUEUE_HEADER_HEIGHT, QUEUE_ROW_HEIGHT, RowButton, failure_detail, failure_text, format_speed_limit, queue_window,
+    row_buttons, state_word,
 };
 
 const BAR_WIDTH: f32 = 110.0;
@@ -21,6 +25,7 @@ const COUNT_WIDTH: f32 = 70.0;
 const PERCENT_WIDTH: f32 = 52.0;
 const STATE_WIDTH: f32 = 180.0;
 const BUTTONS_WIDTH: f32 = 260.0;
+const TOGGLE_WIDTH: f32 = 84.0;
 const SPEED_FIELD_WIDTH: f32 = 84.0;
 const FIXED_WIDTH: f32 = GLYPH_WIDTH + COUNT_WIDTH + BAR_WIDTH + PERCENT_WIDTH + STATE_WIDTH + BUTTONS_WIDTH;
 
@@ -44,16 +49,26 @@ pub fn row_text(row: &QueueRow) -> String {
     }
 }
 
-pub fn percent_text(row: &QueueRow) -> String {
+pub fn row_hint(row: &QueueRow) -> Option<String> {
+    row.failure.as_ref().map(|_| row_text(row))
+}
+
+pub fn progress(row: &QueueRow) -> Option<u8> {
     match row.state {
-        RowState::Scanning => String::new(),
-        _ => format!("{}%", percent_of(row.bytes_done, row.bytes_total)),
+        RowState::Scanning | RowState::AwaitingAnswer => None,
+        RowState::Done => Some(percent_of(row.bytes_done, row.bytes_total)),
+        _ if row.bytes_total == 0 => None,
+        _ => Some(percent_of(row.bytes_done, row.bytes_total)),
     }
+}
+
+pub fn percent_text(row: &QueueRow) -> String {
+    progress(row).map_or_else(String::new, |percent| format!("{percent}%"))
 }
 
 fn state_color(row: &QueueRow, palette: &Palette) -> iced::Color {
     match row.state {
-        RowState::Done => palette.ok,
+        RowState::Done => palette.ok_dim,
         RowState::Failed | RowState::PartlyFailed(_) => palette.err,
         _ => palette.fg_muted,
     }
@@ -64,7 +79,7 @@ fn button<'a>(title: &str, message: Message, palette: &Palette) -> Element<'a, M
 }
 
 fn bar<'a>(row: &QueueRow, palette: &Palette) -> Element<'a, Message> {
-    let percent = percent_of(row.bytes_done, row.bytes_total);
+    let percent = progress(row).unwrap_or(0);
     let fill = container(space())
         .width(Length::Fixed(fill_width(BAR_WIDTH, percent)))
         .height(Length::Fixed(BAR_HEIGHT))
@@ -76,23 +91,36 @@ fn bar<'a>(row: &QueueRow, palette: &Palette) -> Element<'a, Message> {
         .into()
 }
 
+pub fn button_width(action: RowButton) -> Option<f32> {
+    matches!(action, RowButton::Pause | RowButton::Resume).then_some(TOGGLE_WIDTH)
+}
+
 fn row_view<'a>(row: &QueueRow, cells: usize, palette: &Palette) -> Element<'a, Message> {
     let text_color = match row.state {
         RowState::Failed | RowState::PartlyFailed(_) => palette.err,
         RowState::Done | RowState::Cancelled => palette.fg_muted,
         _ => palette.fg,
     };
-    let mut buttons = row![].spacing(2);
+    let mut buttons = row![].spacing(crate::view::spacing::XS);
     for action in row_buttons(row) {
-        buttons = buttons.push(button(action.title(), Message::QueueRowPressed(row.kind, action), palette));
+        let press = button(&action.title(), Message::QueueRowPressed(row.kind, action), palette);
+        buttons = buttons.push(match button_width(action) {
+            Some(width) => container(press).width(Length::Fixed(width)).into(),
+            None => press,
+        });
     }
+    let text_cell = label(fit(&row_text(row), cells), text_color).width(Length::Fill);
+    let text_cell: Element<'a, Message> = match row_hint(row) {
+        Some(hint) => hinted(text_cell.into(), hint, tooltip::Position::Top, palette),
+        None => text_cell.into(),
+    };
     let line = row![
         label(direction_glyph(row.direction), palette.fg_dim).width(Length::Fixed(GLYPH_WIDTH)),
-        label(fit(&row_text(row), cells), text_color).width(Length::Fill),
+        container(text_cell).width(Length::Fill),
         label(format!("{}/{}", row.files_done, row.files_total), palette.fg_muted)
             .width(Length::Fixed(COUNT_WIDTH))
             .align_x(alignment::Horizontal::Right),
-        container(bar(row, palette)).padding([0.0, 8.0]),
+        container(bar(row, palette)).padding([0.0, SM]),
         label(percent_text(row), palette.fg_muted)
             .width(Length::Fixed(PERCENT_WIDTH))
             .align_x(alignment::Horizontal::Right),
@@ -117,27 +145,28 @@ fn header<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
         None => format_speed_limit(app.transfer_speed_limit()),
     };
     let field = text_input("off", &shown)
+        .style(crate::view::input::style(palette))
         .on_input(Message::SpeedLimitTyped)
         .on_submit(Message::SpeedLimitSubmitted)
-        .size(12.0)
-        .font(Font::DEFAULT)
+        .size(porthmos_ui::text::SMALL)
+        .font(SANS)
         .width(Length::Fixed(SPEED_FIELD_WIDTH));
     let mut line = row![
-        bold_label("Transfers", palette.fg_bright),
-        label(format!("  {}", app.transfer_summary().unwrap_or_default()), palette.accent),
+        label(app.transfer_summary().unwrap_or_default(), palette.accent),
         space().width(Length::Fill),
-        label("Speed limit ", palette.fg_dim),
+        label(tr("Speed limit "), palette.fg_dim),
         field,
     ]
     .align_y(Alignment::Center);
     if let Some(error) = queue.speed_error() {
         line = line.push(label(format!("  {}", fit(error, 60)), palette.err));
     }
-    line = line
-        .push(space().width(Length::Fixed(16.0)))
-        .push(button("Clear finished", Message::QueueClearFinished, palette))
-        .push(button("Cancel all", Message::QueueCancelAll, palette))
-        .push(button("Close", Message::ActionRequested(crate::shortcuts::Action::ToggleQueue), palette));
+    let actions = row![
+        button(&tr("Clear finished"), Message::QueueClearFinished, palette),
+        button(&tr("Cancel all"), Message::QueueCancelAll, palette),
+    ]
+    .spacing(SM);
+    line = line.push(space().width(Length::Fixed(LG))).push(actions);
     container(line)
         .padding([0.0, PADDING])
         .width(Length::Fill)
@@ -148,37 +177,38 @@ fn header<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
         .into()
 }
 
-fn list<'a>(app: &'a App, cells: usize) -> Element<'a, Message> {
+fn list<'a>(app: &'a App, cells: usize, height: f32) -> Element<'a, Message> {
     let palette = app.palette();
     let rows = app.transfers().rows();
     if rows.is_empty() {
-        return container(label("No transfers", palette.fg_dim))
+        return container(label(tr("No transfers"), palette.fg_dim))
             .width(Length::Fill)
             .height(Length::Fill)
             .align_x(alignment::Horizontal::Center)
             .align_y(alignment::Vertical::Center)
             .into();
     }
-    let range = queue_window(rows.len(), app.queue().scroll());
+    let range = queue_window(rows.len(), app.queue().scroll(), height);
     let mut content = column![space().height(Length::Fixed(range.start as f32 * QUEUE_ROW_HEIGHT))];
     for row in &rows[range.clone()] {
         content = content.push(row_view(row, cells, palette));
     }
     content = content.push(space().height(Length::Fixed((rows.len() - range.end) as f32 * QUEUE_ROW_HEIGHT)));
     scrollable(content)
+        .style(crate::view::scroll::style(palette))
         .on_scroll(|viewport| Message::QueueScrolled(viewport.absolute_offset().y))
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
 }
 
-pub fn pane(app: &App) -> Element<'_, Message> {
+pub fn view(app: &App) -> Element<'_, Message> {
     responsive(move |size| {
         let palette = app.palette();
         let cells = line_cells((size.width - FIXED_WIDTH).max(0.0));
-        column![header(app, palette), hairline_across(palette), list(app, cells)].into()
+        let height = (size.height - QUEUE_HEADER_HEIGHT - HAIRLINE).max(QUEUE_ROW_HEIGHT);
+        column![header(app, palette), hairline_across(palette), list(app, cells, height)].into()
     })
-    .height(Length::Fixed(QUEUE_HEIGHT))
     .into()
 }
 

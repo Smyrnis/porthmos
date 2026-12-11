@@ -1,16 +1,39 @@
-use std::collections::VecDeque;
+pub mod properties;
 
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use porthmos_core::delete_prompt::count::{Contents, contents_line};
+use porthmos_core::diff::DiffOutcome;
 use porthmos_core::edit::{EditQuestionKind, printable};
-use porthmos_core::sync::{SyncBy, SyncDirection};
-use porthmos_core::{Entry, Location, SessionId, VfsPath};
+use porthmos_core::sync::{SyncAction, SyncBy, SyncDirection};
+use porthmos_core::{Entry, Location, Message, SessionId, TunnelKey, VfsPath};
 
 use crate::app::PanelSide;
 use crate::conflicts::ConflictView;
 use crate::dialogs::Dialog;
+use crate::keys_view::{DraftProblem, ImportDraft, InstallDialog, KeyDraft};
+use crate::snippet_form::SnippetDraft;
+use crate::snippets_view::RunDialog;
+use crate::tunnel_form::{DraftError, Field, TunnelDraft};
 use crate::view::text_fit::fit;
 
-pub const MAX_LISTED_NAMES: usize = 5;
 const NAME_CELLS: usize = 60;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteCount {
+    pub request_id: u64,
+    pub contents: Contents,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum DiffPane {
+    #[default]
+    Idle,
+    Comparing,
+    Ready(Arc<DiffOutcome>),
+    Failed(Message),
+}
 
 #[derive(Debug, Clone)]
 pub enum Modal {
@@ -26,6 +49,12 @@ pub enum Modal {
         text: String,
         error: Option<String>,
     },
+    Permissions {
+        side: PanelSide,
+        entries: Vec<Entry>,
+        mode: u32,
+        recursive: bool,
+    },
     BookmarkName {
         location: Location,
         path: VfsPath,
@@ -36,10 +65,33 @@ pub enum Modal {
         title: String,
         body: String,
     },
+    Properties {
+        location: Location,
+        request_id: u64,
+        pane: properties::PropertiesPane,
+    },
     ConfirmClearHistory,
+    ConfirmDisconnect {
+        session: porthmos_core::SessionId,
+        name: String,
+        tunnels: usize,
+        terminals: usize,
+        transfers: usize,
+        approvals: usize,
+    },
+    OpenLink {
+        target: String,
+    },
+    ConfirmPaste {
+        terminal: porthmos_core::TerminalId,
+        text: String,
+        production: Option<(String, porthmos_core::Caution)>,
+    },
     ConfirmDelete {
         side: PanelSide,
+        place: String,
         entries: Vec<Entry>,
+        count: Option<DeleteCount>,
     },
     Conflict {
         view: ConflictView,
@@ -49,6 +101,7 @@ pub enum Modal {
         edit_id: u64,
         name: String,
         kind: EditQuestionKind,
+        diff: DiffPane,
     },
     EditWaiting {
         edit_id: u64,
@@ -65,8 +118,130 @@ pub enum Modal {
         direction: SyncDirection,
         by: SyncBy,
         subfolders: bool,
+        mirror: bool,
+        error: Option<String>,
+        local_dir: String,
+        remote_dir: String,
+    },
+    ConfirmSyncDelete {
+        sync_id: u64,
+        choices: Vec<(u32, SyncAction)>,
+        message: String,
+    },
+    Tunnel {
+        draft: Box<TunnelDraft>,
+        connections: Vec<String>,
+        errors: Vec<(Field, DraftError)>,
+    },
+    ConfirmRestartTunnel {
+        key: TunnelKey,
+    },
+    Snippet {
+        draft: Box<SnippetDraft>,
+        problem: Option<porthmos_core::SnippetProblem>,
+    },
+    SnippetRun(Box<RunDialog>),
+    KeyGenerate {
+        draft: Box<KeyDraft>,
+        problem: Option<DraftProblem>,
+    },
+    KeyInstall(Box<InstallDialog>),
+    KeyImport {
+        draft: Box<ImportDraft>,
+        problem: Option<DraftProblem>,
+    },
+    KeyUse(Box<InstallDialog>),
+    ConfirmRemoveKey {
+        connection: String,
+        fingerprint: String,
+        label: String,
+    },
+    ConfirmDeleteSnippet {
+        name: String,
+    },
+    ConfirmDeleteConversation {
+        connection: String,
+        id: String,
+        title: String,
+    },
+    ConfirmDeleteTunnel {
+        key: TunnelKey,
+    },
+    ConfirmRemovePolicy {
+        name: String,
+        used_by: usize,
+    },
+    ConfirmSignal {
+        session: porthmos_core::SessionId,
+        pid: u32,
+        name: String,
+        signal: porthmos_core::ProcessSignal,
+    },
+    ConfirmServiceAction {
+        session: porthmos_core::SessionId,
+        unit: String,
+        verb: porthmos_core::ServiceVerb,
+        privilege: porthmos_core::Privilege,
+    },
+    DockerInput {
+        session: SessionId,
+        kind: porthmos_core::ResourceKind,
+        text: String,
         error: Option<String>,
     },
+    ConfirmDockerPrune {
+        session: SessionId,
+        kind: porthmos_core::ResourceKind,
+        privilege: porthmos_core::Privilege,
+    },
+    ConfirmDockerAction {
+        session: porthmos_core::SessionId,
+        kind: porthmos_core::ResourceKind,
+        reference: porthmos_core::ResourceRef,
+        name: String,
+        verb: porthmos_core::ResourceVerb,
+        privilege: porthmos_core::Privilege,
+    },
+    ConfirmContainerAction {
+        session: porthmos_core::SessionId,
+        container: porthmos_core::ContainerRef,
+        name: String,
+        verb: porthmos_core::ContainerVerb,
+        privilege: porthmos_core::Privilege,
+    },
+    Renice {
+        session: porthmos_core::SessionId,
+        pid: u32,
+        name: String,
+        text: String,
+        error: Option<String>,
+    },
+}
+
+impl Modal {
+    pub fn is_risky_to_accept(&self) -> bool {
+        matches!(
+            self,
+            Modal::Question(Dialog::Confirm { risky: true, .. })
+                | Modal::ConfirmDelete { .. }
+                | Modal::ConfirmSyncDelete { .. }
+                | Modal::ConfirmClearHistory
+                | Modal::ConfirmDisconnect { .. }
+                | Modal::OpenLink { .. }
+                | Modal::ConfirmPaste { production: Some(_), .. }
+                | Modal::ConfirmQuit { .. }
+                | Modal::ConfirmDeleteTunnel { .. }
+                | Modal::ConfirmDeleteSnippet { .. }
+                | Modal::ConfirmDeleteConversation { .. }
+                | Modal::ConfirmRemovePolicy { .. }
+                | Modal::ConfirmRemoveKey { .. }
+                | Modal::ConfirmSignal { .. }
+                | Modal::ConfirmServiceAction { .. }
+                | Modal::ConfirmContainerAction { .. }
+                | Modal::ConfirmDockerAction { .. }
+                | Modal::ConfirmDockerPrune { .. }
+        )
+    }
 }
 
 #[derive(Debug, Default)]
@@ -96,6 +271,10 @@ impl ModalQueue {
         self.items.pop_front()
     }
 
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Modal> {
+        self.items.iter_mut()
+    }
+
     pub fn any(&self, matches: impl Fn(&Modal) -> bool) -> bool {
         self.items.iter().any(matches)
     }
@@ -120,41 +299,41 @@ impl ModalQueue {
     }
 }
 
-const EDIT_QUIT_TEXT: &str = "An edit is still being saved to the server. Quit anyway? The remote file may be left incomplete; your copy stays in the state folder.";
-const TRANSFER_QUIT_TEXT: &str =
-    "Some transfers are still running or queued. Quit anyway? Unfinished transfers can be resumed next time.";
-
 pub fn quit_text(transfers: bool, edits: bool) -> String {
+    let edit_text = porthmos_core::i18n::text("edit.quit_question");
+    let transfer_text = porthmos_core::transfer::quit_with_transfers_text();
     match (transfers, edits) {
-        (true, true) => format!("{EDIT_QUIT_TEXT}\n\n{TRANSFER_QUIT_TEXT}"),
-        (false, true) => EDIT_QUIT_TEXT.to_string(),
-        _ => TRANSFER_QUIT_TEXT.to_string(),
+        (true, true) => format!("{edit_text}\n\n{transfer_text}"),
+        (false, true) => edit_text,
+        _ => transfer_text,
     }
 }
 
 pub fn edit_question_title(name: &str, kind: EditQuestionKind) -> String {
     let name = fit(&printable(name), NAME_CELLS);
     match kind {
-        EditQuestionKind::Upload => format!("Upload your changes to {name}?"),
-        EditQuestionKind::Conflict => format!("{name} changed on the server while you were editing"),
+        EditQuestionKind::Upload => porthmos_core::i18n::text_with("edit.upload_question", &[("name", &name)]),
+        EditQuestionKind::Conflict => porthmos_core::i18n::text_with("edit.conflict_title", &[("name", &name)]),
     }
 }
 
-pub fn delete_summary(entries: &[Entry]) -> Vec<String> {
-    let mut lines = Vec::new();
+pub fn properties_title(entries: &[Entry]) -> String {
     match entries {
-        [only] => lines.push(format!("Delete {}?", fit(&only.name, NAME_CELLS))),
-        _ => {
-            lines.push(format!("Delete {} items?", entries.len()));
-            for entry in entries.iter().take(MAX_LISTED_NAMES) {
-                let name = if entry.is_dir { format!("{}/", entry.name) } else { entry.name.clone() };
-                lines.push(fit(&name, NAME_CELLS));
-            }
-            if entries.len() > MAX_LISTED_NAMES {
-                lines.push(format!("and {} more", entries.len() - MAX_LISTED_NAMES));
-            }
-        }
+        [only] => porthmos_core::i18n::text_with(
+            "properties.title_one",
+            &[("name", &fit(&printable(&only.name), NAME_CELLS))],
+        ),
+        many => porthmos_core::i18n::text_with("properties.title_many", &[("count", &many.len().to_string())]),
     }
+}
+
+pub fn delete_summary(entries: &[Entry], place: &str) -> Vec<String> {
+    porthmos_core::delete_prompt::delete_summary(entries, place, |name| fit(name, NAME_CELLS))
+}
+
+pub fn delete_lines(entries: &[Entry], place: &str, count: Option<&DeleteCount>) -> Vec<String> {
+    let mut lines = delete_summary(entries, place);
+    lines.extend(count.map(|count| contents_line(&count.contents)));
     lines
 }
 

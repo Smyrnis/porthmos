@@ -1,16 +1,66 @@
 use iced::Task;
 use iced::keyboard;
 use iced::widget::{Id, operation};
+use porthmos_core::i18n::label as tr;
 use porthmos_core::profiles::ConnectionSource;
-use porthmos_core::{Command, Severity};
+use porthmos_core::{Command, ConnectionState, SessionId, Severity};
 
 use super::{App, Message};
+use crate::connections::trial::TestState;
 use crate::connections::{Manager, ManagerButtons, Screen};
+use crate::drawer::TerminalSource;
+use crate::modal::Modal;
 use crate::shortcuts::KeyPress;
+use crate::view::tunnel_list::stoppable;
+use crate::workspace::Workspace;
 
 impl App {
     pub fn manager_open(&self) -> bool {
-        self.connections_screen.is_some()
+        self.workspace == Workspace::Connections
+    }
+
+    pub(in crate::app) fn connections_has_keys(&self) -> bool {
+        self.manager_open() || self.connection_dialog_open()
+    }
+
+    fn connection_dialog_open(&self) -> bool {
+        matches!(self.connections_screen, Some(Screen::ConfirmDelete { .. } | Screen::MissingHost { .. }))
+    }
+
+    pub(in crate::app) fn show_page(&mut self, screen: Screen) {
+        self.set_screen(Some(screen));
+        self.set_workspace(Workspace::Connections);
+    }
+
+    pub(in crate::app) fn keeps_unfinished_page(&mut self) -> bool {
+        let unfinished = match &self.connections_screen {
+            Some(Screen::Form(state)) => state.changed() || matches!(state.test, Some(TestState::Running)),
+            Some(Screen::Labels(_) | Screen::ImportSource(_) | Screen::ImportReview(_)) => true,
+            _ => false,
+        };
+        if unfinished {
+            self.set_workspace(Workspace::Connections);
+            self.push_notice(Severity::Info, tr("Save or cancel the open page first"));
+        }
+        unfinished
+    }
+
+    pub(in crate::app) fn request_disconnect(&mut self, session: SessionId) {
+        let Some(name) = self.sessions.by_id(session).map(|open| open.name.clone()) else {
+            return;
+        };
+        let tunnels = self.tunnels().rows.iter();
+        let tunnels = tunnels.filter(|row| row.spec.connection == name && stoppable(&row.status)).count();
+        let remote = TerminalSource::Remote(session);
+        let open = self.drawer().panes.iter().filter(|pane| pane.source == remote && pane.exited.is_none()).count();
+        let terminals = open + self.drawer().wanted.iter().filter(|wanted| wanted.source == remote).count();
+        let rows = self.transfers.rows().iter();
+        let transfers = rows.filter(|row| row.session_id == Some(session) && !row.is_finished()).count();
+        let approvals = self.agent.conversations.pending_for(session);
+        if tunnels + terminals + transfers + approvals == 0 {
+            return self.core.send(Command::Disconnect { session });
+        }
+        self.modals.push(Modal::ConfirmDisconnect { session, name, tunnels, terminals, transfers, approvals });
     }
 
     pub fn manager(&self) -> &Manager {
@@ -22,11 +72,23 @@ impl App {
     }
 
     pub fn manager_buttons(&self) -> ManagerButtons {
-        self.manager.buttons()
+        let buttons = self.manager.buttons();
+        let busy =
+            self.manager.selected_entry().is_some_and(|entry| self.connecting.as_deref() == Some(entry.name.as_str()));
+        ManagerButtons { connect: buttons.connect && !busy, ..buttons }
     }
 
-    pub fn is_connected(&self, name: &str) -> bool {
-        self.sessions.by_name(name).is_some()
+    pub fn connect_label(&self) -> String {
+        let open = self
+            .manager
+            .selected_entry()
+            .and_then(|entry| self.sessions.by_name(&entry.name))
+            .is_some_and(|session| session.healthy);
+        if open { tr("Switch to") } else { tr("Connect") }
+    }
+
+    pub fn link_state(&self, name: &str) -> ConnectionState {
+        self.connection_states.get(name).copied().unwrap_or(ConnectionState::Disconnected)
     }
 
     pub fn protocol_name(&self, id: &str) -> String {
@@ -42,7 +104,7 @@ impl App {
             entry.name == name && matches!(entry.source, ConnectionSource::Profile | ConnectionSource::SshConfig)
         });
         if !known {
-            self.push_notice(Severity::Warning, "That connection no longer exists".to_string());
+            self.push_notice(Severity::Warning, tr("That connection no longer exists"));
             return false;
         }
         if let Some(session) = self.sessions.by_name(name) {
@@ -58,20 +120,56 @@ impl App {
     }
 
     pub(in crate::app) fn set_screen(&mut self, screen: Option<Screen>) {
+        if let Some(Screen::ImportReview(view)) = &self.connections_screen
+            && !matches!(screen, Some(Screen::ImportReview(_)))
+        {
+            self.core.send(Command::CancelImport { import_id: view.import_id() });
+        }
         if !matches!(screen, Some(Screen::Form(_))) {
             self.cancel_running_test();
         }
+        let closing = screen.is_none();
         self.connections_screen = screen;
+        if closing {
+            self.manager.set_filter(String::new());
+            if self.manager_open() {
+                self.set_workspace(Workspace::Files);
+            }
+        }
+    }
+
+    fn back_to_files(&mut self) {
+        if matches!(self.connections_screen, Some(Screen::List)) {
+            self.set_screen(None);
+        }
+        self.set_workspace(Workspace::Files);
     }
 
     fn connect_selected(&mut self) {
-        if !self.manager.buttons().connect {
+        if !self.manager_buttons().connect {
             return;
         }
         let Some(name) = self.manager.selected_entry().map(|entry| entry.name.clone()) else {
             return;
         };
-        if self.connect_profile(&name) {
+        let switching = self.sessions.by_name(&name).is_some_and(|session| session.healthy);
+        if !self.connect_profile(&name) {
+            return;
+        }
+        self.close_search();
+        if switching {
+            self.back_to_files();
+        } else {
+            self.manager_connecting = Some(name);
+        }
+    }
+
+    pub(in crate::app) fn manager_connection_finished(&mut self, name: &str, connected: bool) {
+        if self.manager_connecting.as_deref() != Some(name) {
+            return;
+        }
+        self.manager_connecting = None;
+        if connected && matches!(self.connections_screen, Some(Screen::List)) {
             self.set_screen(None);
         }
     }
@@ -79,29 +177,47 @@ impl App {
     pub(in crate::app) fn manager_message(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::ManagerToggled => {
-                if self.connections_screen.is_some() {
-                    self.set_screen(None);
-                } else {
+                if self.manager_open() {
+                    return Task::none();
+                }
+                if self.connections_screen.is_none() {
                     self.set_screen(Some(Screen::List));
-                    self.core.send(Command::ListProfiles);
+                }
+                self.set_workspace(Workspace::Connections);
+                self.core.send(Command::ListProfiles);
+                if matches!(self.connections_screen, Some(Screen::List)) {
                     return operation::focus(App::filter_input_id());
                 }
             }
-            Message::ManagerClosed => self.set_screen(None),
             Message::ManagerFilterTyped(text) => self.manager.set_filter(text),
             Message::ManagerRowPressed(row) => self.manager.select_row(row),
             Message::ManagerRowActivated(row) => {
                 self.manager.select_row(row);
                 self.connect_selected();
             }
-            Message::ManagerGroupToggled(path) => self.manager.toggle_group(&path),
+            Message::ManagerGroupToggled(path) => {
+                self.manager.toggle_group(&path);
+                self.remember_open_groups();
+            }
             Message::ManagerConnect => self.connect_selected(),
             _ => {}
         }
         Task::none()
     }
 
-    pub(in crate::app) fn manager_key(&mut self, press: &KeyPress) {
+    pub(in crate::app) fn connections_key(&mut self, press: &KeyPress) -> Task<Message> {
+        use keyboard::Key;
+        use keyboard::key::Named;
+        let captured = self.form_prompt_open() || self.connection_dialog_open();
+        match &press.key {
+            Key::Named(Named::Escape | Named::Enter | Named::ArrowUp | Named::ArrowDown) => self.manager_key(press),
+            _ if captured => {}
+            _ => return self.global_shortcut(press),
+        }
+        Task::none()
+    }
+
+    fn manager_key(&mut self, press: &KeyPress) {
         use keyboard::Key;
         use keyboard::key::Named;
         if self.form_prompt_open() {
@@ -113,10 +229,18 @@ impl App {
         let on_list = matches!(self.connections_screen, Some(Screen::List));
         match &press.key {
             Key::Named(Named::Escape) if on_list => self.set_screen(None),
-            Key::Named(Named::Escape) => self.set_screen(Some(Screen::List)),
+            Key::Named(Named::Escape) => {
+                let discards = match self.connections_screen.as_mut() {
+                    Some(Screen::Form(state)) => state.escape_discards(),
+                    _ => true,
+                };
+                if discards {
+                    self.set_screen(Some(Screen::List));
+                }
+            }
             Key::Named(Named::Enter) => match self.connections_screen {
                 Some(Screen::List) => self.connect_selected(),
-                Some(Screen::ConfirmDelete { .. }) => self.confirm_delete(),
+                Some(Screen::ConfirmDelete { .. }) => self.set_screen(Some(Screen::List)),
                 _ => {}
             },
             Key::Named(Named::ArrowDown) if on_list => self.manager.move_selection(true),

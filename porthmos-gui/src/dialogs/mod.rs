@@ -1,3 +1,4 @@
+use porthmos_core::i18n;
 use porthmos_core::{Question, RequestId};
 
 #[derive(Clone, Default)]
@@ -25,35 +26,37 @@ impl std::fmt::Debug for Typed {
 
 #[derive(Debug, Clone)]
 pub enum Dialog {
-    Confirm { request_id: RequestId, title: String, body: String },
+    Confirm { request_id: RequestId, title: String, body: String, fingerprint: String, risky: bool },
     Password { request_id: RequestId, title: String, prompt: String, text: Typed, save: Option<bool> },
 }
 
 impl Dialog {
     pub fn from_question(request_id: RequestId, question: Question, save: Option<bool>) -> Dialog {
+        let risky = question.is_risky_to_confirm();
         match question {
-            Question::Password { username, name } => Dialog::Password {
+            Question::Password { username, name, secret, retry } => Dialog::Password {
                 request_id,
-                title: "Password".to_string(),
-                prompt: format!("Password for {username} on {name}"),
+                title: secret.to_string(),
+                prompt: asking_again(format!("{secret} for {username} on {name}"), retry),
                 text: Typed::default(),
                 save,
             },
             Question::TrustHostKey { name, host, port, key_type, fingerprint } => Dialog::Confirm {
                 request_id,
-                title: "Unknown host".to_string(),
-                body: format!(
-                    "{name} ({host}:{port}) is not a known host.\n{key_type} {fingerprint}\n\
-                     Trust this key and add it to ~/.ssh/known_hosts?"
-                ),
+                risky,
+                title: i18n::text_with("gui.trust.title", &[("name", &name)]),
+                body: i18n::text_with("gui.trust.host", &[("host", &host), ("port", &port.to_string())]),
+                fingerprint: format!("{key_type}\n{fingerprint}"),
             },
             Question::TrustCertificate { name, host, port, fingerprint, subject, expires } => Dialog::Confirm {
                 request_id,
-                title: "Untrusted certificate".to_string(),
-                body: format!(
-                    "{name} ({host}:{port}) presented a certificate that isn't trusted.\n\
-                     Subject: {subject}   Expires: {expires}\n{fingerprint}\nTrust it and remember it?"
+                risky,
+                title: i18n::text_with("gui.trust.title", &[("name", &name)]),
+                body: i18n::text_with(
+                    "gui.trust.certificate",
+                    &[("host", &host), ("port", &port.to_string()), ("subject", &subject), ("expires", &expires)],
                 ),
+                fingerprint,
             },
         }
     }
@@ -63,6 +66,10 @@ impl Dialog {
             Dialog::Confirm { request_id, .. } | Dialog::Password { request_id, .. } => *request_id,
         }
     }
+}
+
+pub fn asking_again(prompt: String, retry: bool) -> String {
+    if retry { format!("{}\n{prompt}", i18n::text("gui.password.rejected")) } else { prompt }
 }
 
 #[cfg(test)]

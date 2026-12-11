@@ -44,14 +44,14 @@ fn with_no_interval_every_request_publishes_at_once() {
     t.engine.request_publish();
 
     assert_eq!(snapshots(t.drain()).len(), 2);
-    assert!(!t.engine.transfers_dirty);
+    assert!(!t.engine.work.transfers_dirty);
     assert!(t.engine.flush_deadline().is_none());
 }
 
 #[test]
 fn a_burst_inside_the_interval_is_published_once_and_the_rest_waits_for_the_flush() {
     let mut t = test_engine();
-    t.engine.publish_interval = Duration::from_millis(80);
+    t.engine.work.publish_interval = Duration::from_millis(80);
     let (session, _fs) = t.add_session("prod");
     queue_job(&mut t, session, "a");
     t.engine.request_publish();
@@ -63,7 +63,7 @@ fn a_burst_inside_the_interval_is_published_once_and_the_rest_waits_for_the_flus
     let first = snapshots(t.drain());
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].rows.len(), 1);
-    assert!(t.engine.transfers_dirty);
+    assert!(t.engine.work.transfers_dirty);
     assert!(t.engine.flush_deadline().is_some());
 
     std::thread::sleep(Duration::from_millis(100));
@@ -72,14 +72,14 @@ fn a_burst_inside_the_interval_is_published_once_and_the_rest_waits_for_the_flus
     let flushed = snapshots(t.drain());
     assert_eq!(flushed.len(), 1);
     assert_eq!(flushed[0].rows.len(), 3);
-    assert!(!t.engine.transfers_dirty);
+    assert!(!t.engine.work.transfers_dirty);
     assert!(t.engine.flush_deadline().is_none());
 }
 
 #[test]
 fn a_request_after_a_quiet_period_publishes_at_once() {
     let mut t = test_engine();
-    t.engine.publish_interval = Duration::from_millis(40);
+    t.engine.work.publish_interval = Duration::from_millis(40);
     let (session, _fs) = t.add_session("prod");
     queue_job(&mut t, session, "a");
     t.engine.request_publish();
@@ -108,7 +108,7 @@ fn nothing_is_published_when_nothing_changed() {
 #[tokio::test]
 async fn the_run_loop_publishes_the_trailing_snapshot_of_a_burst() {
     let mut t = test_engine();
-    t.engine.publish_interval = Duration::from_millis(60);
+    t.engine.work.publish_interval = Duration::from_millis(60);
     let (session, _fs) = t.add_session("prod");
     let first = queue_job(&mut t, session, "a");
     let second = queue_job(&mut t, session, "b");
@@ -158,7 +158,7 @@ fn a_job_status_helper_still_reaches_the_published_snapshot() {
 #[tokio::test]
 async fn shutting_down_while_a_snapshot_is_pending_publishes_it_first() {
     let mut t = test_engine();
-    t.engine.publish_interval = Duration::from_secs(30);
+    t.engine.work.publish_interval = Duration::from_secs(30);
     let (session, _fs) = t.add_session("prod");
     let first = queue_job(&mut t, session, "a");
     let second = queue_job(&mut t, session, "b");
@@ -204,7 +204,7 @@ async fn a_panicking_background_task_is_reported_with_its_name() {
         .drain()
         .into_iter()
         .filter_map(|event| match event {
-            Event::Notice { severity: Severity::Error, message } => Some(message),
+            Event::Notice { severity: Severity::Error, message } => Some(message.to_string()),
             _ => None,
         })
         .collect();
@@ -217,7 +217,7 @@ async fn cancelling_everything_marks_every_running_transfer_and_planning_scan() 
     let (session, _fs) = t.add_session("prod");
     let running = queue_job(&mut t, session, "a");
     t.engine.transfers.get_mut(running).unwrap().status = JobStatus::InProgress;
-    t.engine.planning.push(PlanningScan {
+    t.engine.work.planning.push(PlanningScan {
         batch_id: 5,
         session_id: session,
         direction: Direction::Upload,
@@ -256,12 +256,12 @@ async fn run_until_shutdown_waiting_for_uploads(
     t: TestEngine, grace: Duration, upload_grace: Duration,
 ) -> RunningEngine {
     let TestEngine { mut engine, internal, dir, events } = t;
-    engine.shutdown_grace = grace;
-    engine.upload_grace = upload_grace;
-    engine.flush_grace = Duration::from_millis(200);
+    engine.grace.shutdown = grace;
+    engine.grace.upload = upload_grace;
+    engine.grace.flush = Duration::from_millis(200);
     let (finished_tx, finished) = watch::channel(false);
     engine.finished = Some(finished_tx);
-    let paths = engine.paths.clone();
+    let paths = engine.host.paths.clone();
     let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();
     let running = tokio::spawn(engine.run(receiver, internal));
     RunningEngine { commands, running, finished, paths, events, _dir: dir }
@@ -335,7 +335,7 @@ async fn a_keyring_result_that_arrives_during_the_grace_is_still_applied() {
     let messages: Vec<String> = events
         .into_iter()
         .filter_map(|event| match event {
-            Event::Notice { severity: Severity::Error, message } => Some(message),
+            Event::Notice { severity: Severity::Error, message } => Some(message.to_string()),
             _ => None,
         })
         .collect();
@@ -400,7 +400,7 @@ async fn a_planning_task_that_panics_clears_its_scan() {
     let mut t = test_engine();
     let (session, _fs) = t.add_session("prod");
     let batch_id = t.engine.transfers.start_batch("scan".to_string());
-    t.engine.planning.push(PlanningScan {
+    t.engine.work.planning.push(PlanningScan {
         batch_id,
         session_id: session,
         direction: Direction::Upload,
@@ -412,7 +412,7 @@ async fn a_planning_task_that_panics_clears_its_scan() {
 
     t.run_internal().await;
 
-    assert!(t.engine.planning.is_empty());
+    assert!(t.engine.work.planning.is_empty());
 }
 
 #[tokio::test]
@@ -483,8 +483,8 @@ async fn a_history_write_that_never_finishes_does_not_block_the_shutdown() {
     let (session, _fs) = t.add_session("prod");
     let id = queue_job(&mut t, session, "a");
     t.engine.transfers.get_mut(id).unwrap().status = JobStatus::InProgress;
-    std::fs::create_dir_all(&t.engine.paths.state_dir).unwrap();
-    let fifo = t.engine.paths.history_file().with_extension("toml.tmp");
+    std::fs::create_dir_all(&t.engine.host.paths.state_dir).unwrap();
+    let fifo = t.engine.host.paths.history_file().with_extension("toml.tmp");
     let c_path = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
     let mut engine = run_until_shutdown(t, Duration::from_millis(50)).await;
@@ -501,7 +501,11 @@ fn a_failed_connect_is_in_the_log_as_well_as_shown() {
     let mut t = test_engine();
 
     let logs = crate::engine::testing::capture_logs(|| {
-        t.engine.handle_internal(Internal::ConnectFailed { name: "prod".to_string(), message: "refused".to_string() });
+        t.engine.handle_internal(Internal::ConnectFailed {
+            name: "prod".to_string(),
+            message: "refused".into(),
+            retryable: true,
+        });
     });
 
     assert!(logs.contains("ERROR") && logs.contains("refused"), "{logs}");
@@ -511,7 +515,7 @@ fn a_failed_connect_is_in_the_log_as_well_as_shown() {
 #[test]
 fn a_warning_from_a_handler_is_in_the_log_too_and_shown_once() {
     let mut t = test_engine();
-    t.engine.state_protected = true;
+    t.engine.state_guard.protected = true;
 
     let logs = crate::engine::testing::capture_logs(|| t.engine.remember_save_choice(true));
 
@@ -532,7 +536,7 @@ fn a_failed_transfer_is_in_the_log_once() {
     let logs = crate::engine::testing::capture_logs(|| {
         t.engine.handle_transfer_event(TransferEvent::Failed {
             id,
-            message: "Transfer failed: a \u{2014} disk full".to_string(),
+            message: "Transfer failed: a \u{2014} disk full".into(),
         });
         t.engine.process_row_changes();
     });
@@ -548,7 +552,7 @@ fn a_failed_scan_is_in_the_log_once() {
     let mut t = test_engine();
     let (session, _fs) = t.add_session("prod");
     let batch_id = t.engine.transfers.start_batch("scan".to_string());
-    t.engine.planning.push(PlanningScan {
+    t.engine.work.planning.push(PlanningScan {
         batch_id,
         session_id: session,
         direction: Direction::Upload,
@@ -556,10 +560,8 @@ fn a_failed_scan_is_in_the_log_once() {
     });
 
     let logs = crate::engine::testing::capture_logs(|| {
-        t.engine.handle_transfer_event(TransferEvent::PlanFailed {
-            batch_id,
-            message: "Copy failed: no access".to_string(),
-        });
+        t.engine
+            .handle_transfer_event(TransferEvent::PlanFailed { batch_id, message: "Copy failed: no access".into() });
     });
 
     assert_eq!(error_lines(&logs), 1, "{logs}");
@@ -602,7 +604,8 @@ fn a_cancelled_connection_is_not_logged_as_an_error() {
     let logs = crate::engine::testing::capture_logs(|| {
         t.engine.handle_internal(Internal::ConnectFailed {
             name: "prod".to_string(),
-            message: crate::CONNECTION_CANCELLED.to_string(),
+            message: crate::connection_cancelled().into(),
+            retryable: false,
         });
     });
 
@@ -616,7 +619,7 @@ fn a_rejected_profile_is_logged_as_a_warning_not_an_error() {
     let t = test_engine();
 
     let logs = crate::engine::testing::capture_logs(|| {
-        t.engine.profile_rejected("Name can't be empty");
+        t.engine.profile_rejected(Some("name"), "Name can't be empty");
     });
 
     assert_eq!(error_lines(&logs), 0, "{logs}");
@@ -647,10 +650,7 @@ fn a_failure_for_a_scan_that_is_no_longer_tracked_is_still_logged() {
     let mut t = test_engine();
 
     let logs = crate::engine::testing::capture_logs(|| {
-        t.engine.handle_transfer_event(TransferEvent::PlanFailed {
-            batch_id: 99,
-            message: "Copy failed: gone".to_string(),
-        });
+        t.engine.handle_transfer_event(TransferEvent::PlanFailed { batch_id: 99, message: "Copy failed: gone".into() });
     });
 
     assert_eq!(error_lines(&logs), 1, "{logs}");
@@ -662,10 +662,7 @@ fn a_failure_for_a_job_that_no_longer_exists_is_still_logged() {
     let mut t = test_engine();
 
     let logs = crate::engine::testing::capture_logs(|| {
-        t.engine.handle_transfer_event(TransferEvent::Failed {
-            id: 4242,
-            message: "Transfer failed: vanished".to_string(),
-        });
+        t.engine.handle_transfer_event(TransferEvent::Failed { id: 4242, message: "Transfer failed: vanished".into() });
     });
 
     assert_eq!(error_lines(&logs), 1, "{logs}");
@@ -714,30 +711,49 @@ fn error_lines(logs: &str) -> usize {
     logs.lines().filter(|line| line.contains("ERROR")).count()
 }
 
-#[test]
-fn time_is_read_from_the_engine_clock_only() {
-    fn visit(dir: &std::path::Path, offenders: &mut Vec<String>) {
-        for entry in std::fs::read_dir(dir).unwrap().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                visit(&path, offenders);
-                continue;
-            }
-            let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            if !name.ends_with(".rs") || name == "tests.rs" || name == "testing.rs" || path.ends_with("engine/mod.rs") {
-                continue;
-            }
-            if std::fs::read_to_string(&path).unwrap().contains("Utc::now") {
-                offenders.push(path.display().to_string());
-            }
+fn engine_sources(dir: &std::path::Path, found: &mut Vec<(std::path::PathBuf, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            engine_sources(&path, found);
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.ends_with(".rs") && name != "tests.rs" && name != "testing.rs" {
+            let text = std::fs::read_to_string(&path).unwrap();
+            found.push((path, text));
         }
     }
+}
 
-    let engine = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/engine");
-    let mut offenders = Vec::new();
-    visit(&engine, &mut offenders);
+fn count_in_engine(needle: &str) -> Vec<(String, usize)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/engine");
+    let mut sources = Vec::new();
+    engine_sources(&root, &mut sources);
+    sources
+        .into_iter()
+        .map(|(path, text)| (path.strip_prefix(&root).unwrap().display().to_string(), text.matches(needle).count()))
+        .filter(|(_, count)| *count > 0)
+        .collect()
+}
 
-    assert!(offenders.is_empty(), "read the clock directly: {offenders:?}");
+#[test]
+fn the_wall_clock_is_read_in_one_place_in_the_engine() {
+    let host = std::path::Path::new("host").join("mod.rs").display().to_string();
+    assert_eq!(count_in_engine("Utc::now"), vec![(host, 1)]);
+}
+
+#[test]
+fn handlers_ask_the_engine_for_the_time_and_never_call_the_clock_themselves() {
+    assert_eq!(count_in_engine("(self.host.clock)()"), vec![("mod.rs".to_string(), 1)]);
+}
+
+#[test]
+fn the_engine_reports_the_time_its_clock_gives() {
+    let mut t = test_engine();
+    t.engine.host.clock = || testing::utc(2026, 5, 6, 7, 8, 9);
+
+    assert_eq!(t.engine.now(), testing::utc(2026, 5, 6, 7, 8, 9));
 }
 
 #[cfg(not(feature = "update"))]
@@ -748,4 +764,27 @@ fn without_the_update_feature_a_manual_check_says_so() {
     t.engine.handle_command(Command::CheckForUpdate { manual: true });
 
     assert_eq!(t.notices(), [(Severity::Warning, "This build can't check for updates".to_string())]);
+}
+
+#[test]
+fn provider_key_debug_never_shows_the_value() {
+    let value = format!("{}-{}", "sk-ant", "fragmentA1b2C3");
+    let key = ProviderKey::new(value.clone());
+
+    assert_eq!(format!("{key:?}"), "ProviderKey(<redacted>)");
+    assert_eq!(format!("{key:#?}"), "ProviderKey(<redacted>)");
+    assert!(!format!("{:?}", Some(key.clone())).contains(&value));
+    assert_eq!(key.expose(), value);
+    assert!(!key.is_empty());
+    assert_eq!(key, key.clone());
+    assert_ne!(key, ProviderKey::new(String::new()));
+}
+
+#[test]
+fn an_empty_provider_key_says_so() {
+    let key = ProviderKey::new(String::new());
+
+    assert!(key.is_empty());
+    assert_eq!(key.expose(), "");
+    assert_eq!(format!("{key:?}"), "ProviderKey(<redacted>)");
 }

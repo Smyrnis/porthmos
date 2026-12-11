@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::path::PathBuf;
 
 use super::super::Engine;
@@ -17,7 +18,7 @@ use crate::{
     config::UpdateMode,
     health::wait_unless_cancelled,
     tasks::Scope,
-    update::{CheckError, Outcome, StageError, Staged, UpdateInfo, UpdateState, current_version},
+    update::{AppIdentity, CheckError, Outcome, StageError, Staged, UpdateInfo, UpdateState},
 };
 
 #[cfg_attr(not(feature = "update"), allow(dead_code))]
@@ -27,6 +28,8 @@ pub(crate) struct UpdateEngine {
     pub(crate) updater: Option<SharedUpdater>,
     pub(crate) timing: UpdateTiming,
     pub(crate) executable: Option<PathBuf>,
+    #[cfg(feature = "update")]
+    pub(crate) identity: AppIdentity,
     pub(crate) busy: bool,
     #[cfg(feature = "update")]
     running_manual: bool,
@@ -41,7 +44,7 @@ pub(crate) struct UpdateEngine {
 impl UpdateEngine {
     pub(crate) fn new(
         settings: UpdateSettings, record: UpdateRecord, updater: Option<SharedUpdater>, timing: UpdateTiming,
-        executable: Option<PathBuf>,
+        executable: Option<PathBuf>, #[cfg(feature = "update")] identity: AppIdentity,
     ) -> Self {
         Self {
             settings,
@@ -49,6 +52,8 @@ impl UpdateEngine {
             updater,
             timing,
             executable,
+            #[cfg(feature = "update")]
+            identity,
             busy: false,
             #[cfg(feature = "update")]
             running_manual: false,
@@ -68,7 +73,7 @@ impl Engine {
 
     pub(crate) fn check_for_update(&mut self, manual: bool) {
         if manual {
-            self.report(crate::Severity::Warning, "This build can't check for updates");
+            self.report(crate::Severity::Warning, i18n::text("update.cannot_check"));
         }
     }
 }
@@ -93,7 +98,7 @@ impl Engine {
 
     fn report_earlier_install_failure(&mut self) {
         let Some(failure) = self.update.record.last_failure().map(str::to_string) else { return };
-        self.report(Severity::Warning, format!("Couldn't install the update: {failure}"));
+        self.report(Severity::Warning, i18n::text_with("update.install_failed", &[("cause", &failure)]));
         self.update.record.set_last_failure(None);
         self.persist_update_record();
     }
@@ -101,14 +106,14 @@ impl Engine {
     fn announce_earlier_update(&mut self) {
         if let Some(executable) = self.update.executable.as_deref()
             && matches!(
-                porthmos_update::install_place(executable, self.env.home.as_deref()),
+                porthmos_update::install_place(executable, self.host.env.home.as_deref()),
                 porthmos_update::InstallPlace::Updatable { .. }
             )
         {
             porthmos_update::forget_previous_version(executable);
         }
-        let dir = porthmos_update::UpdateDir::new(self.paths.update_dir());
-        if let Some(staged) = porthmos_update::find_staged(&dir, &current_version()) {
+        let dir = porthmos_update::UpdateDir::for_product(self.host.paths.update_dir(), self.update.identity.product);
+        if let Some(staged) = porthmos_update::find_staged(&dir, &self.update.identity.version) {
             let version = staged.version.to_string();
             self.update.staged = Some(staged);
             self.emit(Event::Update(UpdateState::Ready { version }));
@@ -117,7 +122,7 @@ impl Engine {
 
     fn first_check_delay(&self) -> Duration {
         let interval = chrono::Duration::from_std(self.update.timing.interval).unwrap_or(chrono::Duration::MAX);
-        let now = (self.clock)();
+        let now = self.now();
         let remaining = self
             .update
             .record
@@ -154,19 +159,19 @@ impl Engine {
     fn begin_update_check(&mut self, manual: bool) {
         if self.update.settings.mode == UpdateMode::Off {
             if manual {
-                self.report(Severity::Warning, "Update checks are turned off in config.toml");
+                self.report(Severity::Warning, i18n::text("update.off"));
             }
             return;
         }
         let Some(updater) = self.update.updater.clone() else {
             if manual {
-                self.report(Severity::Warning, "Update checks aren't available here");
+                self.report(Severity::Warning, i18n::text("update.unavailable"));
             }
             return;
         };
         if self.update.busy {
             if manual {
-                self.info("An update check is already running");
+                self.info(i18n::text("update.already_running"));
             } else {
                 let delay = self.update.timing.startup_delay;
                 self.schedule_update_timer(delay);
@@ -176,7 +181,7 @@ impl Engine {
         self.update.busy = true;
         self.update.running_manual = manual;
         let internal = self.internal.clone();
-        let current = current_version();
+        let current = self.update.identity.version.clone();
         self.tasks.spawn("update-check", Scope::Background, move |_| async move {
             let result = updater.check(&current).await;
             let _ = internal.send(Internal::UpdateChecked { manual, result });
@@ -189,7 +194,10 @@ impl Engine {
                 self.remember_update_check();
                 self.update.busy = false;
                 if manual {
-                    self.info(format!("Porthmos is up to date ({})", current_version()));
+                    self.info(i18n::text_with(
+                        "update.up_to_date",
+                        &[("version", &self.update.identity.version.to_string())],
+                    ));
                 }
                 self.schedule_after_check(manual, true);
             }
@@ -201,7 +209,10 @@ impl Engine {
                 self.remember_update_check();
                 self.update.busy = false;
                 if manual {
-                    self.report(Severity::Warning, format!("Version {version} has no build for {target}"));
+                    self.report(
+                        Severity::Warning,
+                        i18n::text_with("update.no_build", &[("version", &version.to_string()), ("target", &target)]),
+                    );
                 }
                 self.schedule_after_check(manual, true);
             }
@@ -220,7 +231,7 @@ impl Engine {
         let manual = self.update.running_manual;
         self.update.busy = false;
         if manual {
-            self.report(Severity::Error, "The update check failed unexpectedly");
+            self.report(Severity::Error, i18n::text("update.failed_unexpectedly"));
         }
         self.schedule_after_check(manual, false);
     }
@@ -245,7 +256,7 @@ impl Engine {
             .update
             .executable
             .as_deref()
-            .map(|executable| porthmos_update::install_place(executable, self.env.home.as_deref()));
+            .map(|executable| porthmos_update::install_place(executable, self.host.env.home.as_deref()));
         match place {
             Some(porthmos_update::InstallPlace::Updatable { .. }) => {
                 if self.update.staged.as_ref().is_some_and(|staged| staged.version == info.version) {
@@ -312,7 +323,7 @@ impl Engine {
     }
 
     fn remember_update_check(&mut self) {
-        let now = (self.clock)();
+        let now = self.now();
         self.update.record.set_last_checked(now);
         self.persist_update_record();
     }
@@ -341,7 +352,7 @@ impl Engine {
             return;
         }
         self.update.write_warned = true;
-        self.report(Severity::Warning, format!("Couldn't save the update state: {message}"));
+        self.report(Severity::Warning, i18n::text_with("update.state_save_failed", &[("cause", &message)]));
     }
 }
 

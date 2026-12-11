@@ -1,10 +1,15 @@
+use crate::view::radius;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, text_input};
-use iced::{Alignment, Border, Color, Element, Font, Length};
+use iced::{Alignment, Border, Color, Element, Length};
 use porthmos_core::edit::printable;
+use porthmos_core::i18n;
+use porthmos_core::i18n::label as tr;
 use porthmos_core::sync::{SyncAction, SyncReason};
+use porthmos_ui::SANS;
 
 use super::button::{Look, text_button};
 use super::format::size;
+use super::spacing::{MD, SM, XS};
 use super::tools::{frame_size, sync_list_height};
 use super::{bold_label, filled, hairline_across, label};
 use crate::app::{App, Message};
@@ -39,6 +44,7 @@ pub fn glyph(action: SyncAction) -> &'static str {
     match action {
         SyncAction::Upload => "\u{2191}",
         SyncAction::Download => "\u{2193}",
+        SyncAction::Delete => "\u{2715}",
         SyncAction::Skip => "\u{b7}",
     }
 }
@@ -76,8 +82,11 @@ fn cell<'a>(content: String, width: Length, color: Color) -> Element<'a, Message
 
 fn tick_box<'a>(ticked: bool, palette: &Palette) -> Element<'a, Message> {
     let fill = if ticked { palette.accent } else { Color::TRANSPARENT };
-    let border =
-        Border { color: if ticked { palette.accent } else { palette.line_strong }, width: 1.0, radius: 3.0.into() };
+    let border = Border {
+        color: if ticked { palette.accent } else { palette.line_strong },
+        width: 1.0,
+        radius: radius::CONTROL.into(),
+    };
     container(space())
         .width(Length::Fixed(TICK_SIZE))
         .height(Length::Fixed(TICK_SIZE))
@@ -89,8 +98,17 @@ fn tick_box<'a>(ticked: bool, palette: &Palette) -> Element<'a, Message> {
         .into()
 }
 
+/// The direction mark: bright when the row will run, dim when it will not, red for a delete that will run.
+pub fn glyph_color(row: &SyncRow, palette: &Palette) -> Color {
+    match (row.ticked, row.action) {
+        (true, SyncAction::Delete) => palette.err,
+        (true, _) => palette.fg_bright,
+        (false, _) => palette.fg_dim,
+    }
+}
+
 fn text_color(row: &SyncRow, palette: &Palette) -> Color {
-    if row.reason == reason_text(SyncReason::KindMismatch) {
+    if row.reason == reason_text(SyncReason::KindMismatch) || row.reason == reason_text(SyncReason::OnlyOnTarget) {
         palette.err
     } else if row.ticked {
         palette.fg
@@ -101,21 +119,25 @@ fn text_color(row: &SyncRow, palette: &Palette) -> Color {
     }
 }
 
-fn header<'a>(times: bool, palette: &Palette) -> Element<'a, Message> {
-    let dim = palette.fg_dim;
-    let mut line = row![
-        space().width(Length::Fixed(LEFT_WIDTH)),
-        cell("reason".to_string(), Length::Fixed(REASON_WIDTH), dim),
-        cell("path".to_string(), Length::Fill, dim),
-        cell("size".to_string(), Length::Fixed(SIZE_WIDTH), dim),
-    ]
-    .spacing(GAP);
+fn header_titles(times: bool) -> Vec<String> {
+    let mut titles = vec![tr("Reason"), tr("Path"), tr("Size")];
     if times {
-        line = line.push(cell("local".to_string(), Length::Fixed(TIME_WIDTH), dim)).push(cell(
-            "remote".to_string(),
-            Length::Fixed(TIME_WIDTH),
-            dim,
-        ));
+        titles.extend([tr("Local"), tr("Remote")]);
+    }
+    titles
+}
+
+fn header<'a>(times: bool, palette: &Palette) -> Element<'a, Message> {
+    let widths = [
+        Length::Fixed(REASON_WIDTH),
+        Length::Fill,
+        Length::Fixed(SIZE_WIDTH),
+        Length::Fixed(TIME_WIDTH),
+        Length::Fixed(TIME_WIDTH),
+    ];
+    let mut line = row![space().width(Length::Fixed(LEFT_WIDTH))].spacing(GAP);
+    for (title, width) in header_titles(times).into_iter().zip(widths) {
+        line = line.push(cell(title, width, palette.fg_dim));
     }
     line.push(space().width(Length::Fixed(EDGE))).into()
 }
@@ -130,7 +152,7 @@ fn list_row<'a>(position: usize, row: &SyncRow, focused: bool, times: bool, pale
             space().width(Length::Fixed(EDGE - 2.0)),
             tick_box(row.ticked, palette),
             space().width(Length::Fixed(GAP)),
-            cell(texts.glyph.to_string(), Length::Fixed(GLYPH_WIDTH), palette.fg_bright),
+            cell(texts.glyph.to_string(), Length::Fixed(GLYPH_WIDTH), glyph_color(row, palette)),
         ]
         .align_y(Alignment::Center),
     )
@@ -172,6 +194,7 @@ fn rows_view<'a>(app: &'a App, view: &'a SyncView, times: bool, palette: &Palett
     let below = total.saturating_sub(first + count);
     lines = lines.push(space().height(Length::Fixed(below as f32 * ROW_HEIGHT)));
     scrollable(lines)
+        .style(crate::view::scroll::style(palette))
         .id(App::tool_list_id())
         .on_scroll(|viewport| Message::SyncScrolled(viewport.absolute_offset().y))
         .width(Length::Fill)
@@ -181,7 +204,7 @@ fn rows_view<'a>(app: &'a App, view: &'a SyncView, times: bool, palette: &Palett
 
 fn hint<'a>(text: &str, height: f32, palette: &Palette) -> Element<'a, Message> {
     container(label(text.to_string(), palette.fg_dim))
-        .padding(12)
+        .padding(MD)
         .width(Length::Fill)
         .height(Length::Fixed(height))
         .into()
@@ -190,51 +213,58 @@ fn hint<'a>(text: &str, height: f32, palette: &Palette) -> Element<'a, Message> 
 pub fn body<'a>(app: &'a App, view: &'a SyncView) -> Element<'a, Message> {
     let palette = app.palette();
     let times = show_times(frame_size(&Tool::Sync, app.window_size()).width);
-    let input = text_input("Filter rows", view.filter().unwrap_or_default())
+    let input = text_input(&tr("Filter rows"), view.filter().unwrap_or_default())
+        .style(crate::view::input::style(palette))
         .id(App::sync_filter_id())
         .on_input(Message::SyncFilterTyped)
-        .size(13.0)
-        .font(Font::DEFAULT);
+        .size(porthmos_ui::text::BODY)
+        .font(SANS);
     let counts = match view.filter() {
-        Some(_) => format!("{} of {}", view.matched(), view.total()),
-        None => format!("{} rows", view.total()),
+        Some(_) => i18n::text_with(
+            "list.matched",
+            &[("matched", &view.matched().to_string()), ("total", &view.total().to_string())],
+        ),
+        None => i18n::text_with("gui.sync.rows", &[("count", &view.total().to_string())]),
     };
     let viewport = sync_list_height(app.window_size());
     let rows: Element<'a, Message> = match (view.matched(), view.total()) {
-        (0, 0) => hint("Nothing to synchronize.", viewport, palette),
-        (0, _) => hint("No rows match.", viewport, palette),
+        (0, 0) => hint(&tr("Nothing to synchronize."), viewport, palette),
+        (0, _) => hint(&tr("No rows match."), viewport, palette),
         _ => rows_view(app, view, times, palette),
     };
-    let content: Element<'a, Message> = column![header(times, palette), rows].spacing(4).into();
-    let border = Border { color: palette.line, width: 1.0, radius: 4.0.into() };
-    let boxed = container(content)
-        .width(Length::Fill)
-        .style(move |_| container::Style { border, ..container::Style::default() });
+    let table: Element<'a, Message> =
+        column![header(times, palette), hairline_across(palette), rows].spacing(XS).width(Length::Fill).into();
     let selection = row![
-        text_button("Tick all", Some(Message::SyncTickAllPressed), Look::Normal, palette),
-        text_button("Untick all", Some(Message::SyncUntickAllPressed), Look::Normal, palette),
-        text_button("Switch direction", view.can_flip().then_some(Message::SyncFlipPressed), Look::Normal, palette),
+        text_button(&tr("Tick all"), Some(Message::SyncTickAllPressed), Look::Normal, palette),
+        text_button(&tr("Untick all"), Some(Message::SyncUntickAllPressed), Look::Normal, palette),
+        text_button(
+            &tr("Switch direction"),
+            view.can_flip().then_some(Message::SyncFlipPressed),
+            Look::Normal,
+            palette
+        ),
     ]
-    .spacing(8);
+    .spacing(SM);
     let actions = row![
-        text_button("Cancel", Some(Message::ToolClosed), Look::Normal, palette),
-        text_button("Run", run_enabled(view).then_some(Message::SyncRunPressed), Look::Primary, palette),
+        text_button(&tr("Cancel"), Some(Message::ToolClosed), Look::Normal, palette),
+        text_button(&tr("Run"), run_enabled(view).then_some(Message::SyncRunPressed), Look::Primary, palette),
     ]
-    .spacing(8);
+    .spacing(SM);
     let buttons: Element<'a, Message> = if stacked_buttons(frame_size(&Tool::Sync, app.window_size()).width) {
-        column![selection, row![space().width(Length::Fill), actions]].spacing(8).into()
+        column![selection, row![space().width(Length::Fill), actions]].spacing(SM).into()
     } else {
-        row![selection, space().width(Length::Fill), actions].spacing(8).into()
+        row![selection, space().width(Length::Fill), actions].spacing(SM).into()
     };
     column![
         bold_label(app.sync_title(), palette.fg_bright),
-        row![input, label(counts, palette.fg_dim)].spacing(10).align_y(Alignment::Center),
-        boxed,
+        hairline_across(palette),
+        row![input, label(counts, palette.fg_dim)].spacing(GAP).align_y(Alignment::Center),
+        table,
         label(view.top_text(), palette.fg_dim),
         hairline_across(palette),
         buttons,
     ]
-    .spacing(10)
+    .spacing(MD)
     .into()
 }
 

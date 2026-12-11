@@ -1,0 +1,18 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_01","object":"response","status":"in_progress","model":"gpt-test","output":[],"error":null,"incomplete_details":null,"usage":null},"sequence_number":0}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_01","object":"response","status":"in_progress","model":"gpt-test","output":[],"error":null,"incomplete_details":null,"usage":null},"sequence_number":1}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"msg_0","type":"message","status":"in_progress","role":"assistant","content":[]},"sequence_number":2}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","item_id":"msg_0","output_index":0,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]},"sequence_number":3}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_0","output_index":0,"content_index":0,"delta":"long","sequence_number":4}
+
+event: response.incomplete
+data: {"type":"response.incomplete","response":{"id":"resp_01","object":"response","status":"incomplete","model":"gpt-test","output":[],"error":null,"incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":25,"input_tokens_details":{"cached_tokens":0},"output_tokens":64,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":89}},"sequence_number":5}
+

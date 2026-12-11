@@ -51,6 +51,64 @@ Host a b
 }
 
 #[test]
+fn a_hash_inside_a_proxy_command_is_part_of_the_command() {
+    let config = "\
+Host quoted
+    ProxyCommand sh -c \"printf '#'; exec nc %h %p\"
+
+Host spaced
+    ProxyCommand nc %h %p # via the gate
+
+Host glued
+    ProxyCommand ssh -W %h:%p -o ControlPath=/tmp/a#b jump
+";
+    let hosts = parse(config, Some(Path::new("/home/test")));
+    let command = |name: &str| hosts.iter().find(|host| host.name == name).unwrap().proxy_command.clone();
+
+    assert_eq!(command("quoted").as_deref(), Some("sh -c \"printf '#'; exec nc %h %p\""));
+    assert_eq!(command("spaced").as_deref(), Some("nc %h %p"));
+    assert_eq!(command("glued").as_deref(), Some("ssh -W %h:%p -o ControlPath=/tmp/a#b jump"));
+}
+
+#[test]
+fn a_trailing_comment_on_a_proxy_command_line_is_left_out_so_its_percent_signs_never_count() {
+    let config = "\
+Host a
+    ProxyCommand nc %h %p # 100% sure, see %x
+
+Host b
+    ProxyCommand sh -c 'echo # not a comment; exec nc %h %p' # but this is
+
+Host c
+    ProxyCommand printf \\# ; nc %h %p
+";
+    let hosts = parse(config, Some(Path::new("/home/test")));
+    let command = |name: &str| hosts.iter().find(|host| host.name == name).unwrap().proxy_command.clone();
+
+    assert_eq!(command("a").as_deref(), Some("nc %h %p"));
+    assert_eq!(command("b").as_deref(), Some("sh -c 'echo # not a comment; exec nc %h %p'"));
+    assert_eq!(command("c").as_deref(), Some("printf \\# ; nc %h %p"));
+}
+
+#[test]
+fn a_comment_starts_only_at_a_hash_that_begins_a_word_outside_quotes() {
+    let config = "\
+   # an indented comment
+Host box # the box
+    HostName a#b.example # the real name
+    User \"dep #1\" # comment
+    Port 2222#not-a-comment
+";
+    let hosts = parse(config, Some(Path::new("/home/test")));
+
+    assert_eq!(hosts.len(), 1);
+    assert_eq!(hosts[0].name, "box");
+    assert_eq!(hosts[0].host_name.as_deref(), Some("a#b.example"));
+    assert_eq!(hosts[0].user.as_deref(), Some("\"dep #1\""));
+    assert_eq!(hosts[0].port, None);
+}
+
+#[test]
 fn ignores_comments_and_blank_lines() {
     let config = "\
 # a comment
@@ -69,13 +127,46 @@ Host production # trailing comment
 fn unknown_directives_are_ignored() {
     let config = "\
 Host production
-    ProxyJump bastion
+    ForwardAgent yes
     HostName server.example.com
 ";
     let hosts = parse(config, Some(Path::new("/home/test")));
 
     assert_eq!(hosts.len(), 1);
     assert_eq!(hosts[0].host_name.as_deref(), Some("server.example.com"));
+}
+
+#[test]
+fn a_proxy_jump_is_kept_as_written() {
+    let host = only("Host box\n  ProxyJump alice@bastion:2222,hop2\n");
+
+    assert_eq!(host.proxy_jump.as_deref(), Some("alice@bastion:2222,hop2"));
+}
+
+#[test]
+fn a_host_without_a_proxy_jump_has_none() {
+    assert_eq!(only("Host box\n  HostName h\n").proxy_jump, None);
+}
+
+#[test]
+fn a_wildcard_proxy_jump_applies_when_the_host_has_none() {
+    let host = only("Host box\n  HostName h\nHost *\n  ProxyJump gate\n");
+
+    assert_eq!(host.proxy_jump.as_deref(), Some("gate"));
+}
+
+#[test]
+fn the_hosts_own_proxy_jump_wins_over_a_wildcard() {
+    let host = only("Host box\n  ProxyJump mine\nHost *\n  ProxyJump gate\n");
+
+    assert_eq!(host.proxy_jump.as_deref(), Some("mine"));
+}
+
+#[test]
+fn proxy_jump_none_switches_a_wildcard_jump_off() {
+    let host = only("Host box\n  ProxyJump none\nHost *\n  ProxyJump gate\n");
+
+    assert_eq!(host.proxy_jump, None);
 }
 
 #[test]
@@ -193,4 +284,54 @@ fn the_first_identity_file_among_blocks_naming_the_host_wins() {
     .remove(0);
 
     assert_eq!(host.identity_file, Some(std::path::PathBuf::from("/home/test/.ssh/one")));
+}
+
+#[test]
+fn a_proxy_command_is_kept_as_written() {
+    let host = only("Host box\n  ProxyCommand nc -X 5 -x gate:1080 %h %p\n");
+
+    assert_eq!(host.proxy_command.as_deref(), Some("nc -X 5 -x gate:1080 %h %p"));
+    assert_eq!(host.proxy_jump, None);
+}
+
+#[test]
+fn a_host_without_a_proxy_command_has_none() {
+    assert_eq!(only("Host box\n  HostName h\n").proxy_command, None);
+}
+
+#[test]
+fn a_wildcard_proxy_command_applies_when_the_host_has_none() {
+    let host = only("Host box\n  HostName h\nHost *\n  ProxyCommand gate %h %p\n");
+
+    assert_eq!(host.proxy_command.as_deref(), Some("gate %h %p"));
+}
+
+#[test]
+fn the_hosts_own_proxy_command_wins_over_a_wildcard() {
+    let host = only("Host box\n  ProxyCommand mine\nHost *\n  ProxyCommand gate\n");
+
+    assert_eq!(host.proxy_command.as_deref(), Some("mine"));
+}
+
+#[test]
+fn proxy_command_none_switches_a_wildcard_command_off() {
+    let host = only("Host box\n  ProxyCommand none\nHost *\n  ProxyCommand gate\n");
+
+    assert_eq!(host.proxy_command, None);
+}
+
+#[test]
+fn whichever_of_proxy_jump_and_proxy_command_comes_first_wins() {
+    let jump_first = only("Host box\n  ProxyJump hop\n  ProxyCommand cmd\n");
+    let command_first = only("Host box\n  ProxyCommand cmd\n  ProxyJump hop\n");
+
+    assert_eq!((jump_first.proxy_jump.as_deref(), jump_first.proxy_command.as_deref()), (Some("hop"), None));
+    assert_eq!((command_first.proxy_jump.as_deref(), command_first.proxy_command.as_deref()), (None, Some("cmd")));
+}
+
+#[test]
+fn a_proxy_command_keeps_quotes_and_spaces() {
+    let host = only("Host box\n  ProxyCommand ssh -W %h:%p \"jump host\"\n");
+
+    assert_eq!(host.proxy_command.as_deref(), Some("ssh -W %h:%p \"jump host\""));
 }

@@ -2,7 +2,7 @@ use std::io;
 
 use anyhow::anyhow;
 use porthmos_vfs::{ErrorKind, ProtocolError};
-use russh::{ChannelMsg, ChannelWriteHalf, client::Msg};
+use russh::{ChannelMsg, ChannelWriteHalf, Sig, client::Msg};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, DuplexStream},
     sync::watch,
@@ -12,6 +12,7 @@ use tokio::{
 use crate::Session;
 
 const OUTPUT_BUFFER: usize = 256 * 1024;
+const MAX_STDERR_BYTES: usize = 64 * 1024;
 const STDERR: u32 = 1;
 const CLOSED: &str = "the command's channel is closed";
 
@@ -25,6 +26,7 @@ pub struct Output {
 pub struct ExecInput {
     write: Option<ChannelWriteHalf<Msg>>,
     closed: watch::Receiver<bool>,
+    terminate_when_abandoned: bool,
 }
 
 fn closed() -> io::Error {
@@ -32,6 +34,38 @@ fn closed() -> io::Error {
 }
 
 impl ExecInput {
+    pub(crate) fn new(write: ChannelWriteHalf<Msg>, closed: watch::Receiver<bool>) -> Self {
+        Self { write: Some(write), closed, terminate_when_abandoned: false }
+    }
+
+    pub(crate) fn terminate_when_abandoned(&mut self) {
+        self.terminate_when_abandoned = true;
+    }
+
+    pub(crate) fn has_ended(&self) -> bool {
+        self.write.is_none() || *self.closed.borrow()
+    }
+
+    pub(crate) async fn window_change(&self, columns: u16, rows: u16) -> io::Result<()> {
+        let write = self.write.as_ref().ok_or_else(closed)?;
+        if *self.closed.borrow() {
+            return Err(closed());
+        }
+        write.window_change(u32::from(columns), u32::from(rows), 0, 0).await.map_err(io::Error::other)
+    }
+
+    pub(crate) fn abandon(&mut self) {
+        if let (Some(write), Ok(runtime)) = (self.write.take(), tokio::runtime::Handle::try_current()) {
+            let terminate = self.terminate_when_abandoned;
+            runtime.spawn(async move {
+                if terminate {
+                    let _ = write.signal(Sig::TERM).await;
+                }
+                let _ = write.close().await;
+            });
+        }
+    }
+
     pub async fn send(&self, data: &[u8]) -> io::Result<()> {
         let write = self.write.as_ref().ok_or_else(closed)?;
         let mut ended = self.closed.clone();
@@ -74,11 +108,7 @@ impl Drop for ExecChannel {
         if self.finished {
             return;
         }
-        if let (Some(write), Ok(runtime)) = (self.input.write.take(), tokio::runtime::Handle::try_current()) {
-            runtime.spawn(async move {
-                let _ = write.close().await;
-            });
-        }
+        self.input.abandon();
     }
 }
 
@@ -98,7 +128,10 @@ pub async fn open_exec(session: &Session, command: &str) -> Result<ExecChannel, 
         while let Some(message) = read.wait().await {
             match message {
                 ChannelMsg::Data { data } if forwarding => forwarding = sink.write_all(&data).await.is_ok(),
-                ChannelMsg::ExtendedData { data, ext } if ext == STDERR => finished.stderr.extend_from_slice(&data),
+                ChannelMsg::ExtendedData { data, ext } if ext == STDERR => {
+                    let room = MAX_STDERR_BYTES.saturating_sub(finished.stderr.len());
+                    finished.stderr.extend_from_slice(&data[..data.len().min(room)]);
+                }
                 ChannelMsg::ExitStatus { exit_status } => finished.status = Some(exit_status),
                 ChannelMsg::Failure | ChannelMsg::Close => break,
                 _ => {}
@@ -107,7 +140,7 @@ pub async fn open_exec(session: &Session, command: &str) -> Result<ExecChannel, 
         let _ = ended.send(true);
         finished
     });
-    Ok(ExecChannel { input: ExecInput { write: Some(write), closed }, output, done: Some(done), finished: false })
+    Ok(ExecChannel { input: ExecInput::new(write, closed), output, done: Some(done), finished: false })
 }
 
 pub async fn exec(session: &Session, command: &str) -> Result<Output, ProtocolError> {

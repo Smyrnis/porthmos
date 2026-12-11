@@ -189,3 +189,33 @@ fn replacing_the_entries_keeps_the_query_and_ranks_the_new_list() {
     assert_eq!(state.hits().iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Connect gamma"]);
     assert_eq!(state.selected(), 0);
 }
+
+#[test]
+fn replaced_entries_keep_the_selected_one() {
+    let mut state = PaletteState::new(vec![host("Connect alpha", "alpha"), host("Connect beta", "beta")]);
+    state.move_selection(1);
+
+    state.replace_entries(vec![
+        host("Connect aaa", "aaa"),
+        host("Connect alpha", "alpha"),
+        host("Connect beta", "beta"),
+    ]);
+
+    assert_eq!(state.selected_entry().unwrap().target, Target::Connect("beta".to_string()));
+    state.replace_entries(vec![host("Connect aaa", "aaa")]);
+    assert_eq!(state.selected(), 0);
+}
+
+#[test]
+fn each_group_starts_with_a_heading_that_the_scroll_position_counts() {
+    let mut state = sample();
+    let first_host = (0..state.hit_count()).find(|row| state.hits()[*row].group == Group::Hosts).unwrap();
+
+    assert_eq!(state.heading_before(0), Some(Group::Commands));
+    assert_eq!(state.heading_before(1), None);
+    assert_eq!(state.heading_before(first_host), Some(Group::Hosts));
+    assert_eq!(state.selected_line(), 0);
+
+    state.select(first_host);
+    assert_eq!(state.selected_line(), first_host + 2);
+}

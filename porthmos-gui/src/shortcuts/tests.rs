@@ -1,7 +1,8 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
-use super::{Action, Chord, KeyPress, Shortcuts, effective, is_reserved};
+use super::{Action, Chord, KeyPress, Shortcuts, effective, is_reserved, latinized};
+use crate::drawer::keys::chord_of;
 
 fn named(key: Named) -> Key {
     Key::Named(key)
@@ -62,7 +63,7 @@ fn the_platform_command_key_selects_all_and_quits() {
 fn modifiers_must_match_exactly() {
     let shortcuts = Shortcuts::default();
 
-    assert_eq!(lookup(&shortcuts, character("j"), Modifiers::CTRL), None);
+    assert_eq!(lookup(&shortcuts, character("m"), Modifiers::CTRL), None);
     assert_eq!(lookup(&shortcuts, character("h"), Modifiers::empty()), None);
     assert_eq!(lookup(&shortcuts, character("h"), Modifiers::CTRL | Modifiers::ALT), None);
     assert_eq!(lookup(&shortcuts, character("J"), Modifiers::empty()), Some(Action::MoveDown));
@@ -194,10 +195,10 @@ fn control_t_toggles_the_queue() {
 #[test]
 fn label_for_shows_the_first_binding() {
     let shortcuts = Shortcuts::default();
-    let command = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+    let command = if cfg!(target_os = "macos") { "\u{2318}" } else { "Ctrl" };
 
     assert_eq!(shortcuts.label_for(Action::Copy), Some("F5".to_string()));
-    assert_eq!(shortcuts.label_for(Action::ToggleQueue), Some("Ctrl+T".to_string()));
+    assert_eq!(shortcuts.label_for(Action::ToggleQueue), Some(super::platform_label("Ctrl+T")));
     assert_eq!(shortcuts.label_for(Action::Delete), Some("Delete".to_string()));
     assert_eq!(shortcuts.label_for(Action::Quit), Some(format!("{command}+Q")));
 }
@@ -222,7 +223,7 @@ fn label_for_spells_modifier_combinations_in_a_fixed_order() {
     let (shortcuts, warnings) = Shortcuts::from_frontend(&config("[gui.keys]\nrename = \"ctrl+alt+x\"\n"));
 
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(shortcuts.label_for(Action::Rename), Some("Ctrl+Alt+X".to_string()));
+    assert_eq!(shortcuts.label_for(Action::Rename), Some(super::platform_label("Ctrl+Alt+X")));
 }
 
 #[test]
@@ -318,7 +319,8 @@ fn ctrl_p_and_the_palette_name_round_trip() {
 
     assert_eq!(lookup(&defaults, character("p"), Modifiers::CTRL), Some(Action::Palette));
     assert_eq!(lookup(&defaults, character("p"), Modifiers::empty()), Some(Action::Preview));
-    assert_eq!(defaults.label_for(Action::Palette).as_deref(), Some("Ctrl+P"));
+    assert_eq!(lookup(&defaults, character("k"), Modifiers::CTRL), Some(Action::Palette));
+    assert_eq!(defaults.label_for(Action::Palette).as_deref(), Some(super::platform_label("Ctrl+K").as_str()));
 
     let (rebound, warnings) = Shortcuts::from_frontend(&config("[gui.keys]\npalette = \"ctrl+o\"\n"));
 
@@ -357,22 +359,72 @@ fn rank(action: Action) -> usize {
         Action::PreviousTab => 17,
         Action::NewFolder => 18,
         Action::Rename => 19,
-        Action::Delete => 20,
-        Action::Copy => 21,
-        Action::Move => 22,
-        Action::ToggleQueue => 23,
-        Action::Preview => 24,
-        Action::Edit => 25,
-        Action::Terminal => 26,
-        Action::Search => 27,
-        Action::Bookmarks => 28,
-        Action::BookmarkHere => 29,
-        Action::History => 30,
-        Action::Sync => 31,
-        Action::Palette => 32,
-        Action::Settings => 33,
-        Action::CheckForUpdates => 34,
-        Action::Quit => 35,
+        Action::Permissions => 20,
+        Action::Properties => 21,
+        Action::Delete => 22,
+        Action::Copy => 23,
+        Action::Move => 24,
+        Action::ToggleQueue => 25,
+        Action::Preview => 26,
+        Action::Edit => 27,
+        Action::Terminal => 28,
+        Action::TerminalExternal => 29,
+        Action::TerminalToggle => 30,
+        Action::TerminalFocus => 31,
+        Action::TerminalCopy => 32,
+        Action::TerminalPaste => 33,
+        Action::TerminalSearch => 34,
+        Action::TerminalNewTab => 35,
+        Action::TerminalCloseTab => 36,
+        Action::TerminalNextTab => 37,
+        Action::TerminalPreviousTab => 38,
+        Action::TerminalClosePane => 39,
+        Action::TerminalSplitRight => 40,
+        Action::TerminalSplitDown => 41,
+        Action::TerminalFocusLeft => 42,
+        Action::TerminalFocusRight => 43,
+        Action::TerminalFocusUp => 44,
+        Action::TerminalFocusDown => 45,
+        Action::TerminalOpenDirectory => 46,
+        Action::TerminalChangeDirectory => 47,
+        Action::ShowTunnels => 48,
+        Action::NewTunnel => 49,
+        Action::ShowSnippets => 50,
+        Action::ShowAudit => 51,
+        Action::NewSnippet => 52,
+        Action::ImportSnippets => 53,
+        Action::ExportSnippets => 54,
+        Action::ShowKeys => 55,
+        Action::GenerateKey => 56,
+        Action::ImportKey => 57,
+        Action::ShowHealth => 58,
+        Action::ShowServices => 59,
+        Action::ShowPorts => 60,
+        Action::ShowLogs => 61,
+        Action::ShowContainers => 62,
+        Action::Search => 63,
+        Action::Bookmarks => 64,
+        Action::BookmarkHere => 65,
+        Action::History => 66,
+        Action::Sync => 67,
+        Action::CompareFolders => 68,
+        Action::ToggleAgent => 69,
+        Action::ShowFiles => 70,
+        Action::ShowConnections => 71,
+        Action::ShowActivity => 72,
+        Action::TwoPanes => 73,
+        Action::Palette => 74,
+        Action::Settings => 75,
+        Action::CheckForUpdates => 76,
+        Action::Quit => 77,
+        Action::AskAgentAboutSelection => 78,
+        Action::CopyAgentConversation => 79,
+        Action::AskAgentAboutLog => 80,
+        Action::AskAgentAboutService => 81,
+        Action::AskAgentAboutProcess => 82,
+        Action::AskAgentAboutFile => 83,
+        Action::RestartService => 84,
+        Action::ShowServiceLogs => 85,
     }
 }
 
@@ -388,7 +440,7 @@ fn every_action_has_a_unique_name_and_a_non_empty_title() {
         assert!(!action.title().trim().is_empty(), "{action:?}");
         assert_eq!(Action::from_name(action.name()), Some(action));
     }
-    let mut titles: Vec<&str> = Action::all().map(Action::title).collect();
+    let mut titles: Vec<String> = Action::all().map(Action::title).collect();
     titles.sort_unstable();
     titles.dedup();
     assert_eq!(titles.len(), names.len(), "two actions share a title");
@@ -399,7 +451,7 @@ fn all_lists_every_action_once_in_names_order() {
     let ranks: Vec<usize> = Action::all().map(rank).collect();
 
     assert_eq!(ranks, (0..ranks.len()).collect::<Vec<_>>());
-    assert_eq!(ranks.len(), rank(Action::Quit) + 1);
+    assert_eq!(ranks.len(), rank(Action::ShowServiceLogs) + 1);
 }
 
 fn every_modifier_combination() -> Vec<Modifiers> {
@@ -452,7 +504,10 @@ fn chords_for_lists_the_bindings_of_an_action() {
         shortcuts.chords_for(Action::MoveUp),
         [chord(named(Named::ArrowUp), Modifiers::empty()), chord(character("k"), Modifiers::empty())]
     );
-    assert_eq!(shortcuts.chords_for(Action::Palette), [chord(character("p"), Modifiers::CTRL)]);
+    assert_eq!(
+        shortcuts.chords_for(Action::Palette),
+        [chord(character("k"), Modifiers::CTRL), chord(character("p"), Modifiers::CTRL)]
+    );
     assert!(shortcuts.chords_for(Action::CheckForUpdates).is_empty());
 }
 
@@ -626,7 +681,108 @@ fn assigned_chords_survive_a_config_round_trip() {
 #[test]
 fn labels_spell_the_page_keys_in_camel_case() {
     assert_eq!(chord(named(Named::PageUp), Modifiers::empty()).label(), "PageUp");
-    assert_eq!(chord(named(Named::PageDown), Modifiers::ALT).label(), "Alt+PageDown");
+    assert_eq!(chord(named(Named::PageDown), Modifiers::ALT).label(), super::platform_label("Alt+PageDown"));
     assert_eq!(chord(named(Named::Escape), Modifiers::empty()).label(), "Escape");
     assert_eq!(chord(named(Named::F5), Modifiers::empty()).label(), "F5");
+}
+
+#[test]
+fn shift_p_opens_the_permissions_prompt() {
+    let shortcuts = Shortcuts::default();
+
+    assert_eq!(lookup(&shortcuts, character("p"), Modifiers::SHIFT), Some(Action::Permissions));
+    assert_eq!(lookup(&shortcuts, character("p"), Modifiers::empty()), Some(Action::Preview));
+    assert_eq!(Action::Permissions.name(), "permissions");
+    assert_eq!(Action::from_name("permissions"), Some(Action::Permissions));
+}
+
+#[test]
+fn alt_enter_opens_the_properties_dialog() {
+    let shortcuts = Shortcuts::default();
+
+    assert_eq!(lookup(&shortcuts, named(Named::Enter), Modifiers::ALT), Some(Action::Properties));
+    assert_eq!(lookup(&shortcuts, named(Named::Enter), Modifiers::empty()), Some(Action::Open));
+    assert_eq!(Action::Properties.name(), "properties");
+    assert_eq!(Action::from_name("properties"), Some(Action::Properties));
+    assert_eq!(Action::Properties.title(), "Properties\u{2026}");
+}
+
+#[test]
+fn a_ctrl_chord_on_a_non_latin_layout_uses_the_latin_letter_of_the_physical_key() {
+    use iced::keyboard::key::{Code, Physical};
+
+    let greek_c = Key::Character("\u{3c8}".into());
+
+    assert_eq!(latinized(greek_c.clone(), Physical::Code(Code::KeyC), Modifiers::CTRL), Key::Character("c".into()));
+    assert_eq!(latinized(greek_c.clone(), Physical::Code(Code::KeyC), Modifiers::empty()), greek_c);
+    assert_eq!(
+        latinized(Key::Character("c".into()), Physical::Code(Code::KeyC), Modifiers::CTRL),
+        Key::Character("c".into())
+    );
+    assert_eq!(
+        latinized(Key::Named(Named::Enter), Physical::Code(Code::Enter), Modifiers::CTRL),
+        Key::Named(Named::Enter)
+    );
+}
+
+#[test]
+fn the_pane_actions_have_names_and_cannot_take_the_terminal_chords() {
+    for (action, name) in [
+        (Action::TerminalClosePane, "terminal_close_pane"),
+        (Action::TerminalSplitRight, "terminal_split_right"),
+        (Action::TerminalSplitDown, "terminal_split_down"),
+        (Action::TerminalFocusLeft, "terminal_focus_left"),
+        (Action::TerminalFocusRight, "terminal_focus_right"),
+        (Action::TerminalFocusUp, "terminal_focus_up"),
+        (Action::TerminalFocusDown, "terminal_focus_down"),
+    ] {
+        assert_eq!(action.name(), name);
+        assert!(!action.title().is_empty());
+    }
+    for key in [character("d"), character("e"), Key::Named(Named::ArrowLeft)] {
+        assert!(is_reserved(&chord(key, Modifiers::CTRL | Modifiers::SHIFT)));
+    }
+}
+
+#[test]
+fn ctrl_shift_a_toggles_the_agent_and_collides_with_no_other_default() {
+    let defaults = Shortcuts::default();
+    let both = Modifiers::CTRL | Modifiers::SHIFT;
+
+    assert_eq!(lookup(&defaults, character("a"), both), Some(Action::ToggleAgent));
+    assert_eq!(lookup(&defaults, character("A"), both), Some(Action::ToggleAgent));
+    assert_eq!(defaults.chords_for(Action::ToggleAgent), [chord(character("a"), both)]);
+    assert_eq!(
+        defaults.label_for(Action::ToggleAgent).as_deref(),
+        Some(super::platform_label("Ctrl+Shift+A").as_str())
+    );
+    assert_eq!(chord_of(&press_of(character("a"), character("A"), both)), None);
+    assert!(!is_reserved(&chord(character("a"), both)));
+    assert!(is_reserved(&chord(character("a"), both | Modifiers::LOGO)) || cfg!(target_os = "macos"));
+}
+
+#[test]
+fn the_bottom_panel_answers_to_ctrl_j_and_ctrl_shift_j() {
+    let defaults = Shortcuts::default();
+    let both = Modifiers::CTRL | Modifiers::SHIFT;
+
+    assert_eq!(
+        defaults.chords_for(Action::TerminalToggle),
+        [chord(character("j"), Modifiers::CTRL), chord(character("j"), both)]
+    );
+    assert!(!is_reserved(&chord(character("j"), both)));
+    assert!(is_reserved(&chord(character("b"), both | Modifiers::ALT)));
+}
+
+#[test]
+fn the_view_actions_have_names() {
+    for (action, name) in [
+        (Action::ShowFiles, "show_files"),
+        (Action::ShowConnections, "show_connections"),
+        (Action::ShowActivity, "show_activity"),
+    ] {
+        assert_eq!(action.name(), name);
+        assert!(!action.title().is_empty());
+        assert!(!action.needs_files());
+    }
 }

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, development, compatibility/windows]
+    branches: [main, development]
   pull_request:
 
 jobs:
@@ -32,15 +32,24 @@ jobs:
               exit 1
             fi
           }
-          forbid_dependency porthmos-core ratatui
-          forbid_dependency porthmos-core crossterm
           forbid_dependency porthmos-core russh --no-default-features
-          forbid_workspace_crates porthmos-vfs 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|tui)'
-          forbid_workspace_crates porthmos-lfs 'porthmos-(core|tls|ssh|sftp|ftp|webdav|s3|scp|tui)'
-          forbid_workspace_crates porthmos-tls 'porthmos-(core|lfs|ssh|sftp|ftp|webdav|s3|scp|tui)'
-          forbid_workspace_crates porthmos-ssh 'porthmos-(core|lfs|tls|sftp|ftp|webdav|s3|scp|tui)'
-          forbid_workspace_crates porthmos-update 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|tui|release)'
-          forbid_workspace_crates porthmos-release 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|tui)'
+          forbid_workspace_crates porthmos-vfs 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-lfs 'porthmos-(core|tls|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-tls 'porthmos-(core|lfs|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-ssh 'porthmos-(core|lfs|tls|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-term 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|update|release|gui|provider|agent)'
+          forbid_dependency porthmos-term iced
+          forbid_dependency porthmos-term russh
+          forbid_workspace_crates porthmos-tunnel 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|update|release|gui|provider|agent)'
+          forbid_workspace_crates porthmos-monitor 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|update|release|gui|provider|agent)'
+          forbid_workspace_crates porthmos-highlight 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|update|release|gui|provider|agent)'
+          forbid_workspace_crates porthmos-update 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|release|provider|agent)'
+          forbid_workspace_crates porthmos-release 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
+          forbid_workspace_crates porthmos-audit 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|redact|broker|provider|agent)'
+          forbid_workspace_crates porthmos-redact 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|broker|provider|agent)'
+          forbid_workspace_crates porthmos-broker 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|highlight|keys|update|release|gui|provider|agent)'
+          forbid_workspace_crates porthmos-provider 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker|agent)'
+          forbid_workspace_crates porthmos-agent 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker)'
           for manifest in protocols/*/Cargo.toml; do
             crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
             if [ "$(cargo tree -p "$crate" -e normal | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$crate|porthmos-vfs|porthmos-tls|porthmos-ssh")" != "" ]; then
@@ -48,20 +57,27 @@ jobs:
               exit 1
             fi
           done
-          if [ "$(cargo tree -p porthmos-tui -e normal --depth 1 | grep -c 'porthmos-')" != 2 ]; then
-            echo "porthmos-tui must depend on porthmos-core only"
+          for frontend in porthmos-gui; do
+            if [ "$(cargo tree -p "$frontend" -e normal --depth 1 | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$frontend|porthmos-core|porthmos-ssh|porthmos-term|porthmos-ui")" != "" ]; then
+              echo "$frontend must depend on porthmos-core, porthmos-ssh, porthmos-term and porthmos-ui only"
+              exit 1
+            fi
+          done
+          if [ "$(cargo tree -p porthmos-ui -e normal | grep -oE 'porthmos-[a-z0-9]+' | sort -u)" != "porthmos-ui" ]; then
+            echo "porthmos-ui must not depend on other workspace crates"
             exit 1
           fi
-          if [ "$(cargo tree -p porthmos-gui -e normal --depth 1 | grep -c 'porthmos-')" != 2 ]; then
-            echo "porthmos-gui must depend on porthmos-core only"
-            exit 1
-          fi
-          forbid_dependency porthmos-gui porthmos-tui
           forbid_dependency porthmos-core iced
+          forbid_dependency porthmos-core onig --target all
+          forbid_dependency porthmos-gui onig --target all
       - name: Installer
         run: |
           shellcheck scripts/install/*.sh
           bash scripts/install/test.sh
+      - name: Release scripts
+        run: |
+          shellcheck scripts/release/*.sh
+          bash scripts/release/test.sh
 
   windows:
     runs-on: windows-latest
@@ -77,37 +93,51 @@ jobs:
       - name: Long path manifest
         shell: pwsh
         run: |
-          cargo build -p porthmos-tui
-          if (-not (Select-String -Path target\debug\porthmos.exe -Pattern 'longPathAware' -SimpleMatch -Quiet)) { throw 'the manifest is not embedded' }
+          cargo build -p porthmos-gui
+          if (-not (Select-String -Path target\debug\porthmos-gui.exe -Pattern 'longPathAware' -SimpleMatch -Quiet)) { throw 'the manifest is not embedded' }
       - name: Version resource and icon
         shell: pwsh
         run: |
-          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
-          $info = (Get-Item target\debug\porthmos.exe).VersionInfo
+          $version = (Select-String -Path porthmos-gui\Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $info = (Get-Item target\debug\porthmos-gui.exe).VersionInfo
           if ($info.ProductName -ne 'Porthmos') { throw "ProductName is '$($info.ProductName)'" }
           if ($info.ProductVersion -ne $version) { throw "ProductVersion is '$($info.ProductVersion)', expected $version" }
           if ($info.FileVersion -ne $version) { throw "FileVersion is '$($info.FileVersion)', expected $version" }
-          $exe = (Resolve-Path target\debug\porthmos.exe).Path
+          $exe = (Resolve-Path target\debug\porthmos-gui.exe).Path
           Add-Type -Namespace Native -Name Resources -MemberDefinition '[DllImport("kernel32", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryEx(string file, IntPtr handle, uint flags); [DllImport("kernel32", SetLastError=true)] public static extern IntPtr FindResource(IntPtr module, IntPtr name, IntPtr type);'
           $module = [Native.Resources]::LoadLibraryEx($exe, [IntPtr]::Zero, 2)
           if ($module -eq [IntPtr]::Zero) { throw 'the program could not be loaded as a data file' }
           $iconGroup = [Native.Resources]::FindResource($module, [IntPtr]1, [IntPtr]14)
           if ($iconGroup -eq [IntPtr]::Zero) { throw 'the program has no icon resource' }
-      - name: Package and run the Windows zip
+      - name: Package and run the Windows zips
         shell: pwsh
         run: |
-          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          cargo build -p porthmos-gui
           $target = 'x86_64-pc-windows-msvc'
-          cargo run -p porthmos-release -- package --target $target --version $version --binary target\debug\porthmos.exe --license LICENSE --out dist
-          foreach ($name in "porthmos-$version-$target.zip", "porthmos-$target.zip", "porthmos-$target.zip.sha256") {
-            if (-not (Test-Path "dist\$name")) { throw "missing $name" }
+          $program = 'porthmos-gui'
+          $version = (Select-String -Path porthmos-gui\Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $out = 'dist-gui'
+          cargo run -p porthmos-release -- package --product gui --target $target --version $version --binary "target\debug\$program.exe" --license LICENSE --out $out
+          foreach ($name in "$program-$version-$target.zip", "$program-$target.zip", "$program-$target.zip.sha256") {
+            if (-not (Test-Path "$out\$name")) { throw "missing $name" }
           }
-          $expected = (Get-Content "dist\porthmos-$target.zip.sha256").Split(' ')[0]
-          $actual = (Get-FileHash "dist\porthmos-$target.zip" -Algorithm SHA256).Hash.ToLower()
+          $expected = (Get-Content "$out\$program-$target.zip.sha256").Split(' ')[0]
+          $actual = (Get-FileHash "$out\$program-$target.zip" -Algorithm SHA256).Hash.ToLower()
           if ($expected -ne $actual) { throw "the checksum file says $expected but the zip is $actual" }
-          Expand-Archive "dist\porthmos-$version-$target.zip" -DestinationPath dist\unpacked
-          $reported = (& dist\unpacked\porthmos.exe --version)
-          if ($reported -ne "porthmos $version") { throw "the unpacked program reports '$reported'" }
+          Expand-Archive "$out\$program-$version-$target.zip" -DestinationPath "$out\unpacked"
+          $embedded = (Get-Item "$out\unpacked\$program.exe").VersionInfo.ProductVersion
+          if ($embedded -ne $version) { throw "the unpacked program carries version '$embedded', expected $version" }
+          $captured = Join-Path $out 'version.txt'
+          Start-Process -FilePath "$out\unpacked\$program.exe" -ArgumentList '--version' -RedirectStandardOutput $captured -Wait -NoNewWindow
+          $reported = (Get-Content -Raw $captured).Trim()
+          if ($reported -ne "$program $version") { throw "the unpacked program reports '$reported'" }
+      - name: Windows installer
+        shell: pwsh
+        run: |
+          cargo build -p porthmos-gui
+          $version = (Select-String -Path porthmos-gui\Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          ./installer/build.ps1 -Exe target\debug\porthmos-gui.exe -Version $version -Out dist-installer
+          ./installer/check.ps1 -Setup "dist-installer\porthmos-gui-$version-setup.exe" -Version $version
       - name: Start OpenSSH Server
         shell: pwsh
         run: |

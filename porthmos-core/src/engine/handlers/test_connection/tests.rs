@@ -27,7 +27,7 @@ fn draft() -> ProfileDraft {
 
 fn engine_with(protocol: FakeProtocol) -> TestEngine {
     let mut t = test_engine();
-    t.engine.protocols = vec![Arc::new(protocol)];
+    t.engine.host.protocols = vec![Arc::new(protocol)];
     t
 }
 
@@ -85,7 +85,7 @@ async fn a_login_failure_is_failed_at_login() {
     match outcome_of(&mut t, draft()).await {
         TestOutcome::Failed { stage, message } => {
             assert_eq!(stage, TestStage::Login);
-            assert!(message.contains("Authentication failed for box"), "{message}");
+            assert!(message.to_string().contains("Authentication failed for box"), "{message}");
         }
         other => panic!("{other:?}"),
     }
@@ -98,36 +98,56 @@ async fn a_refused_connection_is_failed_at_connect() {
     match outcome_of(&mut t, draft()).await {
         TestOutcome::Failed { stage, message } => {
             assert_eq!(stage, TestStage::Connect);
-            assert!(message.contains("connection refused"), "{message}");
+            assert!(message.to_string().contains("connection refused"), "{message}");
         }
         other => panic!("{other:?}"),
     }
 }
 
+async fn answer_trust(t: &mut TestEngine, answer: Option<Answer>) {
+    let request_id = loop {
+        if let Event::TestQuestion { request_id, .. } = t.next_event().await {
+            break request_id;
+        }
+    };
+    t.engine.handle_command(Command::Answer { request_id, answer, save: false });
+}
+
 #[tokio::test]
 async fn a_declined_unknown_host_key_is_not_trusted_with_its_fingerprint_and_key_type() {
     let mut t = engine_with(FakeProtocol::new(FakeFs::new()).asking_to_trust_host_key("ssh-ed25519", "SHA256:abc123"));
+    start(&mut t, 1, draft());
 
-    let outcome = outcome_of(&mut t, draft()).await;
+    answer_trust(&mut t, None).await;
 
     assert_eq!(
-        outcome,
+        next_finished(&mut t).await.1,
         TestOutcome::NotTrusted(NotTrusted::HostKey {
             key_type: "ssh-ed25519".to_string(),
             fingerprint: "SHA256:abc123".to_string()
         })
     );
-    assert!(t.drain().iter().all(|event| !matches!(event, Event::Question { .. } | Event::TestQuestion { .. })));
+}
+
+#[tokio::test]
+async fn a_confirmed_host_key_lets_the_test_go_on() {
+    let mut t = engine_with(FakeProtocol::new(FakeFs::new()).asking_to_trust_host_key("ssh-ed25519", "SHA256:abc123"));
+    start(&mut t, 1, draft());
+
+    answer_trust(&mut t, Some(Answer::Confirmed)).await;
+
+    assert!(matches!(next_finished(&mut t).await.1, TestOutcome::Connected(_)));
 }
 
 #[tokio::test]
 async fn a_declined_certificate_is_not_trusted_with_fingerprint_and_subject() {
     let mut t = engine_with(FakeProtocol::new(FakeFs::new()).asking_to_trust_certificate("AA:BB", "CN=files.example"));
+    start(&mut t, 1, draft());
 
-    let outcome = outcome_of(&mut t, draft()).await;
+    answer_trust(&mut t, None).await;
 
     assert_eq!(
-        outcome,
+        next_finished(&mut t).await.1,
         TestOutcome::NotTrusted(NotTrusted::Certificate {
             fingerprint: "AA:BB".to_string(),
             subject: "CN=files.example".to_string()
@@ -144,7 +164,7 @@ async fn a_changed_host_key_error_is_failed_at_connect_with_the_message() {
 
     match outcome_of(&mut t, draft()).await {
         TestOutcome::Failed { stage: TestStage::Connect, message } => {
-            assert!(message.contains("REMOTE HOST IDENTIFICATION HAS CHANGED"), "{message}");
+            assert!(message.to_string().contains("REMOTE HOST IDENTIFICATION HAS CHANGED"), "{message}");
         }
         other => panic!("{other:?}"),
     }
@@ -164,7 +184,10 @@ async fn a_password_question_is_forwarded_as_a_test_question_and_the_answer_reac
         }
     };
     assert_eq!(test_id, 5);
-    assert_eq!(question, Question::Password { username: "u".to_string(), name: "box".to_string() });
+    assert_eq!(
+        question,
+        Question::Password { username: "u".to_string(), name: "box".to_string(), secret: "Password", retry: false }
+    );
     t.engine.handle_command(Command::Answer {
         request_id,
         answer: Some(Answer::Password("secret".to_string())),
@@ -210,8 +233,8 @@ async fn the_test_does_not_create_a_session_or_emit_connecting_or_connected() {
 
     connected(outcome_of(&mut t, draft()).await);
 
-    assert!(t.engine.sessions.is_empty());
-    assert!(t.engine.connecting.is_empty());
+    assert!(t.engine.book.sessions.is_empty());
+    assert!(t.engine.book.connecting.is_empty());
     assert!(t.drain().iter().all(|event| !matches!(
         event,
         Event::Connecting { .. } | Event::Connected { .. } | Event::ConnectFailed { .. }
@@ -297,13 +320,13 @@ mod hardening {
 
     fn saved_engine(backend: &Arc<TestBackend>, protocol: FakeProtocol, lines: &str) -> TestEngine {
         let mut t = test_engine_with_secrets(backend.clone());
-        std::fs::create_dir_all(&t.engine.paths.config_dir).unwrap();
+        std::fs::create_dir_all(&t.engine.host.paths.config_dir).unwrap();
         std::fs::write(
-            t.engine.paths.connections_file(),
+            t.engine.host.paths.connections_file(),
             format!("[connections.srv]\nprotocol = \"fake\"\nhost = \"h\"\nusername = \"u\"\n{lines}"),
         )
         .unwrap();
-        t.engine.protocols = vec![Arc::new(protocol)];
+        t.engine.host.protocols = vec![Arc::new(protocol)];
         t
     }
 
@@ -367,7 +390,7 @@ mod hardening {
 
         let outcome = outcome_of(&mut t, draft).await;
 
-        assert_eq!(outcome, TestOutcome::Failed { stage: TestStage::Settings, message: expected });
+        assert_eq!(outcome, TestOutcome::Failed { stage: TestStage::Settings, message: expected.message.into() });
     }
 
     #[tokio::test]
@@ -379,7 +402,7 @@ mod hardening {
 
         assert_eq!(
             outcome_of(&mut t, draft).await,
-            TestOutcome::Failed { stage: TestStage::Settings, message: expected }
+            TestOutcome::Failed { stage: TestStage::Settings, message: expected.message.into() }
         );
     }
 
@@ -434,7 +457,7 @@ mod hardening {
         let backend = Arc::new(TestBackend::new());
         backend.put("profile:srv", "hunter2");
         let mut t = saved_engine(&backend, FakeProtocol::new(FakeFs::new()), "in_keyring = [\"password\"]\n");
-        t.engine.protocols = vec![
+        t.engine.host.protocols = vec![
             Arc::new(FakeProtocol::new(FakeFs::new())),
             Arc::new(FakeProtocol::new(FakeFs::new()).with_id("other").requiring_password("x")),
         ];
@@ -527,6 +550,8 @@ mod hardening {
         draft.password = SecretEdit::Clear;
 
         start(&mut t, 1, draft);
+        let request_id = first_question(&mut t).await;
+        t.engine.handle_command(Command::Answer { request_id, answer: None, save: false });
         let outcome = finished_raw(&mut t).await;
 
         assert!(matches!(outcome, TestOutcome::NotTrusted(_)));
@@ -649,7 +674,7 @@ mod hardening {
         tokio::task::yield_now().await;
 
         t.engine.handle_command(Command::Connect { profile: "srv".into() });
-        assert!(t.engine.connecting.contains("srv"));
+        assert!(t.engine.book.connecting.contains("srv"));
         t.run_internal().await;
         let mut seen = t.drain();
         while !seen.iter().any(|event| matches!(event, Event::TestFinished { .. })) {
@@ -660,8 +685,8 @@ mod hardening {
         assert!(
             seen.iter().any(|event| matches!(event, Event::TestFinished { outcome: TestOutcome::Connected(_), .. }))
         );
-        assert!(t.engine.connecting.is_empty());
-        assert_eq!(t.engine.sessions.len(), 1);
+        assert!(t.engine.book.connecting.is_empty());
+        assert_eq!(t.engine.book.sessions.len(), 1);
     }
 
     fn editing_plain() -> ProfileDraft {

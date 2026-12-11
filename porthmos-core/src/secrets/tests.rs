@@ -60,6 +60,32 @@ fn accounts_are_read_back_into_their_keys() {
 }
 
 #[test]
+fn provider_account_names_round_trip() {
+    for (name, account) in [("anthropic", "provider:anthropic"), ("openai", "provider:openai")] {
+        let key = SecretKey::Provider { name: name.into() };
+
+        assert_eq!(key.account(), account);
+        assert_eq!(SecretKey::parse(account), Some(key));
+    }
+}
+
+#[test]
+fn parse_rejects_an_empty_provider_name() {
+    assert_eq!(SecretKey::parse("provider:"), None);
+}
+
+#[test]
+fn the_provider_prefix_does_not_disturb_the_other_accounts() {
+    assert_eq!(
+        SecretKey::parse("profile:provider:x"),
+        Some(SecretKey::Profile { name: "provider:x".into(), field: SecretField::Password })
+    );
+    assert_eq!(SecretKey::parse("ssh:provider:x"), Some(SecretKey::SshHost { alias: "provider:x".into() }));
+    assert_eq!(SecretKey::parse("providers:x"), None);
+    assert_eq!(SecretKey::parse("provider:a:b"), Some(SecretKey::Provider { name: "a:b".into() }));
+}
+
+#[test]
 fn the_service_and_probe_account_are_fixed() {
     assert_eq!(SERVICE, "porthmos");
     assert_eq!(PROBE_ACCOUNT, "porthmos:probe");

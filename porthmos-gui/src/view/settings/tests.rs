@@ -1,34 +1,27 @@
-use iced::Size;
 use iced::keyboard::{Key, Modifiers};
 
-use super::{reset_enabled, shortcut_text};
+use super::reset_enabled;
 use crate::app::Message;
-use crate::geometry::ROW_HEIGHT;
-use crate::settings_view::{GuiSettings, SettingsState};
+use crate::settings_view::LogsField;
 use crate::shortcuts::{Action, Chord, Shortcuts};
 use crate::testing::Harness;
-use crate::tools::Tool;
-use crate::view::tools::{SETTINGS_CHROME, SETTINGS_HEIGHT, SETTINGS_WIDTH, frame_size, list_height, overlay};
-
-fn settings_tool() -> Tool {
-    Tool::Settings(SettingsState::new(&GuiSettings::default()))
-}
+use porthmos_core::RefreshTab;
 
 #[test]
-fn the_overlay_builds_with_every_action_row() {
+fn the_window_builds_with_every_action_row() {
     let mut harness = Harness::new();
     harness.press(Message::ActionRequested(Action::Settings));
 
-    assert!(overlay(&harness.app).is_some());
+    assert!(super::page(&harness.app).is_some());
 }
 
 #[test]
-fn the_overlay_builds_while_capturing_and_with_a_message() {
+fn the_window_builds_while_capturing_and_with_a_message() {
     let mut harness = Harness::new();
     harness.press(Message::ActionRequested(Action::Settings));
     harness.press(Message::SettingsChangePressed(Action::Refresh));
 
-    assert!(overlay(&harness.app).is_some());
+    assert!(super::page(&harness.app).is_some());
 }
 
 #[test]
@@ -43,27 +36,103 @@ fn reset_is_disabled_for_an_action_with_its_defaults() {
 }
 
 #[test]
-fn the_settings_frame_keeps_its_size_in_a_large_window() {
-    let window = Size::new(1100.0, 700.0);
+fn the_window_builds_for_every_category() {
+    use crate::settings_view::SettingsCategory;
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::Settings));
 
-    assert_eq!(frame_size(&settings_tool(), window), Size::new(SETTINGS_WIDTH, SETTINGS_HEIGHT));
-    assert_eq!(list_height(&settings_tool(), window), SETTINGS_HEIGHT - SETTINGS_CHROME);
+    for category in SettingsCategory::ALL {
+        harness.press(Message::SettingsCategoryChosen(category));
+        assert!(super::page(&harness.app).is_some(), "{category:?}");
+    }
 }
 
 #[test]
-fn the_settings_frame_shrinks_with_the_window_and_keeps_one_row() {
-    let small = Size::new(480.0, 320.0);
+fn a_refresh_seconds_field_is_enabled_only_while_its_checkbox_is_ticked() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::Settings));
 
-    assert_eq!(frame_size(&settings_tool(), small), Size::new(480.0 - 32.0, 320.0 - 32.0));
-    assert!(list_height(&settings_tool(), small) >= ROW_HEIGHT);
-    assert_eq!(list_height(&settings_tool(), Size::new(10.0, 10.0)), ROW_HEIGHT);
+    for tab in [RefreshTab::Health, RefreshTab::Services, RefreshTab::Ports] {
+        assert!(!super::refresh_field_enabled(&harness.app, tab), "{tab:?}");
+    }
+
+    harness.press(Message::SettingsRefreshToggled(RefreshTab::Services, true));
+
+    assert!(!super::refresh_field_enabled(&harness.app, RefreshTab::Health));
+    assert!(super::refresh_field_enabled(&harness.app, RefreshTab::Services));
+    assert!(!super::refresh_field_enabled(&harness.app, RefreshTab::Ports));
+    assert!(super::page(&harness.app).is_some());
 }
 
 #[test]
-fn shortcut_cells_show_the_chord_labels_and_a_dash_for_unbound() {
-    let shortcuts = Shortcuts::default();
+fn every_refresh_seconds_field_is_labelled_with_its_unit_and_the_window_builds_with_them() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::Settings));
 
-    assert_eq!(shortcut_text(&shortcuts, Action::MoveUp), "Up, K");
-    assert_eq!(shortcut_text(&shortcuts, Action::Palette), "Ctrl+P");
-    assert_eq!(shortcut_text(&shortcuts, Action::CheckForUpdates), "\u{2014}");
+    assert_eq!(super::refresh_unit_label(), "seconds");
+    assert!(super::page(&harness.app).is_some());
+}
+
+#[test]
+fn the_logs_rows_name_their_range_and_the_window_builds_with_them() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::Settings));
+
+    assert_eq!(super::logs_field_label(LogsField::MaxLines), "Most lines to keep (1000 to 200000)");
+    assert_eq!(super::logs_field_label(LogsField::InitialLines), "Lines to load when a log starts (0 to 5000)");
+    assert!(super::page(&harness.app).is_some());
+}
+
+#[test]
+fn every_action_starts_with_reset_disabled() {
+    let (loaded, warnings) = Shortcuts::from_frontend(&toml::Table::new());
+    assert!(warnings.is_empty());
+
+    let enabled: Vec<Action> = Action::all().filter(|action| reset_enabled(&loaded, *action)).collect();
+
+    assert_eq!(enabled, Vec::new());
+}
+
+#[test]
+fn the_smallest_window_stacks_the_shortcut_buttons_and_the_default_one_does_not() {
+    let side = true;
+    let workspace = |width, height| crate::geometry::frame(iced::Size::new(width, height), side, false, None).workspace;
+
+    assert!(super::stacks_shortcut_buttons(workspace(640.0, 420.0).width));
+    assert!(!super::stacks_shortcut_buttons(workspace(1280.0, 800.0).width));
+}
+
+#[test]
+fn searching_shows_matching_groups_from_every_category_and_escape_clears_it() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::Settings));
+
+    harness.press(Message::SettingsSearchTyped("editor".into()));
+    let state = harness.app.settings_state().unwrap();
+    assert_eq!(super::shown_titles(&harness.app, state), vec!["Editing".to_string()]);
+    assert!(super::page(&harness.app).is_some());
+
+    harness.press(Message::SettingsSearchTyped("no such setting".into()));
+    let state = harness.app.settings_state().unwrap();
+    assert!(super::shown_titles(&harness.app, state).is_empty());
+
+    harness.press(Message::SettingsCategoryChosen(crate::settings_view::SettingsCategory::Terminal));
+    assert_eq!(harness.app.settings_state().unwrap().search, "");
+}
+
+#[test]
+fn every_action_sits_in_one_of_the_three_shortcut_groups() {
+    assert!(Action::all().all(|action| super::shortcut_group_of(action) < 3));
+    assert_eq!(super::shortcut_group_of(Action::TerminalCopy), 2);
+    assert_eq!(super::shortcut_group_of(Action::Settings), 1);
+}
+
+#[test]
+fn modifier_names_follow_the_platform_being_shown() {
+    use crate::shortcuts::Platform;
+    let chord = Chord::new(Key::Character("k".into()), Modifiers::CTRL | Modifiers::LOGO);
+
+    assert_eq!(chord.label_on(Platform::Linux), "Ctrl+Super+K");
+    assert_eq!(chord.label_on(Platform::Windows), "Ctrl+Win+K");
+    assert_eq!(chord.label_on(Platform::Mac), "\u{2303}+\u{2318}+K");
 }

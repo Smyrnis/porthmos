@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use porthmos_core::config::settings::PanelSettings;
 use porthmos_core::listing::{Listing, Row, SortKey, SortOrder, SortSpec};
 use porthmos_core::{Entry, VfsPath};
 
@@ -45,6 +46,10 @@ impl Panel {
 
     pub fn cursor(&self) -> usize {
         self.cursor
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        self.listing.entries()
     }
 
     pub fn sort_spec(&self) -> SortSpec {
@@ -125,6 +130,13 @@ impl Panel {
         }
     }
 
+    pub fn apply(&mut self, settings: PanelSettings) {
+        self.reshape(|listing| {
+            listing.set_sort_spec(settings.sort);
+            listing.set_show_hidden(settings.show_hidden);
+        });
+    }
+
     pub fn toggle_hidden(&mut self) {
         self.reshape(Listing::toggle_hidden);
     }
@@ -149,6 +161,17 @@ impl Panel {
     pub fn move_cursor(&mut self, delta: isize) {
         let target = self.cursor.saturating_add_signed(delta);
         self.set_cursor(target);
+    }
+
+    pub fn focus_name(&mut self, name: &str) -> bool {
+        let position = self.rows().iter().position(|row| matches!(row, Row::Entry(entry) if entry.name == name));
+        match position {
+            Some(row) => {
+                self.set_cursor(row);
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn set_cursor(&mut self, row: usize) {

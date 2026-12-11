@@ -1,13 +1,19 @@
+use crate::view::spacing::SM;
 use chrono::Local;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, svg};
 use iced::{Alignment, Color, Element, Length, Size, alignment};
+use porthmos_core::Entry;
+use porthmos_core::folder_compare::Mark;
+use porthmos_core::i18n;
 use porthmos_core::listing::Row;
+use porthmos_ui::SANS_SEMIBOLD;
 
-use super::{BOLD, filled, format, label};
+use super::{filled, format, label};
 use crate::app::{App, Message, PanelSide};
-use crate::geometry::{ROW_HEIGHT, visible_range};
+use crate::geometry::visible_range;
 use crate::icons::{self, Icon, icon_for_entry};
 use crate::panel::Panel;
+use crate::settings_view::DateFormat;
 use crate::theme::Palette;
 
 pub const TEXT_SIZE: f32 = 13.0;
@@ -28,13 +34,14 @@ pub struct Columns {
     pub size: bool,
     pub modified: bool,
     pub owner: bool,
+    pub date: DateFormat,
 }
 
 pub fn columns(width: f32) -> Columns {
     let size = width >= NAME_MIN_WIDTH + SIZE_WIDTH;
     let modified = size && width >= NAME_MIN_WIDTH + SIZE_WIDTH + MODIFIED_WIDTH;
     let owner = modified && width >= NAME_MIN_WIDTH + SIZE_WIDTH + MODIFIED_WIDTH + OWNER_WIDTH;
-    Columns { size, modified, owner }
+    Columns { size, modified, owner, date: DateFormat::Iso }
 }
 
 pub fn line_cells(width: f32) -> usize {
@@ -47,27 +54,40 @@ pub struct RowState {
     selected: bool,
     focused: bool,
     drop: bool,
+    pub height: f32,
 }
 
 pub fn list<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, shown: Columns, size: Size) -> Element<'a, Message> {
     let palette = app.palette();
+    let folder_marks = app.folder_marks();
+    let shown = Columns { date: app.gui_settings().date_format, ..shown };
     let rows = panel.rows();
-    let range = visible_range(app.scroll_offset(side), size.height, ROW_HEIGHT, rows.len(), OVERSCAN);
+    let range = visible_range(app.scroll_offset(side), size.height, app.row_height(), rows.len(), OVERSCAN);
     let focused = app.active_side() == side;
     let selection = panel.selected_paths();
     let drop_row = app.drop_target().filter(|hit| hit.side == side).and_then(|hit| hit.row);
-    let mut content = column![space().height(Length::Fixed(range.start as f32 * ROW_HEIGHT))];
+    let mut content = column![space().height(Length::Fixed(range.start as f32 * app.row_height()))];
     for index in range.clone() {
         let state = RowState {
+            height: app.row_height(),
             cursor: index == panel.cursor(),
             selected: matches!(&rows[index], Row::Entry(entry) if selection.contains(&entry.path)),
             focused,
             drop: drop_row == Some(index),
         };
-        content = content.push(row_view(side, index, &rows[index], state, shown, palette));
+        let mark = match (&rows[index], &folder_marks) {
+            (Row::Entry(entry), Some(marks)) => match side {
+                PanelSide::Local => marks.left(&entry.name),
+                PanelSide::Remote => marks.right(&entry.name),
+            },
+            _ => None,
+        };
+        content = content.push(row_view(side, index, &rows[index], state, mark, shown, palette));
     }
-    content = content.push(space().height(Length::Fixed(rows.len().saturating_sub(range.end) as f32 * ROW_HEIGHT)));
+    content =
+        content.push(space().height(Length::Fixed(rows.len().saturating_sub(range.end) as f32 * app.row_height())));
     let list = scrollable(content)
+        .style(crate::view::scroll::style(palette))
         .id(side.list_id())
         .on_scroll(move |viewport| Message::ScrollChanged(side, viewport.absolute_offset().y))
         .width(Length::Fill)
@@ -78,7 +98,32 @@ pub fn list<'a>(app: &'a App, side: PanelSide, panel: &'a Panel, shown: Columns,
 pub fn icon_of(row: &Row) -> Icon {
     match row {
         Row::Parent => Icon::Parent,
+        Row::Entry(entry) if entry.link_target.is_some() => Icon::Link,
         Row::Entry(entry) => icon_for_entry(&entry.name, entry.is_dir),
+    }
+}
+
+pub fn link_note(entry: &Entry) -> Option<String> {
+    let target = entry.link_target.as_deref()?;
+    if target.is_empty() { Some(i18n::text("gui.file.unreadable_target")) } else { Some(format!("\u{2192} {target}")) }
+}
+
+pub fn mark_note(mark: Mark) -> String {
+    i18n::text(match mark {
+        Mark::OnlyHere => "mark.only_here",
+        Mark::Newer => "mark.newer",
+        Mark::Older => "mark.older",
+        Mark::SizeDiffers => "mark.size_differs",
+        Mark::KindDiffers => "mark.kind_differs",
+    })
+}
+
+pub fn mark_color(mark: Mark, palette: &Palette) -> Color {
+    match mark {
+        Mark::OnlyHere => palette.accent,
+        Mark::Newer => palette.ok,
+        Mark::Older | Mark::SizeDiffers => palette.paused,
+        Mark::KindDiffers => palette.err,
     }
 }
 
@@ -99,7 +144,8 @@ pub fn edge_color(state: RowState, palette: &Palette) -> Color {
 }
 
 fn row_view<'a>(
-    side: PanelSide, index: usize, row_data: &Row, state: RowState, shown: Columns, palette: &Palette,
+    side: PanelSide, index: usize, row_data: &Row, state: RowState, mark: Option<Mark>, shown: Columns,
+    palette: &Palette,
 ) -> Element<'a, Message> {
     let (name, is_dir, entry) = match row_data {
         Row::Parent => ("..".to_string(), true, None),
@@ -115,9 +161,17 @@ fn row_view<'a>(
     };
     let background = row_background(state, palette);
     let opacity = if state.focused { 1.0 } else { INACTIVE_ICON_OPACITY };
-    let icon = svg(icons::handle(icon_of(row_data))).width(ICON_SIZE).height(ICON_SIZE).opacity(opacity);
+    let icon = svg(icons::handle(icon_of(row_data), palette.light)).width(ICON_SIZE).height(ICON_SIZE).opacity(opacity);
     let name = label(name, color);
-    let name = if is_dir || state.cursor || state.drop { name.font(BOLD) } else { name };
+    let name = if is_dir || state.cursor || state.drop { name.font(SANS_SEMIBOLD) } else { name };
+    let mut name_line = row![name].spacing(SM);
+    if let Some(note) = entry.and_then(link_note) {
+        name_line = name_line.push(label(note, palette.fg_dim));
+    }
+    if let Some(mark) = mark {
+        name_line = name_line.push(label(mark_note(mark), mark_color(mark, palette)));
+    }
+    let name_cell: Element<'a, Message> = name_line.into();
     let mut line = row![
         container(space())
             .width(Length::Fixed(EDGE_WIDTH))
@@ -128,7 +182,7 @@ fn row_view<'a>(
             .height(Length::Fill)
             .center_x(Length::Fixed(ICON_SLOT))
             .center_y(Length::Fill),
-        container(name).width(Length::Fill).clip(true),
+        container(name_cell).width(Length::Fill).clip(true),
     ]
     .align_y(Alignment::Center);
     if let Some(entry) = entry {
@@ -139,7 +193,7 @@ fn row_view<'a>(
             );
         }
         if shown.modified {
-            let modified = format!("  {}", format::modified(entry.modified, &Local));
+            let modified = format!("  {}", format::when(shown.date, entry.modified, &Local));
             line = line.push(label(modified, palette.fg_dim).width(Length::Fixed(MODIFIED_WIDTH)));
         }
         if shown.owner {
@@ -149,7 +203,7 @@ fn row_view<'a>(
     }
     let line = container(line.push(space().width(Length::Fixed(PADDING))))
         .width(Length::Fill)
-        .height(Length::Fixed(ROW_HEIGHT))
+        .height(Length::Fixed(state.height))
         .clip(true)
         .style(filled(background));
     mouse_area(line)

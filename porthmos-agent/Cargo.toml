@@ -1,0 +1,21 @@
+[package]
+name = "porthmos-agent"
+description = "UI-independent agent runtime for Porthmos: the model and tool loop with a result gate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+testing = ["porthmos-provider/testing"]
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+porthmos-provider.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+porthmos-provider = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["test-util"] }

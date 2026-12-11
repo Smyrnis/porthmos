@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::{
     collections::{HashMap, HashSet},
     net::IpAddr,
@@ -8,7 +9,7 @@ use porthmos_vfs::{Entry, ErrorKind, FileKind, FileSystem, ProtocolError, VfsPat
 
 use super::super::{Engine, Event, Internal, Location, TransferEvent};
 use crate::{
-    Severity,
+    Message, Severity,
     tasks::Scope,
     transfer::{
         Direction, JobStatus,
@@ -25,18 +26,20 @@ pub(crate) struct MoveBatch {
 
 pub(crate) async fn remove_copied_source(
     source: &dyn FileSystem, source_path: &VfsPath, destination: &dyn FileSystem, destination_path: &VfsPath,
-) -> Result<(), String> {
+) -> Result<(), Message> {
     let original = match source.stat(source_path).await {
         Ok(metadata) => metadata,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(err) => return Err(err.to_string()),
+        Err(err) => return Err(Message::new(err.to_string())),
     };
-    let copy =
-        destination.stat(destination_path).await.map_err(|err| format!("the copy couldn't be checked ({err})"))?;
+    let copy = destination
+        .stat(destination_path)
+        .await
+        .map_err(|err| Message::new(i18n::text_with("moves.copy_unchecked", &[("cause", &err.to_string())])))?;
     if copy.is_dir() || copy.size != original.size {
-        return Err("the copy at the destination doesn't match the original".to_string());
+        return Err(Message::new(i18n::text("moves.copy_mismatch")));
     }
-    source.remove_file(source_path).await.map_err(|err| err.to_string())
+    source.remove_file(source_path).await.map_err(|err| Message::new(err.to_string()))
 }
 
 pub(crate) async fn remove_emptied_directories(fs: &dyn FileSystem, roots: &[VfsPath]) -> usize {
@@ -117,27 +120,21 @@ impl Engine {
     }
 
     pub(crate) fn vet_move(&self, session_id: u64, files: Vec<PlannedFile>) -> (Vec<PlannedFile>, HashSet<VfsPath>) {
-        let on_this_computer = self.sessions.get(&session_id).is_some_and(|session| is_loopback(&session.entry.host));
+        let on_this_computer =
+            self.book.sessions.get(&session_id).is_some_and(|session| is_loopback(&session.entry.host));
         let (onto_themselves, files): (Vec<PlannedFile>, Vec<PlannedFile>) = if on_this_computer {
             files.into_iter().partition(|file| file.source == file.destination)
         } else {
             (Vec::new(), files)
         };
         if !onto_themselves.is_empty() {
-            let plural = if onto_themselves.len() == 1 { "" } else { "s" };
-            self.report(
-                Severity::Warning,
-                format!("Skipped {} file{plural} that would be moved onto itself", onto_themselves.len()),
-            );
+            self.report(Severity::Warning, i18n::plural("moves.onto_itself", onto_themselves.len()));
         }
         let colliding = case_collisions(&files);
         if !colliding.is_empty() {
             self.report(
                 Severity::Warning,
-                format!(
-                    "Kept the originals of {} files whose names differ only by case; the destination may treat them as one file",
-                    colliding.len()
-                ),
+                i18n::text_with("moves.case_collision", &[("count", &colliding.len().to_string())]),
             );
         }
         (files, colliding)
@@ -146,12 +143,12 @@ impl Engine {
     pub(crate) fn forget_batch(&mut self, batch_id: u64) {
         self.transfers.forget_batch_if_empty(batch_id);
         if self.transfers.batch_label(batch_id).is_none() {
-            self.moves.remove(&batch_id);
+            self.work.moves.remove(&batch_id);
         }
     }
 
     pub(crate) fn verb_of(&self, batch_id: u64) -> &'static str {
-        if self.moves.contains_key(&batch_id) { "Move" } else { "Copy" }
+        if self.work.moves.contains_key(&batch_id) { "move" } else { "copy" }
     }
 
     pub(crate) fn removes_source(&self, id: u64) -> bool {
@@ -165,9 +162,10 @@ impl Engine {
         let (session_id, direction) = (job.session_id, job.direction);
         let (source_path, destination_path) = job.source_and_destination();
         let Some((source, destination)) = self.filesystems_for(session_id, direction) else {
-            return self.source_removal_failed(id, "the session disconnected".to_string());
+            return self.source_removal_failed(id, Message::new(i18n::text("moves.session_gone")));
         };
-        self.source_removals.insert(id);
+        self.work.source_removals.insert(id);
+        let trail = (direction == Direction::Download).then(|| self.trail_of(session_id));
         let internal = self.internal.clone();
         self.tasks.spawn("remove-source", Scope::Transfer(id), move |cancel| async move {
             let event = if cancel.load(Ordering::Relaxed) {
@@ -175,6 +173,9 @@ impl Engine {
             } else {
                 let outcome =
                     remove_copied_source(source.as_ref(), &source_path, destination.as_ref(), &destination_path).await;
+                if let Some(trail) = &trail {
+                    trail.result("delete_after_move", &source_path.to_string(), &outcome);
+                }
                 match outcome {
                     Ok(()) => TransferEvent::SourceRemoved { id },
                     Err(message) => TransferEvent::SourceRemovalFailed { id, message },
@@ -186,8 +187,8 @@ impl Engine {
 
     pub(crate) fn source_removed(&mut self, id: u64) {
         self.tasks.forget(Scope::Transfer(id));
-        self.source_removals.remove(&id);
-        self.pause_stops.remove(&id);
+        self.work.source_removals.remove(&id);
+        self.work.pause_stops.remove(&id);
         if let Some(mut job) = self.transfers.get_mut(id) {
             job.status = JobStatus::Completed;
             job.paused = false;
@@ -197,7 +198,7 @@ impl Engine {
 
     pub(crate) fn source_removal_cancelled(&mut self, id: u64) {
         self.tasks.forget(Scope::Transfer(id));
-        self.source_removals.remove(&id);
+        self.work.source_removals.remove(&id);
         if self.requeue_stopped(id) {
             return;
         }
@@ -207,18 +208,23 @@ impl Engine {
         self.moved_job_settled(id);
     }
 
-    pub(crate) fn source_removal_failed(&mut self, id: u64, message: String) {
+    pub(crate) fn source_removal_failed(&mut self, id: u64, message: Message) {
         self.tasks.forget(Scope::Transfer(id));
-        self.source_removals.remove(&id);
-        self.pause_stops.remove(&id);
+        self.work.source_removals.remove(&id);
+        self.work.pause_stops.remove(&id);
         let Some(mut job) = self.transfers.get_mut(id) else {
             return;
         };
         job.paused = false;
         let name = job.display_name.clone();
-        job.status = JobStatus::Failed(format!("copied, but the original couldn't be removed: {message}"));
+        let cause = message.to_string();
+        job.status =
+            JobStatus::Failed(Message::new(i18n::text_with("moves.original_kept_status", &[("cause", &cause)])));
         drop(job);
-        self.announce(Severity::Error, format!("Copied {name}, but couldn't remove the original: {message}"));
+        self.announce(
+            Severity::Error,
+            i18n::text_with("moves.original_kept_notice", &[("name", &name), ("cause", &cause)]),
+        );
         self.moved_job_settled(id);
     }
 
@@ -238,7 +244,7 @@ impl Engine {
         match direction {
             Direction::Upload => self.emit(Event::LocationChanged { location: Location::Local }),
             Direction::Download => {
-                if self.sessions.contains_key(&session_id) {
+                if self.book.sessions.contains_key(&session_id) {
                     self.emit(Event::LocationChanged { location: Location::Session(session_id) });
                 }
             }
@@ -252,7 +258,7 @@ impl Engine {
     }
 
     pub(crate) fn finish_move_batch(&mut self, batch_id: u64) {
-        let Some(batch) = self.moves.get(&batch_id) else {
+        let Some(batch) = self.work.moves.get(&batch_id) else {
             return;
         };
         if batch.roots.is_empty() {
@@ -268,8 +274,8 @@ impl Engine {
         }
         let (session_id, direction, roots) = (batch.session_id, batch.direction, batch.roots.clone());
         let source = match direction {
-            Direction::Upload => self.local_fs.clone(),
-            Direction::Download => match self.sessions.get(&session_id) {
+            Direction::Upload => self.host.local_fs.clone(),
+            Direction::Download => match self.book.sessions.get(&session_id) {
                 Some(session) => session.fs.clone(),
                 None => return,
             },
@@ -286,7 +292,7 @@ impl Engine {
     }
 
     pub(crate) fn finish_all_move_batches(&mut self) {
-        let batches: Vec<u64> = self.moves.keys().copied().collect();
+        let batches: Vec<u64> = self.work.moves.keys().copied().collect();
         for batch_id in batches {
             self.finish_move_batch(batch_id);
         }
@@ -294,7 +300,7 @@ impl Engine {
 
     pub(crate) fn finish_move_batches_of(&mut self, session_id: u64) {
         let batches: Vec<u64> =
-            self.moves.iter().filter(|(_, batch)| batch.session_id == session_id).map(|(id, _)| *id).collect();
+            self.work.moves.iter().filter(|(_, batch)| batch.session_id == session_id).map(|(id, _)| *id).collect();
         for batch_id in batches {
             self.finish_move_batch(batch_id);
         }
@@ -302,7 +308,7 @@ impl Engine {
 
     pub(crate) fn forget_cleared_moves(&mut self) {
         let transfers = &self.transfers;
-        self.moves.retain(|batch_id, _| transfers.batch_label(*batch_id).is_some());
+        self.work.moves.retain(|batch_id, _| transfers.batch_label(*batch_id).is_some());
     }
 }
 

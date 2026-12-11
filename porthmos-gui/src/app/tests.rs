@@ -1,8 +1,10 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
-use porthmos_core::listing::{SortKey, SortOrder};
-use porthmos_core::{Command, Event, Location, Severity};
+use porthmos_core::config::settings::PanelSettings;
+use porthmos_core::listing::{SortKey, SortOrder, SortSpec};
+use porthmos_core::{Command, Event, Location, PanelKind, Severity};
 
+use crate::drawer::DrawerView;
 use crate::geometry::{ROW_HEIGHT, list_viewport};
 use crate::shortcuts::KeyPress;
 use crate::testing::Harness;
@@ -26,7 +28,7 @@ fn starting_the_app_asks_core_to_list_the_local_start_folder() {
 fn a_core_event_is_applied_by_update() {
     let mut harness = Harness::new();
 
-    harness.feed(Event::Notice { severity: Severity::Info, message: "hello".to_string() });
+    harness.feed(Event::Notice { severity: Severity::Info, message: "hello".into() });
 
     assert_eq!(harness.app.notices().len(), 1);
     assert_eq!(harness.app.notices()[0].message, "hello");
@@ -81,7 +83,7 @@ fn a_connected_event_adds_a_tab_and_makes_it_active_and_lists_its_start_folder()
 }
 
 #[test]
-fn a_second_connection_becomes_the_active_tab() {
+fn a_second_connection_becomes_the_active_pane() {
     let mut harness = Harness::new();
 
     connect(&mut harness, 1, "alpha");
@@ -220,12 +222,12 @@ fn a_failed_connection_adds_an_error_notice_and_no_tab() {
     harness.feed(Event::Connecting { name: "alpha".to_string() });
     assert_eq!(harness.app.connecting(), Some("alpha"));
 
-    harness.feed(Event::ConnectFailed { name: "alpha".to_string(), message: "refused".to_string() });
+    harness.feed(Event::ConnectFailed { name: "alpha".to_string(), message: "refused".into() });
 
     assert!(harness.app.sessions().is_empty());
     assert_eq!(harness.app.connecting(), None);
     let notice = harness.app.notices().last().unwrap();
-    assert_eq!((notice.severity, notice.message.as_str()), (Severity::Error, "refused"));
+    assert_eq!((notice.severity, notice.message.to_string()), (Severity::Error, "refused".to_string()));
 }
 
 #[test]
@@ -243,7 +245,7 @@ fn notices_keep_the_newest_fifty() {
     let mut harness = Harness::new();
 
     for number in 0..60 {
-        harness.feed(Event::Notice { severity: Severity::Info, message: format!("n{number}") });
+        harness.feed(Event::Notice { severity: Severity::Info, message: format!("n{number}").into() });
     }
 
     let notices = harness.app.notices();
@@ -269,9 +271,32 @@ fn session_capabilities_are_recorded() {
     let mut harness = Harness::new();
     connect(&mut harness, 1, "alpha");
 
-    harness.feed(Event::SessionCapabilities { session: 1, preserves_times: true });
+    harness.feed(Event::SessionCapabilities {
+        session: 1,
+        preserves_times: true,
+        embedded_shell: false,
+        can_exec: false,
+    });
 
     assert!(harness.app.sessions().by_id(1).unwrap().preserves_times);
+}
+
+#[test]
+fn can_exec_is_recorded_per_session_and_starts_false() {
+    let mut harness = Harness::new();
+    connect(&mut harness, 1, "alpha");
+    connect(&mut harness, 2, "beta");
+    assert!(!harness.app.sessions().by_id(1).unwrap().can_exec);
+
+    harness.feed(Event::SessionCapabilities {
+        session: 2,
+        preserves_times: false,
+        embedded_shell: false,
+        can_exec: true,
+    });
+
+    assert!(harness.app.sessions().by_id(2).unwrap().can_exec);
+    assert!(!harness.app.sessions().by_id(1).unwrap().can_exec);
 }
 
 fn fill_local(harness: &mut Harness, names: &[&str]) {
@@ -348,6 +373,54 @@ fn the_sort_header_click_cycles_direction_on_the_second_click() {
     harness.press(Message::HeaderClicked(PanelSide::Local, SortKey::Size));
     let spec = harness.app.local().panel.sort_spec();
     assert_eq!((spec.key, spec.order), (SortKey::Size, SortOrder::Descending));
+}
+
+#[test]
+fn the_modified_header_click_sorts_by_modification_time() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a", "b"]);
+
+    harness.press(Message::HeaderClicked(PanelSide::Local, SortKey::Modified));
+
+    let spec = harness.app.local().panel.sort_spec();
+    assert_eq!((spec.key, spec.order), (SortKey::Modified, SortOrder::Ascending));
+}
+
+#[test]
+fn the_sort_shortcut_reaches_the_type_sort() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a", "b"]);
+
+    let mut reached = Vec::new();
+    for _ in 0..8 {
+        let _ = harness.app.perform(Action::CycleSort);
+        reached.push(harness.app.local().panel.sort_spec().key);
+    }
+
+    assert!(reached.contains(&SortKey::Type), "{reached:?}");
+    assert!(reached.contains(&SortKey::Modified), "{reached:?}");
+}
+
+#[test]
+fn a_new_connection_makes_the_remote_panel_the_active_one() {
+    let mut harness = Harness::new();
+    assert_eq!(harness.app.active_side(), PanelSide::Local);
+
+    connect(&mut harness, 1, "alpha");
+
+    assert_eq!(harness.app.active_side(), PanelSide::Remote);
+}
+
+#[test]
+fn switching_back_to_an_open_connection_keeps_the_panel_the_user_was_in() {
+    let mut harness = Harness::new();
+    connect(&mut harness, 1, "alpha");
+    connect(&mut harness, 2, "beta");
+    harness.press(Message::PanelClicked(PanelSide::Local, 0));
+
+    connect(&mut harness, 1, "alpha");
+
+    assert_eq!(harness.app.active_side(), PanelSide::Local);
 }
 
 #[test]
@@ -437,6 +510,14 @@ fn list_of(location: Location, path: &str) -> Command {
     Command::List { location, path: Some(VfsPath::new(path)) }
 }
 
+fn navigate_of(location: Location, from: &str, to: &str) -> Command {
+    Command::Navigate { location, from: VfsPath::new(from), to: VfsPath::new(to) }
+}
+
+fn revealed_local(harness: &mut Harness, folder: &str, name: &str) {
+    harness.feed(Event::Revealed { location: Location::Local, folder: VfsPath::new(folder), name: name.to_string() });
+}
+
 #[test]
 fn double_clicking_a_folder_asks_core_to_list_it() {
     let mut harness = Harness::new();
@@ -446,7 +527,7 @@ fn double_clicking_a_folder_asks_core_to_list_it() {
 
     harness.press(Message::PanelDoubleClicked(PanelSide::Local, 1));
 
-    assert_eq!(harness.sent(), vec![list_of(Location::Local, "/home/tester/sub")]);
+    assert_eq!(harness.sent(), vec![navigate_of(Location::Local, "/home/tester", "/home/tester/sub")]);
 }
 
 #[test]
@@ -486,7 +567,7 @@ fn enter_on_the_parent_row_lists_the_parent() {
 
     plain(&mut harness, Named::Enter);
 
-    assert_eq!(harness.sent(), vec![list_of(Location::Local, "/home")]);
+    assert_eq!(harness.sent(), vec![navigate_of(Location::Local, "/home/tester", "/home")]);
 }
 
 #[test]
@@ -498,7 +579,7 @@ fn enter_on_a_folder_lists_it_and_on_a_file_does_nothing_in_stage_one() {
 
     plain(&mut harness, Named::ArrowDown);
     plain(&mut harness, Named::Enter);
-    assert_eq!(harness.sent(), vec![list_of(Location::Local, "/home/tester/sub")]);
+    assert_eq!(harness.sent(), vec![navigate_of(Location::Local, "/home/tester", "/home/tester/sub")]);
 
     plain(&mut harness, Named::ArrowDown);
     plain(&mut harness, Named::Enter);
@@ -512,7 +593,7 @@ fn backspace_lists_the_parent_folder() {
 
     plain(&mut harness, Named::Backspace);
 
-    assert_eq!(harness.sent(), vec![list_of(Location::Local, "/home")]);
+    assert_eq!(harness.sent(), vec![navigate_of(Location::Local, "/home/tester", "/home")]);
 }
 
 #[test]
@@ -586,7 +667,7 @@ fn resizing_the_window_changes_how_far_the_list_scrolls() {
     let names: Vec<String> = (0..100).map(|index| format!("f{index:03}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     fill_local(&mut harness, &names);
-    harness.press(Message::WindowResized(iced::Size::new(800.0, 334.0)));
+    harness.resize(iced::Size::new(800.0, 334.0));
 
     plain(&mut harness, Named::End);
 
@@ -601,11 +682,13 @@ fn tab_switches_the_active_panel() {
     assert_eq!(harness.app.active_side(), PanelSide::Local);
 
     connect(&mut harness, 1, "alpha");
-    plain(&mut harness, Named::Tab);
     assert_eq!(harness.app.active_side(), PanelSide::Remote);
 
     plain(&mut harness, Named::Tab);
     assert_eq!(harness.app.active_side(), PanelSide::Local);
+
+    plain(&mut harness, Named::Tab);
+    assert_eq!(harness.app.active_side(), PanelSide::Remote);
 }
 
 #[test]
@@ -614,7 +697,6 @@ fn keys_act_on_the_active_panel() {
     fill_local(&mut harness, &["a", "b"]);
     connect(&mut harness, 1, "alpha");
     list_session(&mut harness, 1, "/srv", &["x", "y", "z"]);
-    plain(&mut harness, Named::Tab);
 
     plain(&mut harness, Named::End);
 
@@ -629,6 +711,7 @@ fn ctrl_h_toggles_hidden_in_the_active_panel_only() {
     connect(&mut harness, 1, "alpha");
     list_session(&mut harness, 1, "/srv", &[".dot", "x"]);
     assert_eq!(harness.app.local().panel.rows().len(), 2);
+    plain(&mut harness, Named::Tab);
 
     key(&mut harness, Key::Character("h".into()), Modifiers::CTRL);
 
@@ -779,11 +862,11 @@ fn refresh_relists_the_active_location() {
     harness.sent();
 
     key(&mut harness, Key::Character("r".into()), Modifiers::CTRL);
-    assert_eq!(harness.sent(), vec![list_of(Location::Local, "/home/tester")]);
+    assert_eq!(harness.sent(), vec![list_of(Location::Session(1), "/srv")]);
 
     plain(&mut harness, Named::Tab);
     key(&mut harness, Key::Character("r".into()), Modifiers::CTRL);
-    assert_eq!(harness.sent(), vec![list_of(Location::Session(1), "/srv")]);
+    assert_eq!(harness.sent(), vec![list_of(Location::Local, "/home/tester")]);
 }
 
 #[test]
@@ -820,7 +903,6 @@ fn keys_are_ignored_once_the_app_is_closing() {
 fn disconnecting_the_last_session_returns_focus_to_the_local_panel() {
     let mut harness = Harness::new();
     connect(&mut harness, 1, "alpha");
-    plain(&mut harness, Named::Tab);
     assert_eq!(harness.app.active_side(), PanelSide::Remote);
 
     harness.feed(Event::Disconnected { session: 1, name: "alpha".to_string() });
@@ -833,7 +915,12 @@ fn question(request_id: u64, question: porthmos_core::Question) -> Event {
 }
 
 fn password_question() -> porthmos_core::Question {
-    porthmos_core::Question::Password { username: "me".to_string(), name: "alpha".to_string() }
+    porthmos_core::Question::Password {
+        username: "me".to_string(),
+        name: "alpha".to_string(),
+        secret: "Password",
+        retry: false,
+    }
 }
 
 fn host_question() -> porthmos_core::Question {
@@ -898,15 +985,12 @@ fn cancelling_a_password_question_answers_none() {
 }
 
 #[test]
-fn enter_confirms_a_yes_no_question_but_not_a_password_prompt() {
+fn enter_declines_a_trust_question_and_does_nothing_on_a_password_prompt() {
     let mut harness = Harness::new();
     harness.feed(question(1, host_question()));
     harness.sent();
     plain(&mut harness, Named::Enter);
-    assert_eq!(
-        harness.sent(),
-        vec![Command::Answer { request_id: 1, answer: Some(porthmos_core::Answer::Confirmed), save: false }]
-    );
+    assert_eq!(harness.sent(), vec![Command::Answer { request_id: 1, answer: None, save: false }]);
 
     harness.feed(question(2, password_question()));
     harness.sent();
@@ -975,12 +1059,12 @@ fn the_new_folder_key_opens_a_prompt_for_the_active_panel() {
     connect(&mut harness, 1, "alpha");
 
     plain(&mut harness, Named::F7);
-    assert!(matches!(open_modal(&harness), crate::modal::Modal::NewFolder { side: PanelSide::Local, .. }));
+    assert!(matches!(open_modal(&harness), crate::modal::Modal::NewFolder { side: PanelSide::Remote, .. }));
     plain(&mut harness, Named::Escape);
 
     plain(&mut harness, Named::Tab);
     plain(&mut harness, Named::F7);
-    assert!(matches!(open_modal(&harness), crate::modal::Modal::NewFolder { side: PanelSide::Remote, .. }));
+    assert!(matches!(open_modal(&harness), crate::modal::Modal::NewFolder { side: PanelSide::Local, .. }));
 }
 
 #[test]
@@ -1001,8 +1085,8 @@ fn accepting_a_new_folder_name_sends_create_dir_in_the_panel_folder() {
     assert_eq!(
         harness.sent(),
         vec![
-            Command::CreateDir { location: Location::Local, path: VfsPath::new("/home/tester/docs") },
-            Command::CreateDir { location: Location::Session(1), path: VfsPath::new("/srv/new") },
+            Command::CreateDir { location: Location::Session(1), path: VfsPath::new("/srv/docs") },
+            Command::CreateDir { location: Location::Local, path: VfsPath::new("/home/tester/new") },
         ]
     );
     assert!(harness.app.modal().is_none());
@@ -1124,10 +1208,11 @@ fn delete_asks_for_confirmation_listing_a_count_and_at_most_five_names() {
     plain(&mut harness, Named::Delete);
 
     match open_modal(&harness) {
-        crate::modal::Modal::ConfirmDelete { entries, .. } => {
+        crate::modal::Modal::ConfirmDelete { entries, place, .. } => {
             assert_eq!(entries.len(), 8);
-            let lines = crate::modal::delete_summary(entries);
+            let lines = crate::modal::delete_summary(entries, place);
             assert_eq!(lines.len(), 1 + 5 + 1);
+            assert_eq!(lines[0], "Delete 8 items from this computer?");
         }
         other => panic!("{other:?}"),
     }
@@ -1141,7 +1226,7 @@ fn confirming_delete_sends_one_delete_with_every_selected_path() {
     harness.sent();
 
     plain(&mut harness, Named::F8);
-    plain(&mut harness, Named::Enter);
+    harness.press(Message::ModalAccepted);
 
     assert_eq!(
         harness.sent(),
@@ -1243,7 +1328,7 @@ fn fifty_thousand_selected_entries_become_one_delete_command() {
     harness.sent();
 
     plain(&mut harness, Named::Delete);
-    plain(&mut harness, Named::Enter);
+    harness.press(Message::ModalAccepted);
 
     let sent = harness.sent();
     assert_eq!(sent.len(), 1);
@@ -1264,6 +1349,8 @@ fn the_action_bar_buttons_run_the_same_actions_as_the_keys() {
 fn upload_target(harness: &mut Harness) {
     connect(harness, 1, "alpha");
     list_session(harness, 1, "/srv/in", &["old"]);
+    plain(harness, Named::Tab);
+    assert_eq!(harness.app.active_side(), PanelSide::Local);
 }
 
 #[test]
@@ -1337,7 +1424,7 @@ fn copy_without_a_connection_says_connect_first_and_sends_nothing() {
     assert!(harness.sent().is_empty());
     let notice = harness.app.notices().last().expect("a notice");
     assert_eq!(notice.severity, Severity::Info);
-    assert!(notice.message.contains("Connect"), "{}", notice.message);
+    assert!(notice.message.to_string().contains("Connect"), "{}", notice.message);
 }
 
 #[test]
@@ -1476,53 +1563,84 @@ fn ctrl_t(harness: &mut Harness) {
     key(harness, Key::Character("t".into()), Modifiers::CTRL);
 }
 
+fn running_snapshot(harness: &mut Harness, id: u64) {
+    use porthmos_core::transfer::rows::{RowKind, RowState};
+    feed_rows(harness, vec![queue_row(RowKind::Single(id), RowState::Running)]);
+}
+
 #[test]
-fn the_queue_opens_when_a_transfer_starts_and_stays_closed_after_the_user_closes_it() {
+fn a_new_transfer_opens_transfers_when_the_bottom_panel_is_closed() {
+    let mut harness = Harness::new();
+    assert_eq!(harness.app.bottom_view(), None);
+
+    running_snapshot(&mut harness, 1);
+
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
+    assert!(!harness.app.drawer().focused);
+}
+
+#[test]
+fn closing_transfers_while_running_keeps_it_closed() {
     use porthmos_core::transfer::rows::{RowKind, RowState};
     let mut harness = Harness::new();
-    assert!(!harness.app.queue().is_open());
-
-    feed_rows(&mut harness, vec![queue_row(RowKind::Single(1), RowState::Running)]);
-    assert!(harness.app.queue().is_open());
+    ctrl_t(&mut harness);
+    ctrl_t(&mut harness);
+    running_snapshot(&mut harness, 1);
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
 
     ctrl_t(&mut harness);
-    assert!(!harness.app.queue().is_open());
-    feed_rows(&mut harness, vec![queue_row(RowKind::Single(1), RowState::Running)]);
-    assert!(!harness.app.queue().is_open());
+    running_snapshot(&mut harness, 1);
+    assert_eq!(harness.app.bottom_view(), None);
 
     feed_rows(&mut harness, vec![queue_row(RowKind::Single(1), RowState::Done)]);
-    feed_rows(&mut harness, vec![queue_row(RowKind::Single(2), RowState::Queued)]);
-    assert!(harness.app.queue().is_open());
+    running_snapshot(&mut harness, 2);
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
 }
 
 #[test]
-fn toggling_with_the_key_opens_and_closes_the_pane() {
+fn closing_the_bottom_panel_on_another_tab_while_running_keeps_it_closed() {
     let mut harness = Harness::new();
+    harness.press(Message::HistoryViewSelected);
+    running_snapshot(&mut harness, 1);
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::History));
 
-    ctrl_t(&mut harness);
-    assert!(harness.app.queue().is_open());
+    harness.press(Message::BottomToggled);
+    running_snapshot(&mut harness, 1);
 
-    ctrl_t(&mut harness);
-    assert!(!harness.app.queue().is_open());
+    assert_eq!(harness.app.bottom_view(), None);
 }
 
 #[test]
-fn the_action_bar_transfers_button_toggles_the_pane() {
+fn the_toggle_switches_to_transfers_before_it_closes() {
     let mut harness = Harness::new();
+    harness.press(Message::HistoryViewSelected);
+
+    harness.press(Message::ActionRequested(Action::ToggleQueue));
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
+    harness.press(Message::ActionRequested(Action::ToggleQueue));
+    assert_eq!(harness.app.bottom_view(), None);
+}
+
+#[test]
+fn showing_transfers_from_another_view_comes_back_to_files() {
+    let mut harness = Harness::new();
+    harness.press(Message::ActionRequested(Action::ShowConnections));
 
     harness.press(Message::ActionRequested(Action::ToggleQueue));
 
-    assert!(harness.app.queue().is_open());
+    assert_eq!(harness.app.workspace(), crate::workspace::Workspace::Files);
+    assert_eq!(harness.app.bottom_view(), Some(DrawerView::Transfers));
 }
 
 #[test]
-fn an_open_queue_pane_shortens_the_list_viewport() {
+fn transfers_take_the_same_room_as_any_other_bottom_view() {
     let mut harness = Harness::new();
-    let closed = harness.app.list_height();
+    harness.press(Message::HistoryViewSelected);
+    let with_history = harness.app.list_height();
 
-    ctrl_t(&mut harness);
+    harness.press(Message::ActionRequested(Action::ToggleQueue));
 
-    assert_eq!(harness.app.list_height(), closed - crate::transfers::QUEUE_HEIGHT - 1.0);
+    assert_eq!(harness.app.list_height(), with_history);
 }
 
 #[test]
@@ -1869,13 +1987,14 @@ fn other_keys_do_nothing_while_a_conflict_is_open() {
     assert!(harness.sent().is_empty());
 }
 
-fn drag_point(harness: &Harness, side: PanelSide, row: usize) -> iced::Point {
-    let width = harness.app.window_size().width;
+pub(super) fn drag_point(harness: &Harness, side: PanelSide, row: usize) -> iced::Point {
+    let workspace = harness.app.frame().workspace;
     let x = match side {
-        PanelSide::Local => 100.0,
-        PanelSide::Remote => width - 100.0,
+        PanelSide::Local => workspace.x + 100.0,
+        PanelSide::Remote => workspace.x + workspace.width - 100.0,
     };
-    iced::Point::new(x, crate::geometry::LIST_TOP + crate::geometry::ROW_HEIGHT * row as f32 + 5.0)
+    let top = workspace.y + crate::geometry::LIST_TOP_INNER;
+    iced::Point::new(x, top + crate::geometry::ROW_HEIGHT * row as f32 + 5.0)
 }
 
 fn press_and_drag(harness: &mut Harness, from: (PanelSide, usize), to: iced::Point) {
@@ -1886,7 +2005,7 @@ fn press_and_drag(harness: &mut Harness, from: (PanelSide, usize), to: iced::Poi
     harness.press(Message::CursorMoved(to));
 }
 
-fn drop_ready(harness: &mut Harness, local: &[&str]) {
+pub(super) fn drop_ready(harness: &mut Harness, local: &[&str]) {
     fill_local(harness, local);
     upload_target(harness);
     harness.sent();
@@ -1964,7 +2083,7 @@ fn a_refused_drop_adds_a_notice_and_sends_nothing() {
     assert!(harness.sent().is_empty());
     let notice = harness.app.notices().last().expect("a notice");
     assert_eq!(notice.severity, Severity::Warning);
-    assert!(notice.message.contains("Connect"), "{}", notice.message);
+    assert!(notice.message.to_string().contains("Connect"), "{}", notice.message);
 }
 
 #[test]
@@ -2176,7 +2295,9 @@ fn an_open_queue_pane_moves_the_drop_area() {
     let mut harness = Harness::new();
     drop_ready(&mut harness, &["a"]);
     let height = harness.app.window_size().height;
-    let low = iced::Point::new(100.0, height - crate::geometry::CHROME_HEIGHT + crate::geometry::LIST_TOP - 10.0);
+    let workspace = harness.app.frame().workspace;
+    let list_top = workspace.y + crate::geometry::LIST_TOP_INNER;
+    let low = iced::Point::new(workspace.x + 100.0, list_top + height - crate::geometry::CHROME_HEIGHT - 10.0);
     ctrl_t(&mut harness);
 
     press_and_drag(&mut harness, (PanelSide::Local, 1), low);
@@ -2198,7 +2319,7 @@ fn a_press_with_shift_held_starts_no_drag() {
     assert!(!harness.app.drag().is_active());
 }
 
-fn desktop_files(names: &[&str]) -> (tempfile::TempDir, Vec<std::path::PathBuf>) {
+pub(super) fn desktop_files(names: &[&str]) -> (tempfile::TempDir, Vec<std::path::PathBuf>) {
     let root = tempfile::tempdir().unwrap();
     let paths = names
         .iter()
@@ -2286,7 +2407,7 @@ fn dropping_with_no_connection_on_the_right_panel_says_connect_first() {
     assert!(harness.sent().is_empty());
     let notice = harness.app.notices().last().expect("a notice");
     assert_eq!(notice.severity, Severity::Warning);
-    assert!(notice.message.contains("Connect"), "{}", notice.message);
+    assert!(notice.message.to_string().contains("Connect"), "{}", notice.message);
 }
 
 #[test]
@@ -2299,7 +2420,7 @@ fn dropping_on_the_local_panel_is_refused_with_a_notice() {
     desktop_drop(&mut harness, paths, Some(at));
 
     assert!(harness.sent().is_empty());
-    assert!(harness.app.notices().last().unwrap().message.contains("right panel"));
+    assert!(harness.app.notices().last().unwrap().message.to_string().contains("right panel"));
 }
 
 #[test]
@@ -2312,7 +2433,7 @@ fn dropping_nothing_readable_sends_nothing_and_notes_each_problem() {
     desktop_drop(&mut harness, missing, Some(at));
 
     assert!(harness.sent().is_empty());
-    let notices: Vec<&str> = harness.app.notices().iter().map(|notice| notice.message.as_str()).collect();
+    let notices: Vec<String> = harness.app.notices().iter().map(|notice| notice.message.to_string()).collect();
     assert!(notices.iter().any(|message| message.contains("one")));
     assert!(notices.iter().any(|message| message.contains("two")));
 }
@@ -2328,7 +2449,7 @@ fn readable_files_are_still_sent_when_another_one_is_missing() {
     desktop_drop(&mut harness, paths, Some(at));
 
     assert!(matches!(harness.sent().as_slice(), [Command::Copy { entries, .. }] if entries.len() == 1));
-    assert!(harness.app.notices().last().unwrap().message.contains("gone"));
+    assert!(harness.app.notices().last().unwrap().message.to_string().contains("gone"));
 }
 
 #[test]
@@ -2369,7 +2490,7 @@ fn the_last_pointer_position_is_used_when_the_drop_has_none() {
     desktop_drop(&mut harness, paths, None);
 
     assert!(harness.sent().is_empty());
-    assert!(harness.app.notices().last().unwrap().message.contains("right panel"));
+    assert!(harness.app.notices().last().unwrap().message.to_string().contains("right panel"));
 }
 
 #[test]
@@ -2488,7 +2609,7 @@ fn a_failed_start_adds_a_notice_and_returns_to_idle() {
 
     let notice = harness.app.notices().last().unwrap();
     assert_eq!(notice.severity, Severity::Warning);
-    assert!(notice.message.contains("the pointer grab was refused"));
+    assert!(notice.message.to_string().contains("the pointer grab was refused"));
     assert!(!harness.app.drag().is_tracking());
     assert!(probe.started().is_empty());
 }
@@ -2792,7 +2913,7 @@ fn a_failed_staging_row_cancels_the_drag_and_tells_the_user() {
     let mut failed = staging_rows(RowState::Failed);
     failed[0].failure = Some(porthmos_core::transfer::rows::RowFailure {
         file: "a".to_string(),
-        message: "permission denied".to_string(),
+        message: "permission denied".into(),
         attempts: 1,
     });
 
@@ -2800,7 +2921,7 @@ fn a_failed_staging_row_cancels_the_drag_and_tells_the_user() {
 
     let notice = harness.app.notices().last().unwrap();
     assert_eq!(notice.severity, Severity::Warning);
-    assert!(notice.message.contains("permission denied"), "{}", notice.message);
+    assert!(notice.message.to_string().contains("permission denied"), "{}", notice.message);
     assert!(!harness.app.drag().is_tracking());
     assert!(!root.exists());
     assert!(probe.started().is_empty());
@@ -2864,7 +2985,7 @@ fn a_refused_native_start_after_staging_removes_the_folder_and_tells_the_user() 
 
     feed_rows(&mut harness, staging_rows(RowState::Done));
 
-    assert!(harness.app.notices().last().unwrap().message.contains("no serial"));
+    assert!(harness.app.notices().last().unwrap().message.to_string().contains("no serial"));
     assert!(!root.exists());
     assert!(!harness.app.drag().is_tracking());
 }
@@ -2988,48 +3109,48 @@ fn the_hint_anchor_stays_inside_the_window_while_staging() {
 }
 
 #[test]
-fn toolbar_copy_is_disabled_without_a_connection() {
+fn panel_copy_is_disabled_without_a_connection() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     harness.press(Message::PanelClicked(PanelSide::Local, 1));
 
-    let state = harness.app.toolbar_state();
+    let state = harness.app.action_state_of(harness.app.active_side());
 
     assert!(!state.copy && !state.move_);
     assert!(state.delete && state.rename);
 }
 
 #[test]
-fn toolbar_copy_enables_with_a_selection_and_a_connected_remote() {
+fn panel_copy_enables_with_a_selection_and_a_connected_remote() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     upload_target(&mut harness);
     harness.press(Message::PanelClicked(PanelSide::Local, 1));
 
-    let state = harness.app.toolbar_state();
+    let state = harness.app.action_state_of(harness.app.active_side());
 
     assert!(state.copy && state.move_ && state.delete);
 }
 
 #[test]
-fn toolbar_file_actions_are_disabled_on_the_parent_row() {
+fn panel_file_actions_are_disabled_on_the_parent_row() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     upload_target(&mut harness);
     harness.press(Message::PanelClicked(PanelSide::Local, 0));
 
-    let state = harness.app.toolbar_state();
+    let state = harness.app.action_state_of(harness.app.active_side());
 
     assert!(!state.copy && !state.move_ && !state.delete && !state.rename);
 }
 
 #[test]
-fn toolbar_new_folder_refresh_filter_and_transfers_need_only_the_local_panel() {
+fn new_folder_and_refresh_need_only_the_local_panel() {
     let harness = Harness::new();
 
-    let state = harness.app.toolbar_state();
+    let state = harness.app.action_state_of(harness.app.active_side());
 
-    assert!(state.new_folder && state.refresh && state.filter && state.transfers);
+    assert!(state.new_folder && state.refresh);
 }
 
 #[test]
@@ -3101,7 +3222,9 @@ fn local_folder(harness: &Harness) -> VfsPath {
 fn listed_paths(sent: &[Command]) -> Vec<String> {
     sent.iter()
         .filter_map(|command| match command {
-            Command::List { path: Some(path), .. } => Some(path.to_string_lossy().into_owned()),
+            Command::List { path: Some(path), .. } | Command::Navigate { to: path, .. } => {
+                Some(path.to_string_lossy().into_owned())
+            }
             _ => None,
         })
         .collect()
@@ -3156,8 +3279,17 @@ fn a_crumb_press_lists_that_folder() {
     assert_eq!(listed_paths(&harness.sent()), ["/home"]);
 }
 
+fn go_to_paths(sent: &[Command]) -> Vec<(Location, VfsPath, String)> {
+    sent.iter()
+        .filter_map(|command| match command {
+            Command::GoToPath { location, from, text } => Some((*location, from.clone(), text.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
-fn submitting_a_path_lists_it_and_closes_the_editor() {
+fn submitting_a_path_hands_the_text_to_core_and_closes_the_editor() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     harness.sent();
@@ -3167,12 +3299,184 @@ fn submitting_a_path_lists_it_and_closes_the_editor() {
     harness.press(Message::PathTyped("/tmp".to_string()));
     harness.press(Message::PathSubmitted);
 
-    assert_eq!(listed_paths(&harness.sent()), ["/tmp"]);
+    let sent = harness.sent();
+    assert_eq!(go_to_paths(&sent), vec![(Location::Local, harness.start_folder(), "/tmp".to_string())]);
+    assert!(listed_paths(&sent).is_empty());
+    assert!(harness.app.path_edit().is_none());
+}
+
+fn complete_paths(sent: &[Command]) -> Vec<(Location, VfsPath, String)> {
+    sent.iter()
+        .filter_map(|command| match command {
+            Command::CompletePath { location, from, text } => Some((*location, from.clone(), text.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+fn path_completed(text: &str, prefix: &str, candidates: &[&str], completed: &str) -> Event {
+    Event::PathCompleted {
+        location: Location::Local,
+        text: text.to_string(),
+        completion: porthmos_core::Completion {
+            prefix: prefix.to_string(),
+            candidates: candidates.iter().map(|name| name.to_string()).collect(),
+            completed: completed.to_string(),
+        },
+    }
+}
+
+fn editing_path(harness: &mut Harness, text: &str) {
+    harness.press(Message::PathEditStarted(PanelSide::Local));
+    harness.press(Message::PathTyped(text.to_string()));
+    harness.sent();
+}
+
+fn with_candidates_shown(harness: &mut Harness) {
+    editing_path(harness, "/d/s");
+    plain(harness, Named::Tab);
+    harness.feed(path_completed("/d/s", "/d/", &["sub", "subway"], "/d/s"));
+    plain(harness, Named::Tab);
+    harness.feed(path_completed("/d/s", "/d/", &["sub", "subway"], "/d/s"));
+}
+
+#[test]
+fn tab_in_the_path_edit_sends_complete_path_with_the_typed_text() {
+    let mut harness = Harness::new();
+    editing_path(&mut harness, "/tm");
+
+    plain(&mut harness, Named::Tab);
+
+    let sent = harness.sent();
+    assert_eq!(complete_paths(&sent), vec![(Location::Local, harness.start_folder(), "/tm".to_string())]);
+    assert_eq!(harness.app.path_edit().unwrap().text, "/tm");
+}
+
+#[test]
+fn tab_while_a_completion_is_pending_sends_nothing() {
+    let mut harness = Harness::new();
+    editing_path(&mut harness, "/tm");
+    plain(&mut harness, Named::Tab);
+    harness.sent();
+
+    plain(&mut harness, Named::Tab);
+
+    assert!(harness.sent().is_empty());
+}
+
+#[test]
+fn a_reply_for_the_typed_text_replaces_it() {
+    let mut harness = Harness::new();
+    editing_path(&mut harness, "/tm");
+    plain(&mut harness, Named::Tab);
+
+    harness.feed(path_completed("/tm", "/", &["tmp"], "/tmp/"));
+
+    assert_eq!(harness.app.path_edit().unwrap().text, "/tmp/");
+    assert!(harness.app.path_edit().unwrap().listing.is_none());
+}
+
+#[test]
+fn a_stuck_reply_with_several_candidates_shows_them() {
+    let mut harness = Harness::new();
+
+    with_candidates_shown(&mut harness);
+
+    let listing = harness.app.path_edit().unwrap().listing.as_ref().unwrap();
+    assert_eq!(listing.candidates, ["sub", "subway"]);
+    assert_eq!(harness.app.path_edit().unwrap().text, "/d/s");
+}
+
+#[test]
+fn a_reply_for_text_that_has_since_changed_is_ignored() {
+    let mut harness = Harness::new();
+    editing_path(&mut harness, "/tm");
+    plain(&mut harness, Named::Tab);
+    harness.press(Message::PathTyped("/tmx".to_string()));
+
+    harness.feed(path_completed("/tm", "/", &["tmp"], "/tmp/"));
+
+    assert_eq!(harness.app.path_edit().unwrap().text, "/tmx");
+    assert!(harness.app.path_edit().unwrap().listing.is_none());
+}
+
+#[test]
+fn a_reply_for_another_location_still_releases_the_pending_flag() {
+    let mut harness = Harness::new();
+    editing_path(&mut harness, "/tm");
+    plain(&mut harness, Named::Tab);
+    harness.sent();
+
+    harness.feed(Event::PathCompleted {
+        location: Location::Session(99),
+        text: "/tm".to_string(),
+        completion: porthmos_core::Completion::default(),
+    });
+    plain(&mut harness, Named::Tab);
+
+    assert_eq!(complete_paths(&harness.sent()).len(), 1);
+}
+
+#[test]
+fn a_reply_after_the_edit_was_cancelled_is_ignored() {
+    let mut harness = Harness::new();
+    editing_path(&mut harness, "/tm");
+    plain(&mut harness, Named::Tab);
+    plain(&mut harness, Named::Escape);
+
+    harness.feed(path_completed("/tm", "/", &["tmp"], "/tmp/"));
+
     assert!(harness.app.path_edit().is_none());
 }
 
 #[test]
-fn a_leading_tilde_means_the_local_start_folder() {
+fn typing_clears_the_candidate_list() {
+    let mut harness = Harness::new();
+    with_candidates_shown(&mut harness);
+
+    harness.press(Message::PathTyped("/d/su".to_string()));
+
+    assert!(harness.app.path_edit().unwrap().listing.is_none());
+}
+
+#[test]
+fn escape_clears_the_list_first_and_cancels_the_edit_second() {
+    let mut harness = Harness::new();
+    with_candidates_shown(&mut harness);
+
+    plain(&mut harness, Named::Escape);
+    assert!(harness.app.path_edit().unwrap().listing.is_none());
+
+    plain(&mut harness, Named::Escape);
+    assert!(harness.app.path_edit().is_none());
+}
+
+#[test]
+fn submitting_with_a_list_shown_still_goes_to_the_typed_text() {
+    let mut harness = Harness::new();
+    with_candidates_shown(&mut harness);
+    harness.sent();
+
+    harness.press(Message::PathSubmitted);
+
+    let sent = harness.sent();
+    assert_eq!(go_to_paths(&sent), vec![(Location::Local, harness.start_folder(), "/d/s".to_string())]);
+}
+
+#[test]
+fn choosing_a_candidate_inserts_its_path_with_a_trailing_slash_and_closes_the_list() {
+    let mut harness = Harness::new();
+    with_candidates_shown(&mut harness);
+
+    harness.press(Message::PathCandidateChosen("subway".to_string()));
+
+    let edit = harness.app.path_edit().unwrap();
+    assert_eq!(edit.text, "/d/subway/");
+    assert!(edit.listing.is_none());
+}
+
+#[test]
+fn a_typed_tilde_is_left_for_core_to_resolve() {
     let mut harness = Harness::new();
     harness.sent();
 
@@ -3180,7 +3484,71 @@ fn a_leading_tilde_means_the_local_start_folder() {
     harness.press(Message::PathTyped("~/docs".to_string()));
     harness.press(Message::PathSubmitted);
 
-    assert_eq!(listed_paths(&harness.sent()), ["/home/tester/docs"]);
+    let sent = harness.sent();
+    assert_eq!(go_to_paths(&sent).into_iter().map(|(_, _, text)| text).collect::<Vec<_>>(), ["~/docs"]);
+    assert!(listed_paths(&sent).is_empty());
+}
+
+#[test]
+fn the_folder_core_resolved_is_shown_and_recorded_in_the_history() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    harness.press(Message::PathEditStarted(PanelSide::Local));
+    harness.press(Message::PathTyped("~/docs".to_string()));
+    harness.press(Message::PathSubmitted);
+
+    harness.feed(Event::Listed {
+        location: Location::Local,
+        path: VfsPath::new("/home/tester/docs"),
+        entries: Vec::new(),
+    });
+    harness.feed(Event::PathOpened { location: Location::Local });
+
+    assert_eq!(local_folder(&harness), VfsPath::new("/home/tester/docs"));
+    assert!(harness.app.can_go_back(PanelSide::Local));
+}
+
+#[test]
+fn a_refresh_of_the_old_folder_does_not_hide_the_resolved_folder() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    harness.press(Message::PathEditStarted(PanelSide::Local));
+    harness.press(Message::PathTyped("/tmp".to_string()));
+    harness.press(Message::PathSubmitted);
+
+    fill_local(&mut harness, &["a"]);
+    harness.feed(Event::Listed { location: Location::Local, path: VfsPath::new("/tmp"), entries: Vec::new() });
+
+    assert_eq!(local_folder(&harness), VfsPath::new("/tmp"));
+}
+
+#[test]
+fn a_listing_of_another_folder_is_dropped_again_once_the_path_is_opened() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    harness.press(Message::PathEditStarted(PanelSide::Local));
+    harness.press(Message::PathTyped("/tmp".to_string()));
+    harness.press(Message::PathSubmitted);
+    harness.feed(Event::Listed { location: Location::Local, path: VfsPath::new("/tmp"), entries: Vec::new() });
+    harness.feed(Event::PathOpened { location: Location::Local });
+
+    harness.feed(Event::Listed { location: Location::Local, path: VfsPath::new("/elsewhere"), entries: Vec::new() });
+
+    assert_eq!(local_folder(&harness), VfsPath::new("/tmp"));
+}
+
+#[test]
+fn a_rejected_path_stops_the_pane_from_accepting_other_folders() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    harness.press(Message::PathEditStarted(PanelSide::Local));
+    harness.press(Message::PathTyped("/nope".to_string()));
+    harness.press(Message::PathSubmitted);
+    harness.feed(Event::PathRejected { location: Location::Local });
+
+    harness.feed(Event::Listed { location: Location::Local, path: VfsPath::new("/elsewhere"), entries: Vec::new() });
+
+    assert_eq!(local_folder(&harness), harness.start_folder());
 }
 
 #[test]
@@ -3203,7 +3571,7 @@ fn a_path_that_fails_to_list_leaves_the_panel_and_its_history_alone() {
     harness.press(Message::PathEditStarted(PanelSide::Local));
     harness.press(Message::PathTyped("/nope".to_string()));
     harness.press(Message::PathSubmitted);
-    harness.feed(Event::Notice { severity: Severity::Error, message: "no such folder".to_string() });
+    harness.feed(Event::Notice { severity: Severity::Error, message: "no such folder".into() });
 
     assert_eq!(local_folder(&harness), harness.start_folder());
     assert!(!harness.app.can_go_back(PanelSide::Local));
@@ -3302,21 +3670,21 @@ fn copied(sent: &[Command]) -> Vec<(Location, Vec<String>, Location, VfsPath)> {
 }
 
 #[test]
-fn the_right_arrow_copies_the_local_selection_to_the_remote_folder() {
+fn a_local_copy_button_copies_the_local_selection_to_the_remote_folder() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a", "b"]);
     upload_target(&mut harness);
     harness.press(Message::PanelClicked(PanelSide::Local, 1));
     harness.sent();
 
-    harness.press(Message::TransferArrowPressed(PanelSide::Local));
+    harness.press(Message::PanelActionPressed(PanelSide::Local, Action::Copy));
 
     let expected = vec![(Location::Local, vec!["a".to_string()], Location::Session(1), VfsPath::new("/srv/in"))];
     assert_eq!(copied(&harness.sent()), expected);
 }
 
 #[test]
-fn the_left_arrow_copies_the_remote_selection_even_when_the_local_panel_is_active() {
+fn a_copy_button_acts_on_its_own_panel_even_when_the_other_is_active() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     upload_target(&mut harness);
@@ -3325,37 +3693,23 @@ fn the_left_arrow_copies_the_remote_selection_even_when_the_local_panel_is_activ
     assert_eq!(harness.app.active_side(), PanelSide::Local);
     harness.sent();
 
-    harness.press(Message::TransferArrowPressed(PanelSide::Remote));
+    harness.press(Message::PanelActionPressed(PanelSide::Remote, Action::Copy));
 
     let expected = vec![(Location::Session(1), vec!["old".to_string()], Location::Local, harness.start_folder())];
     assert_eq!(copied(&harness.sent()), expected);
 }
 
 #[test]
-fn an_arrow_without_a_selection_sends_nothing() {
+fn a_copy_button_without_a_selection_sends_nothing() {
     let mut harness = Harness::new();
     fill_local(&mut harness, &["a"]);
     upload_target(&mut harness);
     harness.press(Message::PanelClicked(PanelSide::Local, 0));
     harness.sent();
 
-    harness.press(Message::TransferArrowPressed(PanelSide::Local));
+    harness.press(Message::PanelActionPressed(PanelSide::Local, Action::Copy));
 
     assert!(harness.sent().is_empty());
-}
-
-#[test]
-fn an_arrow_without_a_connection_sends_nothing_and_adds_no_notice() {
-    let mut harness = Harness::new();
-    fill_local(&mut harness, &["a"]);
-    harness.press(Message::PanelClicked(PanelSide::Local, 1));
-    harness.sent();
-    let notices = harness.app.notices().len();
-
-    harness.press(Message::TransferArrowPressed(PanelSide::Local));
-
-    assert!(harness.sent().is_empty());
-    assert_eq!(harness.app.notices().len(), notices);
 }
 
 fn context_target(harness: &Harness) -> Option<crate::menus::MenuTarget> {
@@ -3371,7 +3725,10 @@ fn right_clicking_an_unselected_row_selects_only_it_and_opens_the_menu() {
     harness.press(Message::RowRightPressed(PanelSide::Local, 2));
 
     assert_eq!(selected_local(&harness), ["b"]);
-    assert_eq!(context_target(&harness), Some(MenuTarget::Entries { count: 1, only_parent: false, file: true }));
+    assert_eq!(
+        context_target(&harness),
+        Some(MenuTarget::Entries { count: 1, only_parent: false, file: true, follow_log: false })
+    );
 }
 
 #[test]
@@ -3385,7 +3742,10 @@ fn right_clicking_inside_the_selection_keeps_the_selection() {
 
     assert_eq!(selected_local(&harness), ["a", "b"]);
     assert_eq!(harness.app.local().panel.cursor(), 1);
-    assert_eq!(context_target(&harness), Some(MenuTarget::Entries { count: 2, only_parent: false, file: false }));
+    assert_eq!(
+        context_target(&harness),
+        Some(MenuTarget::Entries { count: 2, only_parent: false, file: false, follow_log: false })
+    );
 }
 
 #[test]
@@ -3396,7 +3756,10 @@ fn right_clicking_the_parent_row_builds_a_parent_only_target() {
 
     harness.press(Message::RowRightPressed(PanelSide::Local, 0));
 
-    assert_eq!(context_target(&harness), Some(MenuTarget::Entries { count: 1, only_parent: true, file: false }));
+    assert_eq!(
+        context_target(&harness),
+        Some(MenuTarget::Entries { count: 1, only_parent: true, file: false, follow_log: false })
+    );
 }
 
 #[test]
@@ -3489,4 +3852,810 @@ fn a_disabled_menu_item_does_nothing_when_delivered() {
 
     assert!(harness.app.modal().is_none());
     assert!(harness.sent().is_empty());
+}
+
+fn tab_task_units(harness: &mut Harness, modifiers: Modifiers) -> usize {
+    let window = harness.main_id();
+    let key = Key::Named(Named::Tab);
+    let press = KeyPress { key: key.clone(), modified_key: key, modifiers, text: None };
+    harness.app.update(Message::WindowKey(window, press)).units()
+}
+
+#[test]
+fn tab_moves_the_focus_in_a_prompt_instead_of_being_ignored() {
+    let mut harness = Harness::new();
+    plain(&mut harness, Named::F7);
+
+    assert!(tab_task_units(&mut harness, Modifiers::empty()) > 0);
+    assert!(tab_task_units(&mut harness, Modifiers::SHIFT) > 0);
+    assert!(matches!(open_modal(&harness), crate::modal::Modal::NewFolder { .. }));
+}
+
+#[test]
+fn tab_moves_the_focus_in_the_connection_form_and_leaves_the_name_alone() {
+    let mut harness = Harness::with_builtin_protocols();
+    harness.press(Message::ManagerToggled);
+    harness.press(Message::ManagerAddPressed);
+    harness.press(Message::FormTextTyped("name".to_string(), "prod".to_string()));
+
+    assert!(tab_task_units(&mut harness, Modifiers::empty()) > 0);
+    assert!(tab_task_units(&mut harness, Modifiers::SHIFT) > 0);
+    match harness.app.screen() {
+        Some(crate::connections::Screen::Form(state)) => assert_eq!(state.draft().name, "prod"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn tab_moves_the_focus_in_the_speed_limit_field() {
+    let mut harness = Harness::new();
+    harness.press(Message::SpeedLimitTyped("1M".to_string()));
+    assert!(tab_task_units(&mut harness, Modifiers::empty()) > 0);
+}
+
+#[test]
+fn tab_still_switches_the_panels_when_nothing_is_open() {
+    let mut harness = Harness::new();
+    connect(&mut harness, 1, "alpha");
+    let before = harness.app.active_side();
+
+    assert_eq!(tab_task_units(&mut harness, Modifiers::empty()), 0);
+
+    assert_ne!(harness.app.active_side(), before);
+}
+
+#[test]
+fn enter_on_the_delete_confirmation_cancels_and_deletes_nothing() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a", "b"]);
+    select_rows(&mut harness, &[1, 2]);
+    harness.sent();
+
+    plain(&mut harness, Named::F8);
+    plain(&mut harness, Named::Enter);
+
+    assert!(harness.sent().is_empty());
+    assert!(harness.app.modal().is_none());
+}
+
+fn notice_after(harness: &mut Harness, severity: Severity, seconds: u64) -> usize {
+    let now = Instant::now() + std::time::Duration::from_secs(seconds);
+    harness.feed(Event::Notice { severity, message: "something".into() });
+    harness.press(Message::NoticeTick(now));
+    harness.app.notices().len()
+}
+
+#[test]
+fn an_info_notice_expires_after_a_few_seconds() {
+    let mut harness = Harness::new();
+    assert_eq!(notice_after(&mut harness, Severity::Info, 2), 1);
+
+    let mut harness = Harness::new();
+    assert_eq!(notice_after(&mut harness, Severity::Info, 5), 0);
+}
+
+#[test]
+fn a_warning_outlives_an_info_and_an_error_outlives_a_warning() {
+    let mut harness = Harness::new();
+    assert_eq!(notice_after(&mut harness, Severity::Warning, 5), 1);
+    let mut harness = Harness::new();
+    assert_eq!(notice_after(&mut harness, Severity::Warning, 9), 0);
+
+    let mut harness = Harness::new();
+    assert_eq!(notice_after(&mut harness, Severity::Error, 9), 1);
+    let mut harness = Harness::new();
+    assert_eq!(notice_after(&mut harness, Severity::Error, 16), 0);
+}
+
+#[test]
+fn only_the_expired_notices_are_dropped() {
+    let mut harness = Harness::new();
+    harness.feed(Event::Notice { severity: Severity::Error, message: "keep".into() });
+    harness.feed(Event::Notice { severity: Severity::Info, message: "go".into() });
+
+    harness.press(Message::NoticeTick(Instant::now() + std::time::Duration::from_secs(6)));
+
+    let messages: Vec<_> = harness.app.notices().iter().map(|notice| notice.message.to_string()).collect();
+    assert_eq!(messages, ["keep"]);
+}
+
+#[test]
+fn connecting_successfully_clears_the_old_notices() {
+    let mut harness = Harness::new();
+    harness.feed(Event::Notice { severity: Severity::Error, message: "old failure".into() });
+
+    connect(&mut harness, 1, "alpha");
+
+    assert!(harness.app.notices().is_empty());
+}
+
+#[test]
+fn going_up_puts_the_cursor_on_the_folder_that_was_left() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+
+    harness.press(Message::NavigateUp(PanelSide::Local));
+    list_local_at(&mut harness, "/home", &["alpha", "tester", "zed"]);
+    revealed_local(&mut harness, "/home", "tester");
+
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "tester");
+}
+
+#[test]
+fn the_parent_row_puts_the_cursor_on_the_folder_that_was_left() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+
+    harness.press(Message::PanelDoubleClicked(PanelSide::Local, 0));
+    list_local_at(&mut harness, "/home", &["alpha", "tester", "zed"]);
+    revealed_local(&mut harness, "/home", "tester");
+
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "tester");
+}
+
+#[test]
+fn going_back_to_an_ancestor_puts_the_cursor_on_the_folder_toward_where_you_were() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    harness.press(Message::NavigateUp(PanelSide::Local));
+    list_local_at(&mut harness, "/home", &["alpha", "tester"]);
+    harness.press(Message::NavigateBack(PanelSide::Local));
+    list_local_at(&mut harness, "/home/tester", &["a"]);
+    harness.press(Message::NavigateForward(PanelSide::Local));
+    list_local_at(&mut harness, "/home", &["alpha", "tester"]);
+    revealed_local(&mut harness, "/home", "tester");
+
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "tester");
+}
+
+#[test]
+fn going_into_a_folder_does_not_move_the_cursor_anywhere_special() {
+    let mut harness = Harness::new();
+    let folder = harness.start_folder();
+    let sub = porthmos_core::Entry { is_dir: true, ..entry(&folder, "sub") };
+    fill_local_with(&mut harness, vec![entry(&folder, "a"), sub]);
+
+    harness.press(Message::PanelDoubleClicked(PanelSide::Local, 2));
+    list_local_at(&mut harness, "/home/tester/sub", &["x", "y"]);
+
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "..");
+}
+
+fn remembered_panels(commands: Vec<Command>) -> Vec<(PanelKind, PanelSettings)> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::RememberPanel { kind, settings } => Some((kind, settings)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_local_panel_starts_with_the_remembered_choices() {
+    let local =
+        PanelSettings { show_hidden: true, sort: SortSpec { key: SortKey::Size, order: SortOrder::Descending } };
+
+    let harness = Harness::with_remembered_panels(local, PanelSettings::default());
+
+    assert!(harness.app.local().panel.show_hidden());
+    assert_eq!(harness.app.local().panel.sort_spec(), local.sort);
+}
+
+#[test]
+fn a_new_connection_starts_with_the_remembered_remote_choices_and_not_the_local_ones() {
+    let local = PanelSettings { show_hidden: true, sort: SortSpec::default() };
+    let remote =
+        PanelSettings { show_hidden: false, sort: SortSpec { key: SortKey::Size, order: SortOrder::Ascending } };
+    let mut harness = Harness::with_remembered_panels(local, remote);
+
+    connect(&mut harness, 1, "alpha");
+
+    let panel = &harness.app.sessions().active().unwrap().pane.panel;
+    assert_eq!((panel.show_hidden(), panel.sort_spec()), (false, remote.sort));
+}
+
+#[test]
+fn clicking_a_sort_header_tells_the_core_to_remember_the_panels_choices() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a", "b"]);
+    harness.sent();
+
+    harness.press(Message::HeaderClicked(PanelSide::Local, SortKey::Size));
+
+    let expected =
+        PanelSettings { show_hidden: false, sort: SortSpec { key: SortKey::Size, order: SortOrder::Ascending } };
+    assert_eq!(remembered_panels(harness.sent()), vec![(PanelKind::Local, expected)]);
+}
+
+#[test]
+fn toggling_hidden_files_on_the_remote_panel_is_remembered_for_remote() {
+    let mut harness = Harness::new();
+    connect(&mut harness, 1, "alpha");
+    harness.press(Message::PanelClicked(PanelSide::Remote, 0));
+    harness.sent();
+
+    harness.press(Message::MoreItemChosen(crate::menus::MoreItem::ToggleHidden));
+
+    let expected = PanelSettings { show_hidden: true, sort: SortSpec::default() };
+    assert_eq!(remembered_panels(harness.sent()), vec![(PanelKind::Remote, expected)]);
+}
+
+#[test]
+fn cycling_the_sort_from_the_keyboard_is_remembered() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    harness.sent();
+
+    let _ = harness.app.perform(Action::CycleSort);
+
+    let expected = PanelSettings { show_hidden: false, sort: SortSpec::default().cycled() };
+    assert_eq!(remembered_panels(harness.sent()), vec![(PanelKind::Local, expected)]);
+}
+
+#[test]
+fn the_delete_prompt_names_this_computer_for_the_local_panel() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    plain(&mut harness, Named::ArrowDown);
+
+    plain(&mut harness, Named::Delete);
+
+    match open_modal(&harness) {
+        crate::modal::Modal::ConfirmDelete { place, .. } => assert_eq!(place, "this computer"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_delete_prompt_names_the_connection_for_the_remote_panel_even_when_the_name_exists_locally() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["old"]);
+    upload_target(&mut harness);
+    harness.press(Message::PanelClicked(PanelSide::Remote, 1));
+
+    plain(&mut harness, Named::Delete);
+
+    match open_modal(&harness) {
+        crate::modal::Modal::ConfirmDelete { side, place, entries, .. } => {
+            assert_eq!(*side, PanelSide::Remote);
+            assert_eq!(place, "alpha");
+            assert_eq!(crate::modal::delete_summary(entries, place), ["Delete \"old\" from alpha?"]);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn fill_local_folders(harness: &mut Harness, folders: &[&str], files: &[&str]) {
+    let folder = harness.start_folder();
+    let mut entries: Vec<porthmos_core::Entry> = folders.iter().map(|name| folder_entry(&folder, name)).collect();
+    entries.extend(files.iter().map(|name| entry(&folder, name)));
+    harness.feed(Event::Listed { location: Location::Local, path: folder, entries });
+}
+
+fn count_requests(commands: Vec<Command>) -> Vec<(u64, Location, Vec<VfsPath>)> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::CountContents { request_id, location, folders } => Some((request_id, location, folders)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn delete_text(harness: &Harness) -> String {
+    match open_modal(harness) {
+        crate::modal::Modal::ConfirmDelete { entries, place, count, .. } => {
+            crate::modal::delete_lines(entries, place, count.as_ref()).join("\n")
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn counted(files: u64, folders: u64) -> porthmos_core::delete_prompt::count::Contents {
+    porthmos_core::delete_prompt::count::Contents::Counted(porthmos_core::delete_prompt::count::ContentCount {
+        files,
+        folders,
+        unreadable: 0,
+        capped: false,
+    })
+}
+
+fn open_folder_delete(harness: &mut Harness) -> u64 {
+    fill_local_folders(harness, &["photos"], &[]);
+    plain(harness, Named::ArrowDown);
+    harness.sent();
+    plain(harness, Named::Delete);
+    let requests = count_requests(harness.sent());
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    requests[0].0
+}
+
+#[test]
+fn deleting_a_folder_asks_the_core_to_count_it_and_says_it_is_counting() {
+    let mut harness = Harness::new();
+    fill_local_folders(&mut harness, &["photos"], &["notes.txt"]);
+    plain(&mut harness, Named::ArrowDown);
+    harness.sent();
+
+    plain(&mut harness, Named::Delete);
+
+    let requests = count_requests(harness.sent());
+    assert_eq!(requests.len(), 1);
+    assert_eq!((requests[0].1, requests[0].2.clone()), (Location::Local, vec![VfsPath::new("/home/tester/photos")]));
+    assert_eq!(
+        delete_text(&harness),
+        "Delete the folder \"photos\" and everything inside it from this computer?\nCounting what is inside\u{2026}"
+    );
+}
+
+#[test]
+fn deleting_only_files_asks_for_no_count() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a.txt"]);
+    plain(&mut harness, Named::ArrowDown);
+    harness.sent();
+
+    plain(&mut harness, Named::Delete);
+
+    assert!(harness.sent().is_empty());
+    assert_eq!(delete_text(&harness), "Delete \"a.txt\" from this computer?");
+}
+
+#[test]
+fn the_answer_replaces_the_counting_line() {
+    let mut harness = Harness::new();
+    let request_id = open_folder_delete(&mut harness);
+
+    harness.feed(Event::ContentsCounted { request_id, contents: counted(1204, 37) });
+
+    assert_eq!(
+        delete_text(&harness),
+        "Delete the folder \"photos\" and everything inside it from this computer?\nInside: 1,204 files and 37 folders."
+    );
+}
+
+#[test]
+fn an_unavailable_count_is_said_plainly() {
+    let mut harness = Harness::new();
+    let request_id = open_folder_delete(&mut harness);
+
+    harness.feed(Event::ContentsCounted {
+        request_id,
+        contents: porthmos_core::delete_prompt::count::Contents::Unavailable,
+    });
+
+    assert!(delete_text(&harness).ends_with("\nCouldn't count what is inside."));
+}
+
+#[test]
+fn an_answer_for_another_request_changes_nothing() {
+    let mut harness = Harness::new();
+    let request_id = open_folder_delete(&mut harness);
+
+    harness.feed(Event::ContentsCounted { request_id: request_id + 1, contents: counted(5, 0) });
+
+    assert!(delete_text(&harness).ends_with("Counting what is inside\u{2026}"));
+}
+
+#[test]
+fn an_answer_after_the_modal_closed_is_ignored() {
+    let mut harness = Harness::new();
+    let request_id = open_folder_delete(&mut harness);
+    plain(&mut harness, Named::Escape);
+    harness.sent();
+
+    harness.feed(Event::ContentsCounted { request_id, contents: counted(5, 0) });
+
+    assert!(harness.app.modal().is_none());
+    assert!(harness.sent().is_empty());
+}
+
+#[test]
+fn declining_while_counting_stops_the_count() {
+    let mut harness = Harness::new();
+    open_folder_delete(&mut harness);
+
+    plain(&mut harness, Named::Escape);
+
+    assert_eq!(harness.sent(), vec![Command::CancelCount]);
+}
+
+#[test]
+fn confirming_while_counting_stops_the_count_and_deletes() {
+    let mut harness = Harness::new();
+    open_folder_delete(&mut harness);
+
+    harness.press(Message::ModalAccepted);
+
+    assert_eq!(
+        harness.sent(),
+        vec![
+            Command::CancelCount,
+            Command::Delete { location: Location::Local, paths: vec![VfsPath::new("/home/tester/photos")] }
+        ]
+    );
+}
+
+#[test]
+fn closing_after_the_answer_arrived_does_not_cancel_anything() {
+    let mut harness = Harness::new();
+    let request_id = open_folder_delete(&mut harness);
+    harness.feed(Event::ContentsCounted { request_id, contents: counted(2, 0) });
+
+    plain(&mut harness, Named::Escape);
+
+    assert!(harness.sent().is_empty());
+}
+
+#[test]
+fn counting_on_the_remote_panel_goes_to_that_session() {
+    let mut harness = Harness::new();
+    connect(&mut harness, 1, "alpha");
+    let path = VfsPath::new("/srv");
+    harness.feed(Event::Listed {
+        location: Location::Session(1),
+        path: path.clone(),
+        entries: vec![folder_entry(&path, "logs")],
+    });
+    harness.press(Message::PanelClicked(PanelSide::Remote, 1));
+    harness.sent();
+
+    plain(&mut harness, Named::Delete);
+
+    let requests = count_requests(harness.sent());
+    assert_eq!(requests.len(), 1);
+    assert_eq!((requests[0].1, requests[0].2.clone()), (Location::Session(1), vec![VfsPath::new("/srv/logs")]));
+}
+
+#[test]
+fn two_prompts_in_a_row_use_different_request_ids() {
+    let mut harness = Harness::new();
+    let first = open_folder_delete(&mut harness);
+    plain(&mut harness, Named::Escape);
+    harness.sent();
+
+    plain(&mut harness, Named::Delete);
+    let second = count_requests(harness.sent())[0].0;
+
+    assert_ne!(first, second);
+}
+
+fn entry_with_mode(folder: &VfsPath, name: &str, mode: u32) -> porthmos_core::Entry {
+    porthmos_core::Entry { permissions: Some(mode), ..entry(folder, name) }
+}
+
+fn shift_p(harness: &mut Harness) {
+    key(harness, Key::Character("p".into()), Modifiers::SHIFT);
+}
+
+fn toggle_permission(harness: &mut Harness, bit: u32, on: bool) {
+    harness.press(Message::PermissionToggled(bit, on));
+}
+
+fn permission_mode(harness: &Harness) -> u32 {
+    match open_modal(harness) {
+        crate::modal::Modal::Permissions { mode, .. } => *mode,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn permissions_start_with_the_cursor_mode_and_send_the_chosen_one() {
+    let mut harness = Harness::new();
+    let folder = harness.start_folder();
+    fill_local_with(&mut harness, vec![entry_with_mode(&folder, "a", 0o100644)]);
+    plain(&mut harness, Named::ArrowDown);
+    harness.sent();
+
+    shift_p(&mut harness);
+    assert_eq!(permission_mode(&harness), 0o644);
+    toggle_permission(&mut harness, 0o100, true);
+    toggle_permission(&mut harness, 0o010, true);
+    toggle_permission(&mut harness, 0o001, true);
+    harness.press(Message::ModalAccepted);
+
+    assert!(harness.app.modal().is_none());
+    assert_eq!(
+        harness.sent(),
+        vec![Command::SetPermissions {
+            location: Location::Local,
+            paths: vec![VfsPath::new("/home/tester/a")],
+            mode: 0o755,
+            recursive: false
+        }]
+    );
+}
+
+#[test]
+fn unticking_a_box_clears_only_that_bit() {
+    let mut harness = Harness::new();
+    let folder = harness.start_folder();
+    fill_local_with(&mut harness, vec![entry_with_mode(&folder, "a", 0o100777)]);
+    plain(&mut harness, Named::ArrowDown);
+    shift_p(&mut harness);
+
+    toggle_permission(&mut harness, 0o020, false);
+    toggle_permission(&mut harness, 0o002, false);
+
+    assert_eq!(permission_mode(&harness), 0o755);
+}
+
+#[test]
+fn permissions_start_at_644_when_the_mode_is_unknown() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    plain(&mut harness, Named::ArrowDown);
+
+    shift_p(&mut harness);
+
+    assert_eq!(permission_mode(&harness), 0o644);
+}
+
+#[test]
+fn a_selection_gets_one_mode_for_every_entry() {
+    let mut harness = Harness::new();
+    let folder = harness.start_folder();
+    fill_local_with(
+        &mut harness,
+        vec![entry_with_mode(&folder, "a", 0o100644), entry_with_mode(&folder, "b", 0o100600)],
+    );
+    select_rows(&mut harness, &[1, 2]);
+    harness.sent();
+
+    shift_p(&mut harness);
+    toggle_permission(&mut harness, 0o040, false);
+    harness.press(Message::ModalAccepted);
+
+    assert_eq!(
+        harness.sent(),
+        vec![Command::SetPermissions {
+            location: Location::Local,
+            paths: vec![VfsPath::new("/home/tester/a"), VfsPath::new("/home/tester/b")],
+            mode: 0o604,
+            recursive: false
+        }]
+    );
+}
+
+#[test]
+fn permissions_on_a_connection_go_to_that_session() {
+    let mut harness = Harness::new();
+    connect(&mut harness, 1, "alpha");
+    let folder = VfsPath::new("/srv");
+    harness.feed(Event::Listed {
+        location: Location::Session(1),
+        path: folder.clone(),
+        entries: vec![entry_with_mode(&folder, "page.html", 0o100644)],
+    });
+    harness.press(Message::PanelClicked(PanelSide::Remote, 1));
+    harness.sent();
+
+    shift_p(&mut harness);
+    toggle_permission(&mut harness, 0o020, true);
+    harness.press(Message::ModalAccepted);
+
+    assert_eq!(
+        harness.sent(),
+        vec![Command::SetPermissions {
+            location: Location::Session(1),
+            paths: vec![VfsPath::new("/srv/page.html")],
+            mode: 0o664,
+            recursive: false
+        }]
+    );
+}
+
+#[test]
+fn cancelling_the_permissions_prompt_sends_nothing() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    plain(&mut harness, Named::ArrowDown);
+    harness.sent();
+    shift_p(&mut harness);
+
+    harness.press(Message::ModalDeclined);
+
+    assert!(harness.app.modal().is_none());
+    assert!(harness.sent().is_empty());
+}
+
+#[test]
+fn the_setuid_setgid_and_sticky_bits_are_kept_and_can_be_cleared() {
+    let mut harness = Harness::new();
+    let folder = harness.start_folder();
+    fill_local_with(&mut harness, vec![entry_with_mode(&folder, "a", 0o107755)]);
+    plain(&mut harness, Named::ArrowDown);
+    harness.sent();
+
+    shift_p(&mut harness);
+    assert_eq!(permission_mode(&harness), 0o7755);
+    toggle_permission(&mut harness, 0o2000, false);
+    assert_eq!(permission_mode(&harness), 0o5755);
+    toggle_permission(&mut harness, 0o2000, true);
+    toggle_permission(&mut harness, 0o4000, false);
+    toggle_permission(&mut harness, 0o1000, false);
+    harness.press(Message::ModalAccepted);
+
+    let mode = harness.sent().into_iter().find_map(|command| match command {
+        Command::SetPermissions { mode, .. } => Some(mode),
+        _ => None,
+    });
+    assert_eq!(mode, Some(0o2755));
+}
+
+#[test]
+fn permissions_on_the_parent_row_do_nothing() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+
+    shift_p(&mut harness);
+
+    assert!(harness.app.modal().is_none());
+}
+
+#[test]
+fn the_permissions_action_is_reachable_from_the_action_bar() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a"]);
+    plain(&mut harness, Named::ArrowDown);
+
+    harness.press(Message::ActionRequested(crate::shortcuts::Action::Permissions));
+
+    assert!(matches!(open_modal(&harness), crate::modal::Modal::Permissions { .. }));
+}
+
+#[test]
+fn the_apply_inside_folders_box_is_off_until_ticked_and_then_sent() {
+    let mut harness = Harness::new();
+    let folder = harness.start_folder();
+    fill_local_with(
+        &mut harness,
+        vec![porthmos_core::Entry { is_dir: true, ..entry_with_mode(&folder, "proj", 0o040755) }],
+    );
+    plain(&mut harness, Named::ArrowDown);
+    shift_p(&mut harness);
+    assert!(matches!(open_modal(&harness), crate::modal::Modal::Permissions { recursive: false, .. }));
+
+    harness.press(Message::PermissionsRecursiveToggled(true));
+    assert!(matches!(open_modal(&harness), crate::modal::Modal::Permissions { recursive: true, .. }));
+    harness.sent();
+    harness.press(Message::ModalAccepted);
+
+    assert_eq!(
+        harness.sent(),
+        vec![Command::SetPermissions {
+            location: Location::Local,
+            paths: vec![VfsPath::new("/home/tester/proj")],
+            mode: 0o755,
+            recursive: true
+        }]
+    );
+}
+
+#[test]
+fn ticking_apply_inside_folders_again_turns_it_off() {
+    let mut harness = Harness::new();
+    let folder = harness.start_folder();
+    fill_local_with(
+        &mut harness,
+        vec![porthmos_core::Entry { is_dir: true, ..entry_with_mode(&folder, "proj", 0o040755) }],
+    );
+    plain(&mut harness, Named::ArrowDown);
+    shift_p(&mut harness);
+    harness.press(Message::PermissionsRecursiveToggled(true));
+
+    harness.press(Message::PermissionsRecursiveToggled(false));
+
+    assert!(matches!(open_modal(&harness), crate::modal::Modal::Permissions { recursive: false, .. }));
+}
+
+#[test]
+fn the_release_is_listened_for_before_a_press_starts_tracking() {
+    let harness = Harness::new();
+
+    assert_eq!(harness.app.pointer_subscription().units(), 1);
+}
+
+#[test]
+fn opening_the_main_window_asks_for_the_saved_connections() {
+    let mut harness = Harness::new();
+    harness.sent();
+
+    harness.press(Message::MainWindowOpened);
+
+    assert!(matches!(harness.sent().as_slice(), [Command::ListProfiles]));
+}
+
+fn scrolled_to_the_bottom_of(names: &[String]) -> Harness {
+    let mut harness = Harness::new();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    fill_local(&mut harness, &names);
+    key(&mut harness, Key::Named(Named::End), Modifiers::empty());
+    assert!(harness.app.scroll_offset(PanelSide::Local) > 0.0);
+    harness
+}
+
+#[test]
+fn filtering_a_scrolled_list_scrolls_back_to_what_is_left() {
+    let names: Vec<String> = (0..300).map(|number| format!("f{number:03}")).collect();
+    let mut harness = scrolled_to_the_bottom_of(&names);
+
+    key(&mut harness, Key::Character("/".into()), Modifiers::empty());
+    type_text(&mut harness, "f001");
+
+    assert_eq!(harness.app.scroll_offset(PanelSide::Local), 0.0);
+}
+
+#[test]
+fn hiding_hidden_files_in_a_scrolled_list_scrolls_back_to_what_is_left() {
+    let mut names: Vec<String> = (0..300).map(|number| format!(".h{number:03}")).collect();
+    names.push("seen".to_string());
+    let mut harness = Harness::new();
+    let borrowed: Vec<&str> = names.iter().map(String::as_str).collect();
+    fill_local(&mut harness, &borrowed);
+    key(&mut harness, Key::Character("h".into()), Modifiers::CTRL);
+    key(&mut harness, Key::Named(Named::End), Modifiers::empty());
+
+    key(&mut harness, Key::Character("h".into()), Modifiers::CTRL);
+
+    assert_eq!(harness.app.scroll_offset(PanelSide::Local), 0.0);
+}
+
+#[test]
+fn sorting_by_a_header_scrolls_to_the_file_under_the_cursor() {
+    let names: Vec<String> = (0..300).map(|number| format!("f{number:03}")).collect();
+    let mut harness = scrolled_to_the_bottom_of(&names);
+
+    harness.press(Message::HeaderClicked(PanelSide::Local, SortKey::Name));
+
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "f299");
+    assert_eq!(harness.app.scroll_offset(PanelSide::Local), crate::geometry::ROW_HEIGHT);
+}
+
+#[test]
+fn cycling_the_sort_scrolls_to_the_file_under_the_cursor() {
+    let names: Vec<String> = (0..300).map(|number| format!("f{number:03}")).collect();
+    let mut harness = scrolled_to_the_bottom_of(&names);
+
+    let _ = harness.app.perform(Action::CycleSort);
+
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "f299");
+    assert_eq!(harness.app.scroll_offset(PanelSide::Local), crate::geometry::ROW_HEIGHT);
+}
+
+#[test]
+fn a_new_folder_gets_the_cursor_once_it_is_listed() {
+    let mut harness = Harness::new();
+    fill_local(&mut harness, &["a", "b"]);
+    let folder = harness.start_folder();
+    harness.press(Message::ActionRequested(Action::NewFolder));
+    type_into_prompt(&mut harness, "new");
+    harness.press(Message::ModalAccepted);
+
+    fill_local(&mut harness, &["a", "b"]);
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "..");
+    fill_local(&mut harness, &["a", "b", "new"]);
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "new");
+    assert_eq!(harness.app.local().panel.path(), &folder);
+
+    key(&mut harness, Key::Named(Named::Home), Modifiers::empty());
+    fill_local(&mut harness, &["a", "b", "new"]);
+    assert_eq!(cursor_name(&harness, PanelSide::Local), "..");
+}
+
+#[test]
+fn a_transfer_that_finishes_while_the_transfers_page_is_open_refreshes_the_history() {
+    use porthmos_core::transfer::rows::{RowKind, RowState};
+
+    let mut harness = Harness::new();
+    harness.press(Message::RailChosen(crate::view::rail::Rail::Activity));
+    feed_rows(&mut harness, vec![queue_row(RowKind::Batch(1), RowState::Running)]);
+    harness.sent();
+
+    feed_rows(&mut harness, vec![queue_row(RowKind::Batch(1), RowState::Running)]);
+    assert!(!harness.sent().contains(&Command::ListHistory));
+
+    feed_rows(&mut harness, vec![queue_row(RowKind::Batch(1), RowState::Done)]);
+    assert!(harness.sent().contains(&Command::ListHistory));
 }

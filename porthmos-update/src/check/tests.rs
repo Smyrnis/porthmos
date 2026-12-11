@@ -4,7 +4,7 @@ use chrono::TimeZone;
 
 use super::*;
 use crate::{
-    Manifest, generate_key_pair, keys, parse_public_key, sign,
+    Manifest, Product, generate_key_pair, keys, parse_public_key, sign,
     testing::{Route, TestServer},
 };
 
@@ -63,7 +63,7 @@ fn checker_for(server: &TestServer, trusted_public_key: &str) -> Checker {
         &server.url("/latest.json"),
         vec![parse_public_key(trusted_public_key).unwrap()],
         TARGET,
-        "porthmos/9.9.9",
+        "porthmos-gui/9.9.9",
         false,
     )
     .unwrap()
@@ -201,15 +201,48 @@ async fn a_binary_signature_body_is_a_bad_encoding_error() {
 }
 
 #[test]
-fn the_default_location_is_the_releases_latest_url_and_is_https() {
-    assert_eq!(DEFAULT_MANIFEST_URL, "https://github.com/Smyrnis/porthmos/releases/latest/download/latest.json");
+fn the_release_checker_reads_the_feed_of_the_running_channel() {
+    let stable = Checker::release(Product::Gui, &version("2026.5.0"), "porthmos-gui/9.9.9").unwrap();
+    let preview = Checker::release(Product::Gui, &version("2026.5.0-dev.2"), "porthmos-gui/9.9.9").unwrap();
+
+    assert_eq!(stable.manifest_url(), "https://github.com/Smyrnis/porthmos/releases/download/gui-stable/latest.json");
+    assert_eq!(preview.manifest_url(), "https://github.com/Smyrnis/porthmos/releases/download/gui-preview/latest.json");
 }
 
 #[test]
 fn the_release_checker_trusts_exactly_the_embedded_keys() {
-    let checker = Checker::release("porthmos/9.9.9").unwrap();
+    let checker = Checker::release(Product::Gui, &version("2026.5.0"), "porthmos-gui/9.9.9").unwrap();
 
     assert_eq!(checker.trusted_count(), keys::trusted_keys().len());
+}
+
+#[test]
+fn the_preview_checker_trusts_exactly_the_embedded_keys_too() {
+    let checker = Checker::release(Product::Gui, &version("2026.5.0-dev.1"), "porthmos-gui/9.9.9").unwrap();
+
+    assert_eq!(checker.trusted_count(), keys::trusted_keys().len());
+}
+
+#[tokio::test]
+async fn a_dev_user_is_offered_a_newer_dev_build() {
+    assert!(matches!(check(&release("0.5.0-dev.4", TARGET), "0.5.0-dev.3").await, Ok(Outcome::Available(_))));
+}
+
+#[tokio::test]
+async fn a_dev_user_is_not_offered_the_same_or_an_older_dev_build() {
+    assert_eq!(check(&release("0.5.0-dev.3", TARGET), "0.5.0-dev.3").await, Ok(Outcome::UpToDate));
+    assert_eq!(check(&release("0.5.0-dev.2", TARGET), "0.5.0-dev.3").await, Ok(Outcome::UpToDate));
+}
+
+#[tokio::test]
+async fn a_dev_build_manifest_is_ignored_by_a_stable_version() {
+    assert_eq!(check(&release("0.5.0-dev.4", TARGET), "0.4.0").await, Ok(Outcome::UpToDate));
+}
+
+#[tokio::test]
+async fn a_new_year_is_an_update_and_an_older_minor_in_the_same_year_is_not() {
+    assert!(matches!(check(&release("2027.1.0", TARGET), "2026.9.0").await, Ok(Outcome::Available(_))));
+    assert_eq!(check(&release("2026.4.0", TARGET), "2026.5.0-dev.1").await, Ok(Outcome::UpToDate));
 }
 
 #[tokio::test]
@@ -219,7 +252,7 @@ async fn the_checker_asks_with_the_given_user_agent() {
 
     checker_for(&server, &release.public).check(&version("0.4.0")).await.unwrap();
 
-    assert_eq!(server.user_agents(), ["porthmos/9.9.9", "porthmos/9.9.9"]);
+    assert_eq!(server.user_agents(), ["porthmos-gui/9.9.9", "porthmos-gui/9.9.9"]);
 }
 
 #[tokio::test]
@@ -230,7 +263,7 @@ async fn the_production_checker_refuses_plain_http_without_connecting() {
         &server.url("/latest.json"),
         vec![parse_public_key(&release.public).unwrap()],
         TARGET,
-        "porthmos/9.9.9",
+        "porthmos-gui/9.9.9",
     )
     .unwrap();
 

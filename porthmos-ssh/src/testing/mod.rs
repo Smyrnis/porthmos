@@ -9,11 +9,14 @@ use std::{
     },
 };
 
+use tokio::task::JoinHandle;
+
 use porthmos_vfs::{Answer, Prompter, Question, Target, async_trait};
 use russh::{
     Channel, ChannelId, ChannelMsg, ChannelOpenFailure,
     server::{self, Auth, Msg, Server as _, Session as ServerSession},
 };
+use russh::{MethodKind, MethodSet};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::Command,
@@ -30,12 +33,46 @@ const HOST_KEY: &str = include_str!("host_key");
 pub struct Options {
     pub hide_scp: bool,
     pub refuse_exec: bool,
+    pub refuse_shell: bool,
+    pub keys_only: bool,
     pub max_sessions: Option<usize>,
+    pub forwarding: bool,
     pub replace: &'static [(&'static str, &'static str)],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PtyRequest {
+    pub term: String,
+    pub columns: u32,
+    pub rows: u32,
+}
+
+struct RemoteListeners {
+    tasks: Mutex<HashMap<u32, JoinHandle<()>>>,
+    live: Arc<AtomicUsize>,
+}
+
+impl RemoteListeners {
+    fn new(live: Arc<AtomicUsize>) -> Arc<Self> {
+        Arc::new(Self { tasks: Mutex::new(HashMap::new()), live })
+    }
+}
+
+impl Drop for RemoteListeners {
+    fn drop(&mut self) {
+        let tasks = self.tasks.get_mut().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.live.fetch_sub(tasks.len(), Ordering::SeqCst);
+        for task in tasks.values() {
+            task.abort();
+        }
+    }
 }
 
 #[derive(Clone)]
 struct Handler {
+    remote: Arc<RemoteListeners>,
+    sessions: Arc<Mutex<Vec<server::Handle>>>,
+    announced: bool,
     root: PathBuf,
     path: OsString,
     options: Options,
@@ -44,13 +81,24 @@ struct Handler {
     running: Arc<AtomicUsize>,
     peak: Arc<AtomicUsize>,
     started: Arc<AtomicUsize>,
+    forwarded: Arc<AtomicUsize>,
+    pty: Arc<Mutex<Option<PtyRequest>>>,
+    window: Arc<Mutex<Option<(u32, u32)>>>,
+    environment: Arc<Mutex<Vec<(String, String)>>>,
+    signals: Arc<Mutex<Vec<String>>>,
 }
 
 impl server::Server for Handler {
     type Handler = Self;
 
     fn new_client(&mut self, _: Option<std::net::SocketAddr>) -> Self {
-        Self { channels: Arc::default(), open: Arc::default(), ..self.clone() }
+        Self {
+            channels: Arc::default(),
+            open: Arc::default(),
+            remote: RemoteListeners::new(self.remote.live.clone()),
+            announced: false,
+            ..self.clone()
+        }
     }
 }
 
@@ -110,12 +158,23 @@ impl server::Handler for Handler {
     type Error = russh::Error;
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
-        Ok(if user == USER && password == PASSWORD { Auth::Accept } else { Auth::reject() })
+        if user == USER && password == PASSWORD {
+            return Ok(Auth::Accept);
+        }
+        let mut methods = MethodSet::from(&[MethodKind::PublicKey][..]);
+        if !self.options.keys_only {
+            methods.push(MethodKind::Password);
+        }
+        Ok(Auth::Reject { proceed_with_methods: Some(methods), partial_success: false })
     }
 
     async fn channel_open_session(
-        &mut self, channel: Channel<Msg>, reply: server::ChannelOpenHandle, _: &mut ServerSession,
+        &mut self, channel: Channel<Msg>, reply: server::ChannelOpenHandle, session: &mut ServerSession,
     ) -> Result<(), Self::Error> {
+        if !self.announced {
+            self.announced = true;
+            self.sessions.lock().unwrap().push(session.handle());
+        }
         if self.options.max_sessions.is_some_and(|max| self.open.lock().unwrap().len() >= max) {
             reply.reject(ChannelOpenFailure::ResourceShortage).await;
             return Ok(());
@@ -124,6 +183,82 @@ impl server::Handler for Handler {
         self.channels.lock().unwrap().insert(channel.id(), channel);
         reply.accept().await;
         Ok(())
+    }
+
+    async fn channel_open_direct_tcpip(
+        &mut self, channel: Channel<Msg>, host_to_connect: &str, port_to_connect: u32, _: &str, _: u32,
+        reply: server::ChannelOpenHandle, _: &mut ServerSession,
+    ) -> Result<(), Self::Error> {
+        if !self.options.forwarding {
+            reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
+            return Ok(());
+        }
+        let Ok(mut upstream) = tokio::net::TcpStream::connect((host_to_connect, port_to_connect as u16)).await else {
+            reply.reject(ChannelOpenFailure::ConnectFailed).await;
+            return Ok(());
+        };
+        reply.accept().await;
+        self.forwarded.fetch_add(1, Ordering::SeqCst);
+        tokio::spawn(async move {
+            let mut stream = channel.into_stream();
+            let _ = tokio::io::copy_bidirectional(&mut stream, &mut upstream).await;
+        });
+        Ok(())
+    }
+
+    async fn tcpip_forward(
+        &mut self, address: &str, port: &mut u32, session: &mut ServerSession,
+    ) -> Result<bool, Self::Error> {
+        if !self.options.forwarding {
+            return Ok(false);
+        }
+        let Ok(listener) = tokio::net::TcpListener::bind(("127.0.0.1", *port as u16)).await else {
+            return Ok(false);
+        };
+        let Ok(bound) = listener.local_addr() else {
+            return Ok(false);
+        };
+        let bound_port = u32::from(bound.port());
+        *port = bound_port;
+        let handle = session.handle();
+        if !self.announced {
+            self.announced = true;
+            self.sessions.lock().unwrap().push(handle.clone());
+        }
+        let address = address.to_string();
+        let task = tokio::spawn(async move {
+            while let Ok((mut stream, peer)) = listener.accept().await {
+                let opened = handle
+                    .channel_open_forwarded_tcpip(
+                        address.clone(),
+                        bound_port,
+                        peer.ip().to_string(),
+                        u32::from(peer.port()),
+                    )
+                    .await;
+                let Ok(channel) = opened else { continue };
+                tokio::spawn(async move {
+                    let mut channel_stream = channel.into_stream();
+                    let _ = tokio::io::copy_bidirectional(&mut channel_stream, &mut stream).await;
+                });
+            }
+        });
+        let mut tasks = self.remote.tasks.lock().unwrap();
+        if tasks.insert(bound_port, task).is_none() {
+            self.remote.live.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(true)
+    }
+
+    async fn cancel_tcpip_forward(
+        &mut self, _address: &str, port: u32, _: &mut ServerSession,
+    ) -> Result<bool, Self::Error> {
+        let task = self.remote.tasks.lock().unwrap().remove(&port);
+        let Some(task) = task else { return Ok(false) };
+        self.remote.live.fetch_sub(1, Ordering::SeqCst);
+        task.abort();
+        let _ = task.await;
+        Ok(true)
     }
 
     async fn channel_close(&mut self, id: ChannelId, _: &mut ServerSession) -> Result<(), Self::Error> {
@@ -139,10 +274,7 @@ impl server::Handler for Handler {
             return session.channel_failure(id);
         };
         if self.options.refuse_exec {
-            self.open.lock().unwrap().remove(&id);
-            session.channel_failure(id)?;
-            let _ = channel.close().await;
-            return Ok(());
+            return self.refuse(id, channel, session).await;
         }
         session.channel_success(id)?;
         let requested = String::from_utf8_lossy(data).into_owned();
@@ -152,6 +284,59 @@ impl server::Handler for Handler {
             .iter()
             .find(|(prefix, _)| requested.starts_with(prefix))
             .map_or(requested.clone(), |(_, replacement)| replacement.to_string());
+        self.run(id, channel, command)
+    }
+
+    async fn pty_request(
+        &mut self, id: ChannelId, term: &str, columns: u32, rows: u32, _: u32, _: u32, _: &[(russh::Pty, u32)],
+        session: &mut ServerSession,
+    ) -> Result<(), Self::Error> {
+        *self.pty.lock().unwrap() = Some(PtyRequest { term: term.to_string(), columns, rows });
+        session.channel_success(id)
+    }
+
+    async fn shell_request(&mut self, id: ChannelId, session: &mut ServerSession) -> Result<(), Self::Error> {
+        let Some(channel) = self.channels.lock().unwrap().remove(&id) else {
+            return session.channel_failure(id);
+        };
+        if self.options.refuse_shell {
+            return self.refuse(id, channel, session).await;
+        }
+        session.channel_success(id)?;
+        self.run(id, channel, "sh".to_string())
+    }
+
+    async fn env_request(
+        &mut self, _: ChannelId, name: &str, value: &str, _: &mut ServerSession,
+    ) -> Result<(), Self::Error> {
+        self.environment.lock().unwrap().push((name.to_string(), value.to_string()));
+        Ok(())
+    }
+
+    async fn window_change_request(
+        &mut self, _: ChannelId, columns: u32, rows: u32, _: u32, _: u32, _: &mut ServerSession,
+    ) -> Result<(), Self::Error> {
+        *self.window.lock().unwrap() = Some((columns, rows));
+        Ok(())
+    }
+
+    async fn signal(&mut self, _: ChannelId, signal: russh::Sig, _: &mut ServerSession) -> Result<(), Self::Error> {
+        self.signals.lock().unwrap().push(format!("{signal:?}"));
+        Ok(())
+    }
+}
+
+impl Handler {
+    async fn refuse(
+        &mut self, id: ChannelId, channel: Channel<Msg>, session: &mut ServerSession,
+    ) -> Result<(), russh::Error> {
+        self.open.lock().unwrap().remove(&id);
+        session.channel_failure(id)?;
+        let _ = channel.close().await;
+        Ok(())
+    }
+
+    fn run(&mut self, id: ChannelId, channel: Channel<Msg>, command: String) -> Result<(), russh::Error> {
         let child = Command::new("sh")
             .arg("-c")
             .arg(command)
@@ -199,11 +384,19 @@ fn search_path(hide_scp: bool) -> OsString {
 }
 
 pub struct SshServer {
+    remote_live: Arc<AtomicUsize>,
+    sessions: Arc<Mutex<Vec<server::Handle>>>,
     pub port: u16,
     pub root: tempfile::TempDir,
     known_hosts: tempfile::TempDir,
     peak: Arc<AtomicUsize>,
     started: Arc<AtomicUsize>,
+    forwarded: Arc<AtomicUsize>,
+    running: Arc<AtomicUsize>,
+    pty: Arc<Mutex<Option<PtyRequest>>>,
+    window: Arc<Mutex<Option<(u32, u32)>>>,
+    environment: Arc<Mutex<Vec<(String, String)>>>,
+    signals: Arc<Mutex<Vec<String>>>,
 }
 
 impl SshServer {
@@ -219,20 +412,50 @@ impl SshServer {
         let port = listener.local_addr().expect("a bound address").port();
         let peak = Arc::new(AtomicUsize::new(0));
         let started = Arc::new(AtomicUsize::new(0));
+        let forwarded = Arc::new(AtomicUsize::new(0));
+        let running = Arc::new(AtomicUsize::new(0));
+        let pty = Arc::new(Mutex::new(None));
+        let window = Arc::new(Mutex::new(None));
+        let environment = Arc::new(Mutex::new(Vec::new()));
+        let signals = Arc::new(Mutex::new(Vec::new()));
+        let remote_live = Arc::new(AtomicUsize::new(0));
+        let sessions = Arc::new(Mutex::new(Vec::new()));
         let mut handler = Handler {
+            remote: RemoteListeners::new(remote_live.clone()),
+            sessions: sessions.clone(),
+            announced: false,
             root: root.path().to_path_buf(),
             path: search_path(options.hide_scp),
             options,
             channels: Arc::default(),
             open: Arc::default(),
-            running: Arc::default(),
+            running: running.clone(),
             peak: peak.clone(),
             started: started.clone(),
+            forwarded: forwarded.clone(),
+            pty: pty.clone(),
+            window: window.clone(),
+            environment: environment.clone(),
+            signals: signals.clone(),
         };
         tokio::spawn(async move {
             let _ = handler.run_on_socket(config, &listener).await;
         });
-        Self { port, root, known_hosts: tempfile::tempdir().expect("a temporary directory"), peak, started }
+        Self {
+            remote_live,
+            sessions,
+            port,
+            root,
+            known_hosts: tempfile::tempdir().expect("a temporary directory"),
+            peak,
+            started,
+            forwarded,
+            running,
+            pty,
+            window,
+            environment,
+            signals,
+        }
     }
 
     pub fn known_hosts(&self) -> PathBuf {
@@ -264,8 +487,58 @@ impl SshServer {
         self.peak.load(Ordering::SeqCst)
     }
 
+    pub fn forwarded_connections(&self) -> usize {
+        self.forwarded.load(Ordering::SeqCst)
+    }
+
+    pub fn remote_listeners(&self) -> usize {
+        self.remote_live.load(Ordering::SeqCst)
+    }
+
+    pub async fn open_forwarded_channel(&self, address: &str, port: u16) -> bool {
+        let handle = self.sessions.lock().unwrap().last().cloned();
+        let Some(handle) = handle else { return false };
+        match handle.channel_open_forwarded_tcpip(address, u32::from(port), "127.0.0.1", 40000).await {
+            Ok(channel) => {
+                tokio::spawn(async move {
+                    let _stream = channel.into_stream();
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                });
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub async fn disconnect_clients(&self) {
+        let handles: Vec<_> = self.sessions.lock().unwrap().clone();
+        for handle in handles {
+            let _ = handle.disconnect(russh::Disconnect::ByApplication, String::new(), String::new()).await;
+        }
+    }
+
+    pub fn running_commands(&self) -> usize {
+        self.running.load(Ordering::SeqCst)
+    }
+
     pub fn started_commands(&self) -> usize {
         self.started.load(Ordering::SeqCst)
+    }
+
+    pub fn last_pty_request(&self) -> Option<PtyRequest> {
+        self.pty.lock().unwrap().clone()
+    }
+
+    pub fn received_environment(&self) -> Vec<(String, String)> {
+        self.environment.lock().unwrap().clone()
+    }
+
+    pub fn last_window_size(&self) -> Option<(u32, u32)> {
+        *self.window.lock().unwrap()
+    }
+
+    pub fn received_signals(&self) -> Vec<String> {
+        self.signals.lock().unwrap().clone()
     }
 }
 

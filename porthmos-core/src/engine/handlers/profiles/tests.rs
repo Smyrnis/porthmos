@@ -21,7 +21,7 @@ fn engine_with_sftp() -> TestEngine {
     });
     let protocol =
         porthmos_vfs::testing::FakeProtocol::new(porthmos_vfs::testing::FakeFs::new()).with_id("sftp").with_form(form);
-    t.engine.protocols = vec![std::sync::Arc::new(protocol)];
+    t.engine.host.protocols = vec![std::sync::Arc::new(protocol)];
     t
 }
 
@@ -37,15 +37,17 @@ fn draft(name: &str, host: &str, port: &str) -> ProfileDraft {
 }
 
 fn saved(t: &TestEngine) -> Vec<ConnectionProfile> {
-    let mut profiles = store::load(&t.engine.paths).unwrap();
+    let mut profiles = store::load(&t.engine.host.paths).unwrap();
     profiles.sort_by(|a, b| a.name.cmp(&b.name));
     profiles
 }
 
 fn seed(t: &TestEngine, name: &str, host: &str, options: BTreeMap<String, String>) {
     store::save(
-        &t.engine.paths,
+        &t.engine.host.paths,
         &ConnectionProfile {
+            environment: None,
+            local_model_only: false,
             name: name.to_string(),
             protocol: "sftp".to_string(),
             host: host.to_string(),
@@ -55,6 +57,8 @@ fn seed(t: &TestEngine, name: &str, host: &str, options: BTreeMap<String, String
             group: None,
             tags: Vec::new(),
             in_keyring: Vec::new(),
+            color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
@@ -88,7 +92,7 @@ fn an_invalid_draft_is_rejected_with_the_reason() {
     t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(draft("prod", "h", "not-a-port")) });
 
     assert!(
-        matches!(t.drain().as_slice(), [Event::ProfileRejected { message }] if message == "Port must be a number from 1-65535")
+        matches!(t.drain().as_slice(), [Event::ProfileRejected { field: Some("port"), message }] if message == "Port must be a number from 1-65535")
     );
     assert!(saved(&t).is_empty());
 }
@@ -104,7 +108,7 @@ fn add_connection_dialog_rejects_a_name_that_already_exists() {
     });
 
     assert!(
-        matches!(t.drain().as_slice(), [Event::ProfileRejected { message }] if message == "A connection named \"prod\" already exists")
+        matches!(t.drain().as_slice(), [Event::ProfileRejected { field: Some("name"), message }] if message == "A connection named \"prod\" already exists")
     );
     assert_eq!(saved(&t)[0].host, "original.example.com");
 }
@@ -165,9 +169,9 @@ fn renaming_a_connection_to_a_new_name_deletes_the_old_profile() {
 #[test]
 fn a_save_that_fails_reports_the_error_without_closing_the_form() {
     let mut t = engine_with_sftp();
-    std::fs::write(&t.engine.paths.config_dir, b"not a directory").ok();
-    std::fs::create_dir_all(t.engine.paths.config_dir.parent().unwrap()).unwrap();
-    std::fs::write(&t.engine.paths.config_dir, b"not a directory").unwrap();
+    std::fs::write(&t.engine.host.paths.config_dir, b"not a directory").ok();
+    std::fs::create_dir_all(t.engine.host.paths.config_dir.parent().unwrap()).unwrap();
+    std::fs::write(&t.engine.host.paths.config_dir, b"not a directory").unwrap();
 
     t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(draft("prod", "h", "22")) });
 
@@ -212,7 +216,7 @@ fn saving_a_draft_for_an_unknown_protocol_is_rejected() {
 
     assert!(matches!(
         t.drain().as_slice(),
-        [Event::ProfileRejected { message }] if message == "No \"gopher\" protocol is available"
+        [Event::ProfileRejected { field: Some("protocol"), message }] if message == "No \"gopher\" protocol is available"
     ));
     assert!(saved(&t).is_empty());
 }
@@ -247,8 +251,10 @@ fn editing_keeps_hand_written_options_of_the_same_protocol() {
 fn editing_an_entry_of_a_protocol_missing_from_this_build_keeps_its_options() {
     let mut t = engine_with_sftp();
     store::save(
-        &t.engine.paths,
+        &t.engine.host.paths,
         &ConnectionProfile {
+            environment: None,
+            local_model_only: false,
             name: "files".to_string(),
             protocol: "ftp".to_string(),
             host: "h".to_string(),
@@ -258,6 +264,8 @@ fn editing_an_entry_of_a_protocol_missing_from_this_build_keeps_its_options() {
             group: None,
             tags: Vec::new(),
             in_keyring: Vec::new(),
+            color: None,
+            policy: Default::default(),
         },
     )
     .unwrap();
@@ -287,12 +295,20 @@ fn engine_discovering(names: &[&str]) -> TestEngine {
     let protocol = porthmos_vfs::testing::FakeProtocol::new(porthmos_vfs::testing::FakeFs::new())
         .with_id("sftp")
         .with_discovered(names.iter().map(|name| discovered(name)).collect());
-    t.engine.protocols = vec![std::sync::Arc::new(protocol)];
+    t.engine.host.protocols = vec![std::sync::Arc::new(protocol)];
     t
 }
 
 fn group_only(group: &str) -> Labels {
-    Labels { group: Some(group.to_string()), tags: Vec::new(), in_keyring: Vec::new() }
+    Labels {
+        environment: None,
+        local_model_only: false,
+        group: Some(group.to_string()),
+        tags: Vec::new(),
+        in_keyring: Vec::new(),
+        color: None,
+        policy: Default::default(),
+    }
 }
 
 #[test]
@@ -300,12 +316,16 @@ fn saving_ssh_labels_stores_them_normalized_and_relists() {
     let mut t = engine_discovering(&["web1"]);
 
     t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
+        environment: String::new(),
         name: "web1".into(),
         group: " Work / Web ".into(),
         tags: "prod, prod".into(),
+        color: String::new(),
+        policy: Default::default(),
     });
 
-    let labels = store::load_ssh_labels(&t.engine.paths).unwrap();
+    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
     assert_eq!(labels.get("web1").unwrap().group.as_deref(), Some("Work/Web"));
     assert_eq!(labels.get("web1").unwrap().tags, vec!["prod"]);
     let events = t.drain();
@@ -317,22 +337,30 @@ fn saving_ssh_labels_stores_them_normalized_and_relists() {
 fn saving_ssh_labels_for_an_unknown_host_is_rejected() {
     let mut t = engine_discovering(&["web1"]);
 
-    t.engine.handle_command(Command::SaveSshLabels { name: "nope".into(), group: "A".into(), tags: String::new() });
+    t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
+        environment: String::new(),
+        name: "nope".into(),
+        group: "A".into(),
+        tags: String::new(),
+        color: String::new(),
+        policy: Default::default(),
+    });
 
     assert!(
-        matches!(t.drain().as_slice(), [Event::ProfileRejected { message }] if message == "nope is not in ~/.ssh/config")
+        matches!(t.drain().as_slice(), [Event::ProfileRejected { field: None, message }] if message == "nope is not in ~/.ssh/config")
     );
-    assert!(store::load_ssh_labels(&t.engine.paths).unwrap().is_empty());
+    assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap().is_empty());
 }
 
 #[test]
 fn moving_ssh_labels_reattaches_them_to_another_host() {
     let mut t = engine_discovering(&["new"]);
-    store::save_ssh_labels(&t.engine.paths, "old", &group_only("A")).unwrap();
+    store::save_ssh_labels(&t.engine.host.paths, "old", &group_only("A")).unwrap();
 
     t.engine.handle_command(Command::MoveSshLabels { from: "old".into(), to: "new".into() });
 
-    let labels = store::load_ssh_labels(&t.engine.paths).unwrap();
+    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
     assert_eq!(labels.keys().collect::<Vec<_>>(), vec!["new"]);
     assert!(matches!(t.drain().last(), Some(Event::Profiles(_))));
 }
@@ -340,7 +368,7 @@ fn moving_ssh_labels_reattaches_them_to_another_host() {
 #[test]
 fn moving_ssh_labels_to_an_unknown_host_is_an_error_notice() {
     let mut t = engine_discovering(&["new"]);
-    store::save_ssh_labels(&t.engine.paths, "old", &group_only("A")).unwrap();
+    store::save_ssh_labels(&t.engine.host.paths, "old", &group_only("A")).unwrap();
 
     t.engine.handle_command(Command::MoveSshLabels { from: "old".into(), to: "ghost".into() });
 
@@ -348,17 +376,17 @@ fn moving_ssh_labels_to_an_unknown_host_is_an_error_notice() {
         event,
         Event::Notice { severity: Severity::Error, message } if message == "ghost is not in ~/.ssh/config"
     )));
-    assert!(store::load_ssh_labels(&t.engine.paths).unwrap().contains_key("old"));
+    assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap().contains_key("old"));
 }
 
 #[test]
 fn forgetting_ssh_labels_removes_them_and_relists() {
     let mut t = engine_discovering(&[]);
-    store::save_ssh_labels(&t.engine.paths, "old", &group_only("A")).unwrap();
+    store::save_ssh_labels(&t.engine.host.paths, "old", &group_only("A")).unwrap();
 
     t.engine.handle_command(Command::ForgetSshLabels { name: "old".into() });
 
-    assert!(store::load_ssh_labels(&t.engine.paths).unwrap().is_empty());
+    assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap().is_empty());
     assert!(matches!(t.drain().last(), Some(Event::Profiles(entries)) if entries.is_empty()));
 }
 
@@ -391,7 +419,7 @@ fn engine_with_sftp_and(backend: &std::sync::Arc<TestBackend>) -> TestEngine {
     let protocol = porthmos_vfs::testing::FakeProtocol::new(porthmos_vfs::testing::FakeFs::new())
         .with_id("sftp")
         .with_form(secured_form());
-    t.engine.protocols = vec![std::sync::Arc::new(protocol)];
+    t.engine.host.protocols = vec![std::sync::Arc::new(protocol)];
     t
 }
 
@@ -403,7 +431,7 @@ fn with_password(name: &str, password: &str) -> Box<ProfileDraft> {
 
 fn seed_with_markers(t: &TestEngine, name: &str, markers: &[&str]) {
     seed(t, name, "h", BTreeMap::new());
-    store::set_profile_markers(&t.engine.paths, name, &markers.iter().map(|m| m.to_string()).collect::<Vec<_>>())
+    store::set_profile_markers(&t.engine.host.paths, name, &markers.iter().map(|m| m.to_string()).collect::<Vec<_>>())
         .unwrap();
 }
 
@@ -415,7 +443,7 @@ fn error_notices(events: &[Event]) -> Vec<String> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::Notice { severity: Severity::Error, message } => Some(message.clone()),
+            Event::Notice { severity: Severity::Error, message } => Some(message.to_string()),
             _ => None,
         })
         .collect()
@@ -696,7 +724,7 @@ async fn switching_protocol_forgets_the_old_protocols_saved_secrets() {
     backend.put("profile:web", "pw");
     backend.put("option:token:web", "tok");
     let mut t = engine_with_sftp_and(&backend);
-    t.engine.protocols.push(std::sync::Arc::new(
+    t.engine.host.protocols.push(std::sync::Arc::new(
         porthmos_vfs::testing::FakeProtocol::new(porthmos_vfs::testing::FakeFs::new()).with_id("ftp"),
     ));
     seed_with_markers(&t, "web", &["password", "token"]);
@@ -717,12 +745,12 @@ fn engine_discovering_with(backend: &std::sync::Arc<TestBackend>, names: &[&str]
     let protocol = porthmos_vfs::testing::FakeProtocol::new(porthmos_vfs::testing::FakeFs::new())
         .with_id("sftp")
         .with_discovered(names.iter().map(|name| discovered(name)).collect());
-    t.engine.protocols = vec![std::sync::Arc::new(protocol)];
+    t.engine.host.protocols = vec![std::sync::Arc::new(protocol)];
     t
 }
 
 fn mark_ssh(t: &TestEngine, alias: &str) {
-    store::set_ssh_markers(&t.engine.paths, alias, &["password".to_string()]).unwrap();
+    store::set_ssh_markers(&t.engine.host.paths, alias, &["password".to_string()]).unwrap();
 }
 
 #[tokio::test]
@@ -730,7 +758,7 @@ async fn moving_labels_moves_the_saved_password_too() {
     let backend = std::sync::Arc::new(TestBackend::new());
     backend.put("ssh:old", "pw");
     let mut t = engine_discovering_with(&backend, &["new"]);
-    store::save_ssh_labels(&t.engine.paths, "old", &group_only("Work")).unwrap();
+    store::save_ssh_labels(&t.engine.host.paths, "old", &group_only("Work")).unwrap();
     mark_ssh(&t, "old");
     t.engine.secrets.remember("ssh:old", "pw");
 
@@ -740,7 +768,7 @@ async fn moving_labels_moves_the_saved_password_too() {
     assert_eq!(backend.stored("ssh:new").as_deref(), Some("pw"));
     assert!(backend.stored("ssh:old").is_none());
     assert_eq!(backend.calls(), vec!["get ssh:old", "set ssh:new", "delete ssh:old"]);
-    let records = store::load_ssh_labels(&t.engine.paths).unwrap();
+    let records = store::load_ssh_labels(&t.engine.host.paths).unwrap();
     assert_eq!(records["new"].in_keyring, vec!["password"]);
     assert_eq!(records["new"].group.as_deref(), Some("Work"));
     assert!(!records.contains_key("old"));
@@ -752,13 +780,13 @@ async fn moving_labels_moves_the_saved_password_too() {
 async fn moving_labels_without_a_saved_password_never_touches_the_keyring() {
     let backend = std::sync::Arc::new(TestBackend::new());
     let mut t = engine_discovering_with(&backend, &["new"]);
-    store::save_ssh_labels(&t.engine.paths, "old", &group_only("Work")).unwrap();
+    store::save_ssh_labels(&t.engine.host.paths, "old", &group_only("Work")).unwrap();
 
     t.engine.handle_command(Command::MoveSshLabels { from: "old".into(), to: "new".into() });
     t.settle().await;
 
     assert!(backend.calls().is_empty());
-    assert!(store::load_ssh_labels(&t.engine.paths).unwrap()["new"].in_keyring.is_empty());
+    assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap()["new"].in_keyring.is_empty());
 }
 
 #[tokio::test]
@@ -767,13 +795,13 @@ async fn a_failed_password_move_is_reported_and_leaves_no_false_marker() {
     backend.put("ssh:old", "pw");
     backend.fail_writes();
     let mut t = engine_discovering_with(&backend, &["new"]);
-    store::save_ssh_labels(&t.engine.paths, "old", &group_only("Work")).unwrap();
+    store::save_ssh_labels(&t.engine.host.paths, "old", &group_only("Work")).unwrap();
     mark_ssh(&t, "old");
 
     t.engine.handle_command(Command::MoveSshLabels { from: "old".into(), to: "new".into() });
     t.settle().await;
 
-    let records = store::load_ssh_labels(&t.engine.paths).unwrap();
+    let records = store::load_ssh_labels(&t.engine.host.paths).unwrap();
     assert!(records["new"].in_keyring.is_empty());
     assert_eq!(records["new"].group.as_deref(), Some("Work"));
     assert_eq!(backend.stored("ssh:old").as_deref(), Some("pw"));
@@ -794,7 +822,7 @@ async fn moving_labels_to_an_unknown_host_leaves_the_password_alone() {
     t.settle().await;
 
     assert!(backend.calls().is_empty());
-    assert_eq!(store::load_ssh_labels(&t.engine.paths).unwrap()["old"].in_keyring, vec!["password"]);
+    assert_eq!(store::load_ssh_labels(&t.engine.host.paths).unwrap()["old"].in_keyring, vec!["password"]);
 }
 
 #[tokio::test]
@@ -810,7 +838,7 @@ async fn forgetting_labels_forgets_the_password() {
 
     assert!(backend.stored("ssh:old").is_none());
     assert_eq!(backend.calls(), vec!["delete ssh:old"]);
-    assert!(store::load_ssh_labels(&t.engine.paths).unwrap().is_empty());
+    assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap().is_empty());
     assert!(t.engine.secrets.cached("ssh:old").is_none());
 }
 
@@ -818,7 +846,7 @@ async fn forgetting_labels_forgets_the_password() {
 async fn forgetting_labels_without_a_saved_password_never_touches_the_keyring() {
     let backend = std::sync::Arc::new(TestBackend::new());
     let mut t = engine_discovering_with(&backend, &[]);
-    store::save_ssh_labels(&t.engine.paths, "old", &group_only("Work")).unwrap();
+    store::save_ssh_labels(&t.engine.host.paths, "old", &group_only("Work")).unwrap();
 
     t.engine.handle_command(Command::ForgetSshLabels { name: "old".into() });
     t.settle().await;
@@ -831,14 +859,14 @@ async fn forgetting_only_the_password_keeps_group_and_tags() {
     let backend = std::sync::Arc::new(TestBackend::new());
     backend.put("ssh:web1", "pw");
     let mut t = engine_discovering_with(&backend, &["web1"]);
-    store::save_ssh_labels(&t.engine.paths, "web1", &group_only("Work")).unwrap();
+    store::save_ssh_labels(&t.engine.host.paths, "web1", &group_only("Work")).unwrap();
     mark_ssh(&t, "web1");
     t.engine.secrets.remember("ssh:web1", "pw");
 
     t.engine.handle_command(Command::ForgetSshPassword { alias: "web1".into() });
     t.settle().await;
 
-    let record = &store::load_ssh_labels(&t.engine.paths).unwrap()["web1"];
+    let record = &store::load_ssh_labels(&t.engine.host.paths).unwrap()["web1"];
     assert_eq!(record.group.as_deref(), Some("Work"));
     assert!(record.in_keyring.is_empty());
     assert!(backend.stored("ssh:web1").is_none());
@@ -877,7 +905,7 @@ async fn a_failed_password_forget_is_reported() {
         error_notices(&t.drain()),
         vec!["Couldn't remove the password for web1 from the system keyring: write failed".to_string()]
     );
-    assert_eq!(store::load_ssh_labels(&t.engine.paths).unwrap()["web1"].in_keyring, vec!["password"]);
+    assert_eq!(store::load_ssh_labels(&t.engine.host.paths).unwrap()["web1"].in_keyring, vec!["password"]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1026,18 +1054,397 @@ async fn settle_waits_for_a_keyring_job_that_outlasts_the_quiet_period() {
     t.settle().await;
 
     assert_eq!(backend.stored("profile:web").as_deref(), Some("pw"));
-    assert!(t.engine.latest_keyring_job.is_empty());
+    assert!(t.engine.keyring.latest.is_empty());
 }
 
 #[test]
 fn listing_with_a_malformed_connections_file_shows_the_file_name_and_the_line() {
     let mut t = test_engine();
-    std::fs::create_dir_all(&t.engine.paths.config_dir).unwrap();
-    std::fs::write(t.engine.paths.connections_file(), "[connections.s3]\nhost = \"h\nusername = \"u\"\n").unwrap();
+    std::fs::create_dir_all(&t.engine.host.paths.config_dir).unwrap();
+    std::fs::write(t.engine.host.paths.connections_file(), "[connections.s3]\nhost = \"h\nusername = \"u\"\n").unwrap();
 
     t.engine.list_profiles();
 
     let (severity, message) = t.first_notice().expect("an error notice");
     assert_eq!(severity, Severity::Error);
     assert!(message.contains("connections.toml") && message.contains("line 2"), "{message}");
+}
+
+fn with_resume_folders(t: &mut TestEngine, names: &[&str]) {
+    for name in names {
+        t.engine.book.resume_folders.insert(name.to_string(), porthmos_vfs::VfsPath::new("/srv/old"));
+    }
+}
+
+fn resuming(t: &TestEngine) -> Vec<String> {
+    let mut names: Vec<String> = t.engine.book.resume_folders.keys().cloned().collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn editing_a_profile_forgets_the_folder_a_lost_session_would_have_resumed() {
+    let mut t = engine_with_sftp();
+    seed(&t, "prod", "server.example.com", BTreeMap::new());
+    with_resume_folders(&mut t, &["prod", "other"]);
+
+    t.engine.handle_command(Command::SaveProfile {
+        original: Some("prod".to_string()),
+        draft: Box::new(draft("prod", "server.example.com", "22")),
+    });
+
+    assert_eq!(resuming(&t), ["other"]);
+}
+
+#[test]
+fn renaming_a_profile_forgets_the_resume_folder_under_both_names() {
+    let mut t = engine_with_sftp();
+    seed(&t, "prod", "server.example.com", BTreeMap::new());
+    with_resume_folders(&mut t, &["prod", "production", "other"]);
+
+    t.engine.handle_command(Command::SaveProfile {
+        original: Some("prod".to_string()),
+        draft: Box::new(draft("production", "server.example.com", "22")),
+    });
+
+    assert_eq!(resuming(&t), ["other"]);
+}
+
+#[test]
+fn a_rejected_save_keeps_the_resume_folder() {
+    let mut t = engine_with_sftp();
+    seed(&t, "prod", "server.example.com", BTreeMap::new());
+    with_resume_folders(&mut t, &["prod"]);
+
+    t.engine.handle_command(Command::SaveProfile {
+        original: Some("prod".to_string()),
+        draft: Box::new(draft("prod", "h", "not-a-port")),
+    });
+
+    assert_eq!(resuming(&t), ["prod"]);
+}
+
+#[test]
+fn deleting_a_profile_forgets_its_resume_folder() {
+    let mut t = engine_with_sftp();
+    seed(&t, "prod", "server.example.com", BTreeMap::new());
+    with_resume_folders(&mut t, &["prod", "other"]);
+
+    t.engine.handle_command(Command::DeleteProfile { name: "prod".to_string() });
+
+    assert_eq!(resuming(&t), ["other"]);
+}
+
+fn seed_with_environment(t: &TestEngine, name: &str, environment: Option<&str>) {
+    store::save(
+        &t.engine.host.paths,
+        &ConnectionProfile {
+            environment: environment.map(str::to_string),
+            local_model_only: false,
+            name: name.to_string(),
+            protocol: "sftp".to_string(),
+            host: "h".to_string(),
+            port: Some(22),
+            username: "deploy".to_string(),
+            options: BTreeMap::from([("identity_file".to_string(), "/k".to_string())]),
+            group: Some("Work".to_string()),
+            tags: vec!["web".to_string()],
+            in_keyring: Vec::new(),
+            color: None,
+            policy: Default::default(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn saving_a_profile_with_an_environment_stores_the_canonical_word() {
+    let mut t = engine_with_sftp();
+    let mut new = draft("prod", "h", "22");
+    new.environment = " Production ".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(new) });
+
+    assert_eq!(saved(&t)[0].environment.as_deref(), Some("prod"));
+    assert_eq!(t.engine.tool_tier("prod"), Some(porthmos_broker::Tier::Prod));
+}
+
+#[test]
+fn an_empty_environment_removes_an_existing_one() {
+    let mut t = engine_with_sftp();
+    seed_with_environment(&t, "prod", Some("prod"));
+    let mut edit = draft("prod", "h", "22");
+    edit.environment = String::new();
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    assert_eq!(saved(&t)[0].environment, None);
+    assert_eq!(t.engine.tool_tier("prod"), None);
+}
+
+#[test]
+fn an_unknown_environment_is_rejected_on_its_field_and_nothing_is_written() {
+    let mut t = engine_with_sftp();
+    let mut new = draft("prod", "h", "22");
+    new.environment = "nonsense".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(new) });
+
+    let events = t.drain();
+    assert!(matches!(events.as_slice(), [Event::ProfileRejected { field: Some("environment"), .. }]));
+    assert!(saved(&t).is_empty());
+}
+
+#[test]
+fn editing_the_environment_keeps_group_tags_and_options() {
+    let mut t = engine_with_sftp();
+    seed_with_environment(&t, "prod", None);
+    let mut edit = draft("prod", "h", "22");
+    edit.group = "Work".into();
+    edit.tags = "web".into();
+    edit.options.insert("identity_file".into(), "/k".into());
+    edit.environment = "staging".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    let profile = &saved(&t)[0];
+    assert_eq!(profile.environment.as_deref(), Some("staging"));
+    assert_eq!(profile.group.as_deref(), Some("Work"));
+    assert_eq!(profile.tags, vec!["web"]);
+    assert_eq!(profile.options.get("identity_file").map(String::as_str), Some("/k"));
+}
+
+#[test]
+fn saving_ssh_labels_with_an_environment_stores_it_for_the_host() {
+    let mut t = engine_discovering(&["web1"]);
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
+        name: "web1".into(),
+        group: String::new(),
+        tags: String::new(),
+        environment: "staging".into(),
+        color: String::new(),
+        policy: Default::default(),
+    });
+
+    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
+    assert_eq!(labels["web1"].environment.as_deref(), Some("staging"));
+    assert_eq!(t.engine.tool_tier("web1"), Some(porthmos_broker::Tier::Staging));
+}
+
+#[test]
+fn saving_ssh_labels_with_an_unknown_environment_is_rejected_and_writes_nothing() {
+    let mut t = engine_discovering(&["web1"]);
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
+        name: "web1".into(),
+        group: "Work".into(),
+        tags: String::new(),
+        environment: "nonsense".into(),
+        color: String::new(),
+        policy: Default::default(),
+    });
+
+    assert!(matches!(t.drain().as_slice(), [Event::ProfileRejected { field: Some("environment"), .. }]));
+    assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap().is_empty());
+}
+
+#[test]
+fn clearing_the_environment_on_an_ssh_host_removes_it_but_keeps_the_other_labels() {
+    let mut t = engine_discovering(&["web1"]);
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "web1",
+        &Labels { environment: Some("prod".into()), group: Some("Work".into()), ..Labels::default() },
+    )
+    .unwrap();
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
+        name: "web1".into(),
+        group: "Work".into(),
+        tags: String::new(),
+        environment: String::new(),
+        color: String::new(),
+        policy: Default::default(),
+    });
+
+    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
+    assert_eq!(labels["web1"].environment, None);
+    assert_eq!(labels["web1"].group.as_deref(), Some("Work"));
+}
+
+#[test]
+fn the_tool_tier_is_none_only_for_an_unset_label_and_prod_for_unknown_names_and_orphan_labels() {
+    let t = engine_discovering(&["web1", "web2"]);
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "web1",
+        &Labels { environment: Some("prod".into()), ..Labels::default() },
+    )
+    .unwrap();
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "gone",
+        &Labels { environment: Some("prod".into()), ..Labels::default() },
+    )
+    .unwrap();
+
+    assert_eq!(t.engine.tool_tier("web1"), Some(porthmos_broker::Tier::Prod));
+    assert_eq!(t.engine.tool_tier("web2"), None);
+    assert_eq!(t.engine.tool_tier("nobody"), Some(porthmos_broker::Tier::Prod));
+    assert_eq!(t.engine.tool_tier("gone"), Some(porthmos_broker::Tier::Prod));
+}
+
+#[test]
+fn editing_a_profile_leaves_an_unrecognised_environment_as_written() {
+    let mut t = engine_with_sftp();
+    seed_with_environment(&t, "prod", Some("qa-eu"));
+    let mut edit = draft("prod", "other-host", "22");
+    edit.environment = "qa-eu".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    assert_eq!(saved(&t)[0].environment.as_deref(), Some("qa-eu"));
+    assert_eq!(saved(&t)[0].host, "other-host");
+    assert_eq!(t.engine.tool_tier("prod"), Some(porthmos_broker::Tier::Prod));
+}
+
+#[test]
+fn saving_ssh_labels_leaves_an_unrecognised_environment_as_written() {
+    let mut t = engine_discovering(&["web1"]);
+    store::save_ssh_labels(
+        &t.engine.host.paths,
+        "web1",
+        &Labels { environment: Some("qa-eu".into()), ..Labels::default() },
+    )
+    .unwrap();
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
+        name: "web1".into(),
+        group: "Work".into(),
+        tags: String::new(),
+        environment: "qa-eu".into(),
+        color: String::new(),
+        policy: Default::default(),
+    });
+
+    let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
+    assert_eq!(labels["web1"].environment.as_deref(), Some("qa-eu"));
+    assert_eq!(labels["web1"].group.as_deref(), Some("Work"));
+}
+
+#[test]
+fn an_unrecognised_environment_is_refused_for_a_host_that_did_not_have_it() {
+    let mut t = engine_discovering(&["web1"]);
+
+    t.engine.handle_command(Command::SaveSshLabels {
+        local_model_only: false,
+        name: "web1".into(),
+        group: String::new(),
+        tags: String::new(),
+        environment: "qa-eu".into(),
+        color: String::new(),
+        policy: Default::default(),
+    });
+
+    assert!(matches!(t.drain().as_slice(), [Event::ProfileRejected { field: Some("environment"), .. }]));
+}
+
+fn seed_local_model_only(t: &TestEngine, name: &str) {
+    store::save(
+        &t.engine.host.paths,
+        &ConnectionProfile {
+            local_model_only: true,
+            environment: None,
+            name: name.to_string(),
+            protocol: "sftp".to_string(),
+            host: "h".to_string(),
+            port: Some(22),
+            username: "deploy".to_string(),
+            options: BTreeMap::new(),
+            group: None,
+            tags: Vec::new(),
+            in_keyring: Vec::new(),
+            color: None,
+            policy: Default::default(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn saving_a_new_profile_with_the_flag_stores_it() {
+    let mut t = engine_with_sftp();
+    let mut new = draft("prod", "h", "22");
+    new.local_model_only = true;
+
+    t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(new) });
+
+    assert!(saved(&t)[0].local_model_only);
+    assert!(t.engine.local_model_only("prod"));
+}
+
+#[test]
+fn editing_a_profile_stores_what_the_draft_says_about_the_flag() {
+    let mut t = engine_with_sftp();
+    seed_local_model_only(&t, "prod");
+    let mut edit = draft("prod", "h", "23");
+    edit.group = "Work".into();
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    let profile = &saved(&t)[0];
+    assert!(!profile.local_model_only);
+    assert_eq!(profile.port, Some(23));
+}
+
+#[test]
+fn renaming_a_profile_keeps_the_flag() {
+    let mut t = engine_with_sftp();
+    seed_local_model_only(&t, "prod");
+    let mut edit = draft("renamed", "h", "22");
+    edit.local_model_only = true;
+
+    t.engine.handle_command(Command::SaveProfile { original: Some("prod".into()), draft: Box::new(edit) });
+
+    let profiles = saved(&t);
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].name, "renamed");
+    assert!(profiles[0].local_model_only);
+}
+
+#[test]
+fn saving_ssh_labels_writes_and_clears_the_flag() {
+    let mut t = engine_discovering(&["web1"]);
+    for flag in [true, false] {
+        t.engine.handle_command(Command::SaveSshLabels {
+            name: "web1".into(),
+            group: "Work".into(),
+            tags: String::new(),
+            environment: String::new(),
+            local_model_only: flag,
+            color: String::new(),
+            policy: Default::default(),
+        });
+
+        let labels = store::load_ssh_labels(&t.engine.host.paths).unwrap();
+        assert_eq!(labels["web1"].local_model_only, flag);
+        assert_eq!(labels["web1"].group.as_deref(), Some("Work"));
+        assert_eq!(t.engine.local_model_only("web1"), flag);
+    }
+}
+
+#[test]
+fn moving_ssh_labels_keeps_the_flag() {
+    let mut t = engine_discovering(&["new"]);
+    store::save_ssh_labels(&t.engine.host.paths, "old", &Labels { local_model_only: true, ..Labels::default() })
+        .unwrap();
+
+    t.engine.handle_command(Command::MoveSshLabels { from: "old".into(), to: "new".into() });
+
+    assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap()["new"].local_model_only);
 }

@@ -1,19 +1,24 @@
 mod keyring;
 
+use crate::i18n;
 use keyring::SecretChanges;
-pub(crate) use keyring::{KeyringDone, KeyringJob, SecretOwner, profile_account, ssh_account};
+pub(crate) use keyring::{KeyringDone, KeyringState, SecretOwner, profile_account, ssh_account};
 use porthmos_vfs::{ConnectionForm, OptionKind};
 
 use super::super::{Engine, Event};
 use crate::{
     Severity,
-    profiles::{self, ConnectionEntry, ConnectionSource, Labels, PASSWORD_MARKER, ProfileDraft, labels, store},
+    profiles::{
+        self, ConnectionEntry, ConnectionSource, Labels, PASSWORD_MARKER, ProfileDraft,
+        draft::{color_word, environment_word},
+        labels, store,
+    },
     secrets::SecretKey,
 };
 
 impl Engine {
     pub(crate) fn all_profiles(&self) -> anyhow::Result<Vec<ConnectionEntry>> {
-        profiles::list_all(&self.paths, &self.protocols, &self.env)
+        profiles::list_all(&self.host.paths, &self.host.protocols, &self.host.env)
     }
 
     pub(crate) fn names_a_live_connection(&self, name: &str) -> bool {
@@ -31,31 +36,34 @@ impl Engine {
     pub(crate) fn save_profile(&mut self, original: Option<String>, draft: ProfileDraft) {
         let preserve_from =
             original.as_ref().and_then(|name| self.all_profiles().ok()?.into_iter().find(|entry| &entry.name == name));
-        let registered = self.protocols.iter().find(|protocol| protocol.id() == draft.protocol);
+        let registered = self.host.protocols.iter().find(|protocol| protocol.id() == draft.protocol);
         let unavailable = preserve_from.as_ref().filter(|entry| entry.protocol == draft.protocol);
         let form = match (registered, unavailable) {
             (Some(protocol), _) => protocol.connection_form(),
             (None, Some(entry)) => ConnectionForm::standard(entry.port),
             (None, None) => {
-                self.profile_rejected(format!("No \"{}\" protocol is available", draft.protocol));
+                self.profile_rejected(
+                    Some("protocol"),
+                    i18n::text_with("profiles.no_protocol", &[("protocol", &draft.protocol)]),
+                );
                 return;
             }
         };
         let profile = match draft.validate(&form, preserve_from.as_ref()) {
             Ok(profile) => profile,
-            Err(message) => {
-                self.profile_rejected(message);
+            Err(problem) => {
+                self.profile_rejected(Some(problem.field), problem.message);
                 return;
             }
         };
 
-        match store::load(&self.paths) {
+        match store::load(&self.host.paths) {
             Ok(existing)
                 if existing
                     .iter()
                     .any(|saved| saved.name == profile.name && Some(&saved.name) != original.as_ref()) =>
             {
-                self.profile_rejected(format!("A connection named \"{}\" already exists", profile.name));
+                self.profile_rejected(Some("name"), i18n::text_with("profiles.name_taken", &[("name", &profile.name)]));
                 return;
             }
             Ok(_) => {}
@@ -67,17 +75,19 @@ impl Engine {
 
         if let Some(original) = &original
             && profile.name != *original
-            && let Err(err) = store::delete(&self.paths, original)
+            && let Err(err) = store::delete(&self.host.paths, original)
         {
             self.report(Severity::Error, format!("{err:#}"));
             return;
         }
 
-        match store::save(&self.paths, &profile) {
+        match store::save(&self.host.paths, &profile) {
             Ok(()) => {
                 if let Some(original) = &original {
                     self.carry_last_used(original, &profile.name);
+                    self.book.resume_folders.remove(original);
                 }
+                self.book.resume_folders.remove(&profile.name);
                 self.emit(Event::ProfileSaved);
                 self.list_profiles();
             }
@@ -85,6 +95,11 @@ impl Engine {
         }
 
         let renamed_from = original.filter(|old| *old != profile.name);
+        if let Some(old) = &renamed_from {
+            self.tunnels_connection_renamed(old, &profile.name);
+            self.conversations_renamed(old, &profile.name);
+            self.redaction_renamed(old, &profile.name);
+        }
         let saved_before = preserve_from.map(|entry| entry.in_keyring).unwrap_or_default();
         let secret_keys: Vec<&str> =
             form.options.iter().filter(|field| field.kind == OptionKind::Secret).map(|field| field.key).collect();
@@ -99,18 +114,36 @@ impl Engine {
         Ok(self.all_profiles()?.iter().any(|entry| entry.name == name && entry.source == ConnectionSource::SshConfig))
     }
 
-    pub(crate) fn save_ssh_labels(&mut self, name: &str, group: &str, tags: &str) {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn save_ssh_labels(
+        &mut self, name: &str, group: &str, tags: &str, environment: &str, local_model_only: bool, color: &str,
+        policy: &str,
+    ) {
         match self.is_ssh_host(name) {
             Ok(true) => {}
             Ok(false) => {
-                self.profile_rejected(format!("{name} is not in ~/.ssh/config"));
+                self.profile_rejected(None, i18n::text_with("profiles.not_in_ssh_config", &[("name", name)]));
                 return;
             }
             Err(err) => return self.report(Severity::Error, format!("{err:#}")),
         }
-        let labels =
-            Labels { group: labels::normalize_group(group), tags: labels::parse_tags(tags), in_keyring: Vec::new() };
-        match store::save_ssh_labels(&self.paths, name, &labels) {
+        let saved_labels = store::load_ssh_labels(&self.host.paths).ok().and_then(|mut all| all.remove(name));
+        let saved = saved_labels.and_then(|saved| saved.environment);
+        let environment = match environment_word(environment) {
+            Ok(environment) => environment,
+            Err(_) if saved.as_deref() == Some(environment) => saved,
+            Err(problem) => return self.profile_rejected(Some(problem.field), problem.message),
+        };
+        let labels = Labels {
+            environment,
+            local_model_only,
+            color: color_word(color),
+            policy: crate::policy_name(policy),
+            group: labels::normalize_group(group),
+            tags: labels::parse_tags(tags),
+            in_keyring: Vec::new(),
+        };
+        match store::save_ssh_labels(&self.host.paths, name, &labels) {
             Ok(()) => {
                 self.emit(Event::ProfileSaved);
                 self.list_profiles();
@@ -123,10 +156,11 @@ impl Engine {
         match self.is_ssh_host(to) {
             Ok(true) => {
                 let saved = self.ssh_markers(from);
-                match store::move_ssh_labels(&self.paths, from, to) {
+                match store::move_ssh_labels(&self.host.paths, from, to) {
                     Ok(()) => {
                         if !self.names_a_live_connection(from) {
                             self.merge_last_used(from, to);
+                            self.conversations_renamed(from, to);
                         }
                         if !saved.is_empty() {
                             self.move_ssh_password(from, to, saved);
@@ -135,7 +169,7 @@ impl Engine {
                     Err(err) => self.report(Severity::Error, format!("{err:#}")),
                 }
             }
-            Ok(false) => self.report(Severity::Error, format!("{to} is not in ~/.ssh/config")),
+            Ok(false) => self.report(Severity::Error, i18n::text_with("profiles.not_in_ssh_config", &[("name", to)])),
             Err(err) => self.report(Severity::Error, format!("{err:#}")),
         }
         self.list_profiles();
@@ -143,12 +177,13 @@ impl Engine {
 
     pub(crate) fn forget_ssh_labels(&mut self, name: &str) {
         let saved = self.ssh_markers(name);
-        if let Err(err) = store::forget_ssh_labels(&self.paths, name) {
+        if let Err(err) = store::forget_ssh_labels(&self.host.paths, name) {
             self.report(Severity::Error, format!("{err:#}"));
             return self.list_profiles();
         }
         if !self.names_a_live_connection(name) {
             self.forget_last_used(name);
+            self.conversations_forgotten(name);
         }
         self.list_profiles();
         self.drop_ssh_password(name, saved, false);
@@ -164,16 +199,19 @@ impl Engine {
     }
 
     pub(crate) fn delete_profile(&mut self, name: &str) {
-        let saved = store::load(&self.paths)
+        let saved = store::load(&self.host.paths)
             .ok()
             .and_then(|profiles| profiles.into_iter().find(|profile| profile.name == name))
             .map(|profile| profile.in_keyring)
             .unwrap_or_default();
-        if let Err(err) = store::delete(&self.paths, name) {
+        if let Err(err) = store::delete(&self.host.paths, name) {
             self.report(Severity::Error, format!("{err:#}"));
             return self.list_profiles();
         }
         self.forget_last_used(name);
+        self.tunnels_connection_deleted(name);
+        self.conversations_forgotten(name);
+        self.book.resume_folders.remove(name);
         self.list_profiles();
         self.forget_profile_secrets(name.to_string(), saved);
     }

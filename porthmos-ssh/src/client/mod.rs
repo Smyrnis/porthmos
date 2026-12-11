@@ -8,9 +8,9 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
-use porthmos_vfs::{SERVER_INFO_CELLS, clean_server_text};
+use porthmos_vfs::{IncomingConnection, SERVER_INFO_CELLS, clean_server_text};
 use russh::{
-    Signer,
+    ChannelOpenFailure, MethodKind, Signer,
     client::{self, AuthResult, Handle},
     keys,
     keys::{
@@ -25,6 +25,8 @@ use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     sync::{mpsc, oneshot},
 };
+
+use crate::forwards::ForwardRegistry;
 
 const SNIFF_LIMIT: usize = 512;
 
@@ -155,6 +157,7 @@ impl HostKeyCheck {
 
 pub struct PorthmosHandler {
     host_key: HostKeyCheck,
+    forwards: ForwardRegistry,
 }
 
 impl client::Handler for PorthmosHandler {
@@ -169,6 +172,33 @@ impl client::Handler for PorthmosHandler {
         };
         self.host_key.verify(key).await
     }
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self, channel: russh::Channel<client::Msg>, connected_address: &str, connected_port: u32,
+        originator_address: &str, originator_port: u32, reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        let Some(sender) = self.forwards.route(connected_address, connected_port) else {
+            reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
+            return Ok(());
+        };
+        let Ok(permit) = sender.try_reserve() else {
+            reply.reject(ChannelOpenFailure::ResourceShortage).await;
+            return Ok(());
+        };
+        reply.accept().await;
+        let origin = format!("{originator_address}:{originator_port}");
+        permit.send(IncomingConnection { stream: Box::new(channel.into_stream()), origin });
+        Ok(())
+    }
+
+    async fn disconnected(&mut self, reason: client::DisconnectReason<Self::Error>) -> Result<(), Self::Error> {
+        self.forwards.clear();
+        match reason {
+            client::DisconnectReason::ReceivedDisconnect(_) => Ok(()),
+            client::DisconnectReason::Error(error) => Err(error),
+        }
+    }
 }
 
 pub fn software_version(seen: &[u8]) -> Option<String> {
@@ -180,11 +210,18 @@ pub fn software_version(seen: &[u8]) -> Option<String> {
 }
 
 #[derive(Clone, Default)]
-pub struct ServerId(Arc<Mutex<Vec<u8>>>);
+pub struct ServerId {
+    seen: Arc<Mutex<Vec<u8>>>,
+    forwards: ForwardRegistry,
+}
 
 impl ServerId {
     fn bytes(&self) -> std::sync::MutexGuard<'_, Vec<u8>> {
-        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(crate) fn forwards(&self) -> ForwardRegistry {
+        self.forwards.clone()
     }
 
     fn record(&self, bytes: &[u8]) {
@@ -262,9 +299,20 @@ pub async fn connect(host_key: HostKeyCheck) -> Result<(Handle<PorthmosHandler>,
     {
         tracing::warn!("set_nodelay() failed: {err:?}");
     }
+    connect_over(stream, host_key).await
+}
+
+pub async fn connect_over<S>(stream: S, host_key: HostKeyCheck) -> Result<(Handle<PorthmosHandler>, ServerId)>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let seen = ServerId::default();
-    let handle =
-        client::connect_stream(config, Sniffing::new(stream, seen.clone()), PorthmosHandler { host_key }).await?;
+    let handle = client::connect_stream(
+        Arc::new(client_config()),
+        Sniffing::new(stream, seen.clone()),
+        PorthmosHandler { host_key, forwards: seen.forwards() },
+    )
+    .await?;
     Ok((handle, seen))
 }
 
@@ -283,7 +331,7 @@ pub async fn authenticate_non_interactive(
     }
 
     if let Some(password) = password
-        && authenticate_password(handle, username, password).await?
+        && authenticate_password(handle, username, password).await? == PasswordReply::Accepted
     {
         return Ok(true);
     }
@@ -356,12 +404,22 @@ async fn authenticate_with_key_file(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordReply {
+    Accepted,
+    Wrong,
+    NotTaken,
+}
+
 pub async fn authenticate_password(
     handle: &mut Handle<PorthmosHandler>, username: &str, password: &str,
-) -> Result<bool> {
+) -> Result<PasswordReply> {
     match handle.authenticate_password(username, password).await? {
-        AuthResult::Success => Ok(true),
-        AuthResult::Failure { .. } => Ok(false),
+        AuthResult::Success => Ok(PasswordReply::Accepted),
+        AuthResult::Failure { remaining_methods, .. } if remaining_methods.contains(&MethodKind::Password) => {
+            Ok(PasswordReply::Wrong)
+        }
+        AuthResult::Failure { .. } => Ok(PasswordReply::NotTaken),
     }
 }
 

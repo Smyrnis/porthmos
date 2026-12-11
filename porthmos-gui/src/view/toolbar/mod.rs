@@ -1,121 +1,108 @@
 use iced::widget::{button, column, container, mouse_area, row, space, stack};
-use iced::{Background, Border, Element, Length, alignment};
+use iced::{Element, Length, alignment};
+use porthmos_core::i18n::label as tr;
 
-use super::button::{Look, flat, tool_button};
-use super::{filled, label};
-use crate::app::{App, Message};
-use crate::geometry::{HAIRLINE, TAB_HEIGHT, TOOLBAR_HEIGHT, labels_visible};
+use super::button::{Look, flat, tool_button, with_keys};
+use super::spacing::{MD, SM, XS};
+use super::{filled, floating, label};
+use crate::app::{App, Message, PanelSide};
+use crate::geometry::TOOLBAR_HEIGHT;
 use crate::icons::Icon;
-use crate::menus::{MoreState, more_items};
-use crate::shortcuts::Action;
-use crate::theme::Palette;
-use crate::update_view::badge_text;
+use crate::menus::{MoreItem, MoreState, more_items};
+use crate::shortcuts::{Action, Shortcuts};
 
-const MORE_MENU_WIDTH: f32 = 220.0;
-const SEPARATOR_HEIGHT: f32 = 24.0;
+const MORE_MENU_WIDTH: f32 = 260.0;
+const MORE_RIGHT_INSET: f32 = 8.0;
+const DIVIDER_HEIGHT: f32 = 20.0;
+const LABELS_FROM: f32 = 900.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ToolbarState {
-    pub copy: bool,
-    pub move_: bool,
-    pub new_folder: bool,
-    pub rename: bool,
-    pub delete: bool,
-    pub refresh: bool,
-    pub filter: bool,
-    pub transfers: bool,
-}
-
-pub fn show_titles(window_width: f32) -> bool {
-    labels_visible(window_width)
-}
-
-pub fn badge_label(app: &App) -> Option<String> {
-    app.update_badge().map(|badge| badge_text(&badge, app.window_size().width))
-}
-
-fn badge_button(app: &App) -> Option<Element<'_, Message>> {
-    let text = badge_label(app)?;
-    let tip = app.update_announcement().unwrap_or_default();
-    Some(tool_button(None, &text, true, tip, Some(Message::UpdateBadgePressed), Look::Primary, app.palette()))
-}
-
-fn hint(app: &App, title: &str, action: Action) -> String {
-    match app.shortcuts().label_for(action) {
-        Some(keys) => format!("{title} ({keys})"),
-        None => title.to_string(),
-    }
-}
-
-fn action_button<'a>(app: &'a App, icon: Icon, title: &str, action: Action, enabled: bool) -> Element<'a, Message> {
-    let press = enabled.then_some(Message::ActionRequested(action));
-    let titles = show_titles(app.window_size().width);
-    tool_button(Some(icon), title, titles, hint(app, title, action), press, Look::Normal, app.palette())
-}
-
-fn separator<'a>(palette: &Palette) -> Element<'a, Message> {
-    container(space())
-        .width(Length::Fixed(HAIRLINE))
-        .height(Length::Fixed(SEPARATOR_HEIGHT))
-        .style(filled(palette.line_strong))
-        .into()
+pub fn shows_labels(width: f32) -> bool {
+    width >= LABELS_FROM
 }
 
 pub fn bar(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
-    let state = app.toolbar_state();
-    let titles = show_titles(app.window_size().width);
-    let running = app.running_transfer_count();
-    let transfers_title = if running > 0 { format!("Transfers · {running}") } else { "Transfers".to_string() };
-    let transfers_look = if running > 0 { Look::Primary } else { Look::Normal };
+    let side = app.active_side();
+    let state = app.action_state_of(side);
+    let labels = shows_labels(app.frame().workspace.width);
+    let connected = app.right_panel().is_some();
+    let navigation = |icon: Icon, title: &str, enabled: bool, message: Message| {
+        tool_button(Some(icon), title, false, title.to_string(), enabled.then_some(message), Look::Normal, palette)
+    };
+    let tool = |icon: Icon, title: &str, shown: bool, action: Action, enabled: bool, look: Look| {
+        let hint = with_keys(app.shortcuts(), tr(title), action);
+        let press = enabled.then_some(Message::PanelActionPressed(side, action));
+        tool_button(Some(icon), &tr(title), shown, hint, press, look, palette)
+    };
+    let plain = |icon: Icon, title: &str, action: Action, enabled: bool| {
+        tool(icon, title, false, action, enabled, Look::Normal)
+    };
+    let named = |icon: Icon, title: &str, action: Action, enabled: bool| {
+        tool(icon, title, labels, action, enabled, Look::Normal)
+    };
+    let divider = || {
+        let line = container(space()).width(Length::Fixed(1.0)).height(Length::Fixed(DIVIDER_HEIGHT));
+        line.style(filled(palette.line))
+    };
+    let (terminal, terminal_enabled, terminal_hint) = match side {
+        PanelSide::Local => (Icon::Terminal, state.local_terminal, tr("Open a terminal in this computer's folder")),
+        PanelSide::Remote if state.remote_terminal => {
+            (Icon::RemoteTerminal, true, tr("Open a terminal on the connection"))
+        }
+        PanelSide::Remote => (Icon::RemoteTerminal, false, tr("Needs a connection that supports a terminal")),
+    };
+    let terminal = tool_button(
+        Some(terminal),
+        "",
+        false,
+        terminal_hint,
+        terminal_enabled.then_some(Message::TerminalRequested(side)),
+        Look::Normal,
+        palette,
+    );
+    let panes = if app.shown_side().is_none() { Look::Chosen } else { Look::Normal };
+    let more = tool_button(
+        Some(Icon::More),
+        &tr("More"),
+        false,
+        tr("More"),
+        Some(Message::MoreMenuToggled),
+        if app.more_open() { Look::Chosen } else { Look::Normal },
+        palette,
+    );
     let line = row![
-        action_button(app, Icon::Copy, "Copy", Action::Copy, state.copy),
-        action_button(app, Icon::Move, "Move", Action::Move, state.move_),
-        action_button(app, Icon::NewFolder, "New folder", Action::NewFolder, state.new_folder),
-        action_button(app, Icon::Rename, "Rename", Action::Rename, state.rename),
-        action_button(app, Icon::Delete, "Delete", Action::Delete, state.delete),
-        separator(palette),
-        action_button(app, Icon::Refresh, "Refresh", Action::Refresh, state.refresh),
-        action_button(app, Icon::Search, "Filter", Action::StartFilter, state.filter),
+        navigation(Icon::Back, &tr("Back"), app.can_go_back(side), Message::NavigateBack(side)),
+        navigation(Icon::Forward, &tr("Forward"), app.can_go_forward(side), Message::NavigateForward(side)),
+        navigation(Icon::Up, &tr("Up"), app.can_go_up(side), Message::NavigateUp(side)),
+        divider(),
+        named(Icon::NewFolder, "New folder", Action::NewFolder, state.new_folder),
+        named(Icon::Upload, "Upload", Action::Copy, connected && side == PanelSide::Local),
+        named(Icon::Import, "Download", Action::Copy, connected && side == PanelSide::Remote),
+        named(Icon::Sync, "Sync", Action::Sync, app.sync_possible()),
         space().width(Length::Fill),
-        badge_button(app).unwrap_or_else(|| space().width(Length::Fixed(0.0)).into()),
-        tool_button(
-            Some(Icon::Transfers),
-            &transfers_title,
-            titles,
-            hint(app, "Transfers", Action::ToggleQueue),
-            state.transfers.then_some(Message::ActionRequested(Action::ToggleQueue)),
-            transfers_look,
-            palette,
-        ),
-        tool_button(
-            Some(Icon::More),
-            "More",
-            titles,
-            "More".to_string(),
-            Some(Message::MoreMenuToggled),
-            Look::Normal,
-            palette,
-        ),
-        tool_button(
-            Some(Icon::Settings),
-            "Settings",
-            titles,
-            hint(app, "Settings", Action::Settings),
-            Some(Message::ActionRequested(Action::Settings)),
-            Look::Normal,
-            palette
-        ),
+        plain(Icon::Search, "Search", Action::Search, true),
+        plain(Icon::Filter, "Filter", Action::StartFilter, true),
+        plain(Icon::Refresh, "Refresh", Action::Refresh, state.refresh),
+        plain(Icon::Bookmark, "Bookmarks\u{2026}", Action::Bookmarks, true),
+        terminal,
+        divider(),
+        tool(Icon::TwoPanes, "Show one or two panes", false, Action::TwoPanes, connected, panes),
+        more,
     ]
-    .spacing(6)
+    .spacing(XS)
     .align_y(alignment::Vertical::Center);
     container(line)
-        .padding([0.0, 10.0])
+        .padding([0.0, SM])
         .width(Length::Fill)
         .height(Length::Fixed(TOOLBAR_HEIGHT))
         .align_y(alignment::Vertical::Center)
-        .style(filled(palette.surface))
+        .clip(true)
+        .style(filled(palette.bg))
         .into()
+}
+
+pub fn more_keys(shortcuts: &Shortcuts, item: MoreItem) -> Option<String> {
+    item.action().and_then(|action| shortcuts.label_for(action))
 }
 
 pub fn more_menu(app: &App) -> Element<'_, Message> {
@@ -124,34 +111,31 @@ pub fn more_menu(app: &App) -> Element<'_, Message> {
     for (item, title, enabled) in more_items(MoreState {
         hidden_shown: app.hidden_shown(),
         file: app.single_file(),
-        terminal: app.terminal_possible(),
         sync: app.sync_possible(),
+        reopen: !app.reopen_offer().is_empty(),
+        files: app.workspace().shows_files(),
     }) {
         let color = if enabled { palette.fg_bright } else { palette.fg_dim };
-        let row_button = button(label(title, color))
-            .padding([6.0, 12.0])
+        let mut line = row![label(title, color), space().width(Length::Fill)].spacing(MD);
+        if let Some(keys) = more_keys(app.shortcuts(), item) {
+            line = line.push(label(keys, palette.fg_dim));
+        }
+        let row_button = button(line)
+            .padding([SM, MD])
             .width(Length::Fixed(MORE_MENU_WIDTH))
             .on_press_maybe(enabled.then_some(Message::MoreItemChosen(item)))
-            .style(flat(color, enabled));
+            .style(flat(&palette, color, enabled));
         items = items.push(row_button);
     }
-    let border = Border { color: palette.line_strong, width: 1.0, radius: 6.0.into() };
-    let surface = palette.surface;
-    let panel = container(items).padding(4).style(move |_| container::Style {
-        background: Some(Background::Color(surface)),
-        border,
-        ..container::Style::default()
-    });
+    let panel = container(items).padding(XS).style(floating(&palette));
     let backdrop =
         mouse_area(container(space()).width(Length::Fill).height(Length::Fill)).on_press(Message::MoreMenuToggled);
+    let workspace = app.frame().workspace;
+    let right = app.window_size().width - (workspace.x + workspace.width) + MORE_RIGHT_INSET;
     let placed = container(panel)
         .width(Length::Fill)
         .height(Length::Fill)
-        .padding(iced::Padding {
-            top: TAB_HEIGHT + HAIRLINE + TOOLBAR_HEIGHT - 6.0,
-            right: 56.0,
-            ..iced::Padding::ZERO
-        })
+        .padding(iced::Padding { top: workspace.y + TOOLBAR_HEIGHT, right: right.max(0.0), ..iced::Padding::ZERO })
         .align_x(alignment::Horizontal::Right)
         .align_y(alignment::Vertical::Top);
     stack![backdrop, placed].into()

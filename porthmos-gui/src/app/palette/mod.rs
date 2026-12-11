@@ -2,6 +2,8 @@ use iced::Task;
 use iced::keyboard::key::Named;
 use iced::widget::{Id, operation};
 use porthmos_core::edit::printable;
+use porthmos_core::i18n;
+use porthmos_core::i18n::label as tr;
 use porthmos_core::listing::Row;
 use porthmos_core::profiles::ConnectionSource;
 use porthmos_core::{Command, Location};
@@ -9,9 +11,11 @@ use porthmos_core::{Command, Location};
 use super::{App, Message, PanelSide};
 use crate::geometry::ROW_HEIGHT;
 use crate::palette::{Entry, Group, PaletteState, Target};
+use crate::settings_view::SettingsCategory;
 use crate::shortcuts::{self, Action, KeyPress};
 use crate::tools::Tool;
 use crate::view::tools::list_height;
+use crate::workspace::Workspace;
 
 type Available = fn(&App) -> bool;
 
@@ -22,6 +26,8 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::Edit, App::single_file),
     (Action::NewFolder, |app| app.panel_of(app.active).is_some()),
     (Action::Rename, |app| app.panel_of(app.active).is_some_and(|panel| panel.cursor_entry().is_some())),
+    (Action::Permissions, |app| app.panel_of(app.active).is_some_and(|panel| !panel.target_entries().is_empty())),
+    (Action::Properties, |app| app.panel_of(app.active).is_some_and(|panel| !panel.target_entries().is_empty())),
     (Action::Delete, |app| app.panel_of(app.active).is_some_and(|panel| !panel.target_entries().is_empty())),
     (Action::Refresh, |app| app.location_of(app.active).is_some()),
     (Action::SelectAll, |_| true),
@@ -29,21 +35,71 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::CycleSort, |_| true),
     (Action::StartFilter, |_| true),
     (Action::SwitchPanel, |_| true),
+    (Action::TwoPanes, |_| true),
     (Action::NextTab, |_| true),
     (Action::PreviousTab, |_| true),
     (Action::ToggleQueue, |_| true),
+    (Action::ShowFiles, |_| true),
+    (Action::ShowConnections, |_| true),
+    (Action::ToggleAgent, |_| true),
     (Action::Search, |_| true),
     (Action::Bookmarks, |_| true),
     (Action::BookmarkHere, |_| true),
     (Action::History, |_| true),
     (Action::Sync, App::sync_possible),
+    (Action::CompareFolders, App::compare_possible),
     (Action::Terminal, App::terminal_possible),
+    (Action::TerminalExternal, App::terminal_possible),
+    (Action::TerminalToggle, |_| true),
+    (Action::TerminalFocus, |app| app.drawer.active_pane().is_some()),
+    (Action::TerminalCopy, |app| app.drawer.active_pane().is_some()),
+    (Action::AskAgentAboutSelection, |app| app.terminal_copy_text().is_some() && app.agent_name().is_some()),
+    (Action::TerminalPaste, |app| app.drawer.active_pane().is_some_and(|pane| pane.exited.is_none())),
+    (Action::TerminalSearch, |app| app.drawer.active_pane().is_some()),
+    (Action::TerminalNewTab, App::terminal_new_tab_possible),
+    (Action::TerminalCloseTab, |app| app.drawer.active_tab().is_some()),
+    (Action::TerminalNextTab, |app| app.drawer.tabs.len() > 1),
+    (Action::TerminalPreviousTab, |app| app.drawer.tabs.len() > 1),
+    (Action::TerminalClosePane, |app| app.drawer.active_pane().is_some()),
+    (Action::TerminalSplitRight, App::terminal_split_possible),
+    (Action::TerminalSplitDown, App::terminal_split_possible),
+    (Action::TerminalFocusLeft, App::terminal_has_panes_to_focus),
+    (Action::TerminalFocusRight, App::terminal_has_panes_to_focus),
+    (Action::TerminalFocusUp, App::terminal_has_panes_to_focus),
+    (Action::TerminalFocusDown, App::terminal_has_panes_to_focus),
+    (Action::TerminalOpenDirectory, App::terminal_directory_openable),
+    (Action::TerminalChangeDirectory, App::terminal_directory_changeable),
+    (Action::ShowTunnels, |_| true),
+    (Action::NewTunnel, |_| true),
+    (Action::ShowSnippets, |_| true),
+    (Action::NewSnippet, |_| true),
+    (Action::ImportSnippets, |_| true),
+    (Action::ExportSnippets, |app| !app.snippets().rows.is_empty()),
+    (Action::ShowAudit, |_| true),
+    (Action::ShowActivity, |_| true),
+    (Action::ShowKeys, |_| true),
+    (Action::GenerateKey, |_| true),
+    (Action::ImportKey, |_| true),
+    (Action::ShowHealth, |_| true),
+    (Action::ShowServices, |_| true),
+    (Action::ShowPorts, |_| true),
+    (Action::ShowLogs, |_| true),
+    (Action::ShowContainers, |_| true),
     (Action::Settings, |_| true),
     (Action::CheckForUpdates, |_| true),
+    (Action::CopyAgentConversation, |app| app.agent_conversation_text().is_some()),
+    (Action::AskAgentAboutLog, |app| app.agent_log_question().is_some()),
+    (Action::AskAgentAboutService, |app| app.agent_service_question().is_some()),
+    (Action::AskAgentAboutProcess, |app| app.agent_process_question().is_some()),
+    (Action::AskAgentAboutFile, |app| app.agent_file_question().is_some()),
+    (Action::RestartService, |app| app.services_key_ready(Action::RestartService)),
+    (Action::ShowServiceLogs, |app| app.services_key_ready(Action::ShowServiceLogs)),
     (Action::Quit, |_| true),
 ];
 
-const MANAGER_TITLE: &str = "Connection manager";
+fn manager_title() -> String {
+    tr("Connection manager")
+}
 
 impl App {
     pub fn palette_input_id() -> Id {
@@ -72,7 +128,7 @@ impl App {
     pub(in crate::app) fn palette_entries(&self) -> Vec<Entry> {
         let mut entries = Vec::new();
         for (action, available) in COMMANDS {
-            if available(self) {
+            if available(self) && (self.workspace.shows_files() || !action.needs_files()) {
                 entries.push(Entry {
                     group: Group::Commands,
                     label: action.title().to_string(),
@@ -81,17 +137,34 @@ impl App {
                 });
             }
         }
+        if !self.reopen_offer.is_empty() {
+            entries.push(Entry {
+                group: Group::Commands,
+                label: i18n::text("palette.reopen"),
+                hint: None,
+                target: Target::Reopen,
+            });
+        }
         entries.push(Entry {
             group: Group::Commands,
-            label: MANAGER_TITLE.to_string(),
+            label: manager_title(),
             hint: None,
             target: Target::ConnectionManager,
         });
+        for category in SettingsCategory::ALL {
+            entries.push(Entry {
+                group: Group::Commands,
+                label: i18n::text_with("palette.settings_category", &[("name", &category.title())]),
+                hint: None,
+                target: Target::Settings(category),
+            });
+        }
         for profile in self.manager.entries() {
-            if matches!(profile.source, ConnectionSource::Profile | ConnectionSource::SshConfig) {
+            let open = self.sessions.by_name(&profile.name).is_some_and(|session| session.healthy);
+            if !open && matches!(profile.source, ConnectionSource::Profile | ConnectionSource::SshConfig) {
                 entries.push(Entry {
                     group: Group::Hosts,
-                    label: printable(&format!("Connect {}", profile.name)),
+                    label: printable(&i18n::text_with("gui.palette.connect", &[("name", &profile.name)])),
                     hint: Some(printable(&self.protocol_name(&profile.protocol))),
                     target: Target::Connect(profile.name.clone()),
                 });
@@ -100,8 +173,8 @@ impl App {
         for tab in self.sessions.names() {
             entries.push(Entry {
                 group: Group::Hosts,
-                label: printable(&format!("Disconnect {}", tab.name)),
-                hint: Some("connected".to_string()),
+                label: printable(&i18n::text_with("gui.palette.disconnect", &[("name", &tab.name)])),
+                hint: Some(tr("connected")),
                 target: Target::Disconnect(tab.id),
             });
         }
@@ -115,7 +188,7 @@ impl App {
                 continue;
             };
             let hint = match side {
-                PanelSide::Local => "local".to_string(),
+                PanelSide::Local => tr("local"),
                 PanelSide::Remote => self.sessions.active().map(|session| printable(&session.name)).unwrap_or_default(),
             };
             for row in panel.rows() {
@@ -138,10 +211,16 @@ impl App {
         match target {
             Target::Command(action) => return self.perform(action),
             Target::ConnectionManager => return self.manager_message(Message::ManagerToggled),
+            Target::Settings(category) => {
+                let opening = self.open_settings();
+                let shown = self.settings_message(Message::SettingsCategoryChosen(category));
+                return Task::batch([opening, shown]);
+            }
             Target::Connect(name) => {
                 self.connect_profile(&name);
             }
-            Target::Disconnect(session) => self.core.send(Command::Disconnect { session }),
+            Target::Disconnect(session) => self.request_disconnect(session),
+            Target::Reopen => self.reopen_pressed(),
             Target::File { location, name } => return self.show_file(location, &name),
         }
         Task::none()
@@ -151,6 +230,7 @@ impl App {
         if !self.show_location(location) {
             return Task::none();
         }
+        self.show_view(Workspace::Files);
         let side = self.active;
         let Some(pane) = self.side_mut(side) else {
             return Task::none();

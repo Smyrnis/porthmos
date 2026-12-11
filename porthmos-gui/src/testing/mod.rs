@@ -2,17 +2,18 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use porthmos_core::{Command, CoreHandle, Event, ProtocolInfo, VfsPath};
+use porthmos_core::config::settings::PanelSettings;
+use porthmos_core::{Command, CoreHandle, Event, PanelKind, ProtocolInfo, VfsPath};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::app::{App, Message};
-use crate::editing::Platform;
 use crate::native::{Attached, EventLog, Native, NativeError, NativeEvent};
 use crate::processes::{Launcher, ProcessEvent, ProcessJob, Spawner};
 use crate::runtime::EventSource;
 use crate::settings_view::GuiSettings;
 use crate::shortcuts::Shortcuts;
-use crate::theme::{Palette, ThemeSettings};
+use crate::theme::{ThemeSettings, palette_for};
+use porthmos_core::edit::launch::Platform;
 
 pub struct Harness {
     pub app: App,
@@ -21,6 +22,7 @@ pub struct Harness {
     scratch: tempfile::TempDir,
     launched: Arc<Mutex<Vec<ProcessJob>>>,
     installed: Arc<Mutex<Vec<String>>>,
+    main: iced::window::Id,
 }
 
 struct FakeSpawner(Arc<Mutex<Vec<ProcessJob>>>);
@@ -44,6 +46,17 @@ impl Harness {
         Harness::build(Vec::new(), GuiSettings { update_mode: mode, ..GuiSettings::default() })
     }
 
+    pub fn with_window_memory(memory: crate::window_memory::WindowMemory) -> Harness {
+        let mut harness = Harness::new();
+        let file = harness.window_memory_file();
+        harness.app.set_window_memory(memory, file);
+        harness
+    }
+
+    pub fn window_memory_file(&self) -> std::path::PathBuf {
+        crate::window_memory::file_in(self.scratch())
+    }
+
     pub fn with_gui_settings(settings: GuiSettings) -> Harness {
         Harness::build(Vec::new(), settings)
     }
@@ -52,13 +65,47 @@ impl Harness {
         Harness::build(protocols, GuiSettings::default())
     }
 
+    pub fn with_remembered_panels(local: PanelSettings, remote: PanelSettings) -> Harness {
+        Harness::build_remembering(Vec::new(), GuiSettings::default(), local, remote)
+    }
+
+    pub fn with_remembered_open_groups(groups: Vec<String>) -> Harness {
+        Harness::build_with(
+            Vec::new(),
+            GuiSettings::default(),
+            PanelSettings::default(),
+            PanelSettings::default(),
+            groups,
+        )
+    }
+
     fn build(protocols: Vec<ProtocolInfo>, settings: GuiSettings) -> Harness {
+        Harness::build_remembering(protocols, settings, PanelSettings::default(), PanelSettings::default())
+    }
+
+    fn build_remembering(
+        protocols: Vec<ProtocolInfo>, settings: GuiSettings, local: PanelSettings, remote: PanelSettings,
+    ) -> Harness {
+        Harness::build_with(protocols, settings, local, remote, Vec::new())
+    }
+
+    fn build_with(
+        protocols: Vec<ProtocolInfo>, settings: GuiSettings, local: PanelSettings, remote: PanelSettings,
+        open_groups: Vec<String>,
+    ) -> Harness {
         let (core, commands) = CoreHandle::detached_with(protocols);
+        let core = core
+            .with_panel_settings(PanelKind::Local, local)
+            .with_panel_settings(PanelKind::Remote, remote)
+            .with_remembered_open_groups(open_groups)
+            .with_remembered_two_panes(true);
         let (_sender, receiver) = tokio::sync::mpsc::unbounded_channel();
         let start = VfsPath::new("/home/tester");
-        let palette = Palette::new(&ThemeSettings::default());
+        let palette = palette_for(&ThemeSettings::default());
         let scratch = tempfile::tempdir().unwrap();
+        let main = iced::window::Id::unique();
         let mut app = App::new(core, EventSource::new(receiver), start.clone(), palette, Shortcuts::default())
+            .with_main_window(main)
             .with_update_mode(settings.update_mode)
             .with_settings(settings, scratch.path().join("config.toml"));
         app.set_staging_parent(scratch.path().to_path_buf());
@@ -77,7 +124,15 @@ impl Harness {
             scratch.path().to_path_buf(),
         );
         app.set_launcher(launcher);
-        Harness { app, commands, start, scratch, launched, installed }
+        Harness { app, commands, start, scratch, launched, installed, main }
+    }
+
+    pub fn main_id(&self) -> iced::window::Id {
+        self.main
+    }
+
+    pub fn resize(&mut self, size: iced::Size) {
+        self.press(Message::WindowSized(self.main, size));
     }
 
     pub fn launched(&mut self) -> Vec<ProcessJob> {
@@ -109,6 +164,12 @@ impl Harness {
     }
 
     pub fn sent(&mut self) -> Vec<Command> {
+        let mut sent = self.sent_raw();
+        sent.retain(|command| !matches!(command, Command::ActiveConnection { .. }));
+        sent
+    }
+
+    pub fn sent_raw(&mut self) -> Vec<Command> {
         let mut sent = Vec::new();
         while let Ok(command) = self.commands.try_recv() {
             sent.push(command);
@@ -178,4 +239,26 @@ pub fn builtin_infos() -> Vec<ProtocolInfo> {
         .iter()
         .map(|protocol| ProtocolInfo::from_protocol(protocol.as_ref()))
         .collect()
+}
+
+pub struct ShellEnd {
+    pub to_client: tokio::io::DuplexStream,
+    pub from_client: tokio::io::DuplexStream,
+    pub sizes: Arc<Mutex<Vec<porthmos_core::ShellSize>>>,
+    pub exit: tokio::sync::oneshot::Sender<Option<u32>>,
+}
+
+pub fn shell_pipe() -> (porthmos_core::ShellStream, ShellEnd) {
+    let (to_client, reader) = tokio::io::duplex(64 * 1024);
+    let (writer, from_client) = tokio::io::duplex(64 * 1024);
+    let (exit_sender, exit) = tokio::sync::oneshot::channel();
+    let sizes: Arc<Mutex<Vec<porthmos_core::ShellSize>>> = Arc::default();
+    let recorded = sizes.clone();
+    let stream = porthmos_core::ShellStream {
+        reader: Box::new(reader),
+        writer: Box::new(writer),
+        resize: Box::new(move |size| recorded.lock().unwrap().push(size)),
+        exit,
+    };
+    (stream, ShellEnd { to_client, from_client, sizes, exit: exit_sender })
 }

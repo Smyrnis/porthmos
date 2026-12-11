@@ -33,6 +33,8 @@ fn form() -> ConnectionForm {
 
 fn draft(port: &str) -> ProfileDraft {
     ProfileDraft {
+        environment: String::new(),
+        local_model_only: false,
         protocol: "ftp".to_string(),
         name: " prod ".to_string(),
         host: " server.example.com ".to_string(),
@@ -48,11 +50,15 @@ fn draft(port: &str) -> ProfileDraft {
         group: String::new(),
         tags: String::new(),
         secret_options: Default::default(),
+        color: String::new(),
+        policy: Default::default(),
     }
 }
 
 fn entry(protocol: &str, options: &[(&str, &str)]) -> ConnectionEntry {
     ConnectionEntry {
+        environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         protocol: protocol.to_string(),
         host: "old".to_string(),
@@ -65,6 +71,8 @@ fn entry(protocol: &str, options: &[(&str, &str)]) -> ConnectionEntry {
         tags: Vec::new(),
         saved_password: false,
         in_keyring: Vec::new(),
+        color: None,
+        policy: Default::default(),
     }
 }
 
@@ -363,4 +371,169 @@ fn debug_never_prints_a_replaced_secret() {
     let printed = format!("{secret:?}");
     assert!(!printed.contains("hunter2") && !printed.contains("s3cr3t"), "{printed}");
     assert!(printed.contains("Replace"), "{printed}");
+}
+
+fn problem_field(draft: &ProfileDraft, form: &ConnectionForm) -> &'static str {
+    draft.validate(form, None).unwrap_err().field
+}
+
+#[test]
+fn a_bad_port_points_at_the_port_field() {
+    assert_eq!(problem_field(&draft("abc"), &form()), "port");
+}
+
+#[test]
+fn an_empty_common_field_points_at_that_field() {
+    let mut empty = draft("21");
+    empty.name = " ".to_string();
+    assert_eq!(problem_field(&empty, &form()), "name");
+    empty.name = "n".to_string();
+    empty.host = String::new();
+    assert_eq!(problem_field(&empty, &form()), "host");
+    empty.host = "h".to_string();
+    empty.username = String::new();
+    assert_eq!(problem_field(&empty, &form()), "username");
+}
+
+#[test]
+fn a_missing_password_points_at_the_password_field() {
+    let mut form = form();
+    form.password.required = true;
+
+    assert_eq!(problem_field(&draft("21"), &form), "password");
+}
+
+#[test]
+fn a_bad_protocol_option_points_at_its_own_key() {
+    let mut missing = draft("21");
+    missing.options.insert("bucket".to_string(), String::new());
+    assert_eq!(problem_field(&missing, &form()), "bucket");
+
+    let mut odd = draft("21");
+    odd.options.insert("security".to_string(), "implicit".to_string());
+    assert_eq!(problem_field(&odd, &form()), "security");
+
+    let mut toggle = draft("21");
+    toggle.options.insert("path_style".to_string(), "yes".to_string());
+    assert_eq!(problem_field(&toggle, &form()), "path_style");
+}
+
+#[test]
+fn a_missing_secret_option_points_at_its_key() {
+    let mut form = form();
+    form.options[2].required = true;
+
+    assert_eq!(problem_field(&draft("21"), &form), "token");
+}
+
+#[test]
+fn the_first_problem_in_form_order_is_the_one_reported() {
+    let mut both = draft("abc");
+    both.host = String::new();
+
+    assert_eq!(problem_field(&both, &form()), "host");
+}
+
+#[test]
+fn an_environment_in_any_spelling_is_stored_as_its_canonical_word() {
+    for (text, stored) in [("Production", "prod"), (" dev ", "dev"), ("STAGE", "staging"), ("prod", "prod")] {
+        let mut new = draft("21");
+        new.environment = text.to_string();
+        assert_eq!(new.validate(&form(), None).unwrap().environment.as_deref(), Some(stored), "{text:?}");
+    }
+}
+
+#[test]
+fn an_empty_environment_means_not_set() {
+    for text in ["", "   "] {
+        let mut new = draft("21");
+        new.environment = text.to_string();
+        assert_eq!(new.validate(&form(), None).unwrap().environment, None);
+    }
+}
+
+#[test]
+fn an_unknown_environment_is_a_problem_on_its_own_field() {
+    let mut new = draft("21");
+    new.environment = "nonsense".to_string();
+    let problem = new.validate(&form(), None).unwrap_err();
+    assert_eq!(problem.field, "environment");
+    assert_eq!(problem.message, crate::i18n::text("draft.environment"));
+}
+
+#[test]
+fn the_draft_debug_output_names_the_environment() {
+    let mut new = draft("21");
+    new.environment = "prod".to_string();
+    assert!(format!("{new:?}").contains("environment"));
+}
+
+fn saved_with_environment(text: &str) -> ConnectionEntry {
+    ConnectionEntry {
+        environment: Some(text.to_string()),
+        local_model_only: false,
+        name: "prod".to_string(),
+        protocol: "ftp".to_string(),
+        host: "server.example.com".to_string(),
+        port: 21,
+        username: "deploy".to_string(),
+        password: None,
+        options: BTreeMap::new(),
+        group: None,
+        tags: Vec::new(),
+        saved_password: false,
+        in_keyring: Vec::new(),
+        source: ConnectionSource::Profile,
+        color: None,
+        policy: Default::default(),
+    }
+}
+
+#[test]
+fn an_unrecognised_environment_already_saved_is_kept_as_written() {
+    let saved = saved_with_environment("qa-eu");
+    let mut new = draft("21");
+    new.environment = "qa-eu".to_string();
+
+    let profile = new.validate(&form(), Some(&saved)).unwrap();
+
+    assert_eq!(profile.environment.as_deref(), Some("qa-eu"));
+}
+
+#[test]
+fn a_different_unrecognised_environment_is_still_refused() {
+    let saved = saved_with_environment("qa-eu");
+    let mut new = draft("21");
+    new.environment = "qa-us".to_string();
+
+    assert_eq!(new.validate(&form(), Some(&saved)).unwrap_err().field, "environment");
+    assert_eq!(new.validate(&form(), None).unwrap_err().field, "environment");
+}
+
+fn saved_local_model_only() -> ConnectionEntry {
+    ConnectionEntry { local_model_only: true, ..saved_with_environment("prod") }
+}
+
+#[test]
+fn a_draft_sets_the_flag_on_the_profile() {
+    let mut new = draft("21");
+    assert!(!new.validate(&form(), None).unwrap().local_model_only);
+    new.local_model_only = true;
+    assert!(new.validate(&form(), None).unwrap().local_model_only);
+}
+
+#[test]
+fn clearing_the_flag_in_a_draft_clears_it_on_the_profile() {
+    let saved = saved_local_model_only();
+
+    let profile = draft("21").validate(&form(), Some(&saved)).unwrap();
+
+    assert!(!profile.local_model_only);
+}
+
+#[test]
+fn a_draft_for_a_saved_connection_without_the_flag_stays_without_it() {
+    let saved = saved_with_environment("prod");
+
+    assert!(!draft("21").validate(&form(), Some(&saved)).unwrap().local_model_only);
 }

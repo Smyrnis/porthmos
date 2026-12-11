@@ -32,6 +32,8 @@ fn with_secret_option() -> Vec<ProtocolInfo> {
 
 fn entry(protocol: &str) -> ConnectionEntry {
     ConnectionEntry {
+        environment: None,
+        local_model_only: false,
         name: "prod".to_string(),
         protocol: protocol.to_string(),
         host: "example.com".to_string(),
@@ -44,6 +46,8 @@ fn entry(protocol: &str) -> ConnectionEntry {
         saved_password: true,
         in_keyring: vec!["password".to_string()],
         source: ConnectionSource::Profile,
+        color: None,
+        policy: Default::default(),
     }
 }
 
@@ -312,4 +316,130 @@ fn check_reports_the_validation_message() {
     fill_required(&mut state);
 
     assert_eq!(state.check(), Ok(()));
+}
+
+fn environment_selection(state: &FormState) -> Choice {
+    match state.fields().into_iter().find(|field| field.key == "environment").unwrap().kind {
+        FieldKind::Choice { selected, .. } => selected,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_form_offers_not_set_development_staging_and_production_after_the_tags() {
+    let state = FormState::new(&builtin(), None).unwrap();
+    let keys: Vec<String> = state.fields().into_iter().map(|field| field.key).collect();
+    let tags = keys.iter().position(|key| key == "tags").unwrap();
+    assert_eq!(keys[tags + 1], "environment");
+
+    let field = state.fields().into_iter().find(|field| field.key == "environment").unwrap();
+    let FieldKind::Choice { choices, selected } = field.kind else { panic!() };
+    let values: Vec<&str> = choices.iter().map(|choice| choice.value.as_str()).collect();
+    assert_eq!(values, ["", "dev", "staging", "prod"]);
+    assert_eq!(selected.value, "");
+}
+
+#[test]
+fn a_saved_environment_is_preselected_and_unknown_text_shows_as_not_set_but_is_kept() {
+    let mut saved = entry("sftp");
+    saved.environment = Some(" Production ".to_string());
+    assert_eq!(environment_selection(&FormState::new(&builtin(), Some(&saved)).unwrap()).value, "prod");
+
+    saved.environment = Some("qa".to_string());
+    let state = FormState::new(&builtin(), Some(&saved)).unwrap();
+    assert_eq!(environment_selection(&state).value, "");
+    assert_eq!(state.draft().environment, "qa");
+    assert!(state.check().is_ok());
+}
+
+#[test]
+fn choosing_an_environment_reaches_the_draft_and_the_saved_profile() {
+    let mut state = FormState::new(&builtin(), None).unwrap();
+    fill_required(&mut state);
+    state.set_choice("environment", "staging");
+
+    assert_eq!(state.draft().environment, "staging");
+    assert_eq!(environment_selection(&state).value, "staging");
+    assert!(state.check().is_ok());
+}
+
+#[test]
+fn picking_a_tier_or_not_set_replaces_an_unrecognised_saved_word() {
+    let mut saved = entry("sftp");
+    saved.environment = Some("qa".to_string());
+    let mut state = FormState::new(&builtin(), Some(&saved)).unwrap();
+
+    state.set_choice("environment", "");
+    assert_eq!(state.draft().environment, "");
+
+    state.set_choice("environment", "prod");
+    assert_eq!(state.draft().environment, "prod");
+}
+
+fn flag_of(state: &FormState) -> bool {
+    match state.fields().into_iter().find(|field| field.key == "local_model_only").unwrap().kind {
+        FieldKind::Toggle(on) => on,
+        other => panic!("local_model_only: {other:?}"),
+    }
+}
+
+fn flagged() -> ConnectionEntry {
+    ConnectionEntry { local_model_only: true, ..entry("sftp") }
+}
+
+#[test]
+fn the_flag_sits_directly_after_the_environment() {
+    let infos = builtin();
+    let state = FormState::new(&infos, None).unwrap();
+    let keys: Vec<String> = state.fields().into_iter().map(|field| field.key).collect();
+    let environment = keys.iter().position(|key| key == "environment").unwrap();
+
+    assert_eq!(keys[environment + 1], "local_model_only");
+    assert!(!flag_of(&state));
+    assert!(!state.draft().local_model_only);
+}
+
+#[test]
+fn form_of_a_flagged_entry_starts_ticked_and_saving_untouched_keeps_it() {
+    let infos = builtin();
+    let state = FormState::new(&infos, Some(&flagged())).unwrap();
+
+    assert!(flag_of(&state));
+    assert!(state.draft().local_model_only);
+    assert!(!state.draft().options.contains_key("local_model_only"));
+}
+
+#[test]
+fn unticking_and_saving_sends_a_draft_without_the_flag() {
+    let infos = builtin();
+    let mut state = FormState::new(&infos, Some(&flagged())).unwrap();
+
+    state.set_toggle("local_model_only", false);
+
+    assert!(!state.draft().local_model_only);
+}
+
+#[test]
+fn switching_protocol_in_the_form_keeps_the_ticked_flag() {
+    let infos = builtin();
+    let mut state = FormState::new(&infos, None).unwrap();
+    state.set_toggle("local_model_only", true);
+
+    state.set_protocol("ftp");
+
+    assert!(flag_of(&state));
+    assert!(state.draft().local_model_only);
+}
+
+#[test]
+fn every_field_lands_in_a_section_and_a_required_one_is_never_folded_away() {
+    use super::Section;
+
+    assert_eq!(Section::of("host", true), Section::Server);
+    assert_eq!(Section::of("bucket", true), Section::Server);
+    assert_eq!(Section::of("password", false), Section::SignIn);
+    assert_eq!(Section::of("identity_file", false), Section::SignIn);
+    assert_eq!(Section::of("environment", false), Section::Organize);
+    assert_eq!(Section::of("proxy_jump", false), Section::Advanced);
+    assert_eq!(Section::of("proxy_jump", true), Section::Server);
 }
