@@ -13,7 +13,7 @@ Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT
 ## Setting up
 
 You need a recent stable Rust toolchain. See
-[Installing and uninstalling](documentation/general/installation.md) for building from source and
+[Building from source](documentation/general/building.md) and
 [Project layout](documentation/general/project-layout.md) for what each crate does.
 
 ```sh
