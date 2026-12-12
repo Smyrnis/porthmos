@@ -5,7 +5,6 @@
 # Porthmos
 
 [![CI](https://github.com/Smyrnis/porthmos/actions/workflows/ci.yml/badge.svg?branch=development)](https://github.com/Smyrnis/porthmos/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Smyrnis/porthmos?label=release)](https://github.com/Smyrnis/porthmos/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A desktop app for working with your servers: a file manager with local files
@@ -51,15 +50,9 @@ the server.
 See [more screenshots](documentation/general/screenshots.md) and
 [all features](documentation/general/features.md).
 
-## Quick install
+## Building from source
 
-```sh
-curl -fsSL https://github.com/Smyrnis/porthmos/releases/download/gui-preview/install.sh | sh -s -- --preview
-```
-
-This installs the preview build of the window app, `porthmos-gui`. There is no
-stable release yet. For other ways to install or building from source, see
-[Installing and uninstalling](documentation/general/installation.md).
+There are no releases yet. See [Building from source](documentation/general/building.md).
 
 ## Documentation
 
@@ -67,7 +60,7 @@ stable release yet. For other ways to install or building from source, see
 | --- | --- |
 | [Features](documentation/general/features.md) | What Porthmos can do |
 | [Screenshots](documentation/general/screenshots.md) | A tour of the window app |
-| [Installing and uninstalling](documentation/general/installation.md) | Install scripts, building from source, removal |
+| [Building from source](documentation/general/building.md) | Toolchain, build and platforms |
 | [Keybindings](documentation/general/keybindings.md) | Default keys for every screen |
 | [Configuration](documentation/general/configuration.md) | Where settings, connections and state live |
 | [Updates and release channels](documentation/general/updates.md) | Background updates and the preview channel |
