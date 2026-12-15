@@ -36,7 +36,8 @@ The repository is a Cargo workspace:
 - `porthmos-keys` — SSH key generation, import and `authorized_keys`.
 - `porthmos-highlight` — syntax colouring for file previews.
 - `porthmos-ui` — the design tokens of the window: colours, type scale, spacing
-  and corner radii, and the bundled IBM Plex fonts.
+  and corner radii, and the bundled IBM Plex fonts. Lives in the `porthmos-ui`
+  repository, used by tag; `scripts/link-ui.sh` links a local checkout.
 - `porthmos-gui` — the window interface, built as the `porthmos-gui`
   binary. It drives the `porthmos-core` engine.
 - `porthmos-update` — the release manifest, signatures and digests shared by

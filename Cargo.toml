@@ -54,7 +54,7 @@ porthmos-lfs = { path = "porthmos-lfs" }
 porthmos-ssh = { path = "porthmos-ssh" }
 porthmos-tls = { path = "porthmos-tls" }
 porthmos-term = { path = "porthmos-term" }
-porthmos-ui = { path = "porthmos-ui" }
+porthmos-ui = { git = "https://github.com/Tolmon/porthmos-ui", tag = "v0.1.0" }
 porthmos-monitor = { path = "porthmos-monitor" }
 porthmos-highlight = { path = "porthmos-highlight" }
 porthmos-keys = { path = "porthmos-keys" }
