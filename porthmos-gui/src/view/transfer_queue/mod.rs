@@ -1,5 +1,6 @@
 use iced::widget::{column, container, responsive, row, scrollable, space, text_input, tooltip};
 use iced::{Alignment, Element, Length, alignment};
+use porthmos_core::edit::printable;
 use porthmos_core::i18n::label as tr;
 use porthmos_core::transfer::Direction;
 use porthmos_core::transfer::rows::{QueueRow, RowState, percent_of};
@@ -43,10 +44,10 @@ pub fn direction_glyph(direction: Direction) -> &'static str {
 pub fn row_text(row: &QueueRow) -> String {
     let same_file = row.failure.as_ref().is_some_and(|failure| failure.file == row.label);
     let failure = if same_file { failure_detail(row) } else { failure_text(row) };
-    match failure {
+    printable(&match failure {
         Some(failure) => format!("{}  ·  {failure}", row.label),
         None => row.label.clone(),
-    }
+    })
 }
 
 pub fn row_hint(row: &QueueRow) -> Option<String> {

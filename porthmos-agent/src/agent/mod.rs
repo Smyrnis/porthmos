@@ -550,7 +550,7 @@ const MAX_REASON_CHARS: usize = 400;
 // The reason a tool gave for failing, on one line and short enough to be cheap in the model's context.
 fn reason_text(message: &str) -> Option<String> {
     let line = message.split_whitespace().collect::<Vec<_>>().join(" ");
-    let line: String = line.chars().take(MAX_REASON_CHARS).collect();
+    let line: String = line.chars().filter(|character| !character.is_control()).take(MAX_REASON_CHARS).collect();
     (!line.is_empty()).then_some(line)
 }
 

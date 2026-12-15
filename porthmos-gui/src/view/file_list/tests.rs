@@ -133,3 +133,16 @@ fn marks_are_coloured_by_what_they_mean() {
     assert_eq!(mark_color(Mark::SizeDiffers, &palette), palette.paused);
     assert_eq!(mark_color(Mark::KindDiffers, &palette), palette.err);
 }
+
+#[test]
+fn a_hostile_file_name_is_listed_without_control_or_reordering_characters() {
+    for name in ["evil\u{1b}]0;x\u{7}\u{1b}[2J", "invoice\u{202e}gpj.exe", "zero\u{200b}width\u{feff}", "a\r\nb\u{0}"] {
+        for row in [entry(name, false), entry(name, true)] {
+            let shown = super::shown_name(&row);
+            assert!(!shown.chars().any(|c| c.is_control() || ('\u{200b}'..='\u{200f}').contains(&c)), "{shown:?}");
+            assert!(!shown.contains(['\u{202e}', '\u{feff}']), "{shown:?}");
+        }
+    }
+    assert_eq!(super::shown_name(&entry("report.txt", false)), "report.txt");
+    assert_eq!(super::shown_name(&entry("dir", true)), "dir/");
+}

@@ -3,6 +3,7 @@ use chrono::Local;
 use iced::widget::{column, container, mouse_area, row, scrollable, space, svg};
 use iced::{Alignment, Color, Element, Length, Size, alignment};
 use porthmos_core::Entry;
+use porthmos_core::edit::printable;
 use porthmos_core::folder_compare::Mark;
 use porthmos_core::i18n;
 use porthmos_core::listing::Row;
@@ -143,14 +144,23 @@ pub fn edge_color(state: RowState, palette: &Palette) -> Color {
     }
 }
 
+// A name the server chose is shown, never obeyed: controls and hidden or reordering characters become `?`.
+pub fn shown_name(row: &Row) -> String {
+    match row {
+        Row::Parent => "..".to_string(),
+        Row::Entry(entry) if entry.is_dir => printable(&format!("{}/", entry.name)),
+        Row::Entry(entry) => printable(&entry.name),
+    }
+}
+
 fn row_view<'a>(
     side: PanelSide, index: usize, row_data: &Row, state: RowState, mark: Option<Mark>, shown: Columns,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let (name, is_dir, entry) = match row_data {
-        Row::Parent => ("..".to_string(), true, None),
-        Row::Entry(entry) if entry.is_dir => (format!("{}/", entry.name), true, Some(entry)),
-        Row::Entry(entry) => (entry.name.clone(), false, Some(entry)),
+    let name = shown_name(row_data);
+    let (is_dir, entry) = match row_data {
+        Row::Parent => (true, None),
+        Row::Entry(entry) => (entry.is_dir, Some(entry)),
     };
     let color = match (state.focused, is_dir, state.cursor) {
         (true, _, true) => palette.fg_focus,
