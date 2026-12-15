@@ -5138,6 +5138,10 @@ dependencies = [
 [[package]]
 name = "porthmos-kernel"
 version = "2026.5.0-dev.4"
+dependencies = [
+ "futures-util",
+ "tokio",
+]
 
 [[package]]
 name = "porthmos-keys"

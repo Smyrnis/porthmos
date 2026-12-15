@@ -25,7 +25,7 @@ pub enum Scope {
     Measure,
     Checksum,
     Import,
-    Preview(crate::preview::PreviewSlot),
+    Preview(crate::PreviewSlot),
     PreviewHint,
     Background,
     Test,

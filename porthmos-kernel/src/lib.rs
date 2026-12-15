@@ -2,8 +2,16 @@
 
 pub mod message;
 mod severity;
+pub mod tasks;
 
 pub use message::Message;
 pub use severity::Severity;
 
 pub type SessionId = u64;
+
+/// Which preview a task serves. It sits here only because `tasks::Scope` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PreviewSlot {
+    Tool,
+    Pane,
+}
