@@ -51,14 +51,14 @@ alacritty_terminal = "=0.26.0"
 portable-pty = "0.9"
 porthmos-vfs = { git = "https://github.com/Tolmon/porthmos-vfs", tag = "v0.1.0" }
 porthmos-lfs = { git = "https://github.com/Tolmon/porthmos-vfs", tag = "v0.1.0" }
-porthmos-ssh = { path = "porthmos-ssh" }
+porthmos-ssh = { git = "https://github.com/Tolmon/porthmos-access", tag = "v0.1.0" }
 porthmos-tls = { path = "porthmos-tls" }
 porthmos-term = { git = "https://github.com/Tolmon/porthmos-term", tag = "v0.1.0" }
 porthmos-ui = { git = "https://github.com/Tolmon/porthmos-ui", tag = "v0.1.0" }
 porthmos-monitor = { path = "porthmos-monitor" }
 porthmos-highlight = { path = "porthmos-highlight" }
-porthmos-keys = { path = "porthmos-keys" }
-porthmos-tunnel = { path = "porthmos-tunnel" }
+porthmos-keys = { git = "https://github.com/Tolmon/porthmos-access", tag = "v0.1.0" }
+porthmos-tunnel = { git = "https://github.com/Tolmon/porthmos-access", tag = "v0.1.0" }
 porthmos-update = { path = "porthmos-update" }
 porthmos-audit = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.1.0" }
 porthmos-redact = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.1.0" }

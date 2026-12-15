@@ -509,8 +509,8 @@ fn a_real_shell_reports_failure_when_the_ssh_folder_cannot_be_made() {
     assert_eq!(std::fs::read_to_string(home.path().join(".ssh")).unwrap(), "i am a file");
 }
 
-const PLAIN_PPK: &str = include_str!("../../../../../porthmos-keys/src/import/fixtures/plain_v2.ppk");
-const LOCKED_PPK: &str = include_str!("../../../../../porthmos-keys/src/import/fixtures/locked_v2.ppk");
+const PLAIN_PPK: &str = include_str!("fixtures/plain_v2.ppk");
+const LOCKED_PPK: &str = include_str!("fixtures/locked_v2.ppk");
 const PPK_FINGERPRINT: &str = "SHA256:eVkCKHnc5RjanBduU2vmOecbFl3M9wOgHdk24INJytY";
 
 fn import(t: &mut TestEngine, path: std::path::PathBuf, name: &str, passphrase: &str) {
