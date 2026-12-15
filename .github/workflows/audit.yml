@@ -24,3 +24,5 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2.1.5
         with:
           arguments: --all-features --locked
+          # The action's own Rust is older than the `include` in .cargo/config.toml.
+          rust-version: stable
