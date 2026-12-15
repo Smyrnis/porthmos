@@ -20,7 +20,6 @@ pub mod import;
 pub mod last_used;
 pub mod listing;
 pub mod logging;
-pub mod message;
 pub mod names;
 pub mod panel_memory;
 mod path_completion;
@@ -65,11 +64,8 @@ pub use engine::{
     RunsAs, ServicesState, SessionId, SignInUrl, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments,
     ToolListing, ToolReply, TunnelInfo, TunnelStatus,
 };
-pub use error::{
-    Severity, connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message,
-};
+pub use error::{connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message};
 pub use handover::Handover;
-pub use message::Message;
 pub use panel_memory::PanelKind;
 pub use path_completion::{Completion, CompletionStep, MAX_SHOWN, complete, split_directory};
 pub use paths::{ConfigMigration, Paths};
@@ -80,6 +76,7 @@ pub use porthmos_broker::CommandRules;
 pub use porthmos_broker::{Caution, Mode as AgentMode, caution};
 pub use porthmos_broker::{change_preview, changes_server};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
+pub use porthmos_kernel::{Message, Severity, message};
 pub use porthmos_keys::name_problem as key_name_problem;
 pub use porthmos_keys::{
     GeneratedKey, KeyKind, NameProblem as KeyNameProblem, PublicInfo as KeyInfo,

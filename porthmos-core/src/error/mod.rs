@@ -1,26 +1,9 @@
 use crate::i18n;
-use std::{fmt::Display, time::Duration};
+use std::fmt::Display;
 
 use porthmos_vfs::{ErrorKind, ProtocolError};
 
 use crate::Message;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Severity {
-    Info,
-    Warning,
-    Error,
-}
-
-impl Severity {
-    pub fn lifetime(self) -> Duration {
-        match self {
-            Severity::Info => Duration::from_secs(4),
-            Severity::Warning => Duration::from_secs(8),
-            Severity::Error => Duration::from_secs(15),
-        }
-    }
-}
 
 pub fn user_message(context: impl AsRef<str>, err: &dyn Display) -> String {
     Message::with_cause(context.as_ref(), err).to_string()

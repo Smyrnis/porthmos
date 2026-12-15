@@ -1,0 +1,9 @@
+[package]
+name = "porthmos-kernel"
+description = "The plumbing every Porthmos feature shares: ids, messages, tasks and reporting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

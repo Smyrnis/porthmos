@@ -71,6 +71,7 @@ porthmos-ftp = { path = "protocols/ftp" }
 porthmos-webdav = { path = "protocols/webdav" }
 porthmos-s3 = { path = "protocols/s3" }
 porthmos-scp = { path = "protocols/scp" }
+porthmos-kernel = { path = "porthmos-kernel" }
 porthmos-core = { path = "porthmos-core" }
 
 [profile.release]
