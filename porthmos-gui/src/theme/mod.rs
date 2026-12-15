@@ -33,6 +33,7 @@ pub fn palette_for(settings: &ThemeSettings) -> Palette {
         inactive_file: color_of(scheme.inactive_file),
         inactive_dir: color_of(scheme.inactive_dir),
         warn: color_of(scheme.warn),
+        info: color_of(scheme.info),
         raised: color_of(scheme.raised),
         elevated: color_of(scheme.elevated),
         terminal: color_of(scheme.terminal),

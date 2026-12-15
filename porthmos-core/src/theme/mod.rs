@@ -108,6 +108,7 @@ pub struct ColorScheme {
     pub inactive_file: Rgb,
     pub inactive_dir: Rgb,
     pub warn: Rgb,
+    pub info: Rgb,
     pub raised: Rgb,
     pub elevated: Rgb,
     pub terminal: Rgb,
@@ -194,6 +195,7 @@ impl ColorScheme {
             inactive_file: Rgb(0xa4, 0xa4, 0xac),
             inactive_dir: Rgb(0xbc, 0xbc, 0xc4),
             warn: Rgb(0xe0, 0xa3, 0x3a),
+            info: Rgb(0x56, 0xbf, 0xdc),
             raised: Rgb(0x26, 0x27, 0x2c),
             elevated: Rgb(0x28, 0x29, 0x2e),
             terminal: Rgb(0x0c, 0x0d, 0x0e),
@@ -236,6 +238,7 @@ impl ColorScheme {
             inactive_file: Rgb(0xc8, 0xc8, 0xc8),
             inactive_dir: Rgb(0xd8, 0xd8, 0xd8),
             warn: Rgb(0xff, 0xd8, 0x66),
+            info: Rgb(0x7d, 0xdc, 0xff),
             raised: Rgb(0x1c, 0x1c, 0x1c),
             elevated: Rgb(0x18, 0x18, 0x18),
             terminal: Rgb(0x00, 0x00, 0x00),
@@ -278,6 +281,7 @@ impl ColorScheme {
             inactive_file: Rgb(0x4e, 0x4e, 0x56),
             inactive_dir: Rgb(0x36, 0x36, 0x3d),
             warn: Rgb(0x94, 0x5e, 0x00),
+            info: Rgb(0x0a, 0x6a, 0x88),
             raised: Rgb(0xef, 0xef, 0xf1),
             elevated: Rgb(0xff, 0xff, 0xff),
             terminal: Rgb(0xfb, 0xfb, 0xfc),
@@ -297,7 +301,7 @@ impl ColorScheme {
         }
     }
 
-    pub const ROLES: [&'static str; 29] = [
+    pub const ROLES: [&'static str; 30] = [
         "window",
         "bg",
         "fg_bright",
@@ -319,6 +323,7 @@ impl ColorScheme {
         "inactive_file",
         "inactive_dir",
         "warn",
+        "info",
         "syntax_keyword",
         "syntax_string",
         "syntax_number",
@@ -352,6 +357,7 @@ impl ColorScheme {
             "inactive_file" => &mut self.inactive_file,
             "inactive_dir" => &mut self.inactive_dir,
             "warn" => &mut self.warn,
+            "info" => &mut self.info,
             "syntax_keyword" => &mut self.syntax_keyword,
             "syntax_string" => &mut self.syntax_string,
             "syntax_number" => &mut self.syntax_number,
