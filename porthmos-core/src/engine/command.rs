@@ -548,6 +548,8 @@ pub enum Command {
     RemoveProvider {
         provider: porthmos_provider::ProviderId,
     },
+    /// A message for one feature; the engine hands it to the feature the envelope names.
+    Feature(porthmos_kernel::Envelope),
     SaveTunnel {
         original: Option<TunnelKey>,
         spec: Box<TunnelSpec>,
