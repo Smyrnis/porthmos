@@ -20,6 +20,7 @@ fn settings(editor: Option<&str>) -> GuiSettings {
         search_max_results: 1000,
         reopen: porthmos_core::ReopenMode::Off,
         reconnect: false,
+        lock: porthmos_core::LockSettings::default(),
         refresh: Default::default(),
         logs: Default::default(),
         theme_base: porthmos_core::theme::ThemeBase::Dark,

@@ -106,6 +106,7 @@ pub fn start(env: Environment, paths: Paths) -> Result<Started> {
         search_max_results: settings.search.max_results,
         reopen: settings.startup.reopen,
         reconnect: settings.connection.reconnect,
+        lock: settings.lock,
         refresh: settings.refresh,
         logs: settings.logs,
         theme_base: porthmos_core::theme::file::read_base(&paths.theme_file()),

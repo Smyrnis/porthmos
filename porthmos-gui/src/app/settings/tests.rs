@@ -103,6 +103,7 @@ fn opening_shows_the_saved_editor() {
         update_mode: UpdateMode::Off,
         reopen: porthmos_core::ReopenMode::Off,
         reconnect: false,
+        lock: porthmos_core::LockSettings::default(),
         refresh: Default::default(),
         logs: Default::default(),
         theme_base: porthmos_core::theme::ThemeBase::Dark,
