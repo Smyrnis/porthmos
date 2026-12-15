@@ -20,6 +20,7 @@ mod import_review;
 mod import_source;
 mod input;
 pub mod keys;
+pub mod lock;
 pub mod logs;
 mod modal;
 pub mod palette;
@@ -221,6 +222,9 @@ fn workspace(app: &App) -> Element<'_, Message> {
 }
 
 pub fn root(app: &App) -> Element<'_, Message> {
+    if app.locked() {
+        return lock::screen(app);
+    }
     let palette = app.palette();
     let frame = app.frame();
     let top = iced::Padding { top: GAP, ..iced::Padding::ZERO };

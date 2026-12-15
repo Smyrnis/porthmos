@@ -510,6 +510,16 @@ pub enum Message {
     WindowLeft,
     StagingTick(Instant),
     NoticeTick(Instant),
+    LockActivity,
+    LockTick,
+    LockTyped(String),
+    LockSubmitted,
+    LockChecked(lock::Check),
+    LockNewTyped(String),
+    LockTurnOnPressed,
+    LockSaved(Result<(), String>),
+    LockTurnOffPressed,
+    LockMinutesChosen(u64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -623,6 +633,7 @@ pub struct App {
     system_light: bool,
     theme_accent: Option<porthmos_core::theme::Rgb>,
     last_used: std::collections::BTreeMap<String, chrono::DateTime<chrono::Utc>>,
+    lock: LockState,
 }
 
 impl App {
@@ -731,6 +742,7 @@ impl App {
             system_light: false,
             theme_accent: None,
             last_used: Default::default(),
+            lock: LockState::new(Default::default()),
         };
         app.local.panel.apply(local_panel);
         app.list(Location::Local, Some(local_start));
@@ -1493,6 +1505,11 @@ impl App {
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        if matches!(message, Message::LockActivity) {
+            // Input only restarts the idle clock; skip the work every other message triggers.
+            self.lock_activity();
+            return Task::none();
+        }
         let shown_before = self.modals.version();
         let prompt_before = self.prompt_version;
         let workspace_before = self.workspace;
@@ -1558,6 +1575,9 @@ impl App {
     }
 
     fn handle(&mut self, message: Message) -> Task<Message> {
+        if self.lock_blocks(&message) {
+            return Task::none();
+        }
         let before = self.shown();
         match message {
             Message::Core(event) => {
@@ -1590,7 +1610,7 @@ impl App {
             Message::MainWindowOpened => {
                 self.core.send(Command::ListProfiles);
                 let theme = iced::system::theme().map(Message::SystemThemeChanged);
-                return Task::batch([self.native_task(), theme]);
+                return Task::batch([self.native_task(), theme, self.lock_focus()]);
             }
             Message::SystemThemeChanged(mode) => self.follow_system_theme(mode == iced::theme::Mode::Light),
             Message::ShutdownFinished => {
@@ -1976,6 +1996,16 @@ impl App {
             }
             Message::WindowLeft => self.leave_window(),
             Message::NativePoll => self.poll_native(),
+            Message::LockActivity => self.lock_activity(),
+            Message::LockTick => return self.lock_tick(),
+            Message::LockTyped(text) => self.lock.typed = text,
+            Message::LockSubmitted => return self.lock_submitted(),
+            Message::LockChecked(found) => return self.lock_checked(found),
+            Message::LockNewTyped(text) => self.lock.new_secret = text,
+            Message::LockTurnOnPressed => return self.lock_turn_on(),
+            Message::LockSaved(saved) => self.lock_saved(saved),
+            Message::LockTurnOffPressed => return self.lock_turn_off(),
+            Message::LockMinutesChosen(minutes) => self.lock_minutes_chosen(minutes),
             Message::NoticeTick(now) => self.notices.retain(|notice| !notice.expired(now)),
             Message::StagingTick(now) => {
                 if let Some(job) = self.staging.as_mut() {
@@ -3222,6 +3252,7 @@ impl App {
             self.native_subscription(),
             self.staging_subscription(),
             self.notice_subscription(),
+            self.lock_subscription(),
             self.health_subscription(),
             self.services_subscription(),
             self.ports_subscription(),
@@ -3252,9 +3283,11 @@ impl App {
 mod agent;
 pub use agent::{PanelModel, SavedList};
 mod audit;
+mod lock;
 pub use audit::AuditSide;
 #[cfg(test)]
 pub(crate) use audit::AuditState;
+pub use lock::LockState;
 mod compare;
 mod connections;
 mod containers;

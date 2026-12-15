@@ -117,6 +117,7 @@ fn applied_field(message: &Message) -> Option<TypedField> {
 
 impl App {
     pub fn with_settings(mut self, settings: GuiSettings, config_file: PathBuf) -> App {
+        self.start_lock(settings.lock);
         self.gui_settings = settings;
         self.config_file = Some(config_file);
         self
@@ -614,7 +615,7 @@ impl App {
         }
     }
 
-    fn show_settings_message(&mut self, message: Option<SettingsMessage>) {
+    pub(in crate::app) fn show_settings_message(&mut self, message: Option<SettingsMessage>) {
         match self.settings_state_mut() {
             Some(state) => state.message = message,
             None => {
@@ -625,7 +626,7 @@ impl App {
         }
     }
 
-    fn save_setting(&mut self, edit: Edit) -> bool {
+    pub(in crate::app) fn save_setting(&mut self, edit: Edit) -> bool {
         let Some(path) = self.config_file.clone() else {
             self.show_settings_message(Some(SettingsMessage::Error(no_config_text())));
             return false;

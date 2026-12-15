@@ -410,6 +410,49 @@ fn appearance_groups<'a>(app: &'a App) -> Vec<Group<'a>> {
     ]
 }
 
+fn lock_group<'a>(app: &'a App) -> Group<'a> {
+    let palette = app.palette();
+    let lock = app.gui_settings().lock;
+    let control: Element<'a, Message> = if lock.enabled {
+        text_button(&tr("Turn off"), Some(Message::LockTurnOffPressed), Look::Normal, palette)
+    } else {
+        let secret = field(
+            &tr("New passphrase"),
+            &app.lock_state().new_secret,
+            TEXT_FIELD_WIDTH,
+            Message::LockNewTyped,
+            Message::LockTurnOnPressed,
+            palette,
+        )
+        .secure(true)
+        .id(App::lock_new_secret_id());
+        row![secret, text_button(&tr("Turn on"), Some(Message::LockTurnOnPressed), Look::Normal, palette)]
+            .spacing(SM)
+            .into()
+    };
+    let minutes = [1, 5, 15, 30].map(|minutes| (minutes, minutes_text(minutes)));
+    let after = choices(minutes, &lock.idle_minutes, Message::LockMinutesChosen, palette);
+    let help = tr(
+        "Asks for the passphrase when Porthmos starts and after the idle time. Connections and transfers keep running. It needs the system keyring.",
+    );
+    group(
+        tr("App lock"),
+        vec![
+            item(tr("Lock with a passphrase"), Some(help), control),
+            item(tr("Lock after"), Some(tr("Time without keyboard or mouse input.")), after),
+        ],
+    )
+}
+
+fn minutes_text(minutes: u64) -> String {
+    match minutes {
+        1 => tr("1 minute"),
+        5 => tr("5 minutes"),
+        15 => tr("15 minutes"),
+        _ => tr("30 minutes"),
+    }
+}
+
 fn connections_group<'a>(app: &'a App) -> Group<'a> {
     let palette = app.palette();
     let reconnect = toggle(app.gui_settings().reconnect, Message::SettingsReconnectToggled, palette);
@@ -569,7 +612,7 @@ fn shortcut_groups<'a>(app: &'a App, state: &'a SettingsState) -> Vec<Group<'a>>
 fn groups<'a>(app: &'a App, state: &'a SettingsState, which: SettingsSection) -> Vec<Group<'a>> {
     match which {
         SettingsSection::Language => vec![language_group(app)],
-        SettingsSection::Startup => vec![startup_group(app, state)],
+        SettingsSection::Startup => vec![startup_group(app, state), lock_group(app)],
         SettingsSection::Updates => vec![updates_group(app)],
         SettingsSection::Refresh => vec![refresh_group(app, state)],
         SettingsSection::Logs => vec![logs_group(app, state)],
