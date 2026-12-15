@@ -4,6 +4,8 @@ use porthmos_core::i18n::label as tr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
+    /// An action a plugged-in feature registered; the string is its name in the shortcuts file.
+    Feature(porthmos_core::FeatureId, &'static str),
     MoveUp,
     MoveDown,
     PageUp,
@@ -251,19 +253,35 @@ impl Action {
     }
 
     fn from_name(name: &str) -> Option<Action> {
-        NAMES.iter().find(|(_, known)| *known == name).map(|(action, _)| *action)
+        let own = NAMES.iter().find(|(_, known)| *known == name).map(|(action, _)| *action);
+        own.or_else(|| {
+            crate::features::Features::actions()
+                .into_iter()
+                .find(|(_, action)| action.name == name)
+                .map(|(feature, action)| Action::Feature(feature, action.name))
+        })
     }
 
     pub fn all() -> impl Iterator<Item = Action> {
-        NAMES.iter().map(|(action, _)| *action)
+        let features = crate::features::Features::actions()
+            .into_iter()
+            .map(|(feature, action)| Action::Feature(feature, action.name));
+        NAMES.iter().map(|(action, _)| *action).chain(features)
     }
 
     pub fn name(self) -> &'static str {
+        if let Action::Feature(_, name) = self {
+            return name;
+        }
         NAMES.iter().find(|(action, _)| *action == self).map_or("", |(_, name)| *name)
     }
 
     pub fn title(self) -> String {
         match self {
+            Action::Feature(feature, name) => crate::features::Features::actions()
+                .into_iter()
+                .find(|(owner, action)| *owner == feature && action.name == name)
+                .map_or_else(String::new, |(_, action)| (action.title)()),
             Action::MoveUp => tr("Move up"),
             Action::MoveDown => tr("Move down"),
             Action::PageUp => tr("Page up"),

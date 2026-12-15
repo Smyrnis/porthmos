@@ -33,6 +33,7 @@ use crate::drag::{
 };
 use crate::drawer::DrawerView;
 use crate::entries::entries_from_paths;
+use crate::features::Enter;
 use crate::geometry::{DRAWER_HANDLE, GAP, Hit, drawer_height, hit_test, list_viewport, scroll_to_show};
 use crate::history_view::HistoryState;
 use crate::menus::PanelActions;
@@ -119,6 +120,8 @@ pub enum Resize {
 #[derive(Debug, Clone)]
 pub enum Message {
     Core(Event),
+    /// A message for the desktop half of a plugged-in feature.
+    Feature(crate::features::FeatureMessage),
     CloseRequested,
     WindowCloseRequested(window::Id),
     WindowKey(window::Id, KeyPress),
@@ -171,7 +174,9 @@ pub enum Message {
     AgentComposer(iced::widget::text_editor::Action),
     AgentComposerKey(KeyPress),
     AgentComposerEscaped,
-    AgentScrolled { at_end: bool },
+    AgentScrolled {
+        at_end: bool,
+    },
     AgentSendPressed,
     AgentContinuePressed,
     AgentStopPressed,
@@ -470,7 +475,11 @@ pub enum Message {
     LogsSaved(Result<Option<std::path::PathBuf>, String>),
     LogsLevelToggled(porthmos_core::LogLevel),
     LogsRegexToggled,
-    LogsScrolled { offset: f32, viewport: f32, content: f32 },
+    LogsScrolled {
+        offset: f32,
+        viewport: f32,
+        content: f32,
+    },
     ServiceLogsRequested,
     PortsViewChosen(crate::ports_view::PortsPane),
     PortsFilterChanged(String),
@@ -537,6 +546,8 @@ struct Shown {
 }
 
 pub struct App {
+    features: crate::features::Features,
+    feature_tasks: Vec<Task<Message>>,
     drawer: crate::drawer::Drawer,
     tunnel_feed: tunnels::TunnelFeed,
     snippet_feed: snippets::SnippetFeed,
@@ -647,6 +658,8 @@ impl App {
         let (process_sender, processes) = crate::processes::channel();
         let mut app = App {
             core,
+            features: App::plugged(),
+            feature_tasks: Vec::new(),
             drawer: crate::drawer::Drawer::default(),
             tunnel_feed: tunnels::TunnelFeed::new(),
             snippet_feed: snippets::SnippetFeed::default(),
@@ -893,6 +906,10 @@ impl App {
             local_terminal: self.terminal_possible_on(PanelSide::Local),
             remote_terminal: self.terminal_possible_on(PanelSide::Remote),
         }
+    }
+
+    pub fn features(&self) -> &crate::features::Features {
+        &self.features
     }
 
     pub fn modal(&self) -> Option<&Modal> {
@@ -1331,6 +1348,8 @@ impl App {
                 self.open_link(url.expose().to_string());
             }
             Event::CopilotSignInEnded { error } => self.copilot_sign_in_ended(error.as_ref()),
+            // The task a feature event starts is queued and returned by `update`.
+            Event::Feature(envelope) => self.feature_event(&envelope),
             Event::Tunnels(rows) => self.tunnels_arrived(rows),
             Event::TunnelStatus { key, status } => self.tunnel_status_arrived(&key, status),
             Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),
@@ -1518,6 +1537,7 @@ impl App {
         let panes_before = self.shown_side();
         let from_core = matches!(message, Message::Core(_));
         let task = self.handle(message);
+        let task = Task::batch([task, self.take_feature_tasks()]);
         self.report_active_connection();
         self.sync_monitor();
         self.sync_services();
@@ -1594,6 +1614,7 @@ impl App {
                 };
                 return Task::batch([self.reveal_focused(), self.resync_scroll(&before), cursor]);
             }
+            Message::Feature(message) => self.feature_message(message),
             Message::CloseRequested => return self.request_close(),
             Message::WindowCloseRequested(id) => return self.window_close_requested(id),
             Message::WindowKey(id, press) => return self.window_key(id, press),
@@ -2558,6 +2579,7 @@ impl App {
         }
         if accepted
             && (self.sync_options_rejected()
+                || self.feature_modal_refused()
                 || self.tunnel_form_rejected()
                 || self.snippet_form_rejected()
                 || self.snippet_run_rejected()
@@ -2632,6 +2654,7 @@ impl App {
                 self.start_sync(session, SyncOptions { direction, by, subfolders, mirror })
             }
             (true, Modal::ConfirmSyncDelete { sync_id, choices, .. }) => self.send_sync_run(sync_id, choices),
+            (true, Modal::Feature(modal)) => self.feature_modal_accepted(modal),
             (true, Modal::Tunnel { draft, .. }) => self.save_tunnel_draft(&draft),
             (true, Modal::Snippet { draft, .. }) => self.save_snippet_draft(&draft),
             (true, Modal::SnippetRun(dialog)) => self.start_snippet_run(*dialog),
@@ -2818,7 +2841,12 @@ impl App {
                     | Modal::ConfirmPaste { production: None, .. }
                     | Modal::ConfirmRestartTunnel { .. }
             );
-            let enter_declines = modal.is_risky_to_accept();
+            let feature_enter = match modal {
+                Modal::Feature(inner) => self.features.modal_enter(inner),
+                _ => Enter::Ignored,
+            };
+            let enter_accepts = enter_accepts || feature_enter == Enter::Accepts;
+            let enter_declines = modal.is_risky_to_accept() || feature_enter == Enter::Declines;
             match &press.key {
                 keyboard::Key::Named(keyboard::key::Named::Escape) => self.answer_modal(false),
                 keyboard::Key::Named(keyboard::key::Named::Enter) if enter_accepts => self.answer_modal(true),
@@ -3115,6 +3143,7 @@ impl App {
             Action::TerminalFocusRight => self.focus_pane_toward(crate::drawer::layout::Toward::Right),
             Action::TerminalFocusUp => self.focus_pane_toward(crate::drawer::layout::Toward::Up),
             Action::TerminalFocusDown => self.focus_pane_toward(crate::drawer::layout::Toward::Down),
+            Action::Feature(feature, name) => self.feature_action(feature, name),
             Action::ShowTunnels => self.show_tunnels(),
             Action::ShowSnippets => self.show_snippets(),
             Action::ShowAudit => self.show_audit(),
@@ -3257,6 +3286,7 @@ impl App {
             self.services_subscription(),
             self.ports_subscription(),
             self.containers_subscription(),
+            self.features.subscription().map(Message::Feature),
             self.desktop.subscription().map(Message::Desktop),
             self.processes.subscription().map(Message::ProcessFinished),
             self.terminal_subscription(),
@@ -3284,6 +3314,7 @@ mod agent;
 pub use agent::{PanelModel, SavedList};
 mod audit;
 mod lock;
+mod plugged;
 pub use audit::AuditSide;
 #[cfg(test)]
 pub(crate) use audit::AuditState;

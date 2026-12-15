@@ -75,7 +75,7 @@ pub use porthmos_broker::CommandRules;
 pub use porthmos_broker::{Caution, Mode as AgentMode, caution};
 pub use porthmos_broker::{change_preview, changes_server};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
-pub use porthmos_kernel::{Envelope, Feature, FeatureId, Message, Severity, message, tasks};
+pub use porthmos_kernel::{Envelope, Feature, FeatureId, Forward, Message, Severity, Summary, message, tasks};
 pub use porthmos_keys::name_problem as key_name_problem;
 pub use porthmos_keys::{
     GeneratedKey, KeyKind, NameProblem as KeyNameProblem, PublicInfo as KeyInfo,

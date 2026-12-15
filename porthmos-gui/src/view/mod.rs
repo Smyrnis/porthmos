@@ -208,6 +208,13 @@ fn workspace(app: &App) -> Element<'_, Message> {
             let title = side::page_title(Workspace::Audit);
             titled(app, title, None, audit::controls(app), audit::view(app))
         }
+        Workspace::Feature(id, _) => match app.features().page(id, app.palette()) {
+            Some(page) => {
+                let controls = page.controls.into_iter().map(|control| control.map(Message::Feature)).collect();
+                titled(app, page.title, page.summary, controls, page.body.map(Message::Feature))
+            }
+            None => blank(app),
+        },
     };
     content = content.push(container(body).width(Length::Fill).height(Length::Fill).clip(true));
     if app.workspace().shows_bottom_panel()
