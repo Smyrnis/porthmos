@@ -47,7 +47,7 @@ jobs:
           fi
           for manifest in porthmos-*/Cargo.toml protocols/*/Cargo.toml; do
             crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
-            case "$crate" in porthmos-core|porthmos-kernel) continue ;; esac
+            case "$crate" in porthmos-core|porthmos-kernel|porthmos-feature-*) continue ;; esac
             if cargo tree -p "$crate" -e normal --depth 1 | sed 's/ (.*//' | grep -oE 'porthmos-[a-z0-9]+' | grep -qx 'porthmos-kernel'; then
               echo "$crate must not depend on porthmos-kernel; only porthmos-core and feature crates may"
               exit 1
@@ -61,8 +61,8 @@ jobs:
             fi
           done
           for frontend in porthmos-gui; do
-            if [ "$(cargo tree -p "$frontend" -e normal --depth 1 | sed 's/ (.*//' | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$frontend|porthmos-core|porthmos-ssh|porthmos-term|porthmos-ui")" != "" ]; then
-              echo "$frontend must depend on porthmos-core, porthmos-ssh, porthmos-term and porthmos-ui only"
+            if [ "$(cargo tree -p "$frontend" -e normal --depth 1 | sed 's/ (.*//' | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$frontend|porthmos-core|porthmos-ssh|porthmos-term|porthmos-ui|porthmos-feature")" != "" ]; then
+              echo "$frontend must depend on porthmos-core, porthmos-ssh, porthmos-term, porthmos-ui and feature crates only"
               exit 1
             fi
           done
@@ -70,6 +70,10 @@ jobs:
             crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
             case "$crate" in porthmos-gui|porthmos-ui) ;; *) forbid_dependency "$crate" iced ;; esac
             [ "$crate" = porthmos-gui ] || forbid_dependency "$crate" porthmos-gui
+            if [ "$crate" != porthmos-gui ] && cargo tree -p "$crate" -e normal --depth 1 | sed 's/ (.*//' | grep -oE 'porthmos-feature-[a-z0-9]+' | grep -vx "$crate" | grep -q .; then
+              echo "$crate must not depend on a feature crate; only porthmos-gui, which plugs them in, may"
+              exit 1
+            fi
           done
           forbid_dependency porthmos-core iced
           forbid_dependency porthmos-core onig --target all
