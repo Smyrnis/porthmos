@@ -3,7 +3,10 @@ mod event;
 mod handlers;
 mod host;
 mod prompter;
-mod report;
+#[cfg(test)]
+mod report_guards {
+    mod tests;
+}
 mod session_book;
 mod transfer_work;
 
@@ -25,7 +28,7 @@ pub use event::{
 use host::Host;
 use porthmos_vfs::{Environment, FileSystem, Protocol, VfsPath};
 use prompter::PendingQuestions;
-pub(crate) use report::Reporter;
+pub(crate) type Reporter = porthmos_kernel::Reporter<Event>;
 use session_book::SessionBook;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 

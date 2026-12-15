@@ -23,6 +23,10 @@ The repository is a Cargo workspace:
   `porthmos-core/locales`). A frontend drives it by sending commands and
   receiving events. Each protocol
   is a cargo feature, all on by default, as is `keyring`.
+- `porthmos-kernel` — the plumbing every feature shares: `Message`, `Severity`,
+  `SessionId`, the supervised task registry (`Tasks`, `Scope`) and `Reporter`.
+  It depends on no other Porthmos crate and not on `iced`; `porthmos-core`
+  re-exports it, and later feature crates will depend on it.
 - `porthmos-agent` — the agent loop: turns, limits and the system prompt.
 - `porthmos-provider` — the model services the agent can talk to.
 - `porthmos-broker` — the tools the agent may use, the permission modes and the

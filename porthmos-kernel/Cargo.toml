@@ -1,0 +1,20 @@
+[package]
+name = "porthmos-kernel"
+description = "The plumbing every Porthmos feature shares: ids, messages, tasks and reporting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+testing = ["dep:tracing-subscriber"]
+
+[dependencies]
+tracing.workspace = true
+tracing-subscriber = { workspace = true, optional = true }
+futures-util.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tracing-subscriber.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

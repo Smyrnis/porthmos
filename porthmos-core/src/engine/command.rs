@@ -21,7 +21,7 @@ use crate::{
     transfer::{conflicts::Resolution, rows::RowKind},
 };
 
-pub type SessionId = u64;
+pub use porthmos_kernel::SessionId;
 pub type TerminalId = u64;
 pub type RequestId = u64;
 pub type LogId = u64;

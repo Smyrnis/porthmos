@@ -5042,6 +5042,7 @@ dependencies = [
  "porthmos-broker",
  "porthmos-ftp",
  "porthmos-highlight",
+ "porthmos-kernel",
  "porthmos-keys",
  "porthmos-lfs",
  "porthmos-monitor",
@@ -5132,6 +5133,16 @@ version = "2026.5.0-dev.4"
 dependencies = [
  "syntect",
  "two-face",
+]
+
+[[package]]
+name = "porthmos-kernel"
+version = "2026.5.0-dev.4"
+dependencies = [
+ "futures-util",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

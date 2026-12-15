@@ -27,7 +27,7 @@ jobs:
             fi
           }
           forbid_workspace_crates() {
-            if cargo tree -p "$1" -e normal | grep -qE "$2"; then
+            if cargo tree -p "$1" -e normal | sed 's/ (.*//' | grep -qE "$2"; then
               echo "$1 depends on a workspace crate it must not use"
               exit 1
             fi
@@ -41,6 +41,18 @@ jobs:
           forbid_workspace_crates porthmos-broker 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|highlight|keys|update|release|gui|provider|agent)'
           forbid_workspace_crates porthmos-provider 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker|agent)'
           forbid_workspace_crates porthmos-agent 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker)'
+          if [ "$(cargo tree -p porthmos-kernel -e normal | sed 's/ (.*//' | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vx 'porthmos-kernel')" != "" ]; then
+            echo "porthmos-kernel must not depend on any other porthmos crate"
+            exit 1
+          fi
+          for manifest in porthmos-*/Cargo.toml protocols/*/Cargo.toml; do
+            crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
+            case "$crate" in porthmos-core|porthmos-kernel) continue ;; esac
+            if cargo tree -p "$crate" -e normal --depth 1 | sed 's/ (.*//' | grep -oE 'porthmos-[a-z0-9]+' | grep -qx 'porthmos-kernel'; then
+              echo "$crate must not depend on porthmos-kernel; only porthmos-core and feature crates may"
+              exit 1
+            fi
+          done
           for manifest in protocols/*/Cargo.toml; do
             crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
             if [ "$(cargo tree -p "$crate" -e normal | sed 's/ (.*//' | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$crate|porthmos-vfs|porthmos-tls|porthmos-ssh")" != "" ]; then
