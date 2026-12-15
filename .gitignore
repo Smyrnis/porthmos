@@ -26,3 +26,5 @@ assets/icon/png/*
 
 # Ignore zetetic , the plan / research folder . 
 zetetic/
+# Local link to a porthmos-common checkout (scripts/link-common.sh)
+.cargo/local.toml

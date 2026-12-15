@@ -45,8 +45,6 @@ jobs:
           forbid_workspace_crates porthmos-highlight 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|update|release|gui|provider|agent)'
           forbid_workspace_crates porthmos-update 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|release|provider|agent)'
           forbid_workspace_crates porthmos-release 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
-          forbid_workspace_crates porthmos-audit 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|redact|broker|provider|agent)'
-          forbid_workspace_crates porthmos-redact 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|broker|provider|agent)'
           forbid_workspace_crates porthmos-broker 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|highlight|keys|update|release|gui|provider|agent)'
           forbid_workspace_crates porthmos-provider 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker|agent)'
           forbid_workspace_crates porthmos-agent 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker)'
@@ -75,6 +73,12 @@ jobs:
           forbid_dependency porthmos-core iced
           forbid_dependency porthmos-core onig --target all
           forbid_dependency porthmos-gui onig --target all
+      - name: No local link committed
+        run: |
+          if git ls-files --error-unmatch .cargo/local.toml 2>/dev/null || grep -rn '^\[patch' Cargo.toml .cargo/config.toml; then
+            echo "the local porthmos-common link must not be committed"
+            exit 1
+          fi
       - name: Installer
         run: |
           shellcheck scripts/install/*.sh
