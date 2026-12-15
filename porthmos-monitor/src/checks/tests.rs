@@ -85,11 +85,12 @@ fn lookup_lists_each_address_once() {
 #[cfg(target_os = "linux")]
 #[test]
 fn the_scripts_run_on_a_real_shell() {
+    // The listener stays bound for the whole test so no other process can take the port. Nothing
+    // listens on the same port of another loopback address, which is what refuses the second check.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let open = listener.local_addr().unwrap().port().to_string();
-    assert!(matches!(run(&check(CheckKind::Port, "127.0.0.1", &open)), CheckOutcome::Open { .. }));
-    drop(listener);
-    assert_eq!(run(&check(CheckKind::Port, "127.0.0.1", &open)), CheckOutcome::Refused);
+    let port = listener.local_addr().unwrap().port().to_string();
+    assert!(matches!(run(&check(CheckKind::Port, "127.0.0.1", &port)), CheckOutcome::Open { .. }));
+    assert_eq!(run(&check(CheckKind::Port, "127.0.0.2", &port)), CheckOutcome::Refused);
     let CheckOutcome::Addresses(found) = run(&check(CheckKind::Lookup, "localhost", "")) else {
         panic!("localhost resolves")
     };
