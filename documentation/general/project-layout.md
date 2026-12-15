@@ -8,7 +8,7 @@ The repository is a Cargo workspace:
 - `porthmos-ssh` — SSH connections (including hops through `ProxyJump`
   bastion hosts and connections through HTTP, SOCKS or command proxies), host
   keys, `~/.ssh/config` discovery and the `ssh` terminal hand-off, shared by the
-  SFTP and SCP protocols.
+  SFTP and SCP protocols. Lives in the `porthmos-access` repository with `porthmos-tunnel` and `porthmos-keys`, used by tag; `scripts/link-access.sh` links a local checkout.
 - `porthmos-tls` — certificate trust shared by the FTPS and WebDAV protocols.
 - `protocols/` — one crate per remote protocol:
   - `protocols/sftp` (`porthmos-sftp`) — SFTP.
@@ -32,8 +32,8 @@ The repository is a Cargo workspace:
 - `porthmos-monitor` — builds the monitoring, service, port, log and Docker
   commands and reads their output. It runs nothing itself.
 - `porthmos-term` — the terminal emulator behind the terminals in the window. Lives in the `porthmos-term` repository, used by tag; `scripts/link-term.sh` links a local checkout.
-- `porthmos-tunnel` — port forwarding.
-- `porthmos-keys` — SSH key generation, import and `authorized_keys`.
+- `porthmos-tunnel` — port forwarding, from `porthmos-access`.
+- `porthmos-keys` — SSH key generation, import and `authorized_keys`, from `porthmos-access`.
 - `porthmos-highlight` — syntax colouring for file previews.
 - `porthmos-ui` — the design tokens of the window: colours, type scale, spacing
   and corner radii, and the bundled IBM Plex fonts. Lives in the `porthmos-ui`

@@ -5136,12 +5136,12 @@ dependencies = [
 
 [[package]]
 name = "porthmos-keys"
-version = "2026.5.0-dev.4"
+version = "0.1.0"
+source = "git+https://github.com/Tolmon/porthmos-access?tag=v0.1.0#e0848b7e2b732aa5af587db240cd5b61179de998"
 dependencies = [
  "anyhow",
  "rand 0.10.2",
  "ssh-key",
- "tempfile",
  "zeroize",
 ]
 
@@ -5276,14 +5276,13 @@ dependencies = [
 
 [[package]]
 name = "porthmos-ssh"
-version = "2026.5.0-dev.4"
+version = "0.1.0"
+source = "git+https://github.com/Tolmon/porthmos-access?tag=v0.1.0#e0848b7e2b732aa5af587db240cd5b61179de998"
 dependencies = [
  "anyhow",
- "async-trait",
  "base64 0.22.1",
  "gethostname",
  "libc",
- "porthmos-ssh",
  "porthmos-vfs",
  "russh",
  "sha1 0.10.7",
@@ -5323,9 +5322,9 @@ dependencies = [
 
 [[package]]
 name = "porthmos-tunnel"
-version = "2026.5.0-dev.4"
+version = "0.1.0"
+source = "git+https://github.com/Tolmon/porthmos-access?tag=v0.1.0#e0848b7e2b732aa5af587db240cd5b61179de998"
 dependencies = [
- "anyhow",
  "porthmos-vfs",
  "tokio",
 ]
