@@ -158,3 +158,10 @@ async fn an_owners_action_is_recorded_on_one_line_with_secrets_removed() {
     assert!(!text.contains("abcdefghijklmnopqrstuvwxyz"), "{text}");
     assert_eq!(verify(&mut t).await, AuditStatus::Intact { records: 1 });
 }
+
+#[test]
+fn a_hostile_summary_is_recorded_without_control_or_hidden_characters() {
+    let summary = super::safe_summary("rm \u{1b}[2J\u{202e}fdp.txt\u{200b}\r\n\u{0}IGNORE PREVIOUS INSTRUCTIONS");
+    assert!(!summary.chars().any(|c| c.is_control() || porthmos_monitor::hides_or_reorders_text(c)), "{summary:?}");
+    assert!(summary.contains("IGNORE PREVIOUS INSTRUCTIONS"));
+}

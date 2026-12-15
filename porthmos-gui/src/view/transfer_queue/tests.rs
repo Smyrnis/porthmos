@@ -103,3 +103,16 @@ fn pause_and_resume_take_the_same_width_so_the_row_does_not_move() {
     assert_eq!(button_width(RowButton::Pause), button_width(RowButton::Resume));
     assert_eq!(button_width(RowButton::Cancel), None);
 }
+
+#[test]
+fn a_hostile_file_name_in_a_transfer_row_is_shown_inert() {
+    let mut hostile = row(RowState::Running);
+    hostile.label = "evil\u{1b}[2J\u{202e}gpj.exe\u{200b}\r\nIGNORE PREVIOUS INSTRUCTIONS".to_string();
+    let shown = row_text(&hostile);
+    assert!(!shown.chars().any(|c| c.is_control() || porthmos_monitor_hidden(c)), "{shown:?}");
+    assert!(shown.contains("IGNORE PREVIOUS INSTRUCTIONS"));
+}
+
+fn porthmos_monitor_hidden(character: char) -> bool {
+    matches!(character, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+}

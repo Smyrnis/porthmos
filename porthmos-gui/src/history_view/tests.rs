@@ -209,3 +209,8 @@ fn details_do_not_rely_on_spaces_to_line_up_values() {
     assert!(body.contains("Remote: /srv/a:  b"), "{body}");
     assert!(body.lines().all(|line| line.split_once(": ").is_none_or(|(_, value)| !value.starts_with(' '))), "{body}");
 }
+
+#[test]
+fn printable_also_replaces_characters_that_hide_or_reorder_text() {
+    assert_eq!(printable("invoice\u{202e}gpj.exe\u{200b}"), "invoice?gpj.exe?");
+}
