@@ -252,8 +252,13 @@ async fn a_result_for_a_replaced_read_is_ignored() {
     std::fs::write(&second, filezilla(&[filezilla_server("only", 1, "")])).unwrap();
     t.engine.handle_command(Command::ReadImport { import_id: 1, source: ImportSource::FileZilla, path: first });
     t.engine.handle_command(Command::ReadImport { import_id: 2, source: ImportSource::FileZilla, path: second });
-    t.settle().await;
-    let plan = plan_of(t.drain()).expect("a plan");
+    // The first read is cancelled, so its result is ignored whether it arrives or not; wait for the second.
+    let plan = loop {
+        t.run_internal().await;
+        if let Some(plan) = plan_of(t.drain()) {
+            break plan;
+        }
+    };
     assert_eq!(plan.import_id, 2);
 }
 
