@@ -282,3 +282,9 @@ pub enum Event {
     ContainerFilesOpened { session: SessionId },
     DockerDetails { session: SessionId, kind: ResourceKind, reference: ResourceRef, details: Details },
 }
+
+impl porthmos_kernel::Notice for Event {
+    fn notice(severity: Severity, message: Message) -> Self {
+        Event::Notice { severity, message }
+    }
+}

@@ -73,5 +73,6 @@ porthmos-scp.workspace = true
 porthmos-provider = { workspace = true, features = ["testing"] }
 porthmos-ssh = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
+porthmos-kernel = { workspace = true, features = ["testing"] }
 porthmos-vfs = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["test-util", "process"] }

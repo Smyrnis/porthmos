@@ -12,7 +12,7 @@ use super::run::failure_text;
 use crate::{
     Message, Severity,
     config::{MIN_CONTEXT_WINDOW, default_agent_model},
-    engine::{Engine, Event, ProviderKey, ProviderStatus, RequestId, report::Reporter},
+    engine::{Engine, Event, ProviderKey, ProviderStatus, Reporter, RequestId},
     i18n,
     secrets::{SecretKey, Secrets},
     tasks::Scope,
