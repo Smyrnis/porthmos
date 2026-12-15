@@ -2,6 +2,7 @@ use crate::view::radius;
 use crate::view::spacing::{SM, XS};
 use iced::widget::{button, container, mouse_area, pick_list, row, space, text_input};
 use iced::{Background, Border, Element, Length, alignment};
+use porthmos_core::edit::printable;
 use porthmos_core::i18n::label as tr;
 use porthmos_ui::elevation::{Level, floating};
 
@@ -121,9 +122,9 @@ fn crumb_strip<'a>(app: &'a App, side: PanelSide, panel: &Panel, width: f32) -> 
     for (index, crumb) in shown.iter().enumerate() {
         let current = index == last;
         let title = if current {
-            bold_label(crumb.label.clone(), palette.fg_bright)
+            bold_label(printable(&crumb.label), palette.fg_bright)
         } else {
-            label(crumb.label.clone(), palette.fg_muted)
+            label(printable(&crumb.label), palette.fg_muted)
         };
         let target = crumb.path.clone();
         let item = button(title)
@@ -230,7 +231,7 @@ pub fn candidates(app: &App) -> Option<Element<'_, Message>> {
     let width = (widest as f32 * CANDIDATE_CHAR_WIDTH + CANDIDATE_PADDING).max(CANDIDATE_MIN_WIDTH);
     let mut rows = iced::widget::column![];
     for name in shown {
-        let entry = button(label(name.clone(), palette.fg))
+        let entry = button(label(printable(name), palette.fg))
             .on_press(Message::PathCandidateChosen(name.clone()))
             .padding([0.0, SM])
             .height(Length::Fixed(ROW_HEIGHT))

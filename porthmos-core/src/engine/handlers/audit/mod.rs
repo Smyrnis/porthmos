@@ -1,4 +1,5 @@
 use porthmos_audit::{Actor, AuditLog, Entry, MAX_SUMMARY_CHARS, Outcome, Verdict, read};
+use porthmos_monitor::hides_or_reorders_text;
 use porthmos_redact::{PathRules, redact_text};
 use porthmos_vfs::CommandOutput;
 
@@ -54,7 +55,7 @@ fn safe_summary(text: &str) -> String {
     redact_text(text)
         .text
         .chars()
-        .map(|character| if character.is_control() { ' ' } else { character })
+        .map(|character| if character.is_control() || hides_or_reorders_text(character) { ' ' } else { character })
         .take(MAX_SUMMARY_CHARS)
         .collect()
 }

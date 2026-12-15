@@ -1,5 +1,8 @@
 use chrono::TimeZone;
-use porthmos_core::history::{self, HistoryEntry};
+use porthmos_core::{
+    edit::printable,
+    history::{self, HistoryEntry},
+};
 
 use crate::view::format::size;
 
@@ -8,10 +11,6 @@ pub struct HistoryState {
     entries: Vec<HistoryEntry>,
     filter: String,
     selected: Option<usize>,
-}
-
-pub fn printable(text: &str) -> String {
-    text.chars().map(|character| if character.is_control() { '?' } else { character }).collect()
 }
 
 pub fn row_text(entry: &HistoryEntry) -> (String, String) {

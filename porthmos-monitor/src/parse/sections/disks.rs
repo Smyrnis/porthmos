@@ -1,10 +1,14 @@
 use crate::{
     Disk,
-    parse::split::{Name, Split},
+    parse::{
+        sections,
+        split::{Name, Split},
+    },
 };
 
 const KIBIBYTE: u64 = 1024;
 const MAX_DISKS: usize = 64;
+const NAME_LIMIT: usize = 512;
 const HIDDEN_DEVICES: [&str; 5] = ["tmpfs", "devtmpfs", "udev", "ramfs", "shm"];
 const HIDDEN_MOUNTS: [&str; 4] = ["/proc", "/sys", "/dev", "/run"];
 
@@ -23,7 +27,11 @@ fn row(tokens: &[&str]) -> Option<Disk> {
     let total = total.parse::<u64>().ok()?.saturating_mul(KIBIBYTE);
     let used = used.parse::<u64>().ok()?.saturating_mul(KIBIBYTE);
     let mount = mount.join(" ");
-    (!hidden(device, &mount)).then(|| Disk { mount, device: (*device).to_string(), total, used })
+    if hidden(device, &mount) {
+        return None;
+    }
+    let clean = |text: &str| sections::text(text.as_bytes(), NAME_LIMIT);
+    Some(Disk { mount: clean(&mount)?, device: clean(device)?, total, used })
 }
 
 pub(crate) fn disks(split: &Split) -> Option<Vec<Disk>> {

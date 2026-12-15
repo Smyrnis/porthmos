@@ -149,7 +149,11 @@ fn locate_program(words: &[String], env: &Environment) -> (String, usize) {
 }
 
 pub fn printable(text: &str) -> String {
-    text.chars().map(|character| if character.is_control() { '?' } else { character }).collect()
+    text.chars()
+        .map(|character| {
+            if character.is_control() || porthmos_monitor::hides_or_reorders_text(character) { '?' } else { character }
+        })
+        .collect()
 }
 
 pub fn conflict_copy_name<Zone: chrono::TimeZone>(name: &str, at: DateTime<Zone>) -> String

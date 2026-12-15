@@ -65,22 +65,13 @@ impl DiffOutcome {
     }
 }
 
-fn hides_or_reorders(character: char) -> bool {
-    matches!(
-        character,
-        '\u{202a}'..='\u{202e}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{200b}'..='\u{200f}'
-            | '\u{061c}'
-            | '\u{feff}'
-    )
-}
-
 fn display_safe(line: &str) -> String {
     line.chars()
         .map(|character| match character {
             '\t' => TAB_AS_SPACES.to_string(),
-            unsafe_char if unsafe_char.is_control() || hides_or_reorders(unsafe_char) => "?".to_string(),
+            unsafe_char if unsafe_char.is_control() || porthmos_monitor::hides_or_reorders_text(unsafe_char) => {
+                "?".to_string()
+            }
             other => other.to_string(),
         })
         .collect()
