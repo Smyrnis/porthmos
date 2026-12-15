@@ -62,6 +62,7 @@ porthmos-tunnel = { path = "porthmos-tunnel" }
 porthmos-update = { path = "porthmos-update" }
 porthmos-audit = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.1.0" }
 porthmos-redact = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.1.0" }
+porthmos-ops = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.2.0" } # draft: becomes v0.3.0 once tagged
 porthmos-broker = { path = "porthmos-broker" }
 porthmos-provider = { path = "porthmos-provider" }
 porthmos-agent = { path = "porthmos-agent" }

@@ -8,11 +8,11 @@ use serde_json::Value;
 use super::services::named_service;
 use super::{PATH_CHARS, bad_arguments, failed};
 use crate::arguments::{ArgumentError, Arguments};
-use crate::caution::{Caution, caution};
-use crate::policy::Risk;
 use crate::quote::shell_quote;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Risk;
+use porthmos_ops::{Caution, caution};
 
 const CONTAINER_CHARS: usize = 255;
 const EXEC_CHARS: usize = 16 * 1024;

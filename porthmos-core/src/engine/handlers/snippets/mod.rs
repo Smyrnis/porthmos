@@ -7,8 +7,7 @@ use std::{
     time::Duration,
 };
 
-use porthmos_audit::Actor;
-use porthmos_broker::{Broker, BrokerError, Call, ToolResult};
+use porthmos_broker::{Broker, BrokerError, Call, Mode, OWNER_ROLE, Subject, ToolResult};
 use porthmos_monitor::hides_or_reorders_text;
 use porthmos_redact::PathRules;
 use porthmos_vfs::{CommandOutput, CommandRunner, ProtocolError, async_trait};
@@ -153,7 +152,7 @@ async fn execute(target: Target, mut cancelled: oneshot::Receiver<()>) {
     let rules = PathRules::new(&[]);
     let (_keep_open, never) = oneshot::channel();
     let call = Call {
-        actor: Actor::User,
+        subject: Subject::user("owner").with_roles([OWNER_ROLE]),
         connection: &connection,
         tier: None,
         tool: "run_command",
@@ -163,7 +162,7 @@ async fn execute(target: Target, mut cancelled: oneshot::Receiver<()>) {
         desk: None,
         timeout: Some(SNIPPET_TIMEOUT),
         output_cap: None,
-        mode: None,
+        mode: Some(Mode::Allow),
         cancel: never,
     };
     let ran = tokio::select! {

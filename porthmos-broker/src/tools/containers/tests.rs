@@ -1,4 +1,4 @@
-use porthmos_audit::Actor;
+use porthmos_ops::{OWNER_ROLE, Subject};
 use serde_json::json;
 
 use super::*;
@@ -131,7 +131,7 @@ async fn secrets_in_container_logs_are_redacted_through_the_broker() {
     let runner = answering(format!("starting with token {token}\n"));
 
     let result = through_broker(
-        Actor::Agent("claude".into()),
+        Subject::agent("claude").with_roles([OWNER_ROLE]),
         runner.as_ref(),
         "read_container_logs",
         json!({"container": "web"}),

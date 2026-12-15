@@ -7,9 +7,9 @@ use serde_json::Value;
 
 use super::{bad_arguments, failed, lines, no_arguments, preview_token, report, run_for_text};
 use crate::arguments::{ArgumentError, Arguments};
-use crate::policy::Risk;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Risk;
 
 const NO_ARGUMENTS_SCHEMA: &str = r#"{"type":"object","properties":{},"additionalProperties":false}"#;
 const PROCESSES_SCHEMA: &str = r#"{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":200}},"additionalProperties":false}"#;

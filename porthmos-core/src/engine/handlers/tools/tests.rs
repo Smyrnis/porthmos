@@ -221,7 +221,7 @@ async fn agent_with_run_command_is_denied() {
 }
 
 #[tokio::test]
-async fn user_with_run_command_runs_and_writes_no_audit_record() {
+async fn user_with_run_command_runs_and_is_audited_as_the_user() {
     let mut t = test_engine();
     t.engine.open_audit();
     let runner = FakeRunner::new();
@@ -234,7 +234,8 @@ async fn user_with_run_command_runs_and_writes_no_audit_record() {
     let reply = outcome.expect("the command ran");
     assert_eq!(reply.text, "hello\n");
     assert_eq!(runner.commands(), ["echo hello"]);
-    assert!(records(&t).is_empty());
+    assert_eq!(outcomes(&t), [Outcome::Requested, Outcome::Ok]);
+    assert!(records(&t).iter().all(|record| record.actor == porthmos_audit::Actor::User));
 }
 
 #[tokio::test]

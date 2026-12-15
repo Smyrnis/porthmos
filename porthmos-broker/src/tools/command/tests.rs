@@ -1,10 +1,10 @@
-use porthmos_audit::Actor;
+use porthmos_ops::{Mode, OWNER_ROLE, Subject};
 use serde_json::json;
 
 use super::*;
-use crate::policy::Policy;
 use crate::registry::Registry;
 use crate::tools::testing::{answering_bytes, failing, failure, run};
+use porthmos_ops::Policy;
 
 #[tokio::test]
 async fn run_command_is_execute_risk_and_runs_the_text_unchanged() {
@@ -44,8 +44,8 @@ async fn run_command_decodes_both_streams_lossily_and_reports_a_missing_status()
 async fn run_command_is_not_listed_for_agents() {
     let registry = Registry::standard();
 
-    let agent = registry.describe(&Actor::Agent("claude".into()), &Policy::default(), None);
-    let user = registry.describe(&Actor::User, &Policy::default(), None);
+    let agent = registry.describe(&Subject::agent("claude").with_roles([OWNER_ROLE]), &Policy::default(), None);
+    let user = registry.describe(&Subject::user("you").with_roles([OWNER_ROLE]), &Policy::default(), Some(Mode::Allow));
 
     assert!(agent.iter().all(|info| info.name != "run_command"));
     assert!(user.iter().any(|info| info.name == "run_command"));

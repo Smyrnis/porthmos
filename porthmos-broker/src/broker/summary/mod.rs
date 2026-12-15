@@ -5,7 +5,7 @@ use porthmos_redact::redact_text;
 use serde_json::Value;
 
 use crate::arguments::ArgumentError;
-use crate::policy::Tier;
+use porthmos_ops::Tier;
 
 const MAX_LABEL_CHARS: usize = 64;
 // Arguments whose value says what a call did on the server; others (file contents, free text) stay out of the log.

@@ -1,12 +1,12 @@
-use porthmos_audit::Actor;
+use porthmos_ops::{OWNER_ROLE, Subject};
 use serde_json::{Value, json};
 
 use super::*;
 use crate::quote::shell_quote;
 use crate::tools::testing::{answering_bytes, failure, github_token, output, resolving, run, through_broker};
 
-fn agent() -> Actor {
-    Actor::Agent("diagnostics".to_string())
+fn agent() -> Subject {
+    Subject::agent("diagnostics").with_roles([OWNER_ROLE])
 }
 
 fn follows(command: &str) -> bool {
@@ -117,7 +117,14 @@ async fn read_logs_returns_lines_and_marks_a_cut_line() {
 
     let multi = format!("{}\n", "\u{e9}".repeat(3000));
     let runner = resolving("/var/log/a.log", multi.as_bytes(), &[]);
-    let result = through_broker(Actor::User, &*runner, "read_logs", json!({"path": "/var/log/a.log"})).await.unwrap();
+    let result = through_broker(
+        Subject::user("you").with_roles([OWNER_ROLE]),
+        &*runner,
+        "read_logs",
+        json!({"path": "/var/log/a.log"}),
+    )
+    .await
+    .unwrap();
     assert_eq!(result.text, format!("{}\n", "\u{e9}".repeat(2048)));
     assert!(result.truncated);
 }

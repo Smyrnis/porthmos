@@ -8,10 +8,10 @@ use serde_json::Value;
 use super::resolve::{preview, read_resolved, resolved_path};
 use super::{PATH_CHARS, bad_arguments, exited_cleanly, failed, plain_text, report, run};
 use crate::arguments::{ArgumentError, Arguments};
-use crate::policy::Risk;
 use crate::quote::shell_quote;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Risk;
 
 const READ_SCHEMA: &str = r#"{"type":"object","properties":{"unit":{"type":"string","maxLength":256},"path":{"type":"string","maxLength":4096},"lines":{"type":"integer","minimum":1,"maximum":2000}},"additionalProperties":false}"#;
 const SEARCH_SCHEMA: &str = r#"{"type":"object","properties":{"unit":{"type":"string","maxLength":256},"path":{"type":"string","maxLength":4096},"pattern":{"type":"string","maxLength":200},"lines":{"type":"integer","minimum":1,"maximum":2000}},"required":["pattern"],"additionalProperties":false}"#;

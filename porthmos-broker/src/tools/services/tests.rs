@@ -1,5 +1,5 @@
-use porthmos_audit::Actor;
 use porthmos_monitor::status_command;
+use porthmos_ops::{OWNER_ROLE, Subject};
 use serde_json::json;
 
 use super::*;
@@ -153,7 +153,7 @@ async fn a_missing_unit_reaches_the_agent_with_its_error_text_and_exit_status() 
     let runner = answering_bytes(Some(4), b"", b"Unit nope.service could not be found.\n");
 
     let result = through_broker(
-        Actor::Agent("diagnostics".into()),
+        Subject::agent("diagnostics").with_roles([OWNER_ROLE]),
         &*runner,
         "get_service_status",
         json!({"unit": "nope.service"}),
@@ -188,7 +188,7 @@ async fn a_secret_on_the_status_error_stream_is_redacted_by_the_broker() {
     let runner = answering_bytes(Some(1), b"", format!("leaked {token}\n").as_bytes());
 
     let result = through_broker(
-        Actor::Agent("diagnostics".into()),
+        Subject::agent("diagnostics").with_roles([OWNER_ROLE]),
         &*runner,
         "get_service_status",
         json!({"unit": "a.service"}),

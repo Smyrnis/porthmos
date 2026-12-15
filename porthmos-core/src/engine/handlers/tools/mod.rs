@@ -4,11 +4,11 @@ use std::{
     time::Duration,
 };
 
-use porthmos_audit::{Actor, AuditLog, Entry};
+use porthmos_audit::{AuditLog, Entry};
 use porthmos_broker::CommandRules;
 use porthmos_broker::{
-    ArgumentError, AuditSink, Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, DenyReason, Policy,
-    Registry, SinkError, Tier,
+    ArgumentError, AuditSink, Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, DenyReason, Mode,
+    OWNER_ROLE, Policy, Registry, SinkError, Subject, Tier,
 };
 use porthmos_vfs::{CommandRunner, async_trait};
 use serde_json::Value;
@@ -82,11 +82,17 @@ impl ToolRun {
     }
 }
 
-fn actor_of(actor: ToolActor) -> Actor {
+fn subject_of(actor: ToolActor) -> Subject {
     match actor {
-        ToolActor::User => Actor::User,
-        ToolActor::Agent(role) => Actor::Agent(role),
+        ToolActor::User => Subject::user("owner"),
+        ToolActor::Agent(role) => Subject::agent(role),
     }
+    .with_roles([OWNER_ROLE])
+}
+
+// The owner's own calls run at the loosest mode; an agent's is set by its chat, held under its policy.
+fn mode_of(actor: &ToolActor) -> Option<Mode> {
+    (*actor == ToolActor::User).then_some(Mode::Allow)
 }
 
 fn tier_of(tier: EnvironmentTier) -> Tier {
@@ -155,7 +161,8 @@ struct Work {
     broker: Arc<Broker>,
     call: RunId,
     generation: u64,
-    actor: Actor,
+    subject: Subject,
+    mode: Option<Mode>,
     connection: String,
     tier: Option<Tier>,
     tool: String,
@@ -172,7 +179,8 @@ async fn execute(work: Work) {
         broker,
         call,
         generation,
-        actor,
+        subject,
+        mode,
         connection,
         tier,
         tool,
@@ -187,7 +195,7 @@ async fn execute(work: Work) {
     let arguments = serde_json::from_str(&arguments).unwrap_or(Value::Null);
     let outcome = broker
         .run(Call {
-            actor,
+            subject,
             connection: &connection,
             tier,
             tool: &tool,
@@ -197,7 +205,7 @@ async fn execute(work: Work) {
             desk: None,
             timeout: owner.then_some(OWNER_TIMEOUT),
             output_cap: owner.then_some(OWNER_OUTPUT_CAP),
-            mode: None,
+            mode,
             cancel,
         })
         .await
@@ -248,7 +256,8 @@ impl Engine {
             broker: self.tool_run.broker.clone(),
             call,
             generation,
-            actor: actor_of(actor),
+            mode: mode_of(&actor),
+            subject: subject_of(actor),
             tier: self.tool_tier(&connection),
             rules: self.path_rules_for(&connection),
             runner: self.book.sessions.get(&session).and_then(|live| live.fs.runner()),
@@ -290,7 +299,7 @@ impl Engine {
         let listing = self
             .tool_run
             .broker
-            .describe(&actor_of(actor.clone()), None)
+            .describe(&subject_of(actor.clone()), mode_of(actor))
             .into_iter()
             .map(|info| ToolListing {
                 name: info.name.to_string(),

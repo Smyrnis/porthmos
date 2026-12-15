@@ -9,9 +9,9 @@ use serde_json::Value;
 
 use super::{FILTER_CHARS, bad_arguments, failed, lines, plain_text, preview_token, report, run, run_for_text, word};
 use crate::arguments::{ArgumentError, Arguments};
-use crate::policy::Risk;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Risk;
 
 const LIST_SCHEMA: &str = r#"{"type":"object","properties":{"filter":{"type":"string","maxLength":100},"status":{"type":"string","enum":["all","running","failed"]}},"additionalProperties":false}"#;
 const STATUS_SCHEMA: &str = r#"{"type":"object","properties":{"init":{"type":"string","enum":["systemd","openrc","runit","sysv","procd"]},"unit":{"type":"string","maxLength":256}},"required":["unit"],"additionalProperties":false}"#;

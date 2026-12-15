@@ -3,8 +3,8 @@ use serde_json::Value;
 
 use super::*;
 use crate::arguments::ArgumentError;
-use crate::policy::Risk;
 use crate::tool::{ToolContext, ToolError, ToolOutput};
+use porthmos_ops::{Mode, OWNER_ROLE, Risk, Subject};
 
 struct FakeTool {
     name: &'static str,
@@ -46,8 +46,8 @@ fn registry(tools: &[(&'static str, Risk)]) -> Registry {
     registry
 }
 
-fn agent() -> Actor {
-    Actor::Agent("claude".into())
+fn agent() -> Subject {
+    Subject::agent("claude").with_roles([OWNER_ROLE])
 }
 
 fn names(infos: &[ToolInfo]) -> Vec<&'static str> {
@@ -59,7 +59,10 @@ fn describe_hides_tools_the_policy_denies() {
     let registry = registry(&[("read_file", Risk::Read), ("run_command", Risk::Execute)]);
     let policy = Policy::default();
     assert_eq!(names(&registry.describe(&agent(), &policy, None)), ["read_file"]);
-    assert_eq!(names(&registry.describe(&Actor::User, &policy, None)), ["read_file", "run_command"]);
+    assert_eq!(
+        names(&registry.describe(&Subject::user("you").with_roles([OWNER_ROLE]), &policy, Some(Mode::Allow))),
+        ["read_file", "run_command"]
+    );
 }
 
 #[test]
@@ -72,7 +75,14 @@ fn describe_hides_tools_on_the_agent_deny_list() {
 #[test]
 fn describe_is_sorted_by_name() {
     let registry = registry(&[("zeta", Risk::Read), ("alpha", Risk::Read), ("mid", Risk::Read)]);
-    assert_eq!(names(&registry.describe(&Actor::User, &Policy::default(), None)), ["alpha", "mid", "zeta"]);
+    assert_eq!(
+        names(&registry.describe(
+            &Subject::user("you").with_roles([OWNER_ROLE]),
+            &Policy::default(),
+            Some(Mode::Allow)
+        )),
+        ["alpha", "mid", "zeta"]
+    );
 }
 
 #[test]
@@ -85,7 +95,8 @@ fn get_finds_registered_tools_only() {
 #[test]
 fn every_schema_parses_as_json() {
     let registry = registry(&[("read_file", Risk::Read), ("run_command", Risk::Execute)]);
-    let infos = registry.describe(&Actor::User, &Policy::default(), None);
+    let infos =
+        registry.describe(&Subject::user("you").with_roles([OWNER_ROLE]), &Policy::default(), Some(Mode::Allow));
     assert_eq!(infos.len(), 2);
     for info in infos {
         assert!(serde_json::from_str::<Value>(info.schema).is_ok(), "{}", info.name);
@@ -102,5 +113,8 @@ fn registering_a_tool_name_twice_is_a_bug() {
 #[test]
 fn the_standard_registry_registers_every_name_once() {
     let registry = Registry::standard();
-    assert_eq!(registry.describe(&Actor::User, &Policy::default(), None).len(), 27);
+    assert_eq!(
+        registry.describe(&Subject::user("you").with_roles([OWNER_ROLE]), &Policy::default(), Some(Mode::Allow)).len(),
+        27
+    );
 }

@@ -5,9 +5,9 @@ use serde_json::Value;
 
 use super::{bad_arguments, failed};
 use crate::arguments::{ArgumentError, Arguments};
-use crate::policy::Risk;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Risk;
 
 const COMMAND_CHARS: usize = 1_048_576;
 const SCHEMA: &str = r#"{"type":"object","properties":{"command":{"type":"string","maxLength":1048576},"verify":{"type":"string","maxLength":2000,"description":"How you will check that the command worked."},"undo":{"type":"string","maxLength":2000,"description":"How to reverse the change, when that is possible."}},"required":["command"],"additionalProperties":false}"#;

@@ -11,10 +11,10 @@ use tokio::time::timeout;
 
 use super::{bad_arguments, failed, filter_argument, lines, no_arguments, preview_token, report, run_for_text, word};
 use crate::arguments::{ArgumentError, Arguments};
-use crate::caution::Caution;
-use crate::policy::Risk;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Caution;
+use porthmos_ops::Risk;
 
 const NO_SCHEMA: &str = r#"{"type":"object","properties":{},"additionalProperties":false}"#;
 const SCHEMA: &str =

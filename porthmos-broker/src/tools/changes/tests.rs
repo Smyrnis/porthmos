@@ -5,8 +5,8 @@ use porthmos_vfs::testing::FakeRunner;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::caution::rules::CommandRules;
 use crate::tools::testing::{answering_bytes, output};
+use porthmos_ops::CommandRules;
 
 fn tool(name: &str) -> Arc<dyn Tool> {
     Registry::standard().get(name).unwrap().clone()
@@ -62,7 +62,7 @@ fn a_refused_command_is_refused_inside_a_container_too() {
     let rules = CommandRules { allow: Vec::new(), deny: vec!["reboot".to_string()] };
     let inside = tool("execute_container_command").nested(&json!({"container": "web", "command": "reboot"})).unwrap();
 
-    assert_eq!(rules.judge(&inside), crate::caution::rules::Ruling::Denied);
+    assert_eq!(rules.judge(&inside), porthmos_ops::Ruling::Denied);
 }
 
 #[tokio::test]
