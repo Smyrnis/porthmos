@@ -245,6 +245,15 @@ pub fn vertical_place(modal: Option<&Modal>) -> alignment::Vertical {
 pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
     let palette = app.palette();
     let (title, content, buttons) = match app.modal()? {
+        Modal::Feature(inner) => {
+            let content = app.features().modal(inner, palette)?;
+            let buttons = if content.cautious {
+                cautious_buttons(&content.accept, &content.cancel, palette)
+            } else {
+                buttons(&content.accept, &content.cancel, palette)
+            };
+            (content.title, content.body.map(Message::Feature), buttons)
+        }
         Modal::Question(Dialog::Confirm { title, body, fingerprint, .. }) => (
             title.clone(),
             column![body_text(body.clone(), palette), mono_box(fingerprint.clone(), palette)].spacing(SM).into(),
@@ -533,6 +542,9 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Some(Modal::Conflict { .. }) => CONFLICT_WIDTH,
         Some(Modal::EditQuestion { diff, .. }) => question_width(diff),
         Some(Modal::Properties { .. }) => properties::WIDTH,
+        Some(Modal::Feature(inner)) => {
+            app.features().modal(inner, palette).map_or(DIALOG_WIDTH, |content| content.width)
+        }
         Some(Modal::Tunnel { .. }) => TUNNEL_WIDTH,
         Some(Modal::Snippet { .. } | Modal::SnippetRun(_) | Modal::KeyGenerate { .. } | Modal::KeyImport { .. }) => {
             SNIPPET_WIDTH

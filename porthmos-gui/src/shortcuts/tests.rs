@@ -339,6 +339,7 @@ fn press_of(key: Key, modified_key: Key, modifiers: Modifiers) -> KeyPress {
 
 fn rank(action: Action) -> usize {
     match action {
+        Action::Feature(..) => unreachable!("no feature is plugged in yet"),
         Action::MoveUp => 0,
         Action::MoveDown => 1,
         Action::PageUp => 2,

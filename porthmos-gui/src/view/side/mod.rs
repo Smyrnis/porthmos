@@ -39,13 +39,28 @@ pub fn page_title(workspace: Workspace) -> String {
         Workspace::Snippets => "gui.rail.snippets",
         Workspace::Transfers => "gui.rail.transfers",
         Workspace::Audit => "gui.rail.audit",
-        Workspace::Files | Workspace::Health(_) | Workspace::Settings | Workspace::Search => "gui.rail.files",
+        Workspace::Files | Workspace::Health(_) | Workspace::Settings | Workspace::Search | Workspace::Feature(..) => {
+            "gui.rail.files"
+        }
     })
 }
 
 fn entry<'a>(app: &App, view: Workspace, action: Action) -> Element<'a, Message> {
     let title = if view == Workspace::Tunnels { app.tunnels_tab_label() } else { page_title(view) };
     nav_item(&title, app.workspace() == view, Message::ActionRequested(action), app.palette())
+}
+
+/// The built-in entries of a group with the plugged-in features' entries among them, ordered by priority.
+fn with_features<'a>(
+    app: &App, group: crate::features::RailGroup, mut entries: Vec<(u8, Element<'a, Message>)>,
+) -> Vec<Element<'a, Message>> {
+    for (id, rail) in app.features().rail_entries().into_iter().filter(|(_, rail)| rail.group == group) {
+        let shown = app.workspace() == Workspace::Feature(id, group);
+        let press = Message::ActionRequested(Action::Feature(id, rail.action));
+        entries.push((rail.priority, nav_item(&rail.title, shown, press, app.palette())));
+    }
+    entries.sort_by_key(|(priority, _)| *priority);
+    entries.into_iter().map(|(_, entry)| entry).collect()
 }
 
 fn server(app: &App) -> Column<'_, Message> {
@@ -68,31 +83,37 @@ fn server(app: &App) -> Column<'_, Message> {
             }
         }
     }
-    entries.push(entry(app, Workspace::Logs, Action::ShowLogs)).push(entry(
+    let entries = entries.push(entry(app, Workspace::Logs, Action::ShowLogs)).push(entry(
         app,
         Workspace::Snippets,
         Action::ShowSnippets,
-    ))
+    ));
+    with_features(app, crate::features::RailGroup::Server, Vec::new()).into_iter().fold(entries, Column::push)
 }
 
 pub fn panel(app: &App, width: f32) -> Element<'_, Message> {
     let palette = app.palette();
-    let entries =
-        match Rail::of(app.workspace()) {
-            Some(Rail::Connections) => Some(
-                heading(Rail::Connections, palette)
-                    .push(entry(app, Workspace::Connections, Action::ShowConnections))
-                    .push(entry(app, Workspace::Tunnels, Action::ShowTunnels))
-                    .push(entry(app, Workspace::Keys, Action::ShowKeys)),
-            ),
-            Some(Rail::Server) => Some(server(app)),
-            Some(Rail::Activity) => Some(
-                heading(Rail::Activity, palette)
-                    .push(entry(app, Workspace::Transfers, Action::ShowActivity))
-                    .push(entry(app, Workspace::Audit, Action::ShowAudit)),
-            ),
-            _ => None,
-        };
+    let entries = match Rail::of(app.workspace()) {
+        Some(Rail::Connections) => {
+            let own = vec![
+                (0, entry(app, Workspace::Connections, Action::ShowConnections)),
+                (10, entry(app, Workspace::Tunnels, Action::ShowTunnels)),
+                (20, entry(app, Workspace::Keys, Action::ShowKeys)),
+            ];
+            let listed = with_features(app, crate::features::RailGroup::Connections, own);
+            Some(listed.into_iter().fold(heading(Rail::Connections, palette), Column::push))
+        }
+        Some(Rail::Server) => Some(server(app)),
+        Some(Rail::Activity) => {
+            let own = vec![
+                (0, entry(app, Workspace::Transfers, Action::ShowActivity)),
+                (10, entry(app, Workspace::Audit, Action::ShowAudit)),
+            ];
+            let listed = with_features(app, crate::features::RailGroup::Activity, own);
+            Some(listed.into_iter().fold(heading(Rail::Activity, palette), Column::push))
+        }
+        _ => None,
+    };
     let content: Element<'_, Message> = match entries {
         Some(entries) => scrollable(container(entries).padding(SM)).style(super::scroll::style(palette)).into(),
         None => super::settings::side(app).unwrap_or_else(|| space().into()),

@@ -37,6 +37,8 @@ pub enum DiffPane {
 
 #[derive(Debug, Clone)]
 pub enum Modal {
+    /// A dialog of a plugged-in feature.
+    Feature(crate::features::FeatureModal),
     Question(Dialog),
     NewFolder {
         side: PanelSide,

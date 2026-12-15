@@ -137,6 +137,17 @@ impl App {
                 });
             }
         }
+        for (feature, registered) in crate::features::Features::actions() {
+            let action = Action::Feature(feature, registered.name);
+            if self.features.action_available(feature, registered.name) && !action.needs_files() {
+                entries.push(Entry {
+                    group: Group::Commands,
+                    label: action.title(),
+                    hint: self.shortcuts.label_for(action).map(|hint| printable(&hint)),
+                    target: Target::Command(action),
+                });
+            }
+        }
         if !self.reopen_offer.is_empty() {
             entries.push(Entry {
                 group: Group::Commands,

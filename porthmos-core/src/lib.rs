@@ -75,7 +75,7 @@ pub use porthmos_broker::CommandRules;
 pub use porthmos_broker::{Caution, Mode as AgentMode, caution};
 pub use porthmos_broker::{change_preview, changes_server};
 pub use porthmos_highlight::{Highlighted, Span, TokenKind, lines_of};
-pub use porthmos_kernel::{Message, Severity, message, tasks};
+pub use porthmos_kernel::{Envelope, Feature, FeatureId, Forward, Message, Severity, Summary, message, tasks};
 pub use porthmos_keys::name_problem as key_name_problem;
 pub use porthmos_keys::{
     GeneratedKey, KeyKind, NameProblem as KeyNameProblem, PublicInfo as KeyInfo,
@@ -315,6 +315,7 @@ pub struct CoreBuilder {
     protocols: Option<Vec<Arc<dyn Protocol>>>,
     local_home: Option<PathBuf>,
     secrets: Option<secrets::Secrets>,
+    features: Vec<Box<dyn porthmos_kernel::Feature>>,
     #[cfg(feature = "update")]
     updater: Option<Arc<dyn update::Updater>>,
     #[cfg(feature = "update")]
@@ -324,6 +325,12 @@ pub struct CoreBuilder {
 }
 
 impl CoreBuilder {
+    /// Plugs a feature into the engine. Features are asked in the order they were added.
+    pub fn feature(mut self, feature: Box<dyn porthmos_kernel::Feature>) -> Self {
+        self.features.push(feature);
+        self
+    }
+
     pub fn paths(mut self, paths: Paths) -> Self {
         self.paths = Some(paths);
         self
@@ -406,6 +413,7 @@ impl CoreBuilder {
             transfers: self.settings.transfers,
             bookmarks,
             tunnels,
+            features: self.features,
             snippets,
             secrets: self.secrets.unwrap_or_else(secrets::Secrets::native),
             redaction: self.settings.redaction,
@@ -449,6 +457,7 @@ impl CoreBuilder {
         }
         engine.publish_bookmarks();
         engine.publish_tunnels();
+        engine.start_features();
         engine.publish_snippets();
         engine.publish_last_used();
         engine.load_ui_state();

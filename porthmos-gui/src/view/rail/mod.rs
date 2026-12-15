@@ -43,6 +43,11 @@ impl Rail {
             Workspace::Health(_) | Workspace::Logs | Workspace::Snippets => Rail::Server,
             Workspace::Transfers | Workspace::Audit => Rail::Activity,
             Workspace::Settings => Rail::Settings,
+            Workspace::Feature(_, group) => match group {
+                crate::features::RailGroup::Connections => Rail::Connections,
+                crate::features::RailGroup::Server => Rail::Server,
+                crate::features::RailGroup::Activity => Rail::Activity,
+            },
             Workspace::Search => return None,
         })
     }

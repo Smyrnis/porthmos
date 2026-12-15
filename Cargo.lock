@@ -5164,6 +5164,7 @@ dependencies = [
  "drag",
  "embed-manifest",
  "iced",
+ "iced_runtime",
  "porthmos-core",
  "porthmos-ssh",
  "porthmos-term",

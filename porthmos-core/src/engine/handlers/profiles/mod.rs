@@ -97,6 +97,7 @@ impl Engine {
         let renamed_from = original.filter(|old| *old != profile.name);
         if let Some(old) = &renamed_from {
             self.tunnels_connection_renamed(old, &profile.name);
+            self.connection_renamed(old, &profile.name);
             self.conversations_renamed(old, &profile.name);
             self.redaction_renamed(old, &profile.name);
         }
@@ -210,6 +211,7 @@ impl Engine {
         }
         self.forget_last_used(name);
         self.tunnels_connection_deleted(name);
+        self.connection_deleted(name);
         self.conversations_forgotten(name);
         self.book.resume_folders.remove(name);
         self.list_profiles();

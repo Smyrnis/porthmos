@@ -1,5 +1,6 @@
 mod command;
 mod event;
+mod features;
 mod handlers;
 mod host;
 mod prompter;
@@ -128,6 +129,8 @@ pub(crate) enum Internal {
         result: Result<porthmos_tunnel::RunningTunnel, porthmos_tunnel::StartError>,
     },
     TunnelTick,
+    /// A task result or a message from another feature, for the feature the envelope names.
+    Feature(porthmos_kernel::Envelope),
     SnippetRan {
         run: RunId,
         connection: String,
@@ -346,6 +349,7 @@ pub(crate) struct Engine {
     reopen: handlers::ReopenState,
     reconnect: handlers::ReconnectState,
     tunnel_run: handlers::TunnelRun,
+    features: porthmos_kernel::Features,
     snippet_run: handlers::SnippetRun,
     tool_run: handlers::ToolRun,
     agent_run: handlers::AgentRun,
@@ -382,6 +386,7 @@ pub(crate) struct EngineParts {
     pub(crate) transfers: TransferSettings,
     pub(crate) bookmarks: Bookmarks,
     pub(crate) tunnels: crate::config::tunnels::Tunnels,
+    pub(crate) features: Vec<Box<dyn porthmos_kernel::Feature>>,
     pub(crate) snippets: crate::config::snippets::Snippets,
     pub(crate) secrets: Secrets,
     pub(crate) redaction: crate::config::RedactionSettings,
@@ -459,6 +464,7 @@ impl Engine {
             reopen: handlers::ReopenState::new(parts.reopen),
             reconnect: handlers::ReconnectState::new(parts.reconnect),
             tunnel_run: handlers::TunnelRun::default(),
+            features: porthmos_kernel::Features::new(parts.features),
             snippet_run: handlers::SnippetRun::default(),
             tool_run: handlers::ToolRun::new(parts.agent.commands.clone()),
             agent_run,
@@ -625,6 +631,7 @@ impl Engine {
             Command::CopilotSignIn { download_confirmed } => self.copilot_sign_in(download_confirmed),
             Command::CopilotCancel => self.copilot_cancel(),
             Command::CopilotSignOut { remove_runtime } => self.copilot_sign_out(remove_runtime),
+            Command::Feature(envelope) => self.route_to_feature(envelope),
             Command::SaveTunnel { original, spec } => self.save_tunnel(original, *spec),
             Command::DeleteTunnel { key } => self.delete_tunnel(&key),
             Command::StartTunnel { key } => self.start_tunnel(&key),
@@ -787,6 +794,7 @@ impl Engine {
             Internal::AuditRead { records, status } => self.emit(Event::AuditRead { records, status }),
             Internal::TunnelStarted { key, session, start, result } => self.tunnel_started(key, session, start, result),
             Internal::TunnelTick => self.tunnel_tick(),
+            Internal::Feature(envelope) => self.route_to_feature(envelope),
             Internal::Desk(action) => self.desk_action(action),
             Internal::SnippetRan { run, connection, outcome } => self.snippet_ran(run, connection, outcome),
             Internal::ToolFinished { call, generation, outcome } => self.tool_finished(call, generation, outcome),
