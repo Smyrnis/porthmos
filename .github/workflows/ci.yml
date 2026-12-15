@@ -36,8 +36,6 @@ jobs:
           forbid_workspace_crates porthmos-tls 'porthmos-(core|lfs|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
           forbid_workspace_crates porthmos-monitor 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|update|release|gui|provider|agent)'
           forbid_workspace_crates porthmos-highlight 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|update|release|gui|provider|agent)'
-          forbid_workspace_crates porthmos-update 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|release|provider|agent)'
-          forbid_workspace_crates porthmos-release 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
           forbid_workspace_crates porthmos-broker 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|highlight|keys|update|release|gui|provider|agent)'
           forbid_workspace_crates porthmos-provider 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker|agent)'
           forbid_workspace_crates porthmos-agent 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker)'
@@ -127,7 +125,7 @@ jobs:
           $program = 'porthmos-gui'
           $version = (Select-String -Path porthmos-gui\Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
           $out = 'dist-gui'
-          cargo run -p porthmos-release -- package --product gui --target $target --version $version --binary "target\debug\$program.exe" --license LICENSE --out $out
+          bash scripts/release/porthmos-release.sh package --product gui --target $target --version $version --binary "target\debug\$program.exe" --license LICENSE --out $out
           foreach ($name in "$program-$version-$target.zip", "$program-$target.zip", "$program-$target.zip.sha256") {
             if (-not (Test-Path "$out\$name")) { throw "missing $name" }
           }

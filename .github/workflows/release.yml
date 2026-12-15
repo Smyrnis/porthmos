@@ -145,7 +145,7 @@ jobs:
           PROGRAM: ${{ needs.plan.outputs.program }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: >
-          cargo run --release --locked -p porthmos-release -- package
+          bash scripts/release/porthmos-release.sh package
           --product "$PRODUCT"
           --target ${{ matrix.target }}
           --version "$VERSION"
@@ -193,14 +193,13 @@ jobs:
           else
             echo "dry run" > notes.txt
           fi
-      - run: cargo build --release --locked -p porthmos-release
       - name: Manifest
         env:
           PRODUCT: ${{ needs.plan.outputs.product }}
           VERSION: ${{ needs.plan.outputs.version }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: >
-          ./target/release/porthmos-release manifest
+          bash scripts/release/porthmos-release.sh manifest
           --product "$PRODUCT"
           --version "$VERSION"
           --released "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -220,7 +219,7 @@ jobs:
       - name: Sign and verify with a throwaway key (dry run)
         if: github.event_name == 'workflow_dispatch'
         run: |
-          tool=./target/release/porthmos-release
+          tool="bash scripts/release/porthmos-release.sh"
           pair=$($tool keygen)
           PORTHMOS_THROWAWAY_KEY=$(printf '%s\n' "$pair" | sed -n 's/^private: //p')
           export PORTHMOS_THROWAWAY_KEY
@@ -261,13 +260,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: release-files
-      - run: cargo build --release --locked -p porthmos-release
       - name: Sign
         env:
           PORTHMOS_SIGNING_KEY: ${{ secrets.PORTHMOS_SIGNING_KEY }}
-        run: ./target/release/porthmos-release sign --key-env PORTHMOS_SIGNING_KEY --in latest.json --out latest.json.sig
+        run: bash scripts/release/porthmos-release.sh sign --key-env PORTHMOS_SIGNING_KEY --in latest.json --out latest.json.sig
       - name: Verify against the key built into the app
-        run: ./target/release/porthmos-release verify --in latest.json --sig latest.json.sig
+        run: bash scripts/release/porthmos-release.sh verify --in latest.json --sig latest.json.sig
       - name: Release page notes
         env:
           TAG: ${{ needs.plan.outputs.tag }}
