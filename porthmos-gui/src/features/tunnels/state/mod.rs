@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use porthmos_core::i18n::label as tr;
 use porthmos_core::size_text;
-use porthmos_core::{TunnelInfo, TunnelKey, TunnelKind, TunnelSpec, TunnelStats, TunnelStatus};
+use porthmos_feature_tunnels::{TunnelInfo, TunnelKey, TunnelKind, TunnelSpec, TunnelStats, TunnelStatus};
 
 #[derive(Debug, Default)]
 pub struct TunnelsState {
@@ -74,7 +74,7 @@ pub fn row_path_text(info: &TunnelInfo) -> String {
     }
 }
 
-fn remote_path_text(listen: &str, target: &porthmos_core::Endpoint) -> String {
+fn remote_path_text(listen: &str, target: &porthmos_feature_tunnels::Endpoint) -> String {
     porthmos_core::i18n::text_with("gui.tunnels.remote_path", &[("listen", listen), ("target", &target.to_string())])
 }
 
@@ -94,9 +94,7 @@ pub fn via_text(connection: &str, hops: &[String]) -> String {
     porthmos_core::i18n::text_with("gui.tunnels.via_jump", &[("jump", &jump), ("connection", connection)])
 }
 
-pub fn rate_text(bytes_per_second: u64) -> String {
-    format!("{}/s", size_text(bytes_per_second))
-}
+pub use crate::view::format::rate_text;
 
 pub fn total_text(bytes: u64) -> String {
     size_text(bytes)

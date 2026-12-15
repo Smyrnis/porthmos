@@ -33,7 +33,6 @@ fn heading<'a>(rail: Rail, palette: &Palette) -> Column<'a, Message> {
 pub fn page_title(workspace: Workspace) -> String {
     i18n::text(match workspace {
         Workspace::Connections => "gui.rail.saved",
-        Workspace::Tunnels => "gui.rail.tunnels",
         Workspace::Keys => "gui.rail.keys",
         Workspace::Logs => "gui.rail.logs",
         Workspace::Snippets => "gui.rail.snippets",
@@ -46,8 +45,7 @@ pub fn page_title(workspace: Workspace) -> String {
 }
 
 fn entry<'a>(app: &App, view: Workspace, action: Action) -> Element<'a, Message> {
-    let title = if view == Workspace::Tunnels { app.tunnels_tab_label() } else { page_title(view) };
-    nav_item(&title, app.workspace() == view, Message::ActionRequested(action), app.palette())
+    nav_item(&page_title(view), app.workspace() == view, Message::ActionRequested(action), app.palette())
 }
 
 /// The built-in entries of a group with the plugged-in features' entries among them, ordered by priority.
@@ -97,7 +95,6 @@ pub fn panel(app: &App, width: f32) -> Element<'_, Message> {
         Some(Rail::Connections) => {
             let own = vec![
                 (0, entry(app, Workspace::Connections, Action::ShowConnections)),
-                (10, entry(app, Workspace::Tunnels, Action::ShowTunnels)),
                 (20, entry(app, Workspace::Keys, Action::ShowKeys)),
             ];
             let listed = with_features(app, crate::features::RailGroup::Connections, own);

@@ -256,7 +256,7 @@ fn listening_row<'a>(
 
 fn tunnel_for(app: &App, port: u16) -> Option<u16> {
     let connection = app.health_target().and_then(|id| app.sessions().by_id(id)).map(|session| session.name.clone())?;
-    tunnelled_to(&app.tunnels().rows, &connection, port)
+    tunnelled_to(&app.features().summary(crate::features::TUNNELS).forwards, &connection, port)
 }
 
 fn group_row<'a>(title: String, note: String, palette: &Palette) -> Element<'a, Message> {

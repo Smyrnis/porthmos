@@ -3,7 +3,6 @@ pub mod file_edit;
 mod providers;
 pub mod settings;
 pub mod snippets;
-pub mod tunnels;
 
 use std::{fs, path::Path};
 

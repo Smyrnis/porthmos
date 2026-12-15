@@ -1,4 +1,4 @@
-use porthmos_core::{Endpoint, Listen, SpecError, TunnelKey, TunnelKind, TunnelSpec};
+use porthmos_feature_tunnels::{Endpoint, Listen, SpecError, TunnelKey, TunnelKind, TunnelSpec};
 
 use super::*;
 

@@ -11,7 +11,6 @@ use crate::connections::{Manager, ManagerButtons, Screen};
 use crate::drawer::TerminalSource;
 use crate::modal::Modal;
 use crate::shortcuts::KeyPress;
-use crate::view::tunnel_list::stoppable;
 use crate::workspace::Workspace;
 
 impl App {
@@ -49,8 +48,7 @@ impl App {
         let Some(name) = self.sessions.by_id(session).map(|open| open.name.clone()) else {
             return;
         };
-        let tunnels = self.tunnels().rows.iter();
-        let tunnels = tunnels.filter(|row| row.spec.connection == name && stoppable(&row.status)).count();
+        let tunnels = self.features.summary(crate::features::TUNNELS).active_on.get(&name).copied().unwrap_or(0);
         let remote = TerminalSource::Remote(session);
         let open = self.drawer().panes.iter().filter(|pane| pane.source == remote && pane.exited.is_none()).count();
         let terminals = open + self.drawer().wanted.iter().filter(|wanted| wanted.source == remote).count();

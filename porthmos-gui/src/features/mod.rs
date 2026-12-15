@@ -4,14 +4,16 @@
 //! turns the list of `FeatureView`s into the shell's envelope: one message enum, one modal enum and one struct, so
 //! every `match` over them stays exhaustive and the shell never names a feature anywhere else.
 
-// No feature is plugged in yet, so the shell reads none of this outside the tests; the first feature removes this.
-#![allow(dead_code)]
-
 use iced::{Element, Subscription, Task};
 pub use porthmos_core::FeatureId;
 use porthmos_core::{Command, Envelope, Severity, Summary, profiles::ConnectionEntry};
 
 use crate::theme::Palette;
+
+pub mod tunnels;
+
+/// The tunnels feature, for the parts of the shell that read what it reports.
+pub const TUNNELS: FeatureId = <tunnels::Tunnels as FeatureView>::ID;
 
 /// What a feature may read from the shell while it handles one message.
 pub struct Shell<'a, Modal> {
@@ -31,6 +33,8 @@ pub enum Effect<Modal> {
     /// Switch the main area to the page of a feature.
     Show(FeatureId),
     Modal(Modal),
+    /// Press the accept button of the dialog in front.
+    AcceptModal,
 }
 
 impl<'a, Modal> Shell<'a, Modal> {
@@ -54,6 +58,10 @@ impl<'a, Modal> Shell<'a, Modal> {
         self.effects.push(Effect::Modal(modal));
     }
 
+    pub fn accept_modal(&mut self) {
+        self.effects.push(Effect::AcceptModal);
+    }
+
     pub fn into_effects<Outer>(self, wrap: impl Fn(Modal) -> Outer) -> Vec<Effect<Outer>> {
         self.effects
             .into_iter()
@@ -62,6 +70,7 @@ impl<'a, Modal> Shell<'a, Modal> {
                 Effect::Notice(severity, text) => Effect::Notice(severity, text),
                 Effect::Show(feature) => Effect::Show(feature),
                 Effect::Modal(modal) => Effect::Modal(wrap(modal)),
+                Effect::AcceptModal => Effect::AcceptModal,
             })
             .collect()
     }
@@ -142,7 +151,8 @@ pub trait FeatureView {
         None
     }
 
-    fn page<'a>(&'a self, _palette: &'a Palette) -> Option<Page<'a, Self::Message>> {
+    /// `width` is the width of the main area.
+    fn page<'a>(&'a self, _palette: &'a Palette, _width: f32) -> Option<Page<'a, Self::Message>> {
         None
     }
 
@@ -212,7 +222,7 @@ macro_rules! features {
             $(pub $field: $Ty),*
         }
 
-        #[allow(unused_variables, unused_mut, clippy::match_single_binding)]
+        #[allow(dead_code, unused_variables, unused_mut, clippy::match_single_binding)]
         impl Features {
             pub fn update(&mut self, inputs: $crate::features::Inputs<'_>, message: FeatureMessage) -> Outcome {
                 match message {
@@ -280,9 +290,9 @@ macro_rules! features {
                 None
             }
 
-            pub fn page<'a>(&'a self, id: porthmos_core::FeatureId, palette: &'a $crate::theme::Palette) -> Option<$crate::features::Page<'a, FeatureMessage>> {
+            pub fn page<'a>(&'a self, id: porthmos_core::FeatureId, palette: &'a $crate::theme::Palette, width: f32) -> Option<$crate::features::Page<'a, FeatureMessage>> {
                 $(if id == <$Ty as $crate::features::FeatureView>::ID {
-                    let page = $crate::features::FeatureView::page(&self.$field, palette)?;
+                    let page = $crate::features::FeatureView::page(&self.$field, palette, width)?;
                     return Some($crate::features::Page {
                         title: page.title,
                         summary: page.summary,
@@ -348,7 +358,7 @@ impl<'a> Inputs<'a> {
     }
 }
 
-features! {}
+features! { tunnels: Tunnels(tunnels::Tunnels) }
 
 #[cfg(test)]
 mod tests;

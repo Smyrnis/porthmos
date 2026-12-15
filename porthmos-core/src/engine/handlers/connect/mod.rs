@@ -166,7 +166,6 @@ impl Engine {
         }
         self.open_start_directory(session);
         self.start_health_probe(session);
-        self.tunnels_connected(&name);
         self.session_connected(session, &name);
         self.remember_open_connections();
         self.reopen_progressed(&self.book.sessions[&session].name.clone());
@@ -219,7 +218,6 @@ impl Engine {
         self.lose_snippets_of(session);
         self.lose_tools_of(session);
         self.lose_agents_of(session);
-        self.stop_tunnels_of(session);
         self.session_closed(session);
         let was_lost = self.book.lost_sessions.remove(&session);
         self.keep_folder_for_reconnect(session, &live.name, was_lost);

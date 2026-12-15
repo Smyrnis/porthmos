@@ -61,7 +61,7 @@ pub use engine::{
     AgentId, ApprovalAsk, ApprovalCard, AuditStatus, CardAnswer, CardId, CardText, Command, ContainersState, Event,
     Location, LogId, LogState, MonitorState, Passphrase, PortsState, ProviderKey, ProviderStatus, RequestId, RunId,
     RunsAs, ServicesState, SessionId, SignInUrl, SnippetOutcome, SnippetResult, TerminalId, ToolActor, ToolArguments,
-    ToolListing, ToolReply, TunnelInfo, TunnelStatus,
+    ToolListing, ToolReply,
 };
 pub use error::{connect_failure_message, connection_cancelled, failure_report, search_incomplete_note, user_message};
 pub use handover::Handover;
@@ -100,9 +100,6 @@ pub use porthmos_monitor::{
     compose_file, resource_allows,
 };
 pub use porthmos_provider::{CHATGPT_USAGE_URL, Locality, ModelInfo, ProviderId, ProviderKind, Usage};
-pub use porthmos_tunnel::{
-    Endpoint, Kind as TunnelKind, Listen, SpecError, StatsSnapshot as TunnelStats, TunnelKey, TunnelSpec,
-};
 pub use porthmos_vfs::{
     Answer, Choice, CommonField, ConnectionForm, DirItem, Entry, Environment, ErrorKind, FileKind, FileSystem,
     Metadata, OptionField, OptionKind, PortField, Protocol, ProtocolError, Question, SearchEvent, SearchQuery,
@@ -394,7 +391,6 @@ impl CoreBuilder {
         let product_id = "gui";
         let (update_record, update_warning) = update::record::UpdateRecord::load(&paths, product_id);
         let (bookmarks, bookmark_warnings) = config::bookmarks::load(&paths)?;
-        let (tunnels, tunnel_warnings) = config::tunnels::load(&paths)?;
         let (snippets, snippet_warnings) = config::snippets::load(&paths)?;
         #[cfg(feature = "update")]
         let (updater, updater_warning) =
@@ -412,7 +408,6 @@ impl CoreBuilder {
             env: self.env,
             transfers: self.settings.transfers,
             bookmarks,
-            tunnels,
             features: self.features,
             snippets,
             secrets: self.secrets.unwrap_or_else(secrets::Secrets::native),
@@ -452,11 +447,10 @@ impl CoreBuilder {
         for warning in update_warning.into_iter().chain(updater_warning) {
             engine.report(Severity::Warning, warning);
         }
-        for warning in bookmark_warnings.into_iter().chain(tunnel_warnings).chain(snippet_warnings) {
+        for warning in bookmark_warnings.into_iter().chain(snippet_warnings) {
             engine.report(Severity::Warning, warning.0);
         }
         engine.publish_bookmarks();
-        engine.publish_tunnels();
         engine.start_features();
         engine.publish_snippets();
         engine.publish_last_used();

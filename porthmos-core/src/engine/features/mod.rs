@@ -50,6 +50,10 @@ impl Services for Engine {
 }
 
 impl Engine {
+    pub(crate) fn session_for(&self, connection: &str) -> Option<SessionId> {
+        self.book.sessions.iter().rev().find(|(_, live)| live.name == connection).map(|(&id, _)| id)
+    }
+
     /// Lends the feature list out for one call, because a feature gets the engine as its context.
     fn with_features<R>(&mut self, call: impl FnOnce(&mut Features, &Context<'_>) -> R) -> R {
         let mut features = std::mem::take(&mut self.features);

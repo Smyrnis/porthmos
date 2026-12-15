@@ -69,8 +69,6 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::TerminalFocusDown, App::terminal_has_panes_to_focus),
     (Action::TerminalOpenDirectory, App::terminal_directory_openable),
     (Action::TerminalChangeDirectory, App::terminal_directory_changeable),
-    (Action::ShowTunnels, |_| true),
-    (Action::NewTunnel, |_| true),
     (Action::ShowSnippets, |_| true),
     (Action::NewSnippet, |_| true),
     (Action::ImportSnippets, |_| true),

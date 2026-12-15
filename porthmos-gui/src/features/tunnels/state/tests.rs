@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use porthmos_core::{Endpoint, Listen, TunnelInfo, TunnelKey, TunnelKind, TunnelSpec, TunnelStats, TunnelStatus};
+use porthmos_feature_tunnels::{
+    Endpoint, Listen, TunnelInfo, TunnelKey, TunnelKind, TunnelSpec, TunnelStats, TunnelStatus,
+};
 
 use super::*;
 

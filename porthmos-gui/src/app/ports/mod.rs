@@ -71,14 +71,8 @@ impl App {
         else {
             return;
         };
-        self.tunnel_form_requested(None);
-        if let Some(crate::modal::Modal::Tunnel { draft, .. }) = self.modals.front_mut() {
-            draft.name = format!("{connection}-{port}");
-            draft.connection = connection;
-            draft.target_host = "127.0.0.1".to_string();
-            draft.target_port = port.to_string();
-            draft.listen_port = port.to_string();
-        }
+        let open = crate::features::tunnels::Message::OpenForm { connection, remote_port: port };
+        self.feature_message(crate::features::FeatureMessage::Tunnels(open));
     }
 
     pub(in crate::app) fn port_copy_requested(&mut self) -> iced::Task<Message> {

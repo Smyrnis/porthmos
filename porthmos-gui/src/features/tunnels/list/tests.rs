@@ -1,6 +1,7 @@
 use crate::theme::palette_for;
+use porthmos_core::Message;
 use porthmos_core::theme::ColorScheme;
-use porthmos_core::{Message, TunnelInfo, TunnelKind, TunnelSpec, TunnelStats, TunnelStatus};
+use porthmos_feature_tunnels::{TunnelInfo, TunnelKind, TunnelSpec, TunnelStats, TunnelStatus};
 
 use super::*;
 use crate::theme::ThemeSettings;

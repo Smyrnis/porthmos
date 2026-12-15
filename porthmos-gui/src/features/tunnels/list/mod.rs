@@ -2,18 +2,18 @@ use iced::widget::{column, container, row, scrollable, space, tooltip};
 use iced::{Alignment, Color, Element, Length, alignment};
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
-use porthmos_core::{TunnelInfo, TunnelStatus};
+use porthmos_feature_tunnels::{TunnelInfo, TunnelStatus};
 use porthmos_ui::size;
 use porthmos_ui::table::{column_header, table_row};
 
-use super::button::{Look, compact_button, hinted, hinted_if, icon_button, text_button};
-use super::text_fit::fit;
-use super::{bold_label, label, wrapped_label};
-use crate::app::{App, Message};
+use super::Message;
+use super::state::{TunnelsState, rate_text, row_path_text, total_text, via_text};
 use crate::icons::Icon;
 use crate::theme::Palette;
-use crate::tunnels_view::{rate_text, row_path_text, total_text, via_text};
-use crate::view::spacing::{MD, SM, XS};
+use crate::view::button::{Look, compact_button, hinted, hinted_if, icon_button, text_button};
+use crate::view::text_fit::fit;
+use crate::view::{bold_label, dot, label, scroll, wrapped_label};
+use porthmos_ui::spacing::{MD, SM, XS};
 
 const STATE_WIDTH: f32 = 104.0;
 const NAME_WIDTH: f32 = 120.0;
@@ -91,9 +91,9 @@ pub fn traffic_text(up: u64, down: u64, info: &TunnelInfo) -> String {
 fn actions<'a>(info: &TunnelInfo, palette: &Palette) -> Element<'a, Message> {
     let key = info.spec.key();
     let toggle = if stoppable(&info.status) {
-        compact_button(&tr("Stop"), Some(Message::TunnelStopRequested(key.clone())), palette)
+        compact_button(&tr("Stop"), Some(Message::Stop(key.clone())), palette)
     } else {
-        let press = start_enabled(&info.status).then(|| Message::TunnelStartRequested(key.clone()));
+        let press = start_enabled(&info.status).then(|| Message::Start(key.clone()));
         compact_button(&tr("Start"), press, palette)
     };
     let running = matches!(info.status, TunnelStatus::Running { .. });
@@ -101,9 +101,9 @@ fn actions<'a>(info: &TunnelInfo, palette: &Palette) -> Element<'a, Message> {
         let button = icon_button(icon, ACTION_ICON, size::CONTROL_SMALL, false, press, palette);
         hinted(button, hint, tooltip::Position::Top, palette)
     };
-    let restart = action(Icon::Refresh, tr("Restart"), running.then(|| Message::TunnelRestartRequested(key.clone())));
-    let edit = action(Icon::Rename, tr("Edit"), Some(Message::TunnelFormRequested(Some(key.clone()))));
-    let delete = action(Icon::Delete, tr("Delete"), Some(Message::TunnelDeleteRequested(key)));
+    let restart = action(Icon::Refresh, tr("Restart"), running.then(|| Message::Restart(key.clone())));
+    let edit = action(Icon::Rename, tr("Edit"), Some(Message::FormRequested(Some(key.clone()))));
+    let delete = action(Icon::Delete, tr("Delete"), Some(Message::DeleteRequested(key)));
     row![toggle, restart, edit, delete].spacing(XS).align_y(Alignment::Center).into()
 }
 
@@ -144,14 +144,16 @@ fn head<'a>(traffic: bool, palette: &Palette) -> Element<'a, Message> {
     column_header(split(cells, traffic, space().into()), palette)
 }
 
-fn tunnel_row<'a>(app: &'a App, info: &'a TunnelInfo, traffic: bool, palette: &Palette) -> Element<'a, Message> {
+fn tunnel_row<'a>(
+    tunnels: &'a TunnelsState, info: &'a TunnelInfo, traffic: bool, palette: &Palette,
+) -> Element<'a, Message> {
     let key = info.spec.key();
-    let (up, down) = app.tunnels().rate(&key);
+    let (up, down) = tunnels.rate(&key);
     let flow = traffic_text(up, down, info);
     let state = status_text(&info.status);
     let state_color = if matches!(info.status, TunnelStatus::Failed(_)) { palette.err } else { palette.fg_muted };
     let status = row![
-        super::dot(status_glyph(&info.status), status_color(&info.status, palette)),
+        dot(status_glyph(&info.status), status_color(&info.status, palette)),
         label(fit(&state, STATE_CELLS), state_color),
     ]
     .spacing(SM)
@@ -162,7 +164,7 @@ fn tunnel_row<'a>(app: &'a App, info: &'a TunnelInfo, traffic: bool, palette: &P
         tooltip::Position::Top,
         palette,
     );
-    let hops = app.tunnels().jumps.get(&info.spec.connection).map_or(&[][..], Vec::as_slice);
+    let hops = tunnels.jumps.get(&info.spec.connection).map_or(&[][..], Vec::as_slice);
     let full = connection_text(&info.spec.connection, hops);
     let short = fit(&full, CONNECTION_CELLS);
     let hint = (short != full).then_some(full);
@@ -178,20 +180,19 @@ fn tunnel_row<'a>(app: &'a App, info: &'a TunnelInfo, traffic: bool, palette: &P
     table_row(split(cells, traffic, actions(info, palette)), false, palette).into()
 }
 
-pub fn summary(app: &App) -> Option<String> {
-    let total = app.tunnels().rows.len();
-    let running = app.running_tunnels().to_string();
+pub fn summary(state: &TunnelsState) -> Option<String> {
+    let total = state.rows.len();
+    let running = state.running_count().to_string();
     (total > 0).then(|| i18n::text_with("gui.tunnels.summary", &[("running", &running), ("total", &total.to_string())]))
 }
 
-pub fn controls(app: &App) -> Vec<Element<'_, Message>> {
-    let press = Some(Message::TunnelFormRequested(None));
-    vec![text_button(&tr("New tunnel\u{2026}"), press, Look::Primary, app.palette())]
+pub fn controls<'a>(palette: &Palette) -> Vec<Element<'a, Message>> {
+    let press = Some(Message::FormRequested(None));
+    vec![text_button(&tr("New tunnel\u{2026}"), press, Look::Primary, palette)]
 }
 
-pub fn view(app: &App) -> Element<'_, Message> {
-    let palette = app.palette();
-    let rows = &app.tunnels().rows;
+pub fn view<'a>(state: &'a TunnelsState, width: f32, palette: &Palette) -> Element<'a, Message> {
+    let rows = &state.rows;
     let body: Element<Message> = if rows.is_empty() {
         container(wrapped_label(i18n::text("gui.tunnels.empty"), palette.fg_dim).center())
             .padding([0.0, MD])
@@ -201,13 +202,13 @@ pub fn view(app: &App) -> Element<'_, Message> {
             .center_y(Length::Fill)
             .into()
     } else {
-        let traffic = shows_traffic(app.frame().workspace.width);
+        let traffic = shows_traffic(width);
         let mut list = column![];
         for info in rows {
-            list = list.push(tunnel_row(app, info, traffic, palette));
+            list = list.push(tunnel_row(state, info, traffic, palette));
         }
         let list = scrollable(container(list).padding([0.0, MD]))
-            .style(super::scroll::style(palette))
+            .style(scroll::style(palette))
             .width(Length::Fill)
             .height(Length::Fill);
         column![head(traffic, palette), list].into()

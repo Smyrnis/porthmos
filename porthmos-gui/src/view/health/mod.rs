@@ -21,7 +21,7 @@ use crate::health_view::{
     is_kernel_thread, memory_used, percent_text, swap_used, warnings,
 };
 use crate::theme::Palette;
-use crate::tunnels_view::rate_text;
+use crate::view::format::rate_text;
 use crate::workspace::HealthSection;
 
 const SUMMARY_WIDTH: f32 = 420.0;
@@ -422,13 +422,22 @@ fn glance_card<'a>(app: &App, palette: &Palette) -> Element<'a, Message> {
         }
         None => unknown(),
     };
-    let tunnels = label(count_text("gui.health.glance_open", app.running_tunnels()), palette.fg).into();
+    let tunnels = label(
+        count_text("gui.health.glance_open", app.features().summary(crate::features::TUNNELS).active),
+        palette.fg,
+    )
+    .into();
     let lines = column![
         heading_line(tr("At a glance"), None, palette),
         glance_row(tr("Services"), services, Message::HealthSectionChosen(HealthSection::Services), palette),
         glance_row(tr("Ports"), ports, Message::HealthSectionChosen(HealthSection::Ports), palette),
         glance_row(tr("Containers"), containers, Message::HealthSectionChosen(HealthSection::Containers), palette),
-        glance_row(tr("Tunnels"), tunnels, Message::ActionRequested(crate::shortcuts::Action::ShowTunnels), palette),
+        glance_row(
+            tr("Tunnels"),
+            tunnels,
+            Message::ActionRequested(crate::shortcuts::Action::Feature(crate::features::TUNNELS, "show_tunnels")),
+            palette
+        ),
     ]
     .spacing(XS);
     card(lines, palette)

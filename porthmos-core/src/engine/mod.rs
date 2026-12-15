@@ -24,7 +24,7 @@ pub use command::{
 };
 pub use event::{
     ApprovalAsk, ApprovalCard, AuditStatus, ContainersState, Event, LogState, MonitorState, PortsState, ProviderStatus,
-    RunsAs, ServicesState, SnippetOutcome, SnippetResult, ToolListing, ToolReply, TunnelInfo, TunnelStatus,
+    RunsAs, ServicesState, SnippetOutcome, SnippetResult, ToolListing, ToolReply,
 };
 use host::Host;
 use porthmos_vfs::{Environment, FileSystem, Protocol, VfsPath};
@@ -122,13 +122,6 @@ pub(crate) enum Internal {
         records: Vec<porthmos_audit::Record>,
         status: AuditStatus,
     },
-    TunnelStarted {
-        key: porthmos_tunnel::TunnelKey,
-        session: SessionId,
-        start: u64,
-        result: Result<porthmos_tunnel::RunningTunnel, porthmos_tunnel::StartError>,
-    },
-    TunnelTick,
     /// A task result or a message from another feature, for the feature the envelope names.
     Feature(porthmos_kernel::Envelope),
     SnippetRan {
@@ -340,7 +333,6 @@ pub(crate) struct Engine {
     pub(crate) work: transfer_work::TransferWork,
     search: SearchState,
     bookmarks: Bookmarks,
-    pub(crate) tunnels: crate::config::tunnels::Tunnels,
     pub(crate) snippets: crate::config::snippets::Snippets,
     secrets: Secrets,
     pub(crate) audit: Option<porthmos_audit::AuditLog>,
@@ -348,7 +340,6 @@ pub(crate) struct Engine {
     last_used: handlers::LastUsedLog,
     reopen: handlers::ReopenState,
     reconnect: handlers::ReconnectState,
-    tunnel_run: handlers::TunnelRun,
     features: porthmos_kernel::Features,
     snippet_run: handlers::SnippetRun,
     tool_run: handlers::ToolRun,
@@ -385,7 +376,6 @@ pub(crate) struct EngineParts {
     pub(crate) local_fs: Arc<dyn FileSystem>,
     pub(crate) transfers: TransferSettings,
     pub(crate) bookmarks: Bookmarks,
-    pub(crate) tunnels: crate::config::tunnels::Tunnels,
     pub(crate) features: Vec<Box<dyn porthmos_kernel::Feature>>,
     pub(crate) snippets: crate::config::snippets::Snippets,
     pub(crate) secrets: Secrets,
@@ -455,7 +445,6 @@ impl Engine {
                 max_results: parts.search.max_results,
             },
             bookmarks: parts.bookmarks,
-            tunnels: parts.tunnels,
             snippets: parts.snippets,
             secrets: parts.secrets,
             audit: None,
@@ -463,7 +452,6 @@ impl Engine {
             last_used: handlers::LastUsedLog::new(parts.last_used),
             reopen: handlers::ReopenState::new(parts.reopen),
             reconnect: handlers::ReconnectState::new(parts.reconnect),
-            tunnel_run: handlers::TunnelRun::default(),
             features: porthmos_kernel::Features::new(parts.features),
             snippet_run: handlers::SnippetRun::default(),
             tool_run: handlers::ToolRun::new(parts.agent.commands.clone()),
@@ -632,11 +620,6 @@ impl Engine {
             Command::CopilotCancel => self.copilot_cancel(),
             Command::CopilotSignOut { remove_runtime } => self.copilot_sign_out(remove_runtime),
             Command::Feature(envelope) => self.route_to_feature(envelope),
-            Command::SaveTunnel { original, spec } => self.save_tunnel(original, *spec),
-            Command::DeleteTunnel { key } => self.delete_tunnel(&key),
-            Command::StartTunnel { key } => self.start_tunnel(&key),
-            Command::StopTunnel { key } => self.stop_tunnel(&key),
-            Command::RestartTunnel { key } => self.restart_tunnel(&key),
             Command::StartMonitor { session } => self.start_monitor(session),
             Command::RefreshMonitor { session, pair } => self.refresh_monitor(session, pair),
             Command::StopMonitor { session } => self.stop_monitor(session),
@@ -792,8 +775,6 @@ impl Engine {
             Internal::KeyringProbed { available } => self.emit(Event::KeyringStatus { available }),
             Internal::AuditVerified(status) => self.emit(Event::AuditVerified(status)),
             Internal::AuditRead { records, status } => self.emit(Event::AuditRead { records, status }),
-            Internal::TunnelStarted { key, session, start, result } => self.tunnel_started(key, session, start, result),
-            Internal::TunnelTick => self.tunnel_tick(),
             Internal::Feature(envelope) => self.route_to_feature(envelope),
             Internal::Desk(action) => self.desk_action(action),
             Internal::SnippetRan { run, connection, outcome } => self.snippet_ran(run, connection, outcome),

@@ -11,7 +11,7 @@ pub use arguments::{ArgumentError, Arguments};
 pub use broker::{
     ApprovedBy, Broker, BrokerError, CALLS_PER_CONNECTION, Call, Consent, ConsentAnswer, ConsentRequest, ToolResult,
 };
-pub use desk::{Desk, DeskRequest, TunnelRequest, TunnelWay};
+pub use desk::{Desk, DeskRequest, TunnelDesk, TunnelDeskAction, TunnelRequest, TunnelWay};
 pub use porthmos_ops::{
     Caution, CommandRules, ConnectionRule, Decision, DenyReason, Grant, Grants, Mode, OWNER_ROLE, Policy, Risk, Ruling,
     Subject, SubjectKind, Tier, caution, mode_word, parse_mode, stricter,

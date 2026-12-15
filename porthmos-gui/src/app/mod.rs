@@ -493,12 +493,6 @@ pub enum Message {
     CheckRequested,
     PortsRefresh,
     PortsRetry,
-    TunnelStartRequested(porthmos_core::TunnelKey),
-    TunnelStopRequested(porthmos_core::TunnelKey),
-    TunnelRestartRequested(porthmos_core::TunnelKey),
-    TunnelDeleteRequested(porthmos_core::TunnelKey),
-    TunnelFormRequested(Option<porthmos_core::TunnelKey>),
-    TunnelDraftChanged(crate::tunnel_form::DraftChange),
     TerminalResized(porthmos_core::TerminalId, porthmos_term::TermSize),
     QueueRowPressed(RowKind, RowButton),
     QueueClearFinished,
@@ -549,7 +543,6 @@ pub struct App {
     features: crate::features::Features,
     feature_tasks: Vec<Task<Message>>,
     drawer: crate::drawer::Drawer,
-    tunnel_feed: tunnels::TunnelFeed,
     snippet_feed: snippets::SnippetFeed,
     audit_state: audit::AuditState,
     key_feed: keys::KeyFeed,
@@ -661,7 +654,6 @@ impl App {
             features: App::plugged(),
             feature_tasks: Vec::new(),
             drawer: crate::drawer::Drawer::default(),
-            tunnel_feed: tunnels::TunnelFeed::new(),
             snippet_feed: snippets::SnippetFeed::default(),
             audit_state: Default::default(),
             key_feed: keys::KeyFeed::default(),
@@ -1350,9 +1342,6 @@ impl App {
             Event::CopilotSignInEnded { error } => self.copilot_sign_in_ended(error.as_ref()),
             // The task a feature event starts is queued and returned by `update`.
             Event::Feature(envelope) => self.feature_event(&envelope),
-            Event::Tunnels(rows) => self.tunnels_arrived(rows),
-            Event::TunnelStatus { key, status } => self.tunnel_status_arrived(&key, status),
-            Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),
             Event::Monitor { session, state } => self.health_arrived(session, state),
             Event::ProcessEnded { session, pid } => self.health.forget(session, pid),
             Event::Ports { session, state } => self.ports_arrived(session, state),
@@ -2231,12 +2220,6 @@ impl App {
             Message::CheckPortChanged(text) => self.ports.checks.port = text,
             Message::CheckRequested => self.check_requested(),
             Message::PortsRefresh | Message::PortsRetry => self.ports_refresh(),
-            Message::TunnelStartRequested(key) => self.tunnel_command(Command::StartTunnel { key }),
-            Message::TunnelStopRequested(key) => self.tunnel_command(Command::StopTunnel { key }),
-            Message::TunnelRestartRequested(key) => self.tunnel_command(Command::RestartTunnel { key }),
-            Message::TunnelDeleteRequested(key) => self.modals.push(Modal::ConfirmDeleteTunnel { key }),
-            Message::TunnelDraftChanged(change) => self.tunnel_draft_changed(change),
-            Message::TunnelFormRequested(original) => self.tunnel_form_requested(original),
             Message::TerminalResized(id, size) => self.terminal_resized(id, size),
         }
         self.resync_scroll(&before)
@@ -2580,7 +2563,6 @@ impl App {
         if accepted
             && (self.sync_options_rejected()
                 || self.feature_modal_refused()
-                || self.tunnel_form_rejected()
                 || self.snippet_form_rejected()
                 || self.snippet_run_rejected()
                 || self.key_generate_rejected()
@@ -2655,7 +2637,6 @@ impl App {
             }
             (true, Modal::ConfirmSyncDelete { sync_id, choices, .. }) => self.send_sync_run(sync_id, choices),
             (true, Modal::Feature(modal)) => self.feature_modal_accepted(modal),
-            (true, Modal::Tunnel { draft, .. }) => self.save_tunnel_draft(&draft),
             (true, Modal::Snippet { draft, .. }) => self.save_snippet_draft(&draft),
             (true, Modal::SnippetRun(dialog)) => self.start_snippet_run(*dialog),
             (true, Modal::KeyGenerate { draft, .. }) => self.start_key_generation(&draft),
@@ -2666,8 +2647,6 @@ impl App {
                 self.core.send(Command::RemoveAuthorizedKey { connection, fingerprint })
             }
             (true, Modal::ConfirmDeleteSnippet { name }) => self.core.send(Command::DeleteSnippet { name }),
-            (true, Modal::ConfirmRestartTunnel { key }) => self.tunnel_command(Command::RestartTunnel { key }),
-            (true, Modal::ConfirmDeleteTunnel { key }) => self.tunnel_command(Command::DeleteTunnel { key }),
             (true, Modal::ConfirmSignal { session, pid, name, signal }) => {
                 self.core.send(Command::SignalProcess { session, pid, name, signal })
             }
@@ -2839,7 +2818,6 @@ impl App {
                     | Modal::EditWaiting { .. }
                     | Modal::SyncOptions { .. }
                     | Modal::ConfirmPaste { production: None, .. }
-                    | Modal::ConfirmRestartTunnel { .. }
             );
             let feature_enter = match modal {
                 Modal::Feature(inner) => self.features.modal_enter(inner),
@@ -3144,7 +3122,6 @@ impl App {
             Action::TerminalFocusUp => self.focus_pane_toward(crate::drawer::layout::Toward::Up),
             Action::TerminalFocusDown => self.focus_pane_toward(crate::drawer::layout::Toward::Down),
             Action::Feature(feature, name) => self.feature_action(feature, name),
-            Action::ShowTunnels => self.show_tunnels(),
             Action::ShowSnippets => self.show_snippets(),
             Action::ShowAudit => self.show_audit(),
             Action::ShowActivity => self.show_activity(),
@@ -3159,7 +3136,6 @@ impl App {
             Action::ShowContainers => self.show_containers(),
             Action::ShowPorts => self.show_ports(),
             Action::ShowLogs => self.show_logs(),
-            Action::NewTunnel => self.tunnel_form_requested(None),
             Action::TerminalOpenDirectory => self.open_terminal_directory(),
             Action::TerminalChangeDirectory => self.change_terminal_directory(),
             Action::Search => return self.open_search(),
@@ -3344,7 +3320,6 @@ mod snippets;
 mod sync;
 mod terminal;
 mod tools;
-mod tunnels;
 mod update;
 mod window_events;
 mod workspace;

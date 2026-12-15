@@ -4,7 +4,11 @@ use anyhow::Result;
 use porthmos_tunnel::{Endpoint, Kind, Listen, SpecError, TunnelKey, TunnelSpec};
 use serde::{Deserialize, Serialize};
 
-use crate::persist::{Loaded, read_or_set_aside, toml_problem, write_atomic};
+use porthmos_core::{
+    Paths,
+    config::StartupWarning,
+    persist::{Loaded, read_or_set_aside, toml_problem, write_atomic},
+};
 
 const LOCAL: &str = "local";
 const DYNAMIC: &str = "dynamic";
@@ -135,7 +139,7 @@ pub fn spec_error_text(error: SpecError) -> String {
         SpecError::BadPort => "bad_port",
         SpecError::ExternalNotAllowed => "external_not_allowed",
     };
-    crate::i18n::text(&format!("tunnels.problem.{key}"))
+    porthmos_core::i18n::text(&format!("tunnels.problem.{key}"))
 }
 
 fn into_spec(raw: RawTunnel) -> Result<TunnelSpec, String> {
@@ -182,7 +186,7 @@ fn into_raw(spec: &TunnelSpec) -> RawTunnel {
     }
 }
 
-fn from_file(file: TunnelsFile) -> (Tunnels, Vec<super::StartupWarning>) {
+fn from_file(file: TunnelsFile) -> (Tunnels, Vec<StartupWarning>) {
     let mut tunnels = Tunnels::default();
     let mut warnings = Vec::new();
     for raw in file.tunnel {
@@ -197,7 +201,7 @@ fn from_file(file: TunnelsFile) -> (Tunnels, Vec<super::StartupWarning>) {
         });
         if let Err(reason) = outcome {
             tunnels.skipped.push(kept);
-            warnings.push(super::StartupWarning(format!(
+            warnings.push(StartupWarning(format!(
                 "Skipped the tunnel {label} in tunnels.toml: {reason}; the entry stays in the file as written"
             )));
         }
@@ -205,11 +209,11 @@ fn from_file(file: TunnelsFile) -> (Tunnels, Vec<super::StartupWarning>) {
     (tunnels, warnings)
 }
 
-pub fn load(paths: &crate::Paths) -> Result<(Tunnels, Vec<super::StartupWarning>)> {
+pub fn load(paths: &Paths) -> Result<(Tunnels, Vec<StartupWarning>)> {
     load_from(&paths.tunnels_file())
 }
 
-fn load_from(path: &Path) -> Result<(Tunnels, Vec<super::StartupWarning>)> {
+fn load_from(path: &Path) -> Result<(Tunnels, Vec<StartupWarning>)> {
     Ok(
         match read_or_set_aside(path, "tunnels", |text| {
             toml::from_str::<TunnelsFile>(text).map_err(|err| toml_problem(text, &err))
@@ -217,7 +221,7 @@ fn load_from(path: &Path) -> Result<(Tunnels, Vec<super::StartupWarning>)> {
             Loaded::Missing => (Tunnels::default(), Vec::new()),
             Loaded::Ready(file) => from_file(file),
             Loaded::SetAside { warning, protected } => {
-                (Tunnels { items: Vec::new(), skipped: Vec::new(), protected }, vec![super::StartupWarning(warning)])
+                (Tunnels { items: Vec::new(), skipped: Vec::new(), protected }, vec![StartupWarning(warning)])
             }
         },
     )
