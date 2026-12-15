@@ -67,7 +67,7 @@ pub struct Summary {
     pub active: usize,
     /// Items the feature holds in all.
     pub total: usize,
-    /// `active`, split by the connection each item belongs to.
+    /// The items a disconnect of each connection would stop.
     pub active_on: BTreeMap<String, usize>,
     /// Local ports that lead to a remote port of a connection.
     pub forwards: Vec<Forward>,
