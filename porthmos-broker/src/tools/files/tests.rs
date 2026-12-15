@@ -1,12 +1,12 @@
-use porthmos_audit::Actor;
+use porthmos_ops::{OWNER_ROLE, Subject};
 use serde_json::json;
 
 use super::*;
 use crate::quote::shell_quote;
 use crate::tools::testing::{answering_bytes, failure, github_token, output, resolving, run, through_broker};
 
-fn agent() -> Actor {
-    Actor::Agent("diagnostics".to_string())
+fn agent() -> Subject {
+    Subject::agent("diagnostics").with_roles([OWNER_ROLE])
 }
 
 const READ_DEFAULT: &str = "head -c 66561 -- ";
@@ -468,8 +468,14 @@ async fn a_max_bytes_cut_through_a_token_never_leaves_part_of_it_in_the_result()
 async fn the_owner_gets_the_same_cut_at_max_bytes() {
     let runner = resolving("/srv/a.txt", "a\u{e9}\u{e9}".as_bytes(), &[]);
 
-    let result =
-        through_broker(Actor::User, &*runner, "read_file", json!({"path": "a.txt", "max_bytes": 2})).await.unwrap();
+    let result = through_broker(
+        Subject::user("you").with_roles([OWNER_ROLE]),
+        &*runner,
+        "read_file",
+        json!({"path": "a.txt", "max_bytes": 2}),
+    )
+    .await
+    .unwrap();
 
     assert_eq!((result.text.as_str(), result.truncated, result.redactions), ("a", true, 0));
 }

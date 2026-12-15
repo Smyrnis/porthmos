@@ -7,11 +7,11 @@ use serde_json::Value;
 use super::resolve::resolved_path;
 use super::{PATH_CHARS, bad_arguments, failed, no_arguments, report};
 use crate::arguments::{ArgumentError, Arguments};
-use crate::caution::Caution;
 use crate::desk::{DeskRequest, TunnelRequest, TunnelWay};
-use crate::policy::Risk;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Caution;
+use porthmos_ops::Risk;
 
 const TRANSFER_SCHEMA: &str = r#"{"type":"object","properties":{"direction":{"type":"string","enum":["upload","download"]},"file":{"type":"string","maxLength":4096,"description":"Absolute path of the file to send: on the user's computer for upload, on the server for download."},"folder":{"type":"string","maxLength":4096,"description":"Upload only: the absolute folder on the server to put the file in."},"verify":{"type":"string","maxLength":2000},"undo":{"type":"string","maxLength":2000}},"required":["direction","file"],"additionalProperties":false}"#;
 const TUNNEL_SCHEMA: &str = r#"{"type":"object","properties":{"name":{"type":"string","maxLength":64},"kind":{"type":"string","enum":["local","socks","remote"]},"listen_port":{"type":"integer","minimum":1,"maximum":65535},"host":{"type":"string","maxLength":253},"port":{"type":"integer","minimum":1,"maximum":65535},"verify":{"type":"string","maxLength":2000},"undo":{"type":"string","maxLength":2000}},"required":["name","kind","listen_port"],"additionalProperties":false}"#;

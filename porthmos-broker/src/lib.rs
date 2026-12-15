@@ -1,8 +1,6 @@
 mod arguments;
 mod broker;
-mod caution;
 mod desk;
-mod policy;
 mod quote;
 mod registry;
 mod sink;
@@ -13,10 +11,11 @@ pub use arguments::{ArgumentError, Arguments};
 pub use broker::{
     ApprovedBy, Broker, BrokerError, CALLS_PER_CONNECTION, Call, Consent, ConsentAnswer, ConsentRequest, ToolResult,
 };
-pub use caution::rules::{CommandRules, Ruling};
-pub use caution::{Caution, caution};
 pub use desk::{Desk, DeskRequest, TunnelRequest, TunnelWay};
-pub use policy::{ConnectionRule, Decision, DenyReason, Mode, Policy, PolicyRequest, Risk, Tier};
+pub use porthmos_ops::{
+    Caution, CommandRules, ConnectionRule, Decision, DenyReason, Grant, Grants, Mode, OWNER_ROLE, Policy, Risk, Ruling,
+    Subject, SubjectKind, Tier, caution, mode_word, parse_mode, stricter,
+};
 pub use quote::shell_quote;
 pub use registry::{Registry, ToolInfo};
 pub use sink::{AuditSink, SinkError};

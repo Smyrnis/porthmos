@@ -22,9 +22,16 @@ use crate::{
     config::snippets::Snippets,
     engine::{
         Command, Event, RunId, SessionId, SnippetOutcome, SnippetResult,
-        testing::{TestEngine, test_engine},
+        testing::{TestEngine, test_engine as plain_engine},
     },
 };
+
+// The owner's calls are audited by the broker, so a run needs an open audit log.
+fn test_engine() -> TestEngine {
+    let mut t = plain_engine();
+    t.engine.open_audit();
+    t
+}
 
 type Seen = (RunId, String, SnippetOutcome);
 
@@ -701,7 +708,7 @@ async fn snippet_run_goes_through_the_broker_not_the_runner_directly() {
     let events = seen(&pump(&mut t, |events| finals(events) == 1).await);
     assert_eq!(runner.commands(), ["echo 'a b' ; true"]);
     assert_eq!(finished(&events, "one").stdout, "out");
-    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 1 });
+    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 3 });
     let log = std::fs::read_to_string(t.engine.host.paths.audit_file()).unwrap();
     assert!(log.contains("\"action\":\"snippet\"") && log.contains("echo 'a b' ; true"), "{log}");
 
@@ -718,7 +725,7 @@ async fn snippet_run_goes_through_the_broker_not_the_runner_directly() {
         other => panic!("{other:?}"),
     }
     assert_eq!(runner.commands().len(), 2);
-    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 3 });
+    assert_eq!(verify(&t.engine.host.paths.audit_file()).unwrap(), Verdict::Intact { records: 8 });
 }
 
 #[test]

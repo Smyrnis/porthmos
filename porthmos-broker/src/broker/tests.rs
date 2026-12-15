@@ -5,6 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::{DateTime, TimeZone, Utc};
 use porthmos_audit::{Actor, AuditLog, Entry, Outcome, Verdict, verify};
+use porthmos_ops::{OWNER_ROLE, Subject, SubjectKind};
 use porthmos_redact::{MAX_INPUT_BYTES, PathRules};
 use porthmos_vfs::testing::FakeRunner;
 use porthmos_vfs::{CommandOutput, CommandRunner, ProtocolError};
@@ -14,11 +15,11 @@ use tokio::time::Instant;
 
 use super::*;
 use crate::arguments::{ArgumentError, Arguments};
-use crate::caution::Caution;
-use crate::policy::{DenyReason, Mode, Policy, Risk, Tier};
 use crate::registry::Registry;
 use crate::sink::{AuditSink, SinkError};
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Caution;
+use porthmos_ops::{DenyReason, Mode, Policy, Risk, Tier};
 
 const CONSENT_TIMEOUT: Duration = Duration::from_secs(60);
 const SECRET_FILLER: &str = "qqqqqqqq";
@@ -41,8 +42,8 @@ fn hostile_key() -> String {
     format!("evil\nkey {} {}", github_token(), "x".repeat(10_000))
 }
 
-fn agent() -> Actor {
-    Actor::Agent("diagnostics".to_string())
+fn agent() -> Subject {
+    Subject::agent("diagnostics").with_roles([OWNER_ROLE])
 }
 
 fn stdout(text: &[u8]) -> CommandOutput {
@@ -271,7 +272,7 @@ fn harness(setup: Setup) -> Harness {
 }
 
 struct Request<'a> {
-    actor: Actor,
+    actor: Subject,
     connection: &'a str,
     tier: Option<Tier>,
     tool: &'a str,
@@ -300,7 +301,7 @@ impl<'a> Request<'a> {
     fn into_call(self, rules: &'a PathRules) -> (Call<'a>, oneshot::Sender<()>) {
         let (sender, cancel) = oneshot::channel();
         let call = Call {
-            actor: self.actor,
+            subject: self.actor,
             connection: self.connection,
             tier: self.tier,
             tool: self.tool,
@@ -393,7 +394,7 @@ async fn final_record_repeats_action_connection_environment_and_summary() {
     let entries = harness.sink.entries();
     assert_eq!(entries.len(), 2);
     for entry in &entries {
-        assert_eq!(entry.actor, agent());
+        assert_eq!(entry.actor, Actor::Agent("diagnostics".to_string()));
         assert_eq!(entry.action, "fake_read");
         assert_eq!(entry.connection, "web-1");
         assert_eq!(entry.environment, "staging");
@@ -848,7 +849,7 @@ async fn hostile_argument_key_is_hidden_from_the_error_and_the_audit_record() {
 }
 
 #[tokio::test]
-async fn user_call_skips_audit_redaction_and_consent_and_uses_its_own_timeout_and_cap() {
+async fn user_call_skips_redaction_and_consent_and_uses_its_own_timeout_and_cap() {
     let harness = harness(Setup { script: Script::Answer(false), ..Setup::default() });
     let raw = format!("raw {} output", github_token());
     harness.runner.push(Ok(CommandOutput {
@@ -857,7 +858,8 @@ async fn user_call_skips_audit_redaction_and_consent_and_uses_its_own_timeout_an
         status: Some(3),
     }));
     let request = Request {
-        actor: Actor::User,
+        actor: Subject::user("you").with_roles([OWNER_ROLE]),
+        mode: Some(Mode::Allow),
         tier: Some(Tier::Prod),
         output_cap: Some(20),
         ..Request::agent("fake_read", read_path(), &*harness.runner)
@@ -868,9 +870,10 @@ async fn user_call_skips_audit_redaction_and_consent_and_uses_its_own_timeout_an
     assert_eq!(result.redactions, 0);
     assert_eq!(result.status, Some(3));
     assert_eq!(result.stderr, "stderr text");
-    assert!(harness.sink.entries().is_empty());
+    assert_eq!(harness.sink.outcomes(), [Outcome::Requested, Outcome::Ok]);
+    assert!(harness.sink.entries().iter().all(|entry| entry.actor == Actor::User));
     assert!(harness.consent.requests.lock().unwrap().is_empty());
-    assert_eq!(seen(&harness.events), ["run"]);
+    assert_eq!(seen(&harness.events), ["audit:requested", "run", "audit:ok"]);
 }
 
 #[tokio::test]
@@ -878,7 +881,11 @@ async fn user_call_without_a_cap_returns_the_whole_output() {
     let harness = harness(Setup::default());
     let big = "z".repeat(2 * 1024 * 1024);
     harness.runner.push(Ok(stdout(big.as_bytes())));
-    let request = Request { actor: Actor::User, ..Request::agent("fake_read", read_path(), &*harness.runner) };
+    let request = Request {
+        actor: Subject::user("you").with_roles([OWNER_ROLE]),
+        mode: Some(Mode::Allow),
+        ..Request::agent("fake_read", read_path(), &*harness.runner)
+    };
     let result = run(&harness, request).await.unwrap();
     assert_eq!(result.text.len(), big.len());
     assert!(!result.truncated);
@@ -889,21 +896,27 @@ async fn user_call_uses_its_own_timeout_even_beyond_the_agent_maximum() {
     let harness = harness(Setup::default());
     harness.runner.hang();
     let request = Request {
-        actor: Actor::User,
+        actor: Subject::user("you").with_roles([OWNER_ROLE]),
+        mode: Some(Mode::Allow),
         timeout: Some(Duration::from_secs(600)),
         ..Request::agent("fake_read", read_path(), &*harness.runner)
     };
     let started = Instant::now();
     assert_eq!(run(&harness, request).await, Err(BrokerError::TimedOut));
     assert_eq!(started.elapsed(), Duration::from_secs(600));
-    assert!(harness.sink.entries().is_empty());
+    assert_eq!(harness.sink.outcomes(), [Outcome::Requested, Outcome::Failed]);
+    assert!(harness.sink.entries().iter().all(|entry| entry.actor == Actor::User));
 }
 
 #[tokio::test]
 async fn user_call_can_be_cancelled() {
     let harness = harness(Setup::default());
     harness.runner.hang();
-    let request = Request { actor: Actor::User, ..Request::agent("fake_read", read_path(), &*harness.runner) };
+    let request = Request {
+        actor: Subject::user("you").with_roles([OWNER_ROLE]),
+        mode: Some(Mode::Allow),
+        ..Request::agent("fake_read", read_path(), &*harness.runner)
+    };
     let (call, sender) = request.into_call(&harness.rules);
     let driver = async {
         while harness.runner.calls() == 0 {
@@ -913,20 +926,26 @@ async fn user_call_can_be_cancelled() {
     };
     let (result, ()) = tokio::join!(harness.broker.run(call), driver);
     assert_eq!(result, Err(BrokerError::Cancelled));
-    assert!(harness.sink.entries().is_empty());
+    assert_eq!(harness.sink.outcomes(), [Outcome::Requested, Outcome::Cancelled]);
+    assert!(harness.sink.entries().iter().all(|entry| entry.actor == Actor::User));
 }
 
 #[tokio::test]
 async fn user_call_may_run_execute_risk_tools() {
     let harness = harness(Setup::default());
     harness.runner.push(Ok(stdout(b"ran")));
-    let request = Request { actor: Actor::User, ..Request::agent("fake_exec", read_path(), &*harness.runner) };
+    let request = Request {
+        actor: Subject::user("you").with_roles([OWNER_ROLE]),
+        mode: Some(Mode::Allow),
+        ..Request::agent("fake_exec", read_path(), &*harness.runner)
+    };
     assert_eq!(run(&harness, request).await.unwrap().text, "ran");
-    assert!(harness.sink.entries().is_empty());
+    assert_eq!(harness.sink.outcomes(), [Outcome::Requested, Outcome::Ok]);
+    assert!(harness.sink.entries().iter().all(|entry| entry.actor == Actor::User));
 }
 
 #[tokio::test]
-async fn user_call_failures_write_no_record_and_never_call_the_runner() {
+async fn user_call_failures_are_audited_as_denied_and_never_call_the_runner() {
     let harness = harness(Setup::default());
     let cases = [
         ("no_such_tool", read_path(), true, BrokerError::UnknownTool),
@@ -934,14 +953,33 @@ async fn user_call_failures_write_no_record_and_never_call_the_runner() {
         ("fake_read", read_path(), false, BrokerError::Unsupported),
     ];
     for (tool, arguments, with_runner, expected) in cases {
-        let mut request = Request { actor: Actor::User, ..Request::agent(tool, arguments, &PanicRunner) };
+        let mut request = Request {
+            actor: Subject::user("you").with_roles([OWNER_ROLE]),
+            mode: Some(Mode::Allow),
+            ..Request::agent(tool, arguments, &PanicRunner)
+        };
         if !with_runner {
             request.runner = None;
         }
         assert_eq!(run(&harness, request).await, Err(expected));
     }
-    assert!(harness.sink.entries().is_empty());
-    assert!(seen(&harness.events).is_empty());
+    assert_eq!(harness.sink.outcomes(), [Outcome::Denied; 3]);
+    assert!(seen(&harness.events).iter().all(|event| event == "audit:denied"));
+}
+
+#[tokio::test]
+async fn a_user_without_a_role_is_read_only_and_the_refusal_is_audited() {
+    let harness = harness(Setup::default());
+    for subject in [Subject::user("you"), Subject::new(SubjectKind::ApiClient, "key1")] {
+        let request = Request {
+            actor: subject,
+            mode: Some(Mode::Allow),
+            ..Request::agent("fake_exec", read_path(), &*harness.runner)
+        };
+        assert_eq!(run(&harness, request).await, Err(BrokerError::Denied(DenyReason::RiskNotPermitted)));
+    }
+    assert_eq!(harness.sink.outcomes(), [Outcome::Denied; 2]);
+    assert_eq!(harness.runner.calls(), 0);
 }
 
 #[test]
@@ -961,7 +999,11 @@ fn describe_for_agent_excludes_run_command() {
     let for_agent: Vec<&str> = broker.describe(&agent(), None).iter().map(|info| info.name).collect();
     assert!(!for_agent.contains(&"run_command"));
     assert_eq!(for_agent.len(), 17);
-    let for_user: Vec<&str> = broker.describe(&Actor::User, None).iter().map(|info| info.name).collect();
+    let for_user: Vec<&str> = broker
+        .describe(&Subject::user("you").with_roles([OWNER_ROLE]), Some(Mode::Allow))
+        .iter()
+        .map(|info| info.name)
+        .collect();
     assert!(for_user.contains(&"run_command"));
 }
 

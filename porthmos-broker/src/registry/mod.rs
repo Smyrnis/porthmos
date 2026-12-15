@@ -1,10 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use porthmos_audit::Actor;
-
-use crate::policy::{Decision, Mode, Policy, PolicyRequest};
 use crate::tool::Tool;
+use porthmos_ops::{Decision, Mode, Operation, Policy, Subject};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToolInfo {
@@ -37,13 +35,13 @@ impl Registry {
         self.tools.get(name)
     }
 
-    pub fn describe(&self, actor: &Actor, policy: &Policy, mode: Option<Mode>) -> Vec<ToolInfo> {
+    pub fn describe(&self, subject: &Subject, policy: &Policy, mode: Option<Mode>) -> Vec<ToolInfo> {
         self.tools
             .values()
             .filter(|tool| {
                 let (tool, risk) = (tool.name(), tool.risk());
-                let request = PolicyRequest { actor, tool, risk, connection: "", tier: None, mode };
-                !matches!(policy.decide(&request), Decision::Deny(_))
+                let operation = Operation::new(subject.clone(), tool, "", risk);
+                !matches!(policy.decide(&operation, mode), Decision::Deny(_))
             })
             .map(|tool| ToolInfo { name: tool.name(), description: tool.description(), schema: tool.schema() })
             .collect()

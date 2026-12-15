@@ -13,9 +13,9 @@ use super::{
     FILTER_CHARS, bad_arguments, exited_cleanly, failed, lines, preview_token, report, run, run_for_text, word,
 };
 use crate::arguments::{ArgumentError, Arguments};
-use crate::policy::Risk;
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Risk;
 
 const LIST_SCHEMA: &str = r#"{"type":"object","properties":{"filter":{"type":"string","maxLength":100},"status":{"type":"string","enum":["all","running","stopped"]}},"additionalProperties":false}"#;
 const INSPECT_SCHEMA: &str = r#"{"type":"object","properties":{"container":{"type":"string","maxLength":255}},"required":["container"],"additionalProperties":false}"#;

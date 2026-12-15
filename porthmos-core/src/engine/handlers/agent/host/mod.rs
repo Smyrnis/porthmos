@@ -12,7 +12,7 @@ use porthmos_redact::PathRules;
 use porthmos_vfs::{CommandRunner, async_trait};
 use tokio::sync::oneshot;
 
-use super::record::agent;
+use super::record::agent_subject;
 
 pub(crate) mod sudo;
 
@@ -102,7 +102,7 @@ impl ToolHost for CoreToolHost {
 
     fn tools(&self) -> Vec<ToolDef> {
         self.broker
-            .describe(&agent(), Some(self.mode))
+            .describe(&agent_subject(), Some(self.mode))
             .into_iter()
             .filter_map(|info| match serde_json::from_str(info.schema) {
                 Ok(schema) => {
@@ -121,7 +121,7 @@ impl ToolHost for CoreToolHost {
     ) -> Result<ToolText, ToolFailure> {
         let (stop, stopped) = oneshot::channel();
         let call = Call {
-            actor: agent(),
+            subject: agent_subject(),
             connection: &self.connection,
             tier: self.tier,
             tool: name,

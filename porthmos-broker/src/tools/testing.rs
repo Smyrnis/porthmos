@@ -9,7 +9,8 @@ use std::{
 use std::time::Duration;
 
 use anyhow::anyhow;
-use porthmos_audit::{Actor, Entry};
+use porthmos_audit::Entry;
+use porthmos_ops::Subject;
 use porthmos_redact::PathRules;
 use porthmos_vfs::testing::FakeRunner;
 use porthmos_vfs::{CommandOutput, ErrorKind, ProtocolError};
@@ -19,10 +20,10 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 
 use crate::broker::{Broker, BrokerError, Call, Consent, ConsentAnswer, ConsentRequest, ToolResult};
-use crate::policy::Policy;
 use crate::registry::Registry;
 use crate::sink::{AuditSink, SinkError};
 use crate::tool::{Tool, ToolContext, ToolError, ToolOutput};
+use porthmos_ops::Policy;
 
 pub(crate) const PROBE: &str = include_str!("fixtures/debian.txt");
 pub(crate) const SERVICES: &str = include_str!("fixtures/services_debian.txt");
@@ -127,7 +128,7 @@ impl Consent for RefusedConsent {
 }
 
 pub(crate) async fn through_broker(
-    actor: Actor, runner: &dyn porthmos_vfs::CommandRunner, tool: &str, arguments: Value,
+    actor: Subject, runner: &dyn porthmos_vfs::CommandRunner, tool: &str, arguments: Value,
 ) -> Result<ToolResult, BrokerError> {
     let broker = Broker::new(
         Registry::standard(),
@@ -140,7 +141,7 @@ pub(crate) async fn through_broker(
     let (_keep_open, cancel) = oneshot::channel();
     broker
         .run(Call {
-            actor,
+            subject: actor,
             connection: "box",
             tier: None,
             tool,

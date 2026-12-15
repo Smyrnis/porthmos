@@ -1,11 +1,11 @@
-use porthmos_audit::Actor;
+use porthmos_ops::{Mode, OWNER_ROLE, Subject};
 use serde_json::{Value, json};
 
 use super::testing::{NOT_LINUX, PORTS, PROBE, SERVICES, answering, answering_bytes, failing, failure, run, token_in};
 use crate::arguments::ArgumentError;
-use crate::policy::{Policy, Risk};
 use crate::registry::Registry;
 use crate::tool::{Tool, ToolError};
+use porthmos_ops::{Policy, Risk};
 
 const PATH_TOOLS: [&str; 6] =
     ["list_directory", "read_file", "read_logs", "search_logs", "compare_files", "follow_logs"];
@@ -42,7 +42,7 @@ fn listing_tools() -> impl Iterator<Item = &'static str> {
 fn every_standard_tool_is_read_risk_and_has_a_json_schema() {
     let registry = Registry::standard();
 
-    let described = registry.describe(&Actor::Agent("claude".into()), &Policy::default(), None);
+    let described = registry.describe(&Subject::agent("claude").with_roles([OWNER_ROLE]), &Policy::default(), None);
 
     let mut names: Vec<&str> = described.iter().map(|info| info.name).collect();
     names.sort_unstable();
@@ -67,7 +67,8 @@ fn standard_registers_the_read_tools_and_the_tools_that_change_things() {
         assert_eq!(registry.get(name).unwrap().risk(), Risk::Read, "{name}");
     }
     assert_eq!(registry.get("run_command").unwrap().risk(), Risk::Execute);
-    let owner = registry.describe(&Actor::User, &Policy::default(), None);
+    let owner =
+        registry.describe(&Subject::user("you").with_roles([OWNER_ROLE]), &Policy::default(), Some(Mode::Allow));
     assert_eq!(owner.len(), NAMES.len() + PATH_TOOLS.len() + 11);
 }
 

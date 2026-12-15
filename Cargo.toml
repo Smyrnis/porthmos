@@ -60,8 +60,9 @@ porthmos-highlight = { path = "porthmos-highlight" }
 porthmos-keys = { path = "porthmos-keys" }
 porthmos-tunnel = { path = "porthmos-tunnel" }
 porthmos-update = { path = "porthmos-update" }
-porthmos-audit = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.1.0" }
-porthmos-redact = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.1.0" }
+porthmos-audit = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.3.1" }
+porthmos-redact = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.3.1" }
+porthmos-ops = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.3.1" }
 porthmos-broker = { path = "porthmos-broker" }
 porthmos-provider = { path = "porthmos-provider" }
 porthmos-agent = { path = "porthmos-agent" }
