@@ -27,7 +27,7 @@ The repository is a Cargo workspace:
 - `porthmos-provider` — the model services the agent can talk to.
 - `porthmos-broker` — the tools the agent may use, the permission modes and the
   command checks. Everything the agent does on a server goes through it.
-- `porthmos-redact` — removes secrets from text and keeps secret files out. Lives in the private `porthmos-common` repository, used by tag.
+- `porthmos-redact` — removes secrets from text and keeps secret files out. Lives in the `porthmos-common` repository, used by tag.
 - `porthmos-audit` — the hash-chained audit log. Also from `porthmos-common`; `scripts/link-common.sh` links a local checkout.
 - `porthmos-monitor` — builds the monitoring, service, port, log and Docker
   commands and reads their output. It runs nothing itself.
