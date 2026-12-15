@@ -14,8 +14,9 @@ const HASH: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f200
 
 fn artifact() -> Artifact {
     Artifact {
-        url: "https://github.com/Tolmon/porthmos/releases/download/v0.5.0/porthmos-0.5.0-x86_64-unknown-linux-gnu.tar.gz"
-            .to_string(),
+        url:
+            "https://github.com/Tolmon/porthmos/releases/download/v0.5.0/porthmos-0.5.0-x86_64-unknown-linux-gnu.tar.gz"
+                .to_string(),
         sha256: HASH.to_string(),
         size: 4_821_337,
     }
