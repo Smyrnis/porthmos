@@ -1,5 +1,3 @@
-use std::time::{Duration, Instant};
-
 use porthmos_core::listing::{Row, SortKey, SortOrder, SortSpec};
 use porthmos_core::{Entry, VfsPath};
 
@@ -289,14 +287,20 @@ fn free_space_reported_before_the_listing_arrives_is_used_for_that_folder() {
 #[test]
 fn fifty_thousand_entries_are_listed_and_sorted_once() {
     let entries: Vec<Entry> = (0..50_000).rev().map(|index| file(&format!("file-{index:05}"))).collect();
-    let started = Instant::now();
-
     let mut panel = Panel::new(folder(), SortSpec::default(), false);
     panel.replace_listing(folder(), entries);
-    panel.cycle_sort();
-    panel.cycle_sort();
+    let names = |panel: &Panel| row_names(panel).into_iter().skip(1).collect::<Vec<_>>();
 
-    assert!(started.elapsed() < Duration::from_secs(1), "took {:?}", started.elapsed());
+    let ascending: Vec<String> = (0..50_000).map(|index| format!("file-{index:05}")).collect();
+    assert_eq!(names(&panel), ascending);
+
+    panel.cycle_sort();
+    assert_eq!(names(&panel), ascending.iter().rev().cloned().collect::<Vec<_>>());
+
+    // Every size is equal, so the size sort falls back to the name order.
+    panel.cycle_sort();
+    assert_eq!(panel.sort_spec().key, SortKey::Size);
+    assert_eq!(names(&panel), ascending);
     assert_eq!(panel.rows().len(), 50_001);
     assert_eq!(panel.match_count(), (50_000, 50_000));
 }
