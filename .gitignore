@@ -32,3 +32,4 @@ zetetic/
 .cargo/local-vfs.toml
 .cargo/local-term.toml
 .cargo/local-access.toml
+.cargo/local-update.toml

@@ -5272,20 +5272,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "porthmos-release"
-version = "2026.5.0-dev.4"
-dependencies = [
- "anyhow",
- "chrono",
- "flate2",
- "porthmos-update",
- "semver",
- "tar",
- "tempfile",
- "zip 8.6.0",
-]
-
-[[package]]
 name = "porthmos-s3"
 version = "2026.5.0-dev.4"
 dependencies = [
@@ -5411,26 +5397,21 @@ dependencies = [
 
 [[package]]
 name = "porthmos-update"
-version = "2026.5.0-dev.4"
+version = "0.1.0"
+source = "git+https://github.com/Tolmon/porthmos-update?tag=v0.1.0#7e0e1cba336e8af6ab61cab45e9916e7d4e7b567"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
- "bytes",
  "chrono",
  "ed25519-dalek",
  "flate2",
- "futures-util",
  "getrandom 0.3.4",
- "http-body-util",
- "hyper",
- "hyper-util",
  "reqwest",
  "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "tar",
- "tempfile",
  "tokio",
  "toml 1.1.6+spec-1.1.0",
  "zip 8.6.0",
