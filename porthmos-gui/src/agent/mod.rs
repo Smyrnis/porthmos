@@ -25,6 +25,7 @@ pub struct Conversation {
     pub running: bool,
     pub usage: Option<(u64, u64)>,
     pub limit: u64,
+    pub model: Option<String>,
     pub card: Option<Card>,
     answered: Option<CardId>,
     agent: AgentId,
@@ -297,6 +298,7 @@ impl Conversation {
                     }
                 }
             }
+            AgentEvent::Model(model) => self.model = Some(model),
             AgentEvent::Failed(_) => self.stop(),
         }
     }
@@ -327,6 +329,7 @@ impl Conversations {
             session,
             stale: false,
             unsent_command: false,
+            model: None,
             open_steps: HashSet::new(),
         });
         let reconnected = conversation.session != session;
@@ -515,6 +518,7 @@ impl Conversations {
             session,
             stale: false,
             unsent_command: false,
+            model: None,
             open_steps: HashSet::new(),
         };
         self.by_name.insert(name, conversation).map(|replaced| replaced.agent)

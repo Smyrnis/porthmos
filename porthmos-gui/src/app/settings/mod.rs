@@ -19,15 +19,16 @@ use super::{App, Message};
 use crate::dialogs::Typed;
 use crate::refresh;
 use crate::settings_view::{
-    ChatGptSignIn, FontProblem, FontRole, GuiSettings, LogsField, ModelList, SettingsCategory, SettingsMessage,
-    SettingsState, StartFolder, TypedField, compare_limit_from_text, editor_from_text, logs_initial_lines_from_text,
-    logs_max_lines_from_text, logs_range_text, refresh_seconds_from_text, search_depth_from_text,
-    search_results_from_text, start_folder_from_text, text_size_from_text,
+    COPILOT_USAGE_URL, ChatGptSignIn, CopilotSignIn, FontProblem, FontRole, GuiSettings, LogsField, ModelList,
+    SettingsCategory, SettingsMessage, SettingsState, StartFolder, TypedField, compare_limit_from_text,
+    editor_from_text, logs_initial_lines_from_text, logs_max_lines_from_text, logs_range_text,
+    refresh_seconds_from_text, search_depth_from_text, search_results_from_text, start_folder_from_text,
+    text_size_from_text,
 };
 use crate::settings_view::{RuleList, check_font};
 use crate::shortcuts::{Action, AssignError, KeyPress, chord_from_press, effective};
 use crate::theme::{ThemeSettings, palette_for};
-use crate::view::settings::{ChatGptState, KeyState};
+use crate::view::settings::{ChatGptState, CopilotState, KeyState};
 use crate::workspace::Workspace;
 use porthmos_core::config::file_edit::{self, Edit};
 use porthmos_core::{AgentMode, AgentPolicies, AgentPolicy, CommandRules, policy_name};
@@ -234,6 +235,32 @@ impl App {
         self.agent.chatgpt = match error {
             Some(error) => ChatGptSignIn::Failed(error.one_line()),
             None => ChatGptSignIn::Idle,
+        };
+    }
+
+    pub fn copilot_state(&self) -> CopilotState {
+        match &self.agent.copilot {
+            CopilotSignIn::Confirming { bytes } => CopilotState::Confirming { bytes: *bytes },
+            CopilotSignIn::Downloading { done, total } => CopilotState::Downloading { done: *done, total: *total },
+            CopilotSignIn::Waiting { code } => CopilotState::Waiting { code: code.clone() },
+            CopilotSignIn::Failed(reason) => CopilotState::Failed(reason.clone()),
+            CopilotSignIn::Idle => match self.agent_key_state(&ProviderKind::Copilot.into()) {
+                KeyState::Checking => CopilotState::Checking,
+                KeyState::Missing => CopilotState::SignedOut,
+                KeyState::Saved => CopilotState::SignedIn,
+                KeyState::SessionOnly => CopilotState::SignedInSessionOnly,
+            },
+        }
+    }
+
+    pub fn copilot_remove_runtime(&self) -> bool {
+        self.agent.copilot_remove_runtime
+    }
+
+    pub(in crate::app) fn copilot_sign_in_ended(&mut self, error: Option<&porthmos_core::Message>) {
+        self.agent.copilot = match error {
+            Some(error) => CopilotSignIn::Failed(error.one_line()),
+            None => CopilotSignIn::Idle,
         };
     }
 
@@ -1141,6 +1168,32 @@ impl App {
                 self.core.send(Command::ChatGptSignOut);
             }
             Message::ChatGptUsagePressed => self.open_link(porthmos_core::CHATGPT_USAGE_URL.to_string()),
+            Message::CopilotSignInPressed => {
+                self.agent.copilot = CopilotSignIn::Waiting { code: String::new() };
+                self.core.send(Command::CopilotSignIn { download_confirmed: false });
+            }
+            Message::CopilotDownloadConfirmed => {
+                if let CopilotSignIn::Confirming { bytes } = self.agent.copilot {
+                    self.agent.copilot = CopilotSignIn::Downloading { done: 0, total: bytes };
+                    self.core.send(Command::CopilotSignIn { download_confirmed: true });
+                }
+            }
+            Message::CopilotCancelPressed => {
+                self.agent.copilot = CopilotSignIn::Idle;
+                self.core.send(Command::CopilotCancel);
+            }
+            Message::CopilotSignOutPressed => {
+                self.agent.copilot = CopilotSignIn::Idle;
+                let remove_runtime = self.agent.copilot_remove_runtime;
+                self.core.send(Command::CopilotSignOut { remove_runtime });
+            }
+            Message::CopilotRemoveToggled(remove) => self.agent.copilot_remove_runtime = remove,
+            Message::CopilotPagePressed => self.open_link("https://github.com/login/device".to_string()),
+            Message::CopilotUsagePressed => self.open_link(COPILOT_USAGE_URL.to_string()),
+            Message::CopilotAppsPressed => self.open_link("https://github.com/settings/applications".to_string()),
+            Message::CopilotLicensePressed => {
+                self.open_link(porthmos_core::copilot_runtime::COPILOT_LICENSE_URL.to_string());
+            }
             Message::SettingsRuleTyped(list, text) => {
                 if let Some(state) = self.settings_state_mut() {
                     *state.rule_text_mut(list) = text;

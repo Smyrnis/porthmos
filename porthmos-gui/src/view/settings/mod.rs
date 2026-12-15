@@ -24,7 +24,9 @@ use crate::theme::color_of;
 mod agent;
 pub use agent::warned_model_label;
 
-pub use agent::{ChatGptState, KeyState};
+#[cfg(test)]
+pub use agent::copilot_state_text;
+pub use agent::{ChatGptState, CopilotState, KeyState};
 
 const TEXT_FIELD_WIDTH: f32 = 280.0;
 const SWATCH: f32 = 22.0;

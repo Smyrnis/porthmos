@@ -300,7 +300,28 @@ impl SettingsState {
     }
 }
 
-pub const PROVIDERS: [ProviderKind; 3] = [ProviderKind::Anthropic, ProviderKind::OpenAi, ProviderKind::ChatGpt];
+pub const COPILOT_USAGE_URL: &str = "https://github.com/settings/copilot";
+
+pub const PROVIDERS: [ProviderKind; 4] =
+    [ProviderKind::Anthropic, ProviderKind::OpenAi, ProviderKind::ChatGpt, ProviderKind::Copilot];
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum CopilotSignIn {
+    #[default]
+    Idle,
+    Confirming {
+        bytes: u64,
+    },
+    Downloading {
+        done: u64,
+        total: u64,
+    },
+    Waiting {
+        /// Empty until GitHub has answered.
+        code: String,
+    },
+    Failed(String),
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum ChatGptSignIn {

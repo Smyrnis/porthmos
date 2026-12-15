@@ -17,9 +17,15 @@ pub struct Usage {
 #[derive(Clone, PartialEq, Eq)]
 pub enum TurnEvent {
     TextDelta(String),
-    ToolCall { id: String, name: String, arguments: serde_json::Value },
+    ToolCall {
+        id: String,
+        name: String,
+        arguments: serde_json::Value,
+    },
     Opaque(serde_json::Value),
     Usage(Usage),
+    /// The model that answered, when the service chooses it.
+    Model(String),
     Done(StopReason),
 }
 
@@ -32,6 +38,7 @@ impl std::fmt::Debug for TurnEvent {
             }
             Self::Opaque(_) => formatter.write_str("Opaque(..)"),
             Self::Usage(usage) => formatter.debug_tuple("Usage").field(usage).finish(),
+            Self::Model(model) => formatter.debug_tuple("Model").field(model).finish(),
             Self::Done(reason) => formatter.debug_tuple("Done").field(reason).finish(),
         }
     }

@@ -47,7 +47,7 @@ use crate::runtime::{self, EventSource};
 use crate::search::SearchState;
 use crate::sessions::Sessions;
 use crate::settings_view::RuleList;
-use crate::settings_view::{GuiSettings, SettingsState};
+use crate::settings_view::{CopilotSignIn, GuiSettings, SettingsState};
 use crate::shortcuts::{self, Action, KeyPress, Shortcuts};
 use crate::staging::{Job, Stage, Staging};
 use crate::sync_view::SyncView;
@@ -201,6 +201,16 @@ pub enum Message {
     ChatGptSignInPressed,
     ChatGptSignOutPressed,
     ChatGptUsagePressed,
+    CopilotSignInPressed,
+    CopilotDownloadConfirmed,
+    CopilotCancelPressed,
+    CopilotCodeCopied,
+    CopilotPagePressed,
+    CopilotSignOutPressed,
+    CopilotRemoveToggled(bool),
+    CopilotUsagePressed,
+    CopilotAppsPressed,
+    CopilotLicensePressed,
     LabelsForgetToggled(bool),
     LabelsLocalModelOnlyToggled(bool),
     LabelsSavePressed,
@@ -1300,6 +1310,15 @@ impl App {
             Event::ProviderKeySaved { provider, session_only } => self.provider_key_saved(provider, session_only),
             Event::ChatGptSignInStarted { url } => self.chatgpt_sign_in_started(url.expose().to_string()),
             Event::ChatGptSignInEnded { error } => self.chatgpt_sign_in_ended(error.as_ref()),
+            Event::CopilotNeedsDownload { bytes } => self.agent.copilot = CopilotSignIn::Confirming { bytes },
+            Event::CopilotDownload { done, total } => {
+                self.agent.copilot = CopilotSignIn::Downloading { done, total };
+            }
+            Event::CopilotSignInStarted { code, url } => {
+                self.agent.copilot = CopilotSignIn::Waiting { code: code.expose().to_string() };
+                self.open_link(url.expose().to_string());
+            }
+            Event::CopilotSignInEnded { error } => self.copilot_sign_in_ended(error.as_ref()),
             Event::Tunnels(rows) => self.tunnels_arrived(rows),
             Event::TunnelStatus { key, status } => self.tunnel_status_arrived(&key, status),
             Event::TunnelStats(batch) => self.tunnel_stats_arrived(&batch),
@@ -1783,7 +1802,21 @@ impl App {
             | Message::SettingsServerRemoved
             | Message::ChatGptSignInPressed
             | Message::ChatGptSignOutPressed
-            | Message::ChatGptUsagePressed) => return self.settings_message(message),
+            | Message::ChatGptUsagePressed
+            | Message::CopilotSignInPressed
+            | Message::CopilotDownloadConfirmed
+            | Message::CopilotCancelPressed
+            | Message::CopilotPagePressed
+            | Message::CopilotSignOutPressed
+            | Message::CopilotRemoveToggled(_)
+            | Message::CopilotUsagePressed
+            | Message::CopilotAppsPressed
+            | Message::CopilotLicensePressed) => return self.settings_message(message),
+            Message::CopilotCodeCopied => {
+                if let CopilotSignIn::Waiting { code } = &self.agent.copilot {
+                    return iced::clipboard::write(code.clone());
+                }
+            }
             Message::RefreshTick(porthmos_core::RefreshTab::Health) => self.health_tick(),
             Message::RefreshTick(porthmos_core::RefreshTab::Services) => self.services_tick(),
             Message::RefreshTick(porthmos_core::RefreshTab::Ports) => self.ports_tick(),

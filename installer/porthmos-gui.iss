@@ -67,3 +67,5 @@ Filename: "{app}\porthmos-gui.exe"; Description: "Start Porthmos"; Flags: nowait
 [UninstallDelete]
 Type: files; Name: "{app}\*.old"
 Type: filesandordirs; Name: "{app}\.porthmos.*"
+; The GitHub Copilot program Porthmos downloaded.
+Type: filesandordirs; Name: "{localappdata}\porthmos\copilot"

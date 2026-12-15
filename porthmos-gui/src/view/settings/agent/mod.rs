@@ -40,6 +40,7 @@ pub fn provider_choice_label(provider: &ProviderId) -> String {
         ProviderKind::Anthropic => tr("Claude (Anthropic API)"),
         ProviderKind::OpenAi => tr("OpenAI (API)"),
         ProviderKind::ChatGpt => tr("OpenAI (ChatGPT account)"),
+        ProviderKind::Copilot => "GitHub Copilot".to_string(),
         ProviderKind::Ollama => "Ollama".to_string(),
         ProviderKind::LmStudio => "LM Studio".to_string(),
         ProviderKind::LlamaCpp => "llama.cpp".to_string(),
@@ -88,6 +89,87 @@ fn chatgpt_rows(app: &App) -> Element<'_, Message> {
     ]
     .spacing(SM)
     .into()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CopilotState {
+    Checking,
+    SignedOut,
+    Confirming { bytes: u64 },
+    Downloading { done: u64, total: u64 },
+    Waiting { code: String },
+    SignedIn,
+    SignedInSessionOnly,
+    Failed(String),
+}
+
+fn megabytes(bytes: u64) -> String {
+    (bytes / 1_000_000).to_string()
+}
+
+pub fn copilot_state_text(state: &CopilotState) -> String {
+    match state {
+        CopilotState::Checking => tr("Checking"),
+        CopilotState::SignedOut => tr("Not signed in"),
+        CopilotState::Confirming { bytes } => {
+            i18n::text_with("gui.settings.copilot_confirm", &[("size", &megabytes(*bytes))])
+        }
+        CopilotState::Downloading { done, total } => {
+            let percent = (done * 100 / (*total).max(1)).to_string();
+            i18n::text_with("gui.settings.copilot_downloading", &[("percent", &percent)])
+        }
+        CopilotState::Waiting { code } if code.is_empty() => tr("Checking"),
+        CopilotState::Waiting { code } => i18n::text_with("gui.settings.copilot_code", &[("code", code)]),
+        CopilotState::SignedIn => tr("Signed in. Using your Copilot plan"),
+        CopilotState::SignedInSessionOnly => tr("Signed in until Porthmos quits. Using your Copilot plan"),
+        CopilotState::Failed(reason) => reason.clone(),
+    }
+}
+
+fn copilot_rows(app: &App) -> Element<'_, Message> {
+    let palette = app.palette();
+    let state = app.copilot_state();
+    let button = |title: &str, press, look| text_button(&tr(title), Some(press), look, palette);
+    let actions = match &state {
+        CopilotState::Checking => row![],
+        CopilotState::SignedOut | CopilotState::Failed(_) => {
+            row![button("Sign in with GitHub", Message::CopilotSignInPressed, Look::Primary)]
+        }
+        CopilotState::Confirming { .. } => row![
+            button("Download and sign in", Message::CopilotDownloadConfirmed, Look::Primary),
+            button("Cancel", Message::CopilotCancelPressed, Look::Normal),
+            button("License", Message::CopilotLicensePressed, Look::Normal),
+        ],
+        CopilotState::Downloading { .. } => row![button("Cancel", Message::CopilotCancelPressed, Look::Normal)],
+        CopilotState::Waiting { .. } => row![
+            button("Copy code", Message::CopilotCodeCopied, Look::Primary),
+            button("Open GitHub", Message::CopilotPagePressed, Look::Normal),
+            button("Cancel", Message::CopilotCancelPressed, Look::Normal),
+        ],
+        CopilotState::SignedIn | CopilotState::SignedInSessionOnly => row![
+            button("Sign out", Message::CopilotSignOutPressed, Look::Normal),
+            button("Manage usage", Message::CopilotUsagePressed, Look::Normal),
+            button("Authorized apps", Message::CopilotAppsPressed, Look::Normal),
+        ],
+    };
+    let color = if matches!(state, CopilotState::Failed(_)) { palette.err } else { palette.fg_dim };
+    let signed_in = matches!(state, CopilotState::SignedIn | CopilotState::SignedInSessionOnly);
+    let mut rows = column![
+        label(provider_choice_label(&ProviderKind::Copilot.into()), palette.fg),
+        actions.spacing(SM),
+        wrapped_label(copilot_state_text(&state), color),
+    ]
+    .spacing(SM);
+    if signed_in {
+        rows = rows.push(
+            checkbox(app.copilot_remove_runtime())
+                .label(tr("Signing out also removes the downloaded program"))
+                .text_size(13.0)
+                .on_toggle(Message::CopilotRemoveToggled)
+                .style(crate::view::checkbox::style(palette)),
+        );
+    }
+    rows.into()
 }
 
 pub fn model_placeholder(provider: ProviderKind) -> String {
@@ -203,6 +285,13 @@ pub fn server_state_text(list: Option<&ModelList>) -> String {
 }
 
 pub fn provider_state_text(provider: ProviderKind, key: KeyState, chatgpt: &ChatGptState) -> String {
+    if provider == ProviderKind::Copilot {
+        return match key {
+            KeyState::Checking => tr("Checking"),
+            KeyState::Missing => tr("Not signed in"),
+            KeyState::Saved | KeyState::SessionOnly => tr("Signed in"),
+        };
+    }
     if provider != ProviderKind::ChatGpt {
         return key_state_text(key);
     }
@@ -434,6 +523,7 @@ pub(super) fn section_view<'a>(app: &'a App, state: &'a SettingsState) -> Elemen
     let viewed = &state.agent_viewed;
     let setup: Element<'a, Message> = match viewed.kind() {
         ProviderKind::ChatGpt => chatgpt_rows(app),
+        ProviderKind::Copilot => copilot_rows(app),
         kind if kind.is_server() => {
             let mut rows = column![endpoint_rows(app, state), key_rows(app, state, viewed)].spacing(SM);
             if kind == ProviderKind::Compatible {

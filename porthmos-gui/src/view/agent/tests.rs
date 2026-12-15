@@ -319,3 +319,14 @@ fn a_step_queued_behind_the_shown_card_also_says_waiting() {
     assert_eq!(shown_status(rows(&running)[0], Some(&card)), ToolStatus::Waiting);
     assert_eq!(shown_status(rows(&running)[1], Some(&card)), ToolStatus::Waiting);
 }
+
+/// The panel's tests required by the plan: which model answered, and no other provider borrowing it.
+#[test]
+fn only_copilot_names_the_model_that_answered() {
+    use super::answering;
+    use porthmos_core::ProviderKind;
+    assert_eq!(answering(&ProviderKind::Copilot.into(), Some("gpt-x")), "GitHub Copilot \u{b7} gpt-x");
+    assert_eq!(answering(&ProviderKind::Copilot.into(), None), "GitHub Copilot");
+    let claude = ProviderKind::Anthropic.into();
+    assert_eq!(answering(&claude, Some("gpt-x")), super::provider_label(&claude));
+}

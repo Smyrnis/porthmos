@@ -641,6 +641,17 @@ test_uninstall_without_purge_keeps_settings_when_removing_the_gui() {
   [ -f "$home/.local/state/porthmos/state.toml" ]
 }
 
+test_uninstall_removes_the_downloaded_copilot_program_but_keeps_settings() {
+  local home
+  home=$(fresh_home un-copilot)
+  fake_install_gui "$home"
+  fake_data "$home"
+  mkdir -p "$home/.local/state/porthmos/copilot/runtime"
+  run_uninstall "$home" > "$WORK/out-un-copilot" 2>&1
+  [ ! -e "$home/.local/state/porthmos/copilot" ]
+  [ -f "$home/.local/state/porthmos/state.toml" ]
+}
+
 test_uninstall_removes_the_previous_versions_an_update_left_behind() {
   local home
   home=$(fresh_home un-old)

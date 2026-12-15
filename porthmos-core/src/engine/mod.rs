@@ -420,7 +420,7 @@ impl Engine {
             });
         });
         let reporter = Reporter::new(events.clone());
-        let agent_run = handlers::AgentRun::new(parts.secrets.clone(), reporter.clone());
+        let agent_run = handlers::AgentRun::new(parts.secrets.clone(), reporter.clone(), &parts.paths.state_dir);
         Self {
             host: Host::new(parts.paths, parts.env, parts.protocols, parts.local_fs),
             events,
@@ -619,6 +619,9 @@ impl Engine {
             Command::ListModels { provider, request } => self.list_models(provider, request),
             Command::ChatGptSignIn => self.chatgpt_sign_in(),
             Command::ChatGptSignOut => self.chatgpt_sign_out(),
+            Command::CopilotSignIn { download_confirmed } => self.copilot_sign_in(download_confirmed),
+            Command::CopilotCancel => self.copilot_cancel(),
+            Command::CopilotSignOut { remove_runtime } => self.copilot_sign_out(remove_runtime),
             Command::SaveTunnel { original, spec } => self.save_tunnel(original, *spec),
             Command::DeleteTunnel { key } => self.delete_tunnel(&key),
             Command::StartTunnel { key } => self.start_tunnel(&key),

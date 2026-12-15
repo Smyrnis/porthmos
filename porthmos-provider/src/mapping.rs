@@ -30,6 +30,7 @@ fn size_of(event: &TurnEvent) -> usize {
         TurnEvent::TextDelta(text) => text.len(),
         TurnEvent::ToolCall { id, name, arguments } => id.len() + name.len() + arguments.to_string().len(),
         TurnEvent::Opaque(value) => value.to_string().len(),
+        TurnEvent::Model(model) => model.len(),
         TurnEvent::Usage(_) | TurnEvent::Done(_) => 0,
     }
 }

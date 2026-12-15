@@ -235,10 +235,31 @@ not supported yet.
 
 The agent panel (`Ctrl+Shift+A`) lets an AI model look into the server you are
 connected to. You choose the model service and bring your own key or account:
-Claude, OpenAI, a ChatGPT account, or a server of your own (Ollama, LM Studio,
+Claude, OpenAI, a ChatGPT account, GitHub Copilot, or a server of your own (Ollama, LM Studio,
 llama.cpp or any OpenAI-compatible address). Your messages and the results of
 its tools are redacted, then sent to that service. Redaction is pattern based,
 so it can miss a secret.
+
+### GitHub Copilot
+
+In Settings, under Agent, choose GitHub Copilot and **Sign in with GitHub**. The
+first time, Porthmos asks before it downloads GitHub's Copilot program (about
+140 MB, under [GitHub's license](https://github.com/github/copilot-cli/blob/main/LICENSE.md)),
+checks it against a checksum built into Porthmos, then shows a code to enter on
+GitHub. The sign-in is kept in the system keyring.
+
+Your redacted messages and tool results go to GitHub, which passes them to the
+model it picks (`auto`) or the one you choose; the panel names the model that
+answered. The program can use only Porthmos's tools, under the same approval
+rules as every other service. What the program itself reports to GitHub is
+covered by GitHub's terms, not by Porthmos.
+
+Each request counts against your Copilot plan. The Free plan has a small monthly
+allowance; **Manage usage** shows what is left.
+
+**Sign out** forgets the sign-in, and can also remove the downloaded program. To
+withdraw access on GitHub's side, use **Authorized apps**. Uninstalling Porthmos
+removes the program.
 
 Its tools are of three kinds:
 

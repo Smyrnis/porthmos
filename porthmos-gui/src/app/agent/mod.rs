@@ -19,7 +19,7 @@ const MAX_SELECTION_CHARS: usize = 4000;
 const MAX_LOG_LINES: usize = 60;
 use crate::agent::{Conversations, Entry};
 use crate::modal::Modal;
-use crate::settings_view::{ChatGptSignIn, ModelList, PROVIDERS};
+use crate::settings_view::{ChatGptSignIn, CopilotSignIn, ModelList, PROVIDERS};
 use crate::shortcuts::{self, Action};
 use crate::view::agent::{Readiness, provider_label, readiness};
 use crate::view::settings::warned_model_label;
@@ -71,6 +71,8 @@ pub struct AgentPanel {
     drafts: HashMap<String, Content>,
     pub(in crate::app) key_session_only: HashSet<ProviderId>,
     pub(in crate::app) chatgpt: ChatGptSignIn,
+    pub(in crate::app) copilot: CopilotSignIn,
+    pub(in crate::app) copilot_remove_runtime: bool,
     models: HashMap<ProviderId, ModelList>,
     model_requests: HashMap<ProviderId, RequestId>,
     last_model_request: RequestId,

@@ -16,6 +16,7 @@ pub enum ProviderKind {
     LmStudio,
     LlamaCpp,
     Compatible,
+    Copilot,
 }
 
 impl ProviderKind {
@@ -32,6 +33,7 @@ impl ProviderKind {
             Self::LmStudio => "lmstudio",
             Self::LlamaCpp => "llamacpp",
             Self::Compatible => "compatible",
+            Self::Copilot => "copilot",
         }
     }
 
@@ -44,6 +46,7 @@ impl ProviderKind {
             Self::LmStudio,
             Self::LlamaCpp,
             Self::Compatible,
+            Self::Copilot,
         ];
         all.into_iter().find(|kind| kind.name() == text)
     }
