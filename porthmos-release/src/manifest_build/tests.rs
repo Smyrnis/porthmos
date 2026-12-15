@@ -3,7 +3,7 @@ use porthmos_update::sha256_hex;
 
 use super::*;
 
-const BASE: &str = "https://github.com/Smyrnis/porthmos/releases/download/v0.4.0";
+const BASE: &str = "https://github.com/Tolmon/porthmos/releases/download/v0.4.0";
 
 fn released() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, 2, 10, 0, 0).unwrap()

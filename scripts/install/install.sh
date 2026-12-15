@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-RELEASES="https://github.com/Smyrnis/porthmos/releases/download"
+RELEASES="https://github.com/Tolmon/porthmos/releases/download"
 
 say() {
   printf '%s\n' "$*"

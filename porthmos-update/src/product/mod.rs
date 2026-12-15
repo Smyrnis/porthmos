@@ -1,6 +1,6 @@
 use semver::Version;
 
-const RELEASES: &str = "https://github.com/Smyrnis/porthmos/releases/download";
+const RELEASES: &str = "https://github.com/Tolmon/porthmos/releases/download";
 const PREVIEW_CHANNEL: &str = "dev";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

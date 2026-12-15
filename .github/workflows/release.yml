@@ -205,7 +205,7 @@ jobs:
           --version "$VERSION"
           --released "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           --notes-file notes.txt
-          --base-url "https://github.com/Smyrnis/porthmos/releases/download/$TAG"
+          --base-url "https://github.com/Tolmon/porthmos/releases/download/$TAG"
           --artifacts dist
           --out latest.json
       - name: Hand the manifest to the release job

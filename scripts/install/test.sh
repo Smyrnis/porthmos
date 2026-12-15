@@ -220,8 +220,8 @@ test_every_app_and_channel_has_its_own_default_location() {
     export PORTHMOS_INSTALL_SOURCE_ONLY=1
     # shellcheck disable=SC1090
     . "$INSTALL_SH"
-    [ "$(release_base gui stable)" = "https://github.com/Smyrnis/porthmos/releases/download/gui-stable" ]
-    [ "$(release_base gui preview)" = "https://github.com/Smyrnis/porthmos/releases/download/gui-preview" ]
+    [ "$(release_base gui stable)" = "https://github.com/Tolmon/porthmos/releases/download/gui-stable" ]
+    [ "$(release_base gui preview)" = "https://github.com/Tolmon/porthmos/releases/download/gui-preview" ]
   )
 }
 
