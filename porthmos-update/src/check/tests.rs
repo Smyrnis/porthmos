@@ -14,8 +14,9 @@ const HASH: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f200
 
 fn artifact() -> Artifact {
     Artifact {
-        url: "https://github.com/Smyrnis/porthmos/releases/download/v0.5.0/porthmos-0.5.0-x86_64-unknown-linux-gnu.tar.gz"
-            .to_string(),
+        url:
+            "https://github.com/Tolmon/porthmos/releases/download/v0.5.0/porthmos-0.5.0-x86_64-unknown-linux-gnu.tar.gz"
+                .to_string(),
         sha256: HASH.to_string(),
         size: 4_821_337,
     }
@@ -205,8 +206,8 @@ fn the_release_checker_reads_the_feed_of_the_running_channel() {
     let stable = Checker::release(Product::Gui, &version("2026.5.0"), "porthmos-gui/9.9.9").unwrap();
     let preview = Checker::release(Product::Gui, &version("2026.5.0-dev.2"), "porthmos-gui/9.9.9").unwrap();
 
-    assert_eq!(stable.manifest_url(), "https://github.com/Smyrnis/porthmos/releases/download/gui-stable/latest.json");
-    assert_eq!(preview.manifest_url(), "https://github.com/Smyrnis/porthmos/releases/download/gui-preview/latest.json");
+    assert_eq!(stable.manifest_url(), "https://github.com/Tolmon/porthmos/releases/download/gui-stable/latest.json");
+    assert_eq!(preview.manifest_url(), "https://github.com/Tolmon/porthmos/releases/download/gui-preview/latest.json");
 }
 
 #[test]

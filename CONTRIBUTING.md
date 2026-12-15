@@ -17,7 +17,7 @@ You need a recent stable Rust toolchain. See
 [Project layout](documentation/general/project-layout.md) for what each crate does.
 
 ```sh
-git clone https://github.com/Smyrnis/porthmos.git
+git clone https://github.com/Tolmon/porthmos.git
 cd porthmos
 git switch development
 cargo run -p porthmos-gui

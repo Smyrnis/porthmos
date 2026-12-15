@@ -8,7 +8,7 @@ Porthmos updates itself, so staying current is the fix.
 ## Reporting a vulnerability
 
 Please do not open a public issue. Use
-[private vulnerability reporting](https://github.com/Smyrnis/porthmos/security/advisories/new)
+[private vulnerability reporting](https://github.com/Tolmon/porthmos/security/advisories/new)
 instead, with the version, the platform, and steps to reproduce.
 
 Especially relevant: anything that weakens host-key or TLS certificate
