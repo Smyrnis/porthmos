@@ -1,10 +1,11 @@
+#![cfg(unix)]
+
 use std::time::Duration;
 
 use crate::app::Message;
 use crate::drawer::TerminalSource;
 use crate::testing::Harness;
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_file_dropped_on_the_history_view_is_not_typed_into_the_hidden_shell() {
     let mut harness = Harness::new();
