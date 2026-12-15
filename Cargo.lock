@@ -4998,8 +4998,8 @@ dependencies = [
 
 [[package]]
 name = "porthmos-audit"
-version = "0.1.0"
-source = "git+https://github.com/Tolmon/porthmos-common?tag=v0.1.0#b8e1bab5da893f05a5b381b714c1de930a640734"
+version = "0.3.1"
+source = "git+https://github.com/Tolmon/porthmos-common?tag=v0.3.1#923dbc30ea02f9dadc44151f44a06cf8287ec283"
 dependencies = [
  "chrono",
  "serde",
@@ -5016,6 +5016,7 @@ dependencies = [
  "chrono",
  "porthmos-audit",
  "porthmos-monitor",
+ "porthmos-ops",
  "porthmos-redact",
  "porthmos-vfs",
  "serde_json",
@@ -5162,6 +5163,15 @@ name = "porthmos-monitor"
 version = "2026.5.0-dev.4"
 
 [[package]]
+name = "porthmos-ops"
+version = "0.3.1"
+source = "git+https://github.com/Tolmon/porthmos-common?tag=v0.3.1#923dbc30ea02f9dadc44151f44a06cf8287ec283"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "porthmos-provider"
 version = "2026.5.0-dev.4"
 dependencies = [
@@ -5184,8 +5194,8 @@ dependencies = [
 
 [[package]]
 name = "porthmos-redact"
-version = "0.1.0"
-source = "git+https://github.com/Tolmon/porthmos-common?tag=v0.1.0#b8e1bab5da893f05a5b381b714c1de930a640734"
+version = "0.3.1"
+source = "git+https://github.com/Tolmon/porthmos-common?tag=v0.3.1#923dbc30ea02f9dadc44151f44a06cf8287ec283"
 dependencies = [
  "regex",
 ]
