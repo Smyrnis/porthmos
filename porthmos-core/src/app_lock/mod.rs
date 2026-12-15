@@ -1,4 +1,4 @@
-//! The app lock: when it is on, the window asks for a passphrase at start and after the idle timeout.
+//! The app lock: when it is on, the window asks for a PIN or password at start and after the idle timeout.
 //! Only logic lives here; the screen is in `porthmos-gui` and the verifier sits in the system keyring.
 
 use std::{
@@ -11,9 +11,11 @@ use sha2::{Digest, Sha256};
 
 /// Keyring account holding the verifier (never the passphrase itself).
 pub const ACCOUNT: &str = "applock:verifier";
-pub const DEFAULT_IDLE_MINUTES: u64 = 5;
-pub const IDLE_MINUTES_RANGE: std::ops::RangeInclusive<u64> = 1..=240;
-pub const MIN_SECRET_CHARS: usize = 6;
+/// 0 means never: the app is only locked at start.
+pub const NEVER: u64 = 0;
+pub const DEFAULT_IDLE_MINUTES: u64 = 30;
+pub const IDLE_MINUTES_RANGE: std::ops::RangeInclusive<u64> = 0..=1440;
+pub const MIN_SECRET_CHARS: usize = 4;
 
 const VERSION: &str = "v1";
 const ROUNDS: u32 = 100_000;
@@ -161,7 +163,7 @@ impl AppLock {
 
     /// Locks the app when it has been idle for the timeout. Returns whether it just locked.
     pub fn tick(&mut self, now: Instant) -> bool {
-        let idle = now.saturating_duration_since(self.last_input) >= self.timeout;
+        let idle = !self.timeout.is_zero() && now.saturating_duration_since(self.last_input) >= self.timeout;
         let lock = self.enabled && !self.locked && idle;
         self.locked |= lock;
         lock

@@ -1127,7 +1127,7 @@ fn policies_are_read_and_a_damaged_one_always_asks() {
 fn the_lock_is_off_with_five_minutes_until_the_file_says_otherwise() {
     let (settings, warnings) = parsed("");
     assert!(warnings.is_empty());
-    assert_eq!(settings.lock, crate::LockSettings { enabled: false, idle_minutes: 5 });
+    assert_eq!(settings.lock, crate::LockSettings { enabled: false, idle_minutes: 30 });
 
     let (settings, warnings) = parsed("[lock]\nenabled = true\nidle_minutes = 15\n");
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -1136,9 +1136,9 @@ fn the_lock_is_off_with_five_minutes_until_the_file_says_otherwise() {
 
 #[test]
 fn a_lock_timeout_out_of_range_falls_back_with_a_warning() {
-    for text in ["0", "241", "-3"] {
+    for text in ["1441", "-3"] {
         let (settings, warnings) = parsed(&format!("[lock]\nenabled = true\nidle_minutes = {text}\n"));
-        assert_eq!(settings.lock.idle_minutes, 5, "{text}");
+        assert_eq!(settings.lock.idle_minutes, 30, "{text}");
         assert_eq!(warnings.len(), 1, "{warnings:?}");
     }
 }

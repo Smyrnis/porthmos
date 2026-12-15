@@ -16,7 +16,7 @@ const CARD_WIDTH: f32 = 360.0;
 pub fn screen(app: &App) -> Element<'_, Message> {
     let palette = app.palette();
     let state = app.lock_state();
-    let input = text_input(&tr("Passphrase"), &state.typed)
+    let input = text_input(&tr("PIN or password"), &state.typed)
         .id(App::lock_input_id())
         .secure(true)
         .style(crate::view::input::style(palette))
@@ -27,7 +27,7 @@ pub fn screen(app: &App) -> Element<'_, Message> {
     let press = (!state.typed.is_empty() && !state.checking).then_some(Message::LockSubmitted);
     let mut body = column![
         wrapped_label(
-            tr("Enter the passphrase to continue. Your connections and files stay as they were."),
+            tr("Enter your PIN or password to continue. Your connections and files stay as they were."),
             palette.fg_dim
         ),
         input,

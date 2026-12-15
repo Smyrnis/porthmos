@@ -8,7 +8,7 @@ use crate::shortcuts::KeyPress;
 use crate::testing::Harness;
 
 fn locked_harness() -> Harness {
-    let lock = LockSettings { enabled: true, idle_minutes: 5 };
+    let lock = LockSettings { enabled: true, idle_minutes: 30 };
     Harness::with_gui_settings(GuiSettings { lock, ..GuiSettings::default() })
 }
 
@@ -49,7 +49,7 @@ fn a_wrong_passphrase_keeps_it_locked_and_says_so() {
     harness.press(Message::LockChecked(Check::Wrong));
 
     assert!(harness.app.locked());
-    assert_eq!(harness.app.lock_state().error.as_deref(), Some("Wrong passphrase."));
+    assert_eq!(harness.app.lock_state().error.as_deref(), Some("Wrong PIN or password."));
 }
 
 #[test]
@@ -117,14 +117,14 @@ fn submitting_takes_the_typed_text_out_of_the_field() {
 fn a_short_new_passphrase_is_refused_and_nothing_is_saved() {
     let mut harness = Harness::new();
     harness.press(Message::ActionRequested(crate::shortcuts::Action::Settings));
-    harness.press(Message::LockNewTyped("12345".into()));
+    harness.press(Message::LockNewTyped("123".into()));
 
     harness.press(Message::LockTurnOnPressed);
 
     assert!(!harness.app.gui_settings().lock.enabled);
     assert_eq!(config_text(&harness), "");
     let message = harness.app.settings_state().unwrap().message.clone();
-    assert_eq!(message, Some(SettingsMessage::Error("Use at least 6 characters.".into())));
+    assert_eq!(message, Some(SettingsMessage::Error("Use at least 4 characters.".into())));
 }
 
 #[test]
@@ -154,10 +154,10 @@ fn turning_the_lock_off_and_changing_the_time_are_written_to_the_file() {
     let mut harness = locked_harness();
     harness.press(Message::LockChecked(Check::Right));
 
-    harness.press(Message::LockMinutesChosen(15));
+    harness.press(Message::LockMinutesChosen(60));
     harness.press(Message::LockTurnOffPressed);
 
-    assert_eq!(config_text(&harness), "[lock]\nidle_minutes = 15\nenabled = false\n");
+    assert_eq!(config_text(&harness), "[lock]\nidle_minutes = 60\nenabled = false\n");
     assert!(!harness.app.gui_settings().lock.enabled);
-    assert_eq!(harness.app.gui_settings().lock.idle_minutes, 15);
+    assert_eq!(harness.app.gui_settings().lock.idle_minutes, 60);
 }

@@ -417,7 +417,7 @@ fn lock_group<'a>(app: &'a App) -> Group<'a> {
         text_button(&tr("Turn off"), Some(Message::LockTurnOffPressed), Look::Normal, palette)
     } else {
         let secret = field(
-            &tr("New passphrase"),
+            &tr("New PIN or password"),
             &app.lock_state().new_secret,
             TEXT_FIELD_WIDTH,
             Message::LockNewTyped,
@@ -430,26 +430,32 @@ fn lock_group<'a>(app: &'a App) -> Group<'a> {
             .spacing(SM)
             .into()
     };
-    let minutes = [1, 5, 15, 30].map(|minutes| (minutes, minutes_text(minutes)));
+    let minutes = [30, 60, 180, 0].map(|minutes| (minutes, minutes_text(minutes)));
     let after = choices(minutes, &lock.idle_minutes, Message::LockMinutesChosen, palette);
     let help = tr(
-        "Asks for the passphrase when Porthmos starts and after the idle time. Connections and transfers keep running. It needs the system keyring.",
+        "Asks for a PIN or password when Porthmos starts and after the idle time. Connections and transfers keep running. It needs the system keyring.",
     );
     group(
         tr("App lock"),
         vec![
-            item(tr("Lock with a passphrase"), Some(help), control),
-            item(tr("Lock after"), Some(tr("Time without keyboard or mouse input.")), after),
+            item(tr("Lock with a PIN or password"), Some(help), control),
+            item(
+                tr("Lock after"),
+                Some(tr(
+                    "Time without keyboard or mouse input. The whole session never locks when idle, only at start.",
+                )),
+                after,
+            ),
         ],
     )
 }
 
 fn minutes_text(minutes: u64) -> String {
     match minutes {
-        1 => tr("1 minute"),
-        5 => tr("5 minutes"),
-        15 => tr("15 minutes"),
-        _ => tr("30 minutes"),
+        30 => tr("30 minutes"),
+        60 => tr("60 minutes"),
+        180 => tr("3 hours"),
+        _ => tr("The whole session"),
     }
 }
 

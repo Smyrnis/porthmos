@@ -32,10 +32,20 @@ fn damaged_stored_text_is_not_a_verifier() {
 }
 
 #[test]
-fn a_new_passphrase_must_have_the_minimum_length() {
-    assert!(!acceptable_secret("12345"));
-    assert!(acceptable_secret("123456"));
-    assert!(acceptable_secret("ηηηηηη"));
+fn a_new_pin_or_password_must_have_the_minimum_length() {
+    assert!(!acceptable_secret("123"));
+    assert!(acceptable_secret("1234"));
+    assert!(acceptable_secret("ηηηη"));
+}
+
+#[test]
+fn with_never_the_app_is_locked_at_start_only() {
+    let start = Instant::now();
+    let mut lock = lock_on(NEVER, start);
+    assert!(lock.locked());
+    lock.answer(true, start);
+
+    assert!(!lock.tick(start + Duration::from_secs(10 * 86_400)));
 }
 
 #[test]
