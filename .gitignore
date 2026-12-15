@@ -30,3 +30,4 @@ zetetic/
 .cargo/local.toml
 .cargo/local-ui.toml
 .cargo/local-vfs.toml
+.cargo/local-term.toml
