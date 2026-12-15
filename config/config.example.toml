@@ -237,6 +237,7 @@ initial_lines = 500
 #   inactive_file = "#a4a4ac"       # file names in the other panel
 #   inactive_dir = "#bcbcc4"        # folder names in the other panel
 #   warn = "#e0a33a"                # warnings in logs and previews
+#   info = "#56bfdc"                # neutral notices, always shown with an icon and words
 #   syntax_keyword = "#c4a3dd"      # keywords in file previews
 #   syntax_string = "#a5c58a"       # strings
 #   syntax_number = "#d9a07c"       # numbers and constants

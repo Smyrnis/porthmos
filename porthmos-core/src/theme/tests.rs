@@ -86,6 +86,7 @@ fn the_dark_scheme_has_these_values() {
     assert_eq!(scheme.inactive_file, Rgb(0xa4, 0xa4, 0xac));
     assert_eq!(scheme.inactive_dir, Rgb(0xbc, 0xbc, 0xc4));
     assert_eq!(scheme.warn, Rgb(0xe0, 0xa3, 0x3a));
+    assert_eq!(scheme.info, Rgb(0x56, 0xbf, 0xdc));
     assert_eq!(scheme.raised, Rgb(0x26, 0x27, 0x2c));
     assert_eq!(scheme.elevated, Rgb(0x28, 0x29, 0x2e));
     assert_eq!(scheme.terminal, Rgb(0x0c, 0x0d, 0x0e));
@@ -121,7 +122,7 @@ fn every_role_name_is_settable_and_listed_once() {
     let mut scheme = ColorScheme::dark();
     let mut seen = std::collections::HashSet::new();
 
-    assert_eq!(ColorScheme::ROLES.len(), 29);
+    assert_eq!(ColorScheme::ROLES.len(), 30);
     for role in ColorScheme::ROLES {
         assert!(seen.insert(role), "{role} is listed twice");
         assert!(scheme.role_mut(role).is_some(), "{role} cannot be set");
@@ -163,7 +164,7 @@ const GRAPHIC: f64 = 2.0;
 const SELECTION: f64 = 1.15;
 const INACTIVE_SELECTION: f64 = 1.15;
 
-fn text_roles(scheme: &ColorScheme) -> [(&'static str, Rgb); 18] {
+fn text_roles(scheme: &ColorScheme) -> [(&'static str, Rgb); 19] {
     [
         ("fg_bright", scheme.fg_bright),
         ("fg_focus", scheme.fg_focus),
@@ -178,6 +179,7 @@ fn text_roles(scheme: &ColorScheme) -> [(&'static str, Rgb); 18] {
         ("inactive_file", scheme.inactive_file),
         ("inactive_dir", scheme.inactive_dir),
         ("warn", scheme.warn),
+        ("info", scheme.info),
         ("syntax_keyword", scheme.syntax_keyword),
         ("syntax_string", scheme.syntax_string),
         ("syntax_number", scheme.syntax_number),
@@ -443,4 +445,13 @@ fn every_offered_accent_stays_readable_on_every_scheme() {
 #[test]
 fn an_accent_that_is_not_offered_is_used_as_written() {
     assert_eq!(ColorScheme::light().with_accent(Some(Rgb(250, 250, 250))).accent, Rgb(250, 250, 250));
+}
+
+#[test]
+fn the_info_colour_reads_on_the_background_of_every_built_in_scheme() {
+    for base in [ThemeBase::Dark, ThemeBase::HighContrast, ThemeBase::Light] {
+        let scheme = base.scheme();
+        let ratio = scheme.info.contrast(scheme.bg);
+        assert!(ratio >= TEXT, "{base:?}: info on bg is {ratio:.2}:1, needs {TEXT}:1");
+    }
 }

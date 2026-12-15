@@ -623,6 +623,7 @@ fn dimmed(palette: &Palette) -> Palette {
         accent: palette.fg_dim,
         err: palette.fg_dim,
         warn: palette.fg_dim,
+        info: palette.fg_dim,
         ok: palette.fg_dim,
         ..*palette
     }

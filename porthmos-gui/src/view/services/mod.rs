@@ -5,6 +5,7 @@ use porthmos_core::i18n::label as tr;
 use porthmos_core::{
     InitSystem, ServiceVerb, ServicesSnapshot, ServicesState as ServicesEvent, SessionId, StatusFilter, Unit, UnitName,
 };
+use porthmos_ui::state::{self, Action as StateAction, Kind as StateKind, State};
 use porthmos_ui::{SANS, code_mono};
 
 use super::button::{Look, hinted, hinted_if, text_button};
@@ -323,18 +324,16 @@ fn body<'a>(app: &'a App, palette: &Palette) -> Element<'a, Message> {
     let state = app.services();
     match &state.state {
         None => centered(label(i18n::text("gui.services.loading"), palette.fg_dim)),
-        Some(ServicesEvent::Unavailable(message)) => centered(label(message.to_string(), palette.fg_dim)),
+        Some(ServicesEvent::Unavailable(message)) => {
+            state::page(State::new(StateKind::Info, message.to_string()), palette)
+        }
         Some(ServicesEvent::Snapshot(snapshot)) => snapshot_page(state, snapshot, None, palette),
         Some(ServicesEvent::Failing(message)) => match state.snapshot() {
             Some(snapshot) => snapshot_page(state, snapshot, Some(message.to_string()), palette),
-            None => centered(
-                column![
-                    label(message.to_string(), palette.err),
-                    text_button(&tr("Retry"), Some(Message::ServicesRetry), Look::Primary, palette),
-                ]
-                .spacing(MD)
-                .align_x(Alignment::Center),
-            ),
+            None => {
+                let retry = StateAction::primary(tr("Retry"), Some(Message::ServicesRetry));
+                state::page(State::new(StateKind::Error, message.to_string()).primary(retry), palette)
+            }
         },
     }
 }
