@@ -5321,10 +5321,10 @@ dependencies = [
 
 [[package]]
 name = "porthmos-ui"
-version = "2026.5.0-dev.4"
+version = "0.1.0"
+source = "git+https://github.com/Tolmon/porthmos-ui?tag=v0.1.0#34efb13e0dc6b9bb69ebf6085b2faf45ca6b2748"
 dependencies = [
  "iced",
- "porthmos-core",
  "unicode-width",
 ]
 

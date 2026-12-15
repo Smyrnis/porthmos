@@ -61,10 +61,6 @@ jobs:
               exit 1
             fi
           done
-          if [ "$(cargo tree -p porthmos-ui -e normal | grep -oE 'porthmos-[a-z0-9]+' | sort -u)" != "porthmos-ui" ]; then
-            echo "porthmos-ui must not depend on other workspace crates"
-            exit 1
-          fi
           for manifest in porthmos-*/Cargo.toml protocols/*/Cargo.toml; do
             crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
             case "$crate" in porthmos-gui|porthmos-ui) ;; *) forbid_dependency "$crate" iced ;; esac
@@ -75,7 +71,7 @@ jobs:
           forbid_dependency porthmos-gui onig --target all
       - name: No local link committed
         run: |
-          if git ls-files --error-unmatch .cargo/local.toml 2>/dev/null || grep -rn '^\[patch' Cargo.toml .cargo/config.toml; then
+          if [ -n "$(git ls-files '.cargo/local*.toml')" ] || grep -rn '^\[patch' Cargo.toml .cargo/config.toml; then
             echo "the local porthmos-common link must not be committed"
             exit 1
           fi
