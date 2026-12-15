@@ -4998,13 +4998,13 @@ dependencies = [
 
 [[package]]
 name = "porthmos-audit"
-version = "2026.5.0-dev.4"
+version = "0.1.0"
+source = "git+https://github.com/Tolmon/porthmos-common?tag=v0.1.0#b8e1bab5da893f05a5b381b714c1de930a640734"
 dependencies = [
  "chrono",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "tempfile",
 ]
 
 [[package]]
@@ -5184,7 +5184,8 @@ dependencies = [
 
 [[package]]
 name = "porthmos-redact"
-version = "2026.5.0-dev.4"
+version = "0.1.0"
+source = "git+https://github.com/Tolmon/porthmos-common?tag=v0.1.0#b8e1bab5da893f05a5b381b714c1de930a640734"
 dependencies = [
  "regex",
 ]
