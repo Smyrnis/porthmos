@@ -30,6 +30,7 @@ fn settings_from_file_accepts_valid_panel_values() {
         search: SearchSettingsFile::default(),
         startup: StartupSettingsFile::default(),
         connection: ConnectionSettingsFile::default(),
+        lock: LockSettingsFile::default(),
         refresh: RefreshSettingsFile::default(),
         logs: LogsSettingsFile::default(),
         redaction: RedactionSettingsFile::default(),
@@ -58,6 +59,7 @@ fn settings_from_file_falls_back_and_warns_on_an_unknown_sort_key() {
         search: SearchSettingsFile::default(),
         startup: StartupSettingsFile::default(),
         connection: ConnectionSettingsFile::default(),
+        lock: LockSettingsFile::default(),
         refresh: RefreshSettingsFile::default(),
         logs: LogsSettingsFile::default(),
         redaction: RedactionSettingsFile::default(),
@@ -1119,4 +1121,24 @@ fn policies_are_read_and_a_damaged_one_always_asks() {
     assert_eq!(policies["broken"].mode, crate::AgentMode::Ask);
     assert_eq!(policies["listless"].mode, crate::AgentMode::Ask);
     assert_eq!(warnings.len(), 2, "{warnings:?}");
+}
+
+#[test]
+fn the_lock_is_off_with_five_minutes_until_the_file_says_otherwise() {
+    let (settings, warnings) = parsed("");
+    assert!(warnings.is_empty());
+    assert_eq!(settings.lock, crate::LockSettings { enabled: false, idle_minutes: 5 });
+
+    let (settings, warnings) = parsed("[lock]\nenabled = true\nidle_minutes = 15\n");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(settings.lock, crate::LockSettings { enabled: true, idle_minutes: 15 });
+}
+
+#[test]
+fn a_lock_timeout_out_of_range_falls_back_with_a_warning() {
+    for text in ["0", "241", "-3"] {
+        let (settings, warnings) = parsed(&format!("[lock]\nenabled = true\nidle_minutes = {text}\n"));
+        assert_eq!(settings.lock.idle_minutes, 5, "{text}");
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
 }

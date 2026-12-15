@@ -34,6 +34,8 @@ pub enum Edit {
     SetSearchMaxResults(u64),
     SetReopenMode(ReopenMode),
     SetReconnect(bool),
+    SetLockEnabled(bool),
+    SetLockIdleMinutes(u64),
     SetRefreshAuto { tab: RefreshTab, auto: bool },
     SetRefreshInterval { tab: RefreshTab, seconds: u64 },
     SetLogsMaxLines(u32),
@@ -191,6 +193,10 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, String> {
         }
         Edit::SetUpdateMode(mode) => set_in(&mut document, &["update"], "mode", Value::from(mode_text(*mode)))?,
         Edit::SetReopenMode(mode) => set_in(&mut document, &["startup"], "reopen", Value::from(mode.id()))?,
+        Edit::SetLockEnabled(on) => set_in(&mut document, &["lock"], "enabled", Value::from(*on))?,
+        Edit::SetLockIdleMinutes(minutes) => {
+            set_in(&mut document, &["lock"], "idle_minutes", Value::from(i64::try_from(*minutes).unwrap_or(i64::MAX)))?
+        }
         Edit::SetReconnect(on) => set_in(&mut document, &["connection"], "reconnect", Value::from(*on))?,
         Edit::SetRefreshAuto { tab, auto } => {
             set_in(&mut document, &["refresh", tab.name()], "auto", Value::from(*auto))?

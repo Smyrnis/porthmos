@@ -1,4 +1,5 @@
 pub mod agent_policy;
+pub mod app_lock;
 pub mod config;
 mod connection_state;
 pub mod connections_tree;
@@ -48,6 +49,7 @@ use std::{path::PathBuf, sync::Arc};
 
 pub use agent_policy::{AgentPolicies, AgentPolicy, mode_ceiling, policy_name, stricter};
 use anyhow::{Context, Result};
+pub use app_lock::LockSettings;
 pub use config::snippets::{
     MAX_COMMAND_BYTES as SNIPPET_MAX_COMMAND_BYTES, Snippet, SnippetProblem, problem_text as snippet_problem_text,
     runs_commands as snippet_protocol_runs_commands, template as snippet_template,

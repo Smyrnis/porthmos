@@ -272,6 +272,7 @@ pub struct Settings {
     pub search: SearchSettings,
     pub startup: StartupSettings,
     pub connection: ConnectionSettings,
+    pub lock: crate::app_lock::LockSettings,
     pub refresh: RefreshSettings,
     pub logs: LogsSettings,
     pub redaction: RedactionSettings,
@@ -299,6 +300,8 @@ pub(crate) struct SettingsFile {
     pub startup: StartupSettingsFile,
     #[serde(default)]
     pub connection: ConnectionSettingsFile,
+    #[serde(default)]
+    pub lock: LockSettingsFile,
     #[serde(default)]
     pub refresh: RefreshSettingsFile,
     #[serde(default)]
@@ -378,6 +381,12 @@ pub(crate) struct AgentSettingsFile {
     pub allow_commands: Option<toml::Value>,
     pub deny_commands: Option<toml::Value>,
     pub policies: Option<toml::Value>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub(crate) struct LockSettingsFile {
+    pub enabled: Option<bool>,
+    pub idle_minutes: Option<i64>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -761,6 +770,25 @@ pub(crate) fn settings_from_file(file: SettingsFile) -> (Settings, Vec<String>) 
         }
     };
 
+    let lock_default = crate::app_lock::DEFAULT_IDLE_MINUTES;
+    let idle_minutes = match file.lock.idle_minutes {
+        None => lock_default,
+        Some(minutes)
+            if u64::try_from(minutes).is_ok_and(|minutes| crate::app_lock::IDLE_MINUTES_RANGE.contains(&minutes)) =>
+        {
+            minutes as u64
+        }
+        Some(_) => {
+            let range = crate::app_lock::IDLE_MINUTES_RANGE;
+            warnings.push(format!(
+                "lock.idle_minutes must be between {} and {}, using {lock_default}",
+                range.start(),
+                range.end()
+            ));
+            lock_default
+        }
+    };
+
     let language = match file.general.language.as_deref() {
         None => None,
         Some(setting) if crate::i18n::is_automatic(setting) => None,
@@ -824,6 +852,7 @@ pub(crate) fn settings_from_file(file: SettingsFile) -> (Settings, Vec<String>) 
             },
             startup: StartupSettings { reopen },
             connection: ConnectionSettings { reconnect: file.connection.reconnect.unwrap_or(false) },
+            lock: crate::app_lock::LockSettings { enabled: file.lock.enabled.unwrap_or(false), idle_minutes },
             refresh,
             logs,
             redaction,

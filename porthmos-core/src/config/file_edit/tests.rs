@@ -379,6 +379,13 @@ fn set_reconnect_keeps_the_other_tables_and_comments() {
     assert!(kept.contains("[connection]\nreconnect = true\n"), "{kept}");
 }
 
+#[test]
+fn the_lock_edits_write_their_own_table() {
+    let text = apply("", &Edit::SetLockEnabled(true)).unwrap();
+    let text = apply(&text, &Edit::SetLockIdleMinutes(30)).unwrap();
+    assert_eq!(text, "[lock]\nenabled = true\nidle_minutes = 30\n");
+}
+
 mod theme_base {
     use crate::theme::ThemeBase;
 
