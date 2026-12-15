@@ -1,0 +1,62 @@
+# Checked by .github/workflows/audit.yml. Run locally with `cargo deny --all-features check`.
+
+[graph]
+all-features = true
+
+[advisories]
+# Vulnerabilities and unsound crates always fail.
+# An unmaintained crate deep in the tree is usually not ours to replace, so only
+# one we depend on directly fails; that one we can do something about.
+unmaintained = "workspace"
+unsound = "all"
+# A yanked version was withdrawn by its author and `cargo update` moves off it.
+yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0367", reason = "No fix in zip 8; 9.x is a major bump in Cargo.toml. porthmos-update only opens entries by index and copies one to a path it chose: no extract(), no ZipStreamReader, no AES or legacy-zip features. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0368", reason = "No fix in zip 8; 9.x is a major bump in Cargo.toml. porthmos-update only opens entries by index and copies one to a path it chose: no extract(), no ZipStreamReader, no AES or legacy-zip features. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0369", reason = "No fix in zip 8; 9.x is a major bump in Cargo.toml. porthmos-update only opens entries by index and copies one to a path it chose: no extract(), no ZipStreamReader, no AES or legacy-zip features. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0429", reason = "No fix in zip 8; 9.x is a major bump in Cargo.toml. porthmos-update only opens entries by index and copies one to a path it chose: no extract(), no ZipStreamReader, no AES or legacy-zip features. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0545", reason = "No fix in zip 8; 9.x is a major bump in Cargo.toml. porthmos-update only opens entries by index and copies one to a path it chose: no extract(), no ZipStreamReader, no AES or legacy-zip features. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0546", reason = "No fix in zip 8; 9.x is a major bump in Cargo.toml. porthmos-update only opens entries by index and copies one to a path it chose: no extract(), no ZipStreamReader, no AES or legacy-zip features. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0547", reason = "No fix in zip 8; 9.x is a major bump in Cargo.toml. porthmos-update only opens entries by index and copies one to a path it chose: no extract(), no ZipStreamReader, no AES or legacy-zip features. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0548", reason = "No fix in zip 8; 9.x is a major bump in Cargo.toml. porthmos-update only opens entries by index and copies one to a path it chose: no extract(), no ZipStreamReader, no AES or legacy-zip features. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0495", reason = "Fixed in russh 0.65, which needs new tags of porthmos-access too. The flaw is in russh's SSH agent server, which nothing here runs. Review by 2027-03-15." },
+    { id = "RUSTSEC-2023-0071", reason = "rsa 0.10.0-rc.18 is pinned by russh and ssh-key; no lockfile update reaches the fix. RSA keys used for SSH login keep a timing side channel. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0253", reason = "Fixed in lru 0.18.2; 0.16 is held by iced 0.14 (cryoglyph). Needs a key whose Drop panics inside a glyph cache. Review by 2027-03-15." },
+    { id = "RUSTSEC-2024-0429", reason = "glib 0.18 comes from the gtk3 stack of the drag crate. Porthmos does not use VariantStrIter. Review by 2027-03-15." },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not known vulnerable. Replacing it with jiff or time is its own change. Review by 2027-03-15." },
+]
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    # Mozilla's root certificate list (webpki-roots), a data licence.
+    "CDLA-Permissive-2.0",
+]
+
+[bans]
+multiple-versions = "warn"
+# TLS is rustls only; these would bring in the system OpenSSL.
+deny = ["openssl", "openssl-sys", "native-tls"]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = [
+    "https://github.com/Tolmon/porthmos-access",
+    "https://github.com/Tolmon/porthmos-common",
+    "https://github.com/Tolmon/porthmos-term",
+    "https://github.com/Tolmon/porthmos-ui",
+    "https://github.com/Tolmon/porthmos-vfs",
+    # The updater moves to its own repository; unused until then.
+    "https://github.com/Tolmon/porthmos-update",
+]
