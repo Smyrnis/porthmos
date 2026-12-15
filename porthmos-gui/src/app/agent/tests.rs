@@ -823,7 +823,10 @@ fn opening_the_selector_asks_only_for_lists_it_does_not_have() {
     use porthmos_core::ProviderKind::OpenAi;
     let mut harness = ready(&["web"]);
     harness.press(Message::AgentSelectorOpened);
-    assert_eq!(asked_lists(&mut harness), ["anthropic", "openai", "chatgpt", "ollama", "lmstudio", "llamacpp"]);
+    assert_eq!(
+        asked_lists(&mut harness),
+        ["anthropic", "openai", "chatgpt", "copilot", "ollama", "lmstudio", "llamacpp"]
+    );
 
     harness.press(Message::AgentSelectorOpened);
     assert!(asked_lists(&mut harness).is_empty());
@@ -955,7 +958,10 @@ fn the_selector_asks_every_server_and_lists_its_models() {
     let mut harness = ready(&["web"]);
 
     harness.press(Message::AgentSelectorOpened);
-    assert_eq!(asked_lists(&mut harness), ["anthropic", "openai", "chatgpt", "ollama", "lmstudio", "llamacpp"]);
+    assert_eq!(
+        asked_lists(&mut harness),
+        ["anthropic", "openai", "chatgpt", "copilot", "ollama", "lmstudio", "llamacpp"]
+    );
     listed_models(&mut harness, porthmos_core::ProviderKind::Ollama, &["qwen"]);
 
     let labels: Vec<String> = harness.app.agent_choices().iter().map(ToString::to_string).collect();

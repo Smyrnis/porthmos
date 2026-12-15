@@ -431,6 +431,7 @@ impl Shared {
                 TurnEvent::ToolCall { id, name, arguments } => content.push(Block::ToolUse { id, name, arguments }),
                 TurnEvent::Opaque(json) => content.push(Block::Opaque { provider: self.provider.kind(), json }),
                 TurnEvent::Usage(turn_usage) => usage = Some(turn_usage),
+                TurnEvent::Model(model) => channel.emit(AgentEvent::Model(model)).await,
                 TurnEvent::Done(stop) => return Ok(Turn { content, stop, usage }),
             }
         }

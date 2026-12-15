@@ -70,6 +70,8 @@ pub enum AgentEvent {
         run_output: u64,
         limit: u64,
     },
+    /// The model that answered, when the provider chooses it.
+    Model(String),
     Finished(FinishReason),
     Failed(ProviderError),
 }
@@ -98,6 +100,7 @@ impl std::fmt::Debug for AgentEvent {
                 .field("run_output", run_output)
                 .field("limit", limit)
                 .finish(),
+            Self::Model(model) => formatter.debug_tuple("Model").field(model).finish(),
             Self::Finished(reason) => formatter.debug_tuple("Finished").field(reason).finish(),
             Self::Failed(error) => formatter.debug_tuple("Failed").field(error).finish(),
         }

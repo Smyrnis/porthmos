@@ -222,6 +222,7 @@ pub fn default_agent_model(provider: ProviderKind) -> &'static str {
         ProviderKind::Anthropic => "claude-sonnet-5-5",
         ProviderKind::OpenAi => "",
         ProviderKind::ChatGpt => porthmos_provider::CHATGPT_AUTO_MODEL,
+        ProviderKind::Copilot => porthmos_provider::COPILOT_AUTO_MODEL,
         ProviderKind::Ollama | ProviderKind::LmStudio | ProviderKind::LlamaCpp | ProviderKind::Compatible => "",
     }
 }

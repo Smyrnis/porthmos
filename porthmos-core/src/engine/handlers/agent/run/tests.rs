@@ -722,10 +722,10 @@ async fn list_providers_never_contains_a_key_and_reads_the_keyring_only_on_deman
         tokio::time::sleep(Duration::from_millis(10)).await;
     };
 
-    let servers: Vec<String> = listed[3..].iter().map(|status| status.provider.to_string()).collect();
+    let servers: Vec<String> = listed[4..].iter().map(|status| status.provider.to_string()).collect();
     assert_eq!(servers, ["ollama", "lmstudio", "llamacpp"]);
     assert_eq!(
-        listed[..3],
+        listed[..4],
         [
             ProviderStatus {
                 provider: ProviderKind::Anthropic.into(),
@@ -748,6 +748,13 @@ async fn list_providers_never_contains_a_key_and_reads_the_keyring_only_on_deman
                 model: "auto".to_string(),
                 locality: Locality::Cloud,
             },
+            ProviderStatus {
+                provider: ProviderKind::Copilot.into(),
+                configured: false,
+                has_key: false,
+                model: "auto".to_string(),
+                locality: Locality::Cloud,
+            },
         ]
     );
     assert_eq!(
@@ -756,6 +763,7 @@ async fn list_providers_never_contains_a_key_and_reads_the_keyring_only_on_deman
             "get provider:anthropic",
             "get provider:openai",
             "get provider:chatgpt",
+            "get provider:copilot",
             "get provider:ollama@http://localhost:11434",
             "get provider:lmstudio@http://localhost:1234",
             "get provider:llamacpp@http://localhost:8080",
@@ -2238,10 +2246,13 @@ async fn list_providers_includes_the_servers() {
     });
     let listed = listed.unwrap();
     let ids: Vec<String> = listed.iter().map(|status| status.provider.to_string()).collect();
-    assert_eq!(ids, ["anthropic", "openai", "chatgpt", "ollama", "lmstudio", "llamacpp", "compatible:gateway"]);
+    assert_eq!(
+        ids,
+        ["anthropic", "openai", "chatgpt", "copilot", "ollama", "lmstudio", "llamacpp", "compatible:gateway"]
+    );
     let local: Vec<bool> = listed.iter().map(|status| status.locality == Locality::Local).collect();
-    assert_eq!(local, [false, false, false, true, false, false, false]);
-    assert!(listed[3..].iter().all(|status| status.configured), "{listed:?}");
+    assert_eq!(local, [false, false, false, false, true, false, false, false]);
+    assert!(listed[5..].iter().all(|status| status.configured), "{listed:?}");
 }
 
 #[tokio::test]
@@ -2259,7 +2270,7 @@ async fn list_providers_says_which_servers_have_a_key() {
     });
     let keys: Vec<(String, bool)> =
         listed.unwrap().iter().map(|status| (status.provider.to_string(), status.has_key)).collect();
-    assert_eq!(&keys[3..5], [("ollama".to_string(), true), ("lmstudio".to_string(), false)]);
+    assert_eq!(&keys[4..6], [("ollama".to_string(), true), ("lmstudio".to_string(), false)]);
     assert!(!format!("{events:?}").contains(&provider_key()));
 }
 
@@ -2757,4 +2768,42 @@ async fn a_model_chosen_for_one_chat_is_used_for_that_send_only() {
     let models: Vec<String> = rig.provider.requests().iter().map(|request| request.model.clone()).collect();
     assert_eq!(models[0], "claude-other");
     assert_ne!(models[1], "claude-other");
+}
+
+fn on_copilot(rig: &mut Rig) {
+    rig.t.engine.agent_settings.provider = ProviderKind::Copilot.into();
+    rig.t.engine.agent_settings.model = "auto".to_string();
+    rig.t.engine.secrets.remember("provider:copilot", "gho-token");
+}
+
+#[tokio::test]
+async fn the_model_that_answered_reaches_the_frontend() {
+    let script = Script::new(vec![
+        Ok(TurnEvent::Model("gpt-x".into())),
+        Ok(TurnEvent::TextDelta("hi".into())),
+        Ok(TurnEvent::Done(StopReason::EndTurn)),
+    ]);
+    let mut rig = rig(vec![script]);
+    on_copilot(&mut rig);
+    send(&mut rig.t, rig.session, "hello");
+    let events = until_done(&mut rig.t).await;
+    assert!(agent_events(&events).contains(&AgentEvent::Model("gpt-x".into())), "{events:?}");
+}
+
+#[tokio::test]
+async fn a_rejected_copilot_token_signs_out() {
+    let error = ProviderError::new(ErrorKind::Auth, Some(401), "bad credentials");
+    let mut rig = rig(vec![Script::new(vec![Err(error)])]);
+    on_copilot(&mut rig);
+    send(&mut rig.t, rig.session, "hello");
+    let mut events = until_done(&mut rig.t).await;
+    for _ in 0..200 {
+        if events.iter().any(|event| matches!(event, Event::ProviderKeySaved { .. })) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        events.extend(rig.t.drain());
+    }
+    assert!(events.iter().any(|event| matches!(event, Event::ProviderKeySaved { .. })), "{events:?}");
+    assert!(rig.t.engine.secrets.cached("provider:copilot").is_none());
 }

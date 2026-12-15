@@ -18,7 +18,8 @@ use crate::{
     tasks::Scope,
 };
 
-const CLOUD: [ProviderKind; 3] = [ProviderKind::Anthropic, ProviderKind::OpenAi, ProviderKind::ChatGpt];
+const CLOUD: [ProviderKind; 4] =
+    [ProviderKind::Anthropic, ProviderKind::OpenAi, ProviderKind::ChatGpt, ProviderKind::Copilot];
 const MAX_ANSWER: u64 = 8192;
 const SERVER_IDLE: Duration = Duration::from_secs(300);
 const SERVER_HARD: Duration = Duration::from_secs(600);
@@ -57,6 +58,7 @@ pub(super) fn real_provider(
             let base = account.api_base().to_string();
             Arc::new(OpenAiProvider::chatgpt_plan(account, Some(base), Timeouts::default())?)
         }
+        ProviderKind::Copilot => return Err(unavailable()),
         ProviderKind::Ollama => Arc::new(OllamaProvider::new(endpoint.ok_or_else(unavailable)?, Some(key), patient)?),
         ProviderKind::LmStudio | ProviderKind::LlamaCpp | ProviderKind::Compatible => {
             Arc::new(ChatProvider::new(kind, endpoint.ok_or_else(unavailable)?, Some(key), patient)?)
@@ -97,6 +99,7 @@ pub(super) async fn key_for(
 pub(super) fn missing_key(kind: ProviderKind) -> Message {
     Message::new(match kind {
         ProviderKind::ChatGpt => i18n::text("agent.not_signed_in"),
+        ProviderKind::Copilot => i18n::text("agent.copilot_not_signed_in"),
         ProviderKind::Anthropic => i18n::text_with("agent.no_key", &[("provider", "Claude")]),
         ProviderKind::OpenAi => i18n::text_with("agent.no_key", &[("provider", "OpenAI")]),
         _ => i18n::text_with("agent.no_key", &[("provider", kind.name())]),
@@ -180,7 +183,7 @@ impl Engine {
     }
 
     pub(crate) fn set_provider_key(&mut self, provider: ProviderId, key: ProviderKey) {
-        if provider.kind() == ProviderKind::ChatGpt {
+        if matches!(provider.kind(), ProviderKind::ChatGpt | ProviderKind::Copilot) {
             return;
         }
         let Some(account) = self.provider_account(&provider) else {

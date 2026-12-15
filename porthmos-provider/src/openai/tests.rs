@@ -150,7 +150,7 @@ fn assistant_message_from(outcome: &Outcome) -> Message {
             TurnEvent::Opaque(json) => {
                 content.push(Block::Opaque { provider: ProviderKind::OpenAi, json: json.clone() })
             }
-            TurnEvent::Usage(_) | TurnEvent::Done(_) => {}
+            TurnEvent::Usage(_) | TurnEvent::Model(_) | TurnEvent::Done(_) => {}
         }
     }
     Message { role: Role::Assistant, content }

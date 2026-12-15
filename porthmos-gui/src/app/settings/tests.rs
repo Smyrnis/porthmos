@@ -1165,7 +1165,7 @@ mod agent {
     use crate::dialogs::Typed;
     use crate::settings_view::ModelList;
     use crate::settings_view::SettingsCategory;
-    use crate::view::settings::{ChatGptState, KeyState};
+    use crate::view::settings::{ChatGptState, CopilotState, KeyState, copilot_state_text};
 
     const SENTINEL: &str = "sk-test-SENTINEL";
     const CLAUDE: ProviderKind = ProviderKind::Anthropic;
@@ -1465,6 +1465,72 @@ mod agent {
         assert_eq!(state(&harness).category, SettingsCategory::Agent);
     }
 
+    const COPILOT: ProviderKind = ProviderKind::Copilot;
+    const RUNTIME_BYTES: u64 = 140_187_189;
+
+    #[test]
+    fn copilot_asks_before_downloading() {
+        let mut harness = on_the_agent_page();
+        harness.feed(Event::Providers(vec![status(COPILOT, false)]));
+        assert_eq!(harness.app.copilot_state(), CopilotState::SignedOut);
+
+        harness.press(Message::CopilotSignInPressed);
+        assert!(matches!(harness.sent().as_slice(), [Command::CopilotSignIn { download_confirmed: false }]));
+
+        harness.feed(Event::CopilotNeedsDownload { bytes: RUNTIME_BYTES });
+        assert_eq!(harness.app.copilot_state(), CopilotState::Confirming { bytes: RUNTIME_BYTES });
+        assert!(copilot_state_text(&harness.app.copilot_state()).contains("140"));
+
+        harness.press(Message::CopilotDownloadConfirmed);
+        assert!(matches!(harness.sent().as_slice(), [Command::CopilotSignIn { download_confirmed: true }]));
+        harness.feed(Event::CopilotDownload { done: RUNTIME_BYTES / 2, total: RUNTIME_BYTES });
+        assert!(copilot_state_text(&harness.app.copilot_state()).contains("49"));
+    }
+
+    #[test]
+    fn refusing_the_copilot_download_goes_back_to_signed_out() {
+        let mut harness = on_the_agent_page();
+        harness.feed(Event::Providers(vec![status(COPILOT, false)]));
+        harness.press(Message::CopilotSignInPressed);
+        harness.feed(Event::CopilotNeedsDownload { bytes: RUNTIME_BYTES });
+        harness.sent();
+
+        harness.press(Message::CopilotCancelPressed);
+
+        assert!(matches!(harness.sent().as_slice(), [Command::CopilotCancel]));
+        assert_eq!(harness.app.copilot_state(), CopilotState::SignedOut);
+    }
+
+    #[test]
+    fn the_copilot_code_is_shown_and_its_page_opened() {
+        let mut harness = on_the_agent_page();
+        harness.press(Message::CopilotSignInPressed);
+        let address = "https://github.com/login/device";
+        harness.feed(Event::CopilotSignInStarted {
+            code: SignInUrl::new("ABCD-1234".to_string()),
+            url: SignInUrl::new(address.to_string()),
+        });
+
+        assert!(copilot_state_text(&harness.app.copilot_state()).contains("ABCD-1234"));
+        assert!(harness.launched()[0].spec.args.iter().any(|argument| argument == address));
+
+        harness.feed(Event::CopilotSignInEnded { error: Some(porthmos_core::Message::new("refused")) });
+        assert_eq!(harness.app.copilot_state(), CopilotState::Failed("refused".to_string()));
+    }
+
+    #[test]
+    fn signing_out_of_copilot_passes_on_whether_to_remove_the_program() {
+        let mut harness = on_the_agent_page();
+        harness.feed(Event::Providers(vec![status(COPILOT, true)]));
+        assert_eq!(harness.app.copilot_state(), CopilotState::SignedIn);
+        harness.sent();
+
+        harness.press(Message::CopilotRemoveToggled(true));
+        harness.press(Message::CopilotSignOutPressed);
+
+        assert!(matches!(harness.sent().as_slice(), [Command::CopilotSignOut { remove_runtime: true }]));
+    }
+
     const CHATGPT: ProviderKind = ProviderKind::ChatGpt;
 
     #[test]
@@ -1565,7 +1631,7 @@ mod agent {
     #[test]
     fn local_providers_show_address_tick_and_context() {
         let ids = harness_ids(&on_the_agent_page());
-        assert_eq!(ids, ["anthropic", "openai", "chatgpt", "ollama", "lmstudio", "llamacpp"]);
+        assert_eq!(ids, ["anthropic", "openai", "chatgpt", "copilot", "ollama", "lmstudio", "llamacpp"]);
 
         let harness = on_server("ollama");
 

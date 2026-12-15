@@ -4,6 +4,7 @@ mod connection_state;
 pub mod connections_tree;
 mod containerfs;
 pub mod conversations;
+pub mod copilot_runtime;
 pub mod delete_prompt;
 pub mod diff;
 pub mod edit;

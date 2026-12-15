@@ -527,6 +527,14 @@ pub enum Command {
     },
     ChatGptSignIn,
     ChatGptSignOut,
+    CopilotSignIn {
+        /// The owner has agreed to download the runtime.
+        download_confirmed: bool,
+    },
+    CopilotCancel,
+    CopilotSignOut {
+        remove_runtime: bool,
+    },
     SetAgentSettings {
         provider: porthmos_provider::ProviderId,
         model: String,

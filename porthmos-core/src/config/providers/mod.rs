@@ -15,7 +15,11 @@ pub fn default_address(kind: ProviderKind) -> Option<&'static str> {
         ProviderKind::Ollama => Some("http://localhost:11434"),
         ProviderKind::LmStudio => Some("http://localhost:1234"),
         ProviderKind::LlamaCpp => Some("http://localhost:8080"),
-        ProviderKind::Anthropic | ProviderKind::OpenAi | ProviderKind::ChatGpt | ProviderKind::Compatible => None,
+        ProviderKind::Anthropic
+        | ProviderKind::OpenAi
+        | ProviderKind::ChatGpt
+        | ProviderKind::Compatible
+        | ProviderKind::Copilot => None,
     }
 }
 

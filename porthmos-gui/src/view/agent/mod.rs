@@ -1,6 +1,7 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use porthmos_ui::{SANS, code_mono};
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use chrono::Local;
@@ -43,6 +44,7 @@ const SAVED_TITLE_CELLS: usize = 34;
 const POLICY_CELLS: usize = 24;
 const HEADER_NAME_CELLS: usize = 18;
 const QUEUED_CELLS: usize = 30;
+const MODEL_CELLS: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readiness {
@@ -149,6 +151,16 @@ pub fn status_text(status: ToolStatus) -> String {
     i18n::text(key)
 }
 
+/// The provider, with the model that answered when the provider chose it.
+pub fn answering(provider: &ProviderId, model: Option<&str>) -> String {
+    let name = provider_label(provider);
+    // A conversation remembers the model after the provider changes.
+    match model.filter(|_| provider.kind() == ProviderKind::Copilot) {
+        Some(model) => format!("{name} \u{b7} {}", fit(model, MODEL_CELLS)),
+        None => name,
+    }
+}
+
 pub fn provider_label(provider: &ProviderId) -> String {
     match provider.kind() {
         ProviderKind::Ollama => "Ollama".to_string(),
@@ -158,6 +170,7 @@ pub fn provider_label(provider: &ProviderId) -> String {
         ProviderKind::Anthropic => "Claude".to_string(),
         ProviderKind::OpenAi => "OpenAI".to_string(),
         ProviderKind::ChatGpt => "ChatGPT".to_string(),
+        ProviderKind::Copilot => "GitHub Copilot".to_string(),
     }
 }
 
@@ -234,11 +247,16 @@ pub fn panel(app: &App) -> Option<Element<'_, Message>> {
         about = about.push(container(wrapped_label(warning, palette.err)).padding([XS, SM]));
     }
     if card.is_none() {
-        let sent_to =
-            i18n::text_with("gui.agent.sent_to", &[("provider", &provider_label(&app.agent_chosen().provider))]);
+        let model = conversation.and_then(|conversation| conversation.model.as_deref());
+        let provider = answering(&app.agent_chosen().provider, model);
+        let sent_to = i18n::text_with("gui.agent.sent_to", &[("provider", &provider)]);
         let mut disclosure = row![container(wrapped_label(sent_to, palette.fg_dim)).width(Length::Fill)].spacing(SM);
         if app.agent_provider() == ProviderKind::ChatGpt {
             let manage = compact_button(&tr("Manage usage"), Some(Message::ChatGptUsagePressed), palette);
+            disclosure = disclosure.push(manage);
+        }
+        if app.agent_provider() == ProviderKind::Copilot {
+            let manage = compact_button(&tr("Manage usage"), Some(Message::CopilotUsagePressed), palette);
             disclosure = disclosure.push(manage);
         }
         about = about.push(container(disclosure).padding([XS, SM])).push(hairline_across(palette));
@@ -577,7 +595,8 @@ pub fn step_label(name: &str, arguments: &str) -> String {
         .ok()
         .and_then(|value| value.as_object().cloned())
         .map(|fields| {
-            fields
+            // By key name: a dependency keeps JSON objects in the order the model wrote them.
+            BTreeMap::from_iter(fields)
                 .values()
                 .filter_map(|value| match value {
                     serde_json::Value::String(text) if !text.is_empty() && text.len() <= 60 => Some(text.clone()),

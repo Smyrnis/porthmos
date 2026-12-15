@@ -19,6 +19,7 @@ use tokio::sync::{
 };
 
 use super::approval::{Approver, Body, CARD_EXPIRY, Cards, Question};
+use super::copilot::CopilotRun;
 use super::providers::{
     KeyedProvider, LocalityOf, Prepared, ProviderMaker, account, fit_to_context, key_for, missing_key, no_address,
     prepare, read_key, real_locality, real_provider,
@@ -74,11 +75,14 @@ pub(crate) struct AgentRun {
     pub(super) locality: LocalityOf,
     pub(super) make: ProviderMaker,
     pub(super) chatgpt: Option<Arc<ChatGptAccount>>,
+    pub(in crate::engine::handlers::agent) copilot: CopilotRun,
     signing_in: Option<oneshot::Sender<()>>,
 }
 
 impl AgentRun {
-    pub(crate) fn new(secrets: Secrets, reporter: Reporter) -> Self {
+    pub(crate) fn new(secrets: Secrets, reporter: Reporter, state_dir: &std::path::Path) -> Self {
+        let copilot = CopilotRun::new(state_dir);
+        let hub = copilot.hub.clone();
         let chatgpt = chatgpt_account(ChatGptEndpoints::default(), KeyringSignIn { secrets, reporter });
         let tokens = chatgpt.clone();
         Self {
@@ -87,7 +91,11 @@ impl AgentRun {
             provider_epoch: 0,
             last_card: 0,
             locality: Arc::new(real_locality),
-            make: Arc::new(move |kind, endpoint, key| real_provider(kind, endpoint, key, tokens.clone())),
+            make: Arc::new(move |kind, endpoint, key| match kind {
+                ProviderKind::Copilot => hub.provider(key),
+                _ => real_provider(kind, endpoint, key, tokens.clone()),
+            }),
+            copilot,
             chatgpt,
             signing_in: None,
         }
@@ -237,6 +245,10 @@ pub(super) fn failure_text(provider: ProviderKind, error: &ProviderError) -> Str
         ErrorKind::Auth if provider == ProviderKind::ChatGpt => {
             i18n::text_with("agent.chatgpt_auth_failed", &[("reason", &reason)])
         }
+        ErrorKind::Auth if provider == ProviderKind::Copilot => {
+            i18n::text_with("agent.copilot_auth_failed", &[("reason", &reason)])
+        }
+        ErrorKind::UsageLimit if provider == ProviderKind::Copilot => i18n::text("agent.copilot_usage_limit"),
         ErrorKind::Auth => i18n::text_with("agent.auth_failed", &[("reason", &reason)]),
         ErrorKind::RateLimited { .. } => i18n::text("agent.rate_limited"),
         ErrorKind::UsageLimit => i18n::text("agent.usage_limit"),
@@ -577,6 +589,8 @@ impl Engine {
         if ended {
             bound.settle();
         }
+        let rejected = matches!(&event, AgentEvent::Failed(error) if error.kind == ErrorKind::Auth)
+            && bound.provider.kind() == ProviderKind::Copilot;
         let event = match event {
             AgentEvent::Failed(error) => {
                 Event::AgentFailed { agent, message: failure_text(bound.provider.kind(), &error).into() }
@@ -587,6 +601,9 @@ impl Engine {
             self.keep_agent(agent);
         }
         self.emit(event);
+        if rejected {
+            self.copilot_sign_out(false);
+        }
         if let Some(session) = relist {
             self.emit(Event::LocationChanged { location: Location::Session(session) });
         }

@@ -1,6 +1,7 @@
 mod anthropic;
 mod chat;
 mod chatgpt;
+mod copilot;
 mod endpoint;
 mod error;
 mod event;
@@ -20,6 +21,10 @@ pub use anthropic::AnthropicProvider;
 pub use chat::ChatProvider;
 pub use chatgpt::{
     CHATGPT_USAGE_URL, ChatGptAccount, ChatGptEndpoints, PendingSignIn, Registration, RegistrationStore, SignInError,
+};
+pub use copilot::{
+    COPILOT_AUTO_MODEL, CopilotEndpoints, CopilotProvider, CopilotRuntime, CopilotSession, CopilotSessions, DeviceCode,
+    SdkRuntime, SdkSettings, SessionSpec, ToolAnswer, begin_device_sign_in, finish_device_sign_in,
 };
 pub use endpoint::{Address, AddressError, Endpoint, client_for};
 pub use error::{ErrorKind, ProviderError};

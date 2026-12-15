@@ -1,5 +1,6 @@
 pub(crate) mod approval;
 mod audited;
+mod copilot;
 pub(crate) mod desk;
 mod gate;
 mod host;
