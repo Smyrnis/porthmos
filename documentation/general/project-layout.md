@@ -2,9 +2,9 @@
 
 The repository is a Cargo workspace:
 
-- `porthmos-vfs` — the virtual filesystem contract every protocol
+- `porthmos-vfs` — from the `porthmos-vfs` repository by tag; `scripts/link-vfs.sh` links a local checkout. The virtual filesystem contract every protocol
   implements (`FileSystem`, `Protocol`, `Prompter`) and the shared file types.
-- `porthmos-lfs` — the local file system as a `FileSystem`.
+- `porthmos-lfs` — from the same repository. The local file system as a `FileSystem`.
 - `porthmos-ssh` — SSH connections (including hops through `ProxyJump`
   bastion hosts and connections through HTTP, SOCKS or command proxies), host
   keys, `~/.ssh/config` discovery and the `ssh` terminal hand-off, shared by the

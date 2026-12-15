@@ -1,5 +1,6 @@
 # Optional local overrides written by scripts/link-common.sh; never committed.
-include = [{ path = "local.toml", optional = true }, { path = "local-ui.toml", optional = true }]
+# Same for scripts/link-ui.sh and scripts/link-vfs.sh.
+include = [{ path = "local.toml", optional = true }, { path = "local-ui.toml", optional = true }, { path = "local-vfs.toml", optional = true }]
 
 [alias]
 gui = "run -p porthmos-gui"
