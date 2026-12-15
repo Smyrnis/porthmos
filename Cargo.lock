@@ -5284,7 +5284,8 @@ dependencies = [
 
 [[package]]
 name = "porthmos-term"
-version = "2026.5.0-dev.4"
+version = "0.1.0"
+source = "git+https://github.com/Tolmon/porthmos-term?tag=v0.1.0#154e7f80ea088f65ae6fd46b6915e66a6bb1ad85"
 dependencies = [
  "alacritty_terminal",
  "libc",
