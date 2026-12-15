@@ -67,6 +67,11 @@ jobs:
             echo "porthmos-ui must not depend on other workspace crates"
             exit 1
           fi
+          for manifest in porthmos-*/Cargo.toml protocols/*/Cargo.toml; do
+            crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
+            case "$crate" in porthmos-gui|porthmos-ui) ;; *) forbid_dependency "$crate" iced ;; esac
+            [ "$crate" = porthmos-gui ] || forbid_dependency "$crate" porthmos-gui
+          done
           forbid_dependency porthmos-core iced
           forbid_dependency porthmos-core onig --target all
           forbid_dependency porthmos-gui onig --target all
