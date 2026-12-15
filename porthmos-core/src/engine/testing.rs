@@ -221,6 +221,15 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogBuffer {
 }
 
 pub(crate) fn capture_logs(run: impl FnOnce()) -> String {
+    // While only one dispatcher exists, tracing decides a new callsite's interest from the registering
+    // thread's own dispatcher. A thread without a scoped one then caches "never" for every thread. A
+    // second, permanent dispatcher makes each registration consult all of them.
+    static ALWAYS_REGISTERED: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+    ALWAYS_REGISTERED.get_or_init(|| {
+        tracing::Dispatch::new(
+            tracing_subscriber::fmt().with_writer(std::io::sink).with_max_level(tracing::Level::TRACE).finish(),
+        )
+    });
     let buffer = LogBuffer::default();
     let subscriber = tracing_subscriber::fmt()
         .with_writer(buffer.clone())

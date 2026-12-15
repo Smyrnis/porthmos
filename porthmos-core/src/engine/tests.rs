@@ -497,6 +497,19 @@ async fn a_history_write_that_never_finishes_does_not_block_the_shutdown() {
 }
 
 #[test]
+fn a_log_line_is_captured_when_another_thread_reached_its_callsite_first() {
+    let logs = crate::engine::testing::capture_logs(|| {
+        let line = || tracing::error!("first hit elsewhere");
+        std::thread::scope(|scope| {
+            scope.spawn(line);
+        });
+        line();
+    });
+
+    assert!(logs.contains("first hit elsewhere"), "{logs}");
+}
+
+#[test]
 fn a_failed_connect_is_in_the_log_as_well_as_shown() {
     let mut t = test_engine();
 
