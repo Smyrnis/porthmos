@@ -60,7 +60,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement through
-[GitHub's private vulnerability reporting](https://github.com/Smyrnis/porthmos/security/advisories/new),
+[GitHub's private vulnerability reporting](https://github.com/Tolmon/porthmos/security/advisories/new),
 marking the report as a conduct issue. Use the same channel for anything that
 should not be public. All complaints will be reviewed and investigated promptly
 and fairly.

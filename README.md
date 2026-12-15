@@ -4,7 +4,7 @@
 
 # Porthmos
 
-[![CI](https://github.com/Smyrnis/porthmos/actions/workflows/ci.yml/badge.svg?branch=development)](https://github.com/Smyrnis/porthmos/actions/workflows/ci.yml)
+[![CI](https://github.com/Tolmon/porthmos/actions/workflows/ci.yml/badge.svg?branch=development)](https://github.com/Tolmon/porthmos/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A desktop app for working with your servers: a file manager with local files

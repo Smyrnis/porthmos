@@ -51,11 +51,11 @@ fn channel_ids_are_stable_and_preview() {
 #[test]
 fn each_product_and_channel_has_its_own_feed_url() {
     let urls = [
-        (Product::Gui, "2026.5.0", "https://github.com/Smyrnis/porthmos/releases/download/gui-stable/latest.json"),
+        (Product::Gui, "2026.5.0", "https://github.com/Tolmon/porthmos/releases/download/gui-stable/latest.json"),
         (
             Product::Gui,
             "2026.5.0-dev.1",
-            "https://github.com/Smyrnis/porthmos/releases/download/gui-preview/latest.json",
+            "https://github.com/Tolmon/porthmos/releases/download/gui-preview/latest.json",
         ),
     ];
     for (product, running, expected) in urls {
