@@ -1,16 +1,16 @@
-use crate::view::spacing::SM;
 use iced::widget::{checkbox, column, pick_list, row, text_input};
 use iced::{Element, Length, alignment};
-use porthmos_core::config::tunnels::spec_error_text;
 use porthmos_core::i18n;
 use porthmos_core::i18n::label as tr;
+use porthmos_feature_tunnels::spec_error_text;
 use porthmos_ui::SANS;
+use porthmos_ui::spacing::SM;
 
-use super::super::button::{Look, text_button};
-use super::super::{label, wrapped_label};
-use crate::app::{App, Message};
+use super::Message;
+use super::form::{DraftChange, DraftError, DraftKind, Field, TunnelDraft};
 use crate::theme::Palette;
-use crate::tunnel_form::{DraftChange, DraftError, DraftKind, Field, TunnelDraft};
+use crate::view::button::{Look, text_button};
+use crate::view::{label, wrapped_label};
 
 const LABEL_WIDTH: f32 = 110.0;
 const PORT_WIDTH: f32 = 90.0;
@@ -35,8 +35,8 @@ fn input<'a>(
 ) -> text_input::TextInput<'a, Message> {
     text_input(placeholder, value)
         .style(crate::view::input::style(palette))
-        .on_input(move |typed| Message::TunnelDraftChanged(change(typed)))
-        .on_submit(Message::ModalAccepted)
+        .on_input(move |typed| Message::Draft(change(typed)))
+        .on_submit(Message::Submit)
         .size(porthmos_ui::text::BODY)
         .font(SANS)
 }
@@ -67,7 +67,7 @@ fn connection_line<'a>(
         label(draft.connection.clone(), palette.fg_bright).into()
     } else {
         pick_list(connections.to_vec(), Some(draft.connection.clone()), |chosen| {
-            Message::TunnelDraftChanged(DraftChange::Connection(chosen))
+            Message::Draft(DraftChange::Connection(chosen))
         })
         .text_size(13.0)
         .padding([SM, SM])
@@ -82,7 +82,7 @@ fn connection_line<'a>(
 fn kind_line<'a>(draft: &TunnelDraft, palette: &Palette) -> Element<'a, Message> {
     let choice = |title: String, kind: DraftKind| {
         let look = if draft.kind == kind { Look::Chosen } else { Look::Normal };
-        text_button(&title, Some(Message::TunnelDraftChanged(DraftChange::Kind(kind))), look, palette)
+        text_button(&title, Some(Message::Draft(DraftChange::Kind(kind))), look, palette)
     };
     let choices = row![
         choice(tr("Local forward (-L)"), DraftKind::Local),
@@ -125,7 +125,7 @@ fn address_line<'a>(
 pub fn body<'a>(
     draft: &TunnelDraft, connections: &[String], errors: &[(Field, DraftError)], palette: &Palette,
 ) -> Element<'a, Message> {
-    let name = input(&tr("Name"), &draft.name, DraftChange::Name, palette).id(App::dialog_input_id());
+    let name = input(&tr("Name"), &draft.name, DraftChange::Name, palette).id(crate::app::App::dialog_input_id());
     let mut form = column![
         connection_line(draft, connections, errors, palette),
         line(tr("Name"), with_problems(name.width(Length::Fill).into(), errors, &[Field::Name], palette), palette),
@@ -155,7 +155,7 @@ pub fn body<'a>(
             checkbox(draft.allow_external)
                 .label(tr("Allow other computers to connect"))
                 .text_size(13.0)
-                .on_toggle(|on| Message::TunnelDraftChanged(DraftChange::AllowExternal(on)))
+                .on_toggle(|on| Message::Draft(DraftChange::AllowExternal(on)))
                 .style(crate::view::checkbox::style(palette)),
         );
         form = form.push(wrapped_label(external_warning(draft.kind), palette.paused));
@@ -164,7 +164,7 @@ pub fn body<'a>(
         checkbox(draft.auto_start)
             .label(tr("Start when the connection connects"))
             .text_size(13.0)
-            .on_toggle(|on| Message::TunnelDraftChanged(DraftChange::AutoStart(on)))
+            .on_toggle(|on| Message::Draft(DraftChange::AutoStart(on)))
             .style(crate::view::checkbox::style(palette)),
     )
     .into()

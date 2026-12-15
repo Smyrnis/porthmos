@@ -32,7 +32,7 @@ fn key(connection: &str, name: &str) -> TunnelKey {
     TunnelKey { connection: connection.to_string(), name: name.to_string() }
 }
 
-fn texts(warnings: &[crate::config::StartupWarning]) -> Vec<&str> {
+fn texts(warnings: &[porthmos_core::config::StartupWarning]) -> Vec<&str> {
     warnings.iter().map(|warning| warning.0.as_str()).collect()
 }
 
@@ -111,7 +111,7 @@ fn a_protected_file_refuses_every_change_and_is_never_overwritten() {
     use std::os::unix::fs::PermissionsExt;
 
     let dir = tempfile::tempdir().unwrap();
-    let paths = crate::Paths::in_dir(dir.path());
+    let paths = porthmos_core::Paths::in_dir(dir.path());
     fs::create_dir_all(&paths.config_dir).unwrap();
     fs::write(paths.tunnels_file(), "garbage [").unwrap();
     fs::set_permissions(&paths.config_dir, fs::Permissions::from_mode(0o500)).unwrap();

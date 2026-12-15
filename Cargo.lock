@@ -5052,7 +5052,6 @@ dependencies = [
  "porthmos-scp",
  "porthmos-sftp",
  "porthmos-ssh",
- "porthmos-tunnel",
  "porthmos-update",
  "porthmos-vfs",
  "porthmos-webdav",
@@ -5071,6 +5070,22 @@ dependencies = [
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
  "zeroize",
+]
+
+[[package]]
+name = "porthmos-feature-tunnels"
+version = "2026.5.0-dev.4"
+dependencies = [
+ "anyhow",
+ "porthmos-broker",
+ "porthmos-core",
+ "porthmos-kernel",
+ "porthmos-tunnel",
+ "porthmos-vfs",
+ "serde",
+ "tempfile",
+ "tokio",
+ "toml 1.1.6+spec-1.1.0",
 ]
 
 [[package]]
@@ -5106,6 +5121,7 @@ dependencies = [
  "iced",
  "iced_runtime",
  "porthmos-core",
+ "porthmos-feature-tunnels",
  "porthmos-ssh",
  "porthmos-term",
  "porthmos-ui",

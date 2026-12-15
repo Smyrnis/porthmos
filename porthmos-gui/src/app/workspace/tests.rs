@@ -26,8 +26,7 @@ fn files_has_no_sub_navigation_and_the_other_places_do() {
     assert_eq!(harness.app.workspace(), Workspace::Files);
     assert_eq!(harness.app.frame().side, 0.0);
 
-    for view in [Workspace::Connections, Workspace::Tunnels, Workspace::Logs, Workspace::Transfers, Workspace::Settings]
-    {
+    for view in [Workspace::Connections, Workspace::Logs, Workspace::Transfers, Workspace::Settings] {
         harness.app.set_workspace(view);
         assert!(harness.app.frame().side > 0.0, "{view:?}");
     }

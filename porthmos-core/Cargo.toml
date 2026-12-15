@@ -34,7 +34,6 @@ porthmos-vfs.workspace = true
 porthmos-monitor.workspace = true
 porthmos-highlight.workspace = true
 porthmos-keys.workspace = true
-porthmos-tunnel.workspace = true
 porthmos-audit.workspace = true
 porthmos-redact.workspace = true
 porthmos-broker.workspace = true

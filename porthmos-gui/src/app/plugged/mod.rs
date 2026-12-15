@@ -12,7 +12,7 @@ use crate::{
 
 impl App {
     pub(in crate::app) fn plugged() -> Features {
-        Features {}
+        Features { tunnels: Default::default() }
     }
 
     pub(in crate::app) fn feature_message(&mut self, message: FeatureMessage) {
@@ -77,7 +77,11 @@ impl App {
                     }
                 }
                 Effect::Modal(modal) => self.modals.push(Modal::Feature(modal)),
+                Effect::AcceptModal => self.feature_tasks.push(Task::done(Message::ModalAccepted)),
             }
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

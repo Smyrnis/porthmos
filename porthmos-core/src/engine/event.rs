@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 
@@ -8,7 +8,6 @@ use porthmos_keys::{authorized::Entry as AuthorizedEntry, local::LocalKey};
 use porthmos_monitor::{
     ContainerDetails, ContainerRef, ContainersSnapshot, ResourceDetails, ResourceKind, ResourceList, ResourceRef,
 };
-use porthmos_tunnel::{StatsSnapshot, TunnelKey, TunnelSpec};
 use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 
 use porthmos_agent::AgentEvent;
@@ -33,23 +32,6 @@ use crate::{
 };
 
 type Details = Result<ResourceDetails, Message>;
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum TunnelStatus {
-    Stopped,
-    Offline,
-    Starting,
-    Running { local: SocketAddr },
-    Failed(Message),
-    Lost,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct TunnelInfo {
-    pub spec: TunnelSpec,
-    pub status: TunnelStatus,
-    pub stats: StatsSnapshot,
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SnippetResult {
@@ -482,12 +464,6 @@ pub enum Event {
     },
     /// An event from a feature, for the desktop half of the same feature.
     Feature(porthmos_kernel::Envelope),
-    Tunnels(Vec<TunnelInfo>),
-    TunnelStatus {
-        key: TunnelKey,
-        status: TunnelStatus,
-    },
-    TunnelStats(Vec<(TunnelKey, StatsSnapshot)>),
     Monitor {
         session: SessionId,
         state: MonitorState,

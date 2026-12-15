@@ -404,14 +404,11 @@ fn tunnel_here_opens_the_new_tunnel_dialog_pointing_at_the_selected_port() {
 
     harness.press(Message::PortTunnelRequested);
 
-    match harness.app.modal() {
-        Some(crate::modal::Modal::Tunnel { draft, .. }) => {
-            assert_eq!(draft.connection, "alpha");
-            assert_eq!((draft.target_host.as_str(), draft.target_port.as_str()), ("127.0.0.1", port.as_str()));
-            assert_eq!(draft.listen_port, port);
-        }
-        other => panic!("{other:?}"),
-    }
+    let form = harness.app.features().tunnels.form.as_ref().expect("the new tunnel form");
+    assert!(matches!(harness.app.modal(), Some(crate::modal::Modal::Feature(_))));
+    assert_eq!(form.draft.connection, "alpha");
+    assert_eq!((form.draft.target_host.as_str(), form.draft.target_port.as_str()), ("127.0.0.1", port.as_str()));
+    assert_eq!(form.draft.listen_port, port);
 }
 
 #[test]

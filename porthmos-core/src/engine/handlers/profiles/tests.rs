@@ -1448,3 +1448,19 @@ fn moving_ssh_labels_keeps_the_flag() {
 
     assert!(store::load_ssh_labels(&t.engine.host.paths).unwrap()["new"].local_model_only);
 }
+
+#[tokio::test]
+async fn renaming_a_connection_keeps_the_files_it_never_sends() {
+    let mut t = engine_with_sftp();
+    t.engine.handle_command(Command::SaveProfile { original: None, draft: Box::new(draft("old", "h", "22")) });
+    t.engine.redaction.hosts.insert("old".to_string(), vec!["/srv/**".to_string()]);
+
+    t.engine.handle_command(Command::SaveProfile {
+        original: Some("old".to_string()),
+        draft: Box::new(draft("new", "h", "22")),
+    });
+
+    assert!(t.engine.path_rules_for("new").withheld("/srv/a"));
+    let saved = std::fs::read_to_string(t.engine.host.paths.config_file()).unwrap();
+    assert!(saved.contains("[redaction.hosts.new]"), "{saved}");
+}

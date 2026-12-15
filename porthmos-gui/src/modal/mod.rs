@@ -7,7 +7,7 @@ use porthmos_core::delete_prompt::count::{Contents, contents_line};
 use porthmos_core::diff::DiffOutcome;
 use porthmos_core::edit::{EditQuestionKind, printable};
 use porthmos_core::sync::{SyncAction, SyncBy, SyncDirection};
-use porthmos_core::{Entry, Location, Message, SessionId, TunnelKey, VfsPath};
+use porthmos_core::{Entry, Location, Message, SessionId, VfsPath};
 
 use crate::app::PanelSide;
 use crate::conflicts::ConflictView;
@@ -15,7 +15,6 @@ use crate::dialogs::Dialog;
 use crate::keys_view::{DraftProblem, ImportDraft, InstallDialog, KeyDraft};
 use crate::snippet_form::SnippetDraft;
 use crate::snippets_view::RunDialog;
-use crate::tunnel_form::{DraftError, Field, TunnelDraft};
 use crate::view::text_fit::fit;
 
 const NAME_CELLS: usize = 60;
@@ -130,14 +129,6 @@ pub enum Modal {
         choices: Vec<(u32, SyncAction)>,
         message: String,
     },
-    Tunnel {
-        draft: Box<TunnelDraft>,
-        connections: Vec<String>,
-        errors: Vec<(Field, DraftError)>,
-    },
-    ConfirmRestartTunnel {
-        key: TunnelKey,
-    },
     Snippet {
         draft: Box<SnippetDraft>,
         problem: Option<porthmos_core::SnippetProblem>,
@@ -165,9 +156,6 @@ pub enum Modal {
         connection: String,
         id: String,
         title: String,
-    },
-    ConfirmDeleteTunnel {
-        key: TunnelKey,
     },
     ConfirmRemovePolicy {
         name: String,
@@ -232,7 +220,6 @@ impl Modal {
                 | Modal::OpenLink { .. }
                 | Modal::ConfirmPaste { production: Some(_), .. }
                 | Modal::ConfirmQuit { .. }
-                | Modal::ConfirmDeleteTunnel { .. }
                 | Modal::ConfirmDeleteSnippet { .. }
                 | Modal::ConfirmDeleteConversation { .. }
                 | Modal::ConfirmRemovePolicy { .. }

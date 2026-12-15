@@ -107,18 +107,10 @@ pub fn usually_text(socket: &Socket) -> String {
     port_of(&socket.local).and_then(porthmos_core::common_use).map_or_else(|| MISSING.to_string(), str::to_string)
 }
 
-pub fn tunnelled_to(rows: &[porthmos_core::TunnelInfo], connection: &str, port: u16) -> Option<u16> {
-    use porthmos_core::{TunnelKind, TunnelStatus};
-    rows.iter()
-        .filter(|row| row.spec.connection == connection && matches!(row.status, TunnelStatus::Running { .. }))
-        .find_map(|row| match &row.spec.kind {
-            TunnelKind::Local { listen, target }
-                if target.port == port && matches!(target.host.as_str(), "127.0.0.1" | "localhost" | "::1") =>
-            {
-                Some(listen.port)
-            }
-            _ => None,
-        })
+/// The local port a running tunnel of `connection` forwards to the remote `port`, if one does.
+pub fn tunnelled_to(forwards: &[porthmos_core::Forward], connection: &str, port: u16) -> Option<u16> {
+    let found = forwards.iter().find(|forward| forward.connection == connection && forward.remote_port == port);
+    found.map(|forward| forward.local_port)
 }
 
 #[derive(Debug, Default)]

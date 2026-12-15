@@ -54,8 +54,6 @@ pub enum Action {
     TerminalFocusDown,
     TerminalOpenDirectory,
     TerminalChangeDirectory,
-    ShowTunnels,
-    NewTunnel,
     ShowSnippets,
     ShowAudit,
     NewSnippet,
@@ -94,7 +92,7 @@ pub enum Action {
     ShowServiceLogs,
 }
 
-const NAMES: [(Action, &str); 86] = [
+const NAMES: [(Action, &str); 84] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -143,8 +141,6 @@ const NAMES: [(Action, &str); 86] = [
     (Action::TerminalFocusDown, "terminal_focus_down"),
     (Action::TerminalOpenDirectory, "terminal_open_directory"),
     (Action::TerminalChangeDirectory, "terminal_change_directory"),
-    (Action::ShowTunnels, "show_tunnels"),
-    (Action::NewTunnel, "new_tunnel"),
     (Action::ShowSnippets, "show_snippets"),
     (Action::ShowAudit, "show_audit"),
     (Action::NewSnippet, "new_snippet"),
@@ -338,8 +334,6 @@ impl Action {
             Action::TerminalFocusDown => tr("Focus terminal pane below"),
             Action::TerminalOpenDirectory => tr("Open terminal folder in file pane"),
             Action::TerminalChangeDirectory => tr("Move terminal to file pane folder"),
-            Action::ShowTunnels => tr("Show tunnels"),
-            Action::NewTunnel => tr("New tunnel\u{2026}"),
             Action::ShowSnippets => tr("Show snippets"),
             Action::ShowAudit => tr("Show audit log"),
             Action::NewSnippet => tr("New snippet\u{2026}"),

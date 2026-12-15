@@ -28,7 +28,6 @@ pub enum Workspace {
     #[default]
     Files,
     Connections,
-    Tunnels,
     Health(HealthSection),
     Logs,
     Keys,
@@ -51,7 +50,6 @@ impl Workspace {
             self,
             Workspace::Audit
                 | Workspace::Connections
-                | Workspace::Tunnels
                 | Workspace::Transfers
                 | Workspace::Settings
                 | Workspace::Search

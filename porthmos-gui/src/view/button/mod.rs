@@ -102,9 +102,9 @@ pub fn with_keys(shortcuts: &Shortcuts, title: String, action: Action) -> String
     }
 }
 
-pub fn icon_button<'a>(
-    icon: Icon, icon_size: f32, size: f32, selected: bool, press: Option<Message>, palette: &Palette,
-) -> Element<'a, Message> {
+pub fn icon_button<'a, M: Clone + 'a>(
+    icon: Icon, icon_size: f32, size: f32, selected: bool, press: Option<M>, palette: &Palette,
+) -> Element<'a, M> {
     let palette = *palette;
     let opacity = if press.is_some() { 1.0 } else { DISABLED_OPACITY };
     let mark = svg(icons::handle(icon, palette.light)).width(icon_size).height(icon_size).opacity(opacity);
@@ -115,9 +115,9 @@ pub fn icon_button<'a>(
         .into()
 }
 
-pub fn hinted_if<'a>(
-    body: Element<'a, Message>, hint: Option<String>, position: tooltip::Position, palette: &Palette,
-) -> Element<'a, Message> {
+pub fn hinted_if<'a, M: Clone + 'a>(
+    body: Element<'a, M>, hint: Option<String>, position: tooltip::Position, palette: &Palette,
+) -> Element<'a, M> {
     match hint {
         Some(hint) => hinted(body, hint, position, palette),
         None => body,
@@ -138,17 +138,17 @@ pub fn tool_button<'a>(
     hinted(button, hint, tooltip::Position::Bottom, palette)
 }
 
-pub fn hinted<'a>(
-    body: Element<'a, Message>, hint: String, position: tooltip::Position, palette: &Palette,
-) -> Element<'a, Message> {
+pub fn hinted<'a, M: Clone + 'a>(
+    body: Element<'a, M>, hint: String, position: tooltip::Position, palette: &Palette,
+) -> Element<'a, M> {
     hinted_unless(body, hint, position, false, palette)
 }
 
-pub fn hinted_unless<'a>(
-    body: Element<'a, Message>, hint: String, position: tooltip::Position, hidden: bool, palette: &Palette,
-) -> Element<'a, Message> {
+pub fn hinted_unless<'a, M: Clone + 'a>(
+    body: Element<'a, M>, hint: String, position: tooltip::Position, hidden: bool, palette: &Palette,
+) -> Element<'a, M> {
     let frame = floating(Level::Elevated, radius::FLOATING, palette);
-    let tip: Element<'a, Message> = if hidden {
+    let tip: Element<'a, M> = if hidden {
         container(space()).into()
     } else {
         container(text(hint).size(porthmos_ui::text::SMALL).color(palette.fg_bright))
@@ -184,7 +184,7 @@ pub fn round_button<'a>(glyph: &'a str, press: Option<Message>, palette: &Palett
         .into()
 }
 
-pub fn text_button<'a>(title: &str, press: Option<Message>, look: Look, palette: &Palette) -> Element<'a, Message> {
+pub fn text_button<'a, M: Clone + 'a>(title: &str, press: Option<M>, look: Look, palette: &Palette) -> Element<'a, M> {
     ui::button(title).kind(kind(look)).on_press_maybe(press).view(palette)
 }
 
@@ -209,7 +209,7 @@ pub fn compact_toggle<'a>(title: &str, press: Option<Message>, on: bool, palette
     ui::button(title).kind(kind(look)).size(Size::Small).on_press_maybe(press).view(palette)
 }
 
-pub fn compact_button<'a>(title: &str, press: Option<Message>, palette: &Palette) -> Element<'a, Message> {
+pub fn compact_button<'a, M: Clone + 'a>(title: &str, press: Option<M>, palette: &Palette) -> Element<'a, M> {
     ui::button(title).kind(Kind::Subtle).size(Size::Small).on_press_maybe(press).view(palette)
 }
 

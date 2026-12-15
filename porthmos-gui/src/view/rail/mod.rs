@@ -39,7 +39,7 @@ impl Rail {
     pub fn of(workspace: Workspace) -> Option<Rail> {
         Some(match workspace {
             Workspace::Files => Rail::Files,
-            Workspace::Connections | Workspace::Tunnels | Workspace::Keys => Rail::Connections,
+            Workspace::Connections | Workspace::Keys => Rail::Connections,
             Workspace::Health(_) | Workspace::Logs | Workspace::Snippets => Rail::Server,
             Workspace::Transfers | Workspace::Audit => Rail::Activity,
             Workspace::Settings => Rail::Settings,

@@ -2,20 +2,6 @@ use porthmos_lfs::LocalFs;
 
 use super::*;
 
-#[test]
-fn an_agent_tunnel_listens_on_this_machine_only_and_does_not_start_by_itself() {
-    for way in [TunnelWay::Local, TunnelWay::Socks, TunnelWay::Remote] {
-        let target = (way != TunnelWay::Socks).then(|| ("db".to_string(), 5432));
-        let request = TunnelRequest { name: "t".to_string(), way, listen_port: 9000, target };
-
-        let spec = tunnel_spec("box".to_string(), request).unwrap();
-
-        let (Kind::Local { listen, .. } | Kind::Dynamic { listen } | Kind::Remote { listen, .. }) = &spec.kind;
-        assert!(listen.address.is_loopback());
-        assert!(!spec.allow_external && !spec.auto_start);
-    }
-}
-
 #[tokio::test]
 async fn a_transfer_is_queued_only_when_nothing_would_be_replaced() {
     let folder = tempfile::tempdir().unwrap();

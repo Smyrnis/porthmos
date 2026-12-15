@@ -36,7 +36,6 @@ mod terminal;
 mod test_connection;
 mod tools;
 mod transfer;
-mod tunnels;
 mod ui_state;
 mod update;
 
@@ -65,7 +64,6 @@ pub(crate) use services::ServicesUpdate;
 pub(crate) use snippets::SnippetRun;
 pub(crate) use sync::SyncState;
 pub(crate) use tools::ToolRun;
-pub(crate) use tunnels::TunnelRun;
 pub(crate) use ui_state::StateGuard;
 pub(crate) use update::UpdateEngine;
 

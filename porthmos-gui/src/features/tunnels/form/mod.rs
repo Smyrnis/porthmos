@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use porthmos_core::{Endpoint, Listen, SpecError, TunnelKey, TunnelKind, TunnelSpec};
+use porthmos_feature_tunnels::{Endpoint, Listen, SpecError, TunnelKey, TunnelKind, TunnelSpec};
 
 pub type DraftError = SpecError;
 

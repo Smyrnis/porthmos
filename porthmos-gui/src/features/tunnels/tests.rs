@@ -1,20 +1,63 @@
 use std::time::Duration;
 
 use iced::keyboard::{Key, Modifiers};
-use porthmos_core::{
-    Command, Endpoint, Entry, Event, Handover, Listen, Location, Severity, TunnelInfo, TunnelKey, TunnelKind,
-    TunnelSpec, TunnelStats, TunnelStatus, VfsPath,
+use porthmos_core::{Command, Entry, Envelope, Event, Handover, Location, Severity, VfsPath};
+use porthmos_feature_tunnels::{
+    Endpoint, ID, Listen, TunnelCommand, TunnelEvent, TunnelInfo, TunnelKey, TunnelKind, TunnelSpec, TunnelStats,
+    TunnelStatus,
 };
 use tokio::io::AsyncReadExt;
 
+use super::form::{DraftChange, DraftKind, Field};
+use super::{FeatureView, Form, Message as TunnelMessage, Modal as TunnelModal, Tunnels};
 use crate::app::Message;
 use crate::drawer::{DrawerView, TerminalSource};
+use crate::features::{FeatureMessage, FeatureModal, RailGroup, TUNNELS};
 use crate::modal::Modal;
 use crate::shortcuts::{Action, KeyPress};
 use crate::testing::{Harness, ShellEnd, shell_pipe};
 use crate::tools::Tool;
-use crate::tunnel_form::{DraftChange, DraftKind, Field};
 use crate::workspace::Workspace;
+
+const SHOW: Action = Action::Feature(TUNNELS, "show_tunnels");
+const NEW: Action = Action::Feature(TUNNELS, "new_tunnel");
+const PAGE: Workspace = Workspace::Feature(TUNNELS, RailGroup::Connections);
+
+fn say(message: TunnelMessage) -> Message {
+    Message::Feature(FeatureMessage::Tunnels(message))
+}
+
+fn tunnels(harness: &Harness) -> &Tunnels {
+    &harness.app.features().tunnels
+}
+
+fn tab_label(harness: &Harness) -> String {
+    tunnels(harness).rail_entry().expect("a rail entry").title
+}
+
+/// The command a tunnels message became on its way to the engine, if it is one.
+fn tunnel_command(command: &Command) -> Option<&TunnelCommand> {
+    match command {
+        Command::Feature(envelope) => envelope.payload::<TunnelCommand>(),
+        _ => None,
+    }
+}
+
+fn form_open(harness: &Harness) -> bool {
+    matches!(harness.app.modal(), Some(Modal::Feature(FeatureModal::Tunnels(TunnelModal::Form))))
+}
+
+fn form(harness: &Harness) -> &super::Form {
+    assert!(form_open(harness), "the form should be open");
+    tunnels(harness).form.as_ref().expect("a form")
+}
+
+fn confirm_restart(harness: &Harness) -> Option<&TunnelKey> {
+    match harness.app.modal() {
+        Some(Modal::Feature(FeatureModal::Tunnels(TunnelModal::ConfirmRestart { key }))) => Some(key),
+        _ => None,
+    }
+}
 
 fn info(connection: &str, name: &str, status: TunnelStatus) -> TunnelInfo {
     TunnelInfo {
@@ -42,7 +85,7 @@ fn key(connection: &str, name: &str) -> TunnelKey {
 }
 
 fn feed_tunnels(harness: &mut Harness, rows: Vec<TunnelInfo>) {
-    harness.feed(Event::Tunnels(rows));
+    harness.feed(Event::Feature(Envelope::new(ID, TunnelEvent::List(rows))));
 }
 
 fn connect(harness: &mut Harness, session: u64, name: &str, folder: &str) {
@@ -92,11 +135,11 @@ async fn expect_silence(end: &mut ShellEnd) {
 #[tokio::test]
 async fn the_tunnels_entry_follows_transfers_and_shows_the_running_count() {
     let mut harness = Harness::new();
-    assert_eq!(harness.app.tunnels_tab_label(), "Tunnels");
+    assert_eq!(tab_label(&harness), "Tunnels");
 
     feed_tunnels(&mut harness, vec![info("a", "one", running()), info("a", "two", TunnelStatus::Stopped)]);
 
-    assert_eq!(harness.app.tunnels_tab_label(), "Tunnels · 1");
+    assert_eq!(tab_label(&harness), "Tunnels · 1");
     assert_eq!(&crate::view::drawer::strip_labels(&harness.app)[..2], ["Transfers", "History"]);
 }
 
@@ -105,10 +148,10 @@ async fn showing_the_tunnels_page_and_keys_no_longer_reach_a_shell() {
     let mut harness = Harness::new();
     let mut end = opened_remote(&mut harness).await;
 
-    harness.press(Message::ActionRequested(Action::ShowTunnels));
+    harness.press(Message::ActionRequested(SHOW));
     type_key(&mut harness, "x");
 
-    assert_eq!(harness.app.workspace(), Workspace::Tunnels);
+    assert_eq!(harness.app.workspace(), PAGE);
     assert!(!harness.app.terminal_has_keys());
     expect_silence(&mut end).await;
 }
@@ -133,9 +176,9 @@ async fn selecting_a_terminal_tab_returns_to_terminals() {
 async fn the_show_tunnels_action_opens_the_page_even_without_a_terminal() {
     let mut harness = Harness::new();
 
-    harness.press(Message::ActionRequested(Action::ShowTunnels));
+    harness.press(Message::ActionRequested(SHOW));
 
-    assert_eq!(harness.app.workspace(), Workspace::Tunnels);
+    assert_eq!(harness.app.workspace(), PAGE);
     assert!(!harness.app.drawer().open);
 }
 
@@ -145,26 +188,26 @@ async fn start_stop_restart_and_delete_buttons_send_the_matching_commands() {
     let one = key("a", "one");
     harness.sent();
 
-    harness.press(Message::TunnelStartRequested(one.clone()));
-    harness.press(Message::TunnelStopRequested(one.clone()));
-    harness.press(Message::TunnelRestartRequested(one.clone()));
-    harness.press(Message::TunnelDeleteRequested(one.clone()));
+    harness.press(say(TunnelMessage::Start(one.clone())));
+    harness.press(say(TunnelMessage::Stop(one.clone())));
+    harness.press(say(TunnelMessage::Restart(one.clone())));
+    harness.press(say(TunnelMessage::DeleteRequested(one.clone())));
     harness.press(Message::ModalAccepted);
 
     let sent = harness.sent();
-    assert!(matches!(&sent[0], Command::StartTunnel { key } if *key == one), "{sent:?}");
-    assert!(matches!(&sent[1], Command::StopTunnel { key } if *key == one), "{sent:?}");
-    assert!(matches!(&sent[2], Command::RestartTunnel { key } if *key == one), "{sent:?}");
-    assert!(matches!(&sent[3], Command::DeleteTunnel { key } if *key == one), "{sent:?}");
+    assert!(matches!(tunnel_command(&sent[0]), Some(TunnelCommand::Start { key }) if *key == one), "{sent:?}");
+    assert!(matches!(tunnel_command(&sent[1]), Some(TunnelCommand::Stop { key }) if *key == one), "{sent:?}");
+    assert!(matches!(tunnel_command(&sent[2]), Some(TunnelCommand::Restart { key }) if *key == one), "{sent:?}");
+    assert!(matches!(tunnel_command(&sent[3]), Some(TunnelCommand::Delete { key }) if *key == one), "{sent:?}");
 }
 
 #[tokio::test]
 async fn an_offline_tunnels_start_is_disabled() {
-    assert!(!crate::view::tunnel_list::start_enabled(&TunnelStatus::Offline));
-    assert!(!crate::view::tunnel_list::start_enabled(&TunnelStatus::Starting));
-    assert!(!crate::view::tunnel_list::start_enabled(&running()));
-    assert!(crate::view::tunnel_list::start_enabled(&TunnelStatus::Stopped));
-    assert!(crate::view::tunnel_list::start_enabled(&TunnelStatus::Lost));
+    assert!(!super::list::start_enabled(&TunnelStatus::Offline));
+    assert!(!super::list::start_enabled(&TunnelStatus::Starting));
+    assert!(!super::list::start_enabled(&running()));
+    assert!(super::list::start_enabled(&TunnelStatus::Stopped));
+    assert!(super::list::start_enabled(&TunnelStatus::Lost));
 }
 
 #[tokio::test]
@@ -172,13 +215,16 @@ async fn status_and_stats_events_update_the_rows() {
     let mut harness = Harness::new();
     feed_tunnels(&mut harness, vec![info("a", "one", TunnelStatus::Stopped)]);
 
-    harness.feed(Event::TunnelStatus { key: key("a", "one"), status: running() });
-    harness.feed(Event::TunnelStats(vec![(
-        key("a", "one"),
-        TunnelStats { bytes_up: 7, bytes_down: 9, errors: 2, ..TunnelStats::default() },
-    )]));
+    harness.feed(Event::Feature(Envelope::new(ID, TunnelEvent::Status { key: key("a", "one"), status: running() })));
+    harness.feed(Event::Feature(Envelope::new(
+        ID,
+        TunnelEvent::Stats(vec![(
+            key("a", "one"),
+            TunnelStats { bytes_up: 7, bytes_down: 9, errors: 2, ..TunnelStats::default() },
+        )]),
+    )));
 
-    let row = &harness.app.tunnels().rows[0];
+    let row = &tunnels(&harness).state.rows[0];
     assert_eq!(row.status, running());
     assert_eq!((row.stats.bytes_up, row.stats.bytes_down, row.stats.errors), (7, 9, 2));
 }
@@ -187,7 +233,7 @@ async fn status_and_stats_events_update_the_rows() {
 async fn terminal_chords_are_ignored_in_the_tunnels_view() {
     let mut harness = Harness::new();
     let _end = opened_remote(&mut harness).await;
-    harness.press(Message::ActionRequested(Action::ShowTunnels));
+    harness.press(Message::ActionRequested(SHOW));
     harness.sent();
     let panes = harness.app.drawer().panes.len();
 
@@ -201,7 +247,7 @@ async fn terminal_chords_are_ignored_in_the_tunnels_view() {
 
     assert!(harness.sent().is_empty());
     assert_eq!(harness.app.drawer().panes.len(), panes);
-    assert_eq!(harness.app.workspace(), Workspace::Tunnels);
+    assert_eq!(harness.app.workspace(), PAGE);
 }
 
 #[tokio::test]
@@ -218,7 +264,7 @@ async fn the_tunnels_page_builds_with_rows_of_every_status() {
             info("a", "lost", TunnelStatus::Lost),
         ],
     );
-    harness.press(Message::ActionRequested(Action::ShowTunnels));
+    harness.press(Message::ActionRequested(SHOW));
 
     let _ = crate::view::root(&harness.app);
 }
@@ -226,7 +272,7 @@ async fn the_tunnels_page_builds_with_rows_of_every_status() {
 #[tokio::test]
 async fn an_empty_tunnels_view_still_builds() {
     let mut harness = Harness::new();
-    harness.press(Message::ActionRequested(Action::ShowTunnels));
+    harness.press(Message::ActionRequested(SHOW));
 
     let _ = crate::view::root(&harness.app);
     assert!(!matches!(harness.app.tool(), Some(Tool::Palette(_))));
@@ -239,14 +285,14 @@ fn fill(harness: &mut Harness, name: &str) {
         DraftChange::TargetHost("db.internal".to_string()),
         DraftChange::TargetPort("5432".to_string()),
     ] {
-        harness.press(Message::TunnelDraftChanged(change));
+        harness.press(say(TunnelMessage::Draft(change)));
     }
 }
 
 fn saves(sent: &[Command]) -> Vec<(Option<TunnelKey>, String)> {
     sent.iter()
-        .filter_map(|command| match command {
-            Command::SaveTunnel { original, spec } => Some((original.clone(), spec.name.clone())),
+        .filter_map(|command| match tunnel_command(command) {
+            Some(TunnelCommand::Save { original, spec }) => Some((original.clone(), spec.name.clone())),
             _ => None,
         })
         .collect()
@@ -258,14 +304,12 @@ async fn new_tunnel_opens_the_form_for_a_connected_connection_and_submit_saves_i
     connect(&mut harness, 3, "alpha", "/srv");
     harness.sent();
 
-    harness.press(Message::ActionRequested(Action::NewTunnel));
+    harness.press(Message::ActionRequested(NEW));
 
-    let Some(Modal::Tunnel { draft, connections, .. }) = harness.app.modal() else {
-        panic!("the form should be open");
-    };
+    let Form { draft, connections, .. } = form(&harness);
     assert_eq!(draft.connection, "alpha");
     assert_eq!(connections, &vec!["alpha".to_string()]);
-    assert_eq!(harness.app.workspace(), Workspace::Tunnels);
+    assert_eq!(harness.app.workspace(), PAGE);
 
     fill(&mut harness, "postgres");
     harness.press(Message::ModalAccepted);
@@ -278,15 +322,13 @@ async fn new_tunnel_opens_the_form_for_a_connected_connection_and_submit_saves_i
 async fn submitting_an_invalid_draft_keeps_the_form_open_and_sends_nothing() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha", "/srv");
-    harness.press(Message::ActionRequested(Action::NewTunnel));
+    harness.press(Message::ActionRequested(NEW));
     harness.sent();
-    harness.press(Message::TunnelDraftChanged(DraftChange::ListenPort("80a".to_string())));
+    harness.press(say(TunnelMessage::Draft(DraftChange::ListenPort("80a".to_string()))));
 
     harness.press(Message::ModalAccepted);
 
-    let Some(Modal::Tunnel { errors, .. }) = harness.app.modal() else {
-        panic!("the form should stay open");
-    };
+    let Form { errors, .. } = form(&harness);
     assert!(errors.iter().any(|(field, _)| *field == Field::ListenPort), "{errors:?}");
     assert!(errors.iter().any(|(field, _)| *field == Field::Name), "{errors:?}");
     assert!(harness.sent().is_empty());
@@ -296,14 +338,12 @@ async fn submitting_an_invalid_draft_keeps_the_form_open_and_sends_nothing() {
 async fn typing_clears_the_error_of_the_field_being_edited() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha", "/srv");
-    harness.press(Message::ActionRequested(Action::NewTunnel));
+    harness.press(Message::ActionRequested(NEW));
     harness.press(Message::ModalAccepted);
 
-    harness.press(Message::TunnelDraftChanged(DraftChange::Name("x".to_string())));
+    harness.press(say(TunnelMessage::Draft(DraftChange::Name("x".to_string()))));
 
-    let Some(Modal::Tunnel { errors, .. }) = harness.app.modal() else {
-        panic!("the form should stay open");
-    };
+    let Form { errors, .. } = form(&harness);
     assert!(!errors.iter().any(|(field, _)| *field == Field::Name), "{errors:?}");
     assert!(errors.iter().any(|(field, _)| *field == Field::ListenPort), "{errors:?}");
 }
@@ -312,7 +352,7 @@ async fn typing_clears_the_error_of_the_field_being_edited() {
 async fn new_tunnel_without_a_connected_connection_says_so() {
     let mut harness = Harness::new();
 
-    harness.press(Message::ActionRequested(Action::NewTunnel));
+    harness.press(Message::ActionRequested(NEW));
 
     assert!(harness.app.modal().is_none());
     let notice = harness.app.notices().last().expect("a notice");
@@ -325,14 +365,14 @@ async fn editing_a_stopped_tunnel_saves_without_asking() {
     feed_tunnels(&mut harness, vec![info("alpha", "one", TunnelStatus::Stopped)]);
     harness.sent();
 
-    harness.press(Message::TunnelFormRequested(Some(key("alpha", "one"))));
-    harness.press(Message::TunnelDraftChanged(DraftChange::Name("renamed".to_string())));
+    harness.press(say(TunnelMessage::FormRequested(Some(key("alpha", "one")))));
+    harness.press(say(TunnelMessage::Draft(DraftChange::Name("renamed".to_string()))));
     harness.press(Message::ModalAccepted);
 
     assert!(harness.app.modal().is_none());
     let sent = harness.sent();
     assert_eq!(saves(&sent), vec![(Some(key("alpha", "one")), "renamed".to_string())]);
-    assert!(!sent.iter().any(|command| matches!(command, Command::RestartTunnel { .. })));
+    assert!(!sent.iter().any(|command| matches!(tunnel_command(command), Some(TunnelCommand::Restart { .. }))));
 }
 
 #[tokio::test]
@@ -340,11 +380,9 @@ async fn the_connection_of_an_edited_tunnel_is_fixed() {
     let mut harness = Harness::new();
     feed_tunnels(&mut harness, vec![info("alpha", "one", TunnelStatus::Stopped)]);
 
-    harness.press(Message::TunnelFormRequested(Some(key("alpha", "one"))));
+    harness.press(say(TunnelMessage::FormRequested(Some(key("alpha", "one")))));
 
-    let Some(Modal::Tunnel { draft, connections, .. }) = harness.app.modal() else {
-        panic!("the form should be open");
-    };
+    let Form { draft, connections, .. } = form(&harness);
     assert_eq!(draft.original, Some(key("alpha", "one")));
     assert_eq!(connections, &vec!["alpha".to_string()]);
 }
@@ -355,22 +393,20 @@ async fn editing_a_running_tunnel_asks_to_restart_and_restart_sends_save_then_re
     feed_tunnels(&mut harness, vec![info("alpha", "one", running())]);
     harness.sent();
 
-    harness.press(Message::TunnelFormRequested(Some(key("alpha", "one"))));
-    harness.press(Message::TunnelDraftChanged(DraftChange::Name("renamed".to_string())));
+    harness.press(say(TunnelMessage::FormRequested(Some(key("alpha", "one")))));
+    harness.press(say(TunnelMessage::Draft(DraftChange::Name("renamed".to_string()))));
     harness.press(Message::ModalAccepted);
 
-    assert!(
-        matches!(harness.app.modal(), Some(Modal::ConfirmRestartTunnel { key: asked }) if *asked == key("alpha", "renamed"))
-    );
+    assert_eq!(confirm_restart(&harness), Some(&key("alpha", "renamed")));
     let before = harness.sent();
     assert_eq!(saves(&before).len(), 1);
-    assert!(!before.iter().any(|command| matches!(command, Command::RestartTunnel { .. })));
+    assert!(!before.iter().any(|command| matches!(tunnel_command(command), Some(TunnelCommand::Restart { .. }))));
 
     harness.press(Message::ModalAccepted);
 
     let after = harness.sent();
     assert!(
-        matches!(after.as_slice(), [Command::RestartTunnel { key: restarted }] if *restarted == key("alpha", "renamed")),
+        matches!(after.as_slice(), [command] if matches!(tunnel_command(command), Some(TunnelCommand::Restart { key: restarted }) if *restarted == key("alpha", "renamed"))),
         "{after:?}"
     );
 }
@@ -379,7 +415,7 @@ async fn editing_a_running_tunnel_asks_to_restart_and_restart_sends_save_then_re
 async fn declining_the_restart_saves_only() {
     let mut harness = Harness::new();
     feed_tunnels(&mut harness, vec![info("alpha", "one", running())]);
-    harness.press(Message::TunnelFormRequested(Some(key("alpha", "one"))));
+    harness.press(say(TunnelMessage::FormRequested(Some(key("alpha", "one")))));
     harness.press(Message::ModalAccepted);
     harness.sent();
 
@@ -394,25 +430,29 @@ async fn deleting_asks_first_and_only_the_confirmation_sends_the_command() {
     let mut harness = Harness::new();
     harness.sent();
 
-    harness.press(Message::TunnelDeleteRequested(key("alpha", "one")));
+    harness.press(say(TunnelMessage::DeleteRequested(key("alpha", "one"))));
 
-    assert!(matches!(harness.app.modal(), Some(Modal::ConfirmDeleteTunnel { .. })));
+    assert!(matches!(
+        harness.app.modal(),
+        Some(Modal::Feature(FeatureModal::Tunnels(TunnelModal::ConfirmDelete { .. })))
+    ));
     assert!(harness.sent().is_empty());
 
     harness.press(Message::ModalDeclined);
     assert!(harness.sent().is_empty());
 
-    harness.press(Message::TunnelDeleteRequested(key("alpha", "one")));
+    harness.press(say(TunnelMessage::DeleteRequested(key("alpha", "one"))));
     harness.press(Message::ModalAccepted);
-    assert!(
-        matches!(harness.sent().as_slice(), [Command::DeleteTunnel { key: deleted }] if *deleted == key("alpha", "one"))
-    );
+    assert!(matches!(
+        harness.sent().as_slice(),
+        [command] if matches!(tunnel_command(command), Some(TunnelCommand::Delete { key: deleted }) if *deleted == key("alpha", "one"))
+    ));
 }
 
 #[tokio::test]
 async fn enter_in_the_delete_prompt_does_not_delete() {
     let mut harness = Harness::new();
-    harness.press(Message::TunnelDeleteRequested(key("alpha", "one")));
+    harness.press(say(TunnelMessage::DeleteRequested(key("alpha", "one"))));
     harness.sent();
 
     let enter = Key::Named(iced::keyboard::key::Named::Enter);
@@ -431,36 +471,9 @@ async fn enter_in_the_delete_prompt_does_not_delete() {
 async fn a_draft_change_without_the_form_open_does_nothing() {
     let mut harness = Harness::new();
 
-    harness.press(Message::TunnelDraftChanged(DraftChange::Kind(DraftKind::Dynamic)));
+    harness.press(say(TunnelMessage::Draft(DraftChange::Kind(DraftKind::Dynamic))));
 
     assert!(harness.app.modal().is_none());
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn a_file_dropped_on_the_history_view_is_not_typed_into_the_hidden_shell() {
-    let mut harness = Harness::new();
-    let scratch = tempfile::tempdir().unwrap();
-    let wanted = crate::drawer::Wanted {
-        id: 1,
-        source: TerminalSource::Local,
-        directory: Some(porthmos_core::from_os_path(&scratch.path().canonicalize().unwrap())),
-        placement: crate::drawer::Placement::NewTab,
-    };
-    harness.app.start_local_terminal(wanted);
-    harness.press(Message::HistoryViewSelected);
-    let frame = harness.app.frame();
-    let top = crate::geometry::drawer_top(&frame, harness.app.drawer_px());
-    let at = iced::Point::new(frame.workspace.x + frame.workspace.width / 2.0, top + 10.0);
-    let dropped = scratch.path().join("zzz-dropped-marker");
-
-    let swallowed = harness.app.drop_into_terminal(at, &[dropped]);
-
-    assert!(swallowed);
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let snapshot = harness.app.drawer().active_pane().unwrap().snapshot().unwrap();
-    let screen: Vec<String> = (0..snapshot.size.rows).map(|row| snapshot.row_text(row)).collect();
-    assert!(!screen.iter().any(|line| line.contains("zzz-dropped-marker")), "{screen:?}");
 }
 
 fn remote_info(name: &str, status: TunnelStatus) -> TunnelInfo {
@@ -477,7 +490,7 @@ async fn a_remote_tunnel_can_be_created_from_the_form_and_saved() {
     let mut harness = Harness::new();
     connect(&mut harness, 3, "alpha", "/srv");
     harness.sent();
-    harness.press(Message::ActionRequested(Action::NewTunnel));
+    harness.press(Message::ActionRequested(NEW));
 
     for change in [
         DraftChange::Name("preview".to_string()),
@@ -486,12 +499,14 @@ async fn a_remote_tunnel_can_be_created_from_the_form_and_saved() {
         DraftChange::TargetHost("127.0.0.1".to_string()),
         DraftChange::TargetPort("3000".to_string()),
     ] {
-        harness.press(Message::TunnelDraftChanged(change));
+        harness.press(say(TunnelMessage::Draft(change)));
     }
     harness.press(Message::ModalAccepted);
 
     let sent = harness.sent();
-    let Some(Command::SaveTunnel { spec, .. }) = sent.iter().find(|c| matches!(c, Command::SaveTunnel { .. })) else {
+    let Some(TunnelCommand::Save { spec, .. }) =
+        sent.iter().find_map(|command| tunnel_command(command).filter(|c| matches!(c, TunnelCommand::Save { .. })))
+    else {
         panic!("a save should have been sent");
     };
     assert!(matches!(&spec.kind, TunnelKind::Remote { listen, .. } if listen.port == 0));
@@ -508,7 +523,7 @@ async fn the_drawer_builds_a_row_for_a_remote_tunnel() {
             remote_info("running", TunnelStatus::Running { local: "127.0.0.1:41000".parse().unwrap() }),
         ],
     );
-    harness.press(Message::ActionRequested(Action::ShowTunnels));
+    harness.press(Message::ActionRequested(SHOW));
 
     let _ = crate::view::root(&harness.app);
 }

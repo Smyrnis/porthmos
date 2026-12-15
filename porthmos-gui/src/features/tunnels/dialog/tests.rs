@@ -1,5 +1,5 @@
 use crate::theme::palette_for;
-use porthmos_core::SpecError;
+use porthmos_feature_tunnels::SpecError;
 
 use super::*;
 use crate::theme::ThemeSettings;
@@ -12,7 +12,7 @@ fn palette() -> Palette {
 fn the_title_and_accept_button_follow_new_or_edit() {
     let fresh = TunnelDraft::new("a");
     let mut editing = TunnelDraft::new("a");
-    editing.original = Some(porthmos_core::TunnelKey { connection: "a".into(), name: "x".into() });
+    editing.original = Some(porthmos_feature_tunnels::TunnelKey { connection: "a".into(), name: "x".into() });
 
     assert_eq!((title(&fresh).as_str(), accept_title(&fresh).as_str()), ("New tunnel", "Create"));
     assert_eq!((title(&editing).as_str(), accept_title(&editing).as_str()), ("Edit tunnel", "Save"));
@@ -45,7 +45,7 @@ fn the_body_builds_for_both_kinds_with_errors_and_the_warning() {
     let _ = body(&draft, &connections, &errors, &palette);
     draft.kind = DraftKind::Dynamic;
     let _ = body(&draft, &connections, &errors, &palette);
-    draft.original = Some(porthmos_core::TunnelKey { connection: "a".into(), name: "x".into() });
+    draft.original = Some(porthmos_feature_tunnels::TunnelKey { connection: "a".into(), name: "x".into() });
     let _ = body(&draft, &connections, &[], &palette);
 }
 

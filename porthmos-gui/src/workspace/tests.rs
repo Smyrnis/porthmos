@@ -1,9 +1,8 @@
 use super::*;
 
-const ALL: [Workspace; 11] = [
+const ALL: [Workspace; 10] = [
     Workspace::Files,
     Workspace::Connections,
-    Workspace::Tunnels,
     Workspace::Transfers,
     Workspace::Health(HealthSection::Overview),
     Workspace::Logs,
@@ -27,12 +26,7 @@ fn connection_tabs_show_where_a_connection_matters() {
     for view in ALL {
         let bare = matches!(
             view,
-            Workspace::Audit
-                | Workspace::Connections
-                | Workspace::Tunnels
-                | Workspace::Transfers
-                | Workspace::Settings
-                | Workspace::Search
+            Workspace::Audit | Workspace::Connections | Workspace::Transfers | Workspace::Settings | Workspace::Search
         );
         assert_eq!(view.shows_bottom_panel(), !bare, "{view:?}");
     }
