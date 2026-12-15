@@ -52,7 +52,7 @@ impl Feature for Counter {
         COUNTER
     }
 
-    fn handle_command(&mut self, context: &Context<'_>, command: &Envelope) {
+    fn handle_command(&mut self, context: &Context<'_>, command: Envelope) {
         if let Some(amount) = command.payload::<u32>() {
             self.commands += amount;
             context.emit(COUNTER, self.commands);
@@ -85,6 +85,17 @@ fn the_envelope_hands_its_payload_only_to_the_matching_type() {
 }
 
 #[test]
+fn an_owned_payload_is_taken_only_by_its_type_and_only_when_unshared() {
+    assert_eq!(Envelope::new(COUNTER, 5u32).take::<u32>().ok(), Some(5));
+    let wrong = Envelope::new(COUNTER, 5u32).take::<String>().unwrap_err();
+    assert_eq!(wrong.payload::<u32>(), Some(&5));
+    let shared = Envelope::new(COUNTER, 5u32);
+    let copy = shared.clone();
+    assert!(shared.take::<u32>().is_err());
+    assert_eq!(copy.take::<u32>().ok(), Some(5));
+}
+
+#[test]
 fn an_envelope_equals_only_itself() {
     let envelope = Envelope::new(COUNTER, 5u32);
     assert_eq!(envelope, envelope.clone());
@@ -96,9 +107,9 @@ fn route_delivers_to_the_named_feature_and_drops_unknown_ids() {
     let fake = Fake::default();
     let context = Context::new(&fake);
     let mut features = Features::new(vec![Box::new(Counter::default())]);
-    assert!(features.route(&context, &Envelope::new(COUNTER, 3u32)));
-    assert!(features.route(&context, &Envelope::new(COUNTER, 4u32)));
-    assert!(!features.route(&context, &Envelope::new(OTHER, 1u32)));
+    assert!(features.route(&context, Envelope::new(COUNTER, 3u32)));
+    assert!(features.route(&context, Envelope::new(COUNTER, 4u32)));
+    assert!(!features.route(&context, Envelope::new(OTHER, 1u32)));
     assert_eq!(features.summary(COUNTER).unwrap().active, 7);
     assert_eq!(features.summary(OTHER), None);
     assert_eq!(fake.emitted.lock().unwrap().last().unwrap().payload::<u32>(), Some(&7));

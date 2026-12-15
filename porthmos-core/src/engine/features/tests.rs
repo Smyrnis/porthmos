@@ -36,7 +36,7 @@ impl Feature for Recorder {
         self.0.push("started");
     }
 
-    fn handle_command(&mut self, context: &Context<'_>, command: &Envelope) {
+    fn handle_command(&mut self, context: &Context<'_>, command: Envelope) {
         let Some(text) = command.payload::<String>() else {
             return;
         };

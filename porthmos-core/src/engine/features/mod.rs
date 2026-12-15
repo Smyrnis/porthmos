@@ -58,9 +58,10 @@ impl Engine {
         result
     }
 
-    pub(crate) fn route_to_feature(&mut self, envelope: &Envelope) {
+    pub(crate) fn route_to_feature(&mut self, envelope: Envelope) {
+        let feature = envelope.to();
         if !self.with_features(|features, context| features.route(context, envelope)) {
-            tracing::warn!(feature = envelope.to().0, "a message names a feature that is not plugged in");
+            tracing::warn!(feature = feature.0, "a message names a feature that is not plugged in");
         }
     }
 

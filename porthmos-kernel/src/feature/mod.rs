@@ -34,6 +34,16 @@ impl Envelope {
     pub fn payload<T: Any>(&self) -> Option<&T> {
         self.payload.downcast_ref()
     }
+
+    /// The payload as an owned `T`. The envelope comes back when the payload is another type or when
+    /// someone else still holds a copy of the message.
+    pub fn take<T: Any + Send + Sync>(self) -> Result<T, Envelope> {
+        let to = self.to;
+        match self.payload.downcast::<T>() {
+            Ok(payload) => Arc::try_unwrap(payload).map_err(|payload| Envelope { to, payload }),
+            Err(payload) => Err(Envelope { to, payload }),
+        }
+    }
 }
 
 impl fmt::Debug for Envelope {
@@ -151,7 +161,7 @@ pub trait Feature: Send {
     fn started(&mut self, _context: &Context<'_>) {}
 
     /// A command or a task result addressed to this feature.
-    fn handle_command(&mut self, context: &Context<'_>, command: &Envelope);
+    fn handle_command(&mut self, context: &Context<'_>, command: Envelope);
 
     fn summary(&self) -> Summary {
         Summary::default()
@@ -187,7 +197,7 @@ impl Features {
     }
 
     /// Hands the envelope to the feature it names. An unknown id is dropped and returned as `false`.
-    pub fn route(&mut self, context: &Context<'_>, envelope: &Envelope) -> bool {
+    pub fn route(&mut self, context: &Context<'_>, envelope: Envelope) -> bool {
         match self.list.iter_mut().find(|feature| feature.id() == envelope.to()) {
             Some(feature) => {
                 feature.handle_command(context, envelope);
