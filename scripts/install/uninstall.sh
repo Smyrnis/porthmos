@@ -197,6 +197,7 @@ PLAN
     say "  remove  the saved passwords in the system keyring"
     say "  leave   ~/.ssh/known_hosts   (other programs use it)"
   else
+    [ ! -d "$copilot_dir" ] || printf '  %-7s %s   (%s)\n' remove "$(tilde "$copilot_dir")" "downloaded Copilot program"
     say "Your settings and saved connections are kept."
   fi
   say ""
@@ -254,6 +255,7 @@ main() {
   config_base=$(xdg_or "${XDG_CONFIG_HOME:-}" "$HOME/.config")
   state_base=$(xdg_or "${XDG_STATE_HOME:-}" "$HOME/.local/state")
 
+  copilot_dir="$state_base/porthmos/copilot"
   data_dirs=
   for candidate in "$config_base/porthmos" "$config_base/termconnect" "$state_base/porthmos" "$state_base/termconnect"; do
     [ -d "$candidate" ] || continue
@@ -295,6 +297,10 @@ main() {
     clear_keyring
     say "Left ~/.ssh/known_hosts alone: other programs use it."
   elif [ -n "$data_dirs" ]; then
+    if [ -d "$copilot_dir" ]; then
+      rm -rf -- "$copilot_dir"
+      say "Removed $copilot_dir"
+    fi
     say "Kept your settings and saved data:"
     printf '%s' "$data_dirs" | sed 's/^/  /'
     say "Saved passwords stay in the system keyring. Run this script again with --purge to remove all of it."
