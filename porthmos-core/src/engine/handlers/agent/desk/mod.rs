@@ -3,23 +3,22 @@ use std::{
     sync::Arc,
 };
 
-use porthmos_broker::{Desk, DeskRequest, TunnelRequest, TunnelWay};
+use porthmos_broker::{Desk, DeskRequest, TunnelDesk, TunnelDeskAction};
+use porthmos_kernel::{Envelope, FeatureId};
 use porthmos_lfs::{from_os_path, to_os_path};
-use porthmos_tunnel::{Endpoint, Kind, Listen, TunnelSpec};
 use porthmos_vfs::{Entry, ErrorKind, FileKind, FileSystem, VfsPath, async_trait};
 use tokio::sync::{mpsc::UnboundedSender, oneshot};
 
-use super::super::super::{Engine, Internal, Location, SessionId, TunnelStatus};
-use crate::config::tunnels::TunnelsError;
+use super::super::super::{Engine, Internal, Location, SessionId};
 
 const DOWNLOADS: &str = "Downloads";
 const USER_DIRS: &str = ".config/user-dirs.dirs";
+/// The id of the tunnels feature; the agent's desk reaches it by message.
+const TUNNELS_FEATURE: &str = "tunnels";
 const NOT_ANSWERING: &str = "the app did not answer";
 
 pub(crate) enum DeskAction {
     Copy { session: SessionId, upload: bool, entry: Box<Entry>, folder: VfsPath },
-    Tunnels { connection: String, reply: oneshot::Sender<Result<String, String>> },
-    OpenTunnel { connection: String, request: TunnelRequest, reply: oneshot::Sender<Result<String, String>> },
 }
 
 pub(crate) struct CoreDesk {
@@ -64,11 +63,12 @@ impl CoreDesk {
         Ok(format!("added to the transfer queue, to be written as {}", target.to_string_lossy()))
     }
 
-    async fn ask(
-        &self, action: impl FnOnce(oneshot::Sender<Result<String, String>>) -> DeskAction,
-    ) -> Result<String, String> {
+    /// Asks the tunnels feature, which is addressed by its id so this crate does not name it.
+    async fn ask_tunnels(&self, connection: String, action: TunnelDeskAction) -> Result<String, String> {
         let (reply, answer) = oneshot::channel();
-        self.internal.send(Internal::Desk(action(reply))).map_err(|_| NOT_ANSWERING)?;
+        let ask = TunnelDesk::new(connection, action, reply);
+        let envelope = Envelope::new(FeatureId(TUNNELS_FEATURE), ask);
+        self.internal.send(Internal::Feature(envelope)).map_err(|_| NOT_ANSWERING)?;
         answer.await.map_err(|_| NOT_ANSWERING)?
     }
 }
@@ -86,10 +86,8 @@ impl Desk for CoreDesk {
                 let folder = to_os_path(&home);
                 self.queue(false, VfsPath::new(&file), from_os_path(&downloads(&folder))).await
             }
-            DeskRequest::Tunnels => self.ask(|reply| DeskAction::Tunnels { connection, reply }).await,
-            DeskRequest::OpenTunnel(request) => {
-                self.ask(|reply| DeskAction::OpenTunnel { connection, request, reply }).await
-            }
+            DeskRequest::Tunnels => self.ask_tunnels(connection, TunnelDeskAction::List).await,
+            DeskRequest::OpenTunnel(request) => self.ask_tunnels(connection, TunnelDeskAction::Open(request)).await,
         }
     }
 }
@@ -105,39 +103,6 @@ fn downloads(home: &Path) -> PathBuf {
     named.unwrap_or_else(|| home.join(DOWNLOADS))
 }
 
-fn tunnel_spec(connection: String, request: TunnelRequest) -> Option<TunnelSpec> {
-    let listen = Listen { address: std::net::Ipv4Addr::LOCALHOST.into(), port: request.listen_port };
-    let target = request.target.map(|(host, port)| Endpoint { host, port });
-    let kind = match request.way {
-        TunnelWay::Local => Kind::Local { listen, target: target? },
-        TunnelWay::Socks => Kind::Dynamic { listen },
-        TunnelWay::Remote => Kind::Remote { listen, target: target? },
-    };
-    Some(TunnelSpec { connection, name: request.name, kind, allow_external: false, auto_start: false })
-}
-
-fn tunnel_line(spec: &TunnelSpec, status: &TunnelStatus) -> String {
-    let way = |listen: &Listen| format!("{}:{}", listen.address, listen.port);
-    let path = match &spec.kind {
-        Kind::Local { listen, target } => {
-            format!("kind=local listen={} target={}:{}", way(listen), target.host, target.port)
-        }
-        Kind::Dynamic { listen } => format!("kind=socks listen={}", way(listen)),
-        Kind::Remote { listen, target } => {
-            format!("kind=remote listen={} target={}:{}", way(listen), target.host, target.port)
-        }
-    };
-    let state = match status {
-        TunnelStatus::Starting => "starting".to_string(),
-        TunnelStatus::Running { .. } => "running".to_string(),
-        TunnelStatus::Stopped => "stopped".to_string(),
-        TunnelStatus::Offline => "offline".to_string(),
-        TunnelStatus::Failed(message) => format!("failed: {message}"),
-        TunnelStatus::Lost => "lost".to_string(),
-    };
-    format!("name={} {path} state={state}\n", spec.name)
-}
-
 impl Engine {
     pub(crate) fn desk_action(&mut self, action: DeskAction) {
         match action {
@@ -146,34 +111,7 @@ impl Engine {
                 let (from, to) = if upload { (from, to) } else { (to, from) };
                 self.copy(from, vec![*entry], to, folder);
             }
-            DeskAction::Tunnels { connection, reply } => {
-                let listed: String = self
-                    .tunnels
-                    .iter()
-                    .filter(|spec| spec.connection == connection)
-                    .map(|spec| tunnel_line(spec, &self.tunnel_status(spec)))
-                    .collect();
-                let listed = if listed.is_empty() { "no saved tunnels\n".to_string() } else { listed };
-                let _ = reply.send(Ok(listed));
-            }
-            DeskAction::OpenTunnel { connection, request, reply } => {
-                let _ = reply.send(self.open_tunnel(connection, request));
-            }
         }
-    }
-
-    fn open_tunnel(&mut self, connection: String, request: TunnelRequest) -> Result<String, String> {
-        let spec = tunnel_spec(connection, request).ok_or("the tunnel needs a host and port")?;
-        let key = spec.key();
-        self.tunnels.upsert(None, spec).map_err(|error| match error {
-            TunnelsError::Protected => "the tunnels file cannot be changed".to_string(),
-            TunnelsError::Duplicate => "a tunnel with that name already exists".to_string(),
-            TunnelsError::Invalid(error) => error.to_string(),
-        })?;
-        self.save_tunnels();
-        self.publish_tunnels();
-        self.start_tunnel(&key);
-        Ok("the tunnel was saved and is starting; inspect_tunnel shows whether it runs".to_string())
     }
 }
 

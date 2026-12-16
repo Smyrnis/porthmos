@@ -47,7 +47,7 @@ fn engine_with(secrets: Secrets) -> TestEngine {
         local_fs: Arc::new(porthmos_lfs::LocalFs::new(dir.path().to_path_buf())),
         transfers: TransferSettings::default(),
         bookmarks: Bookmarks::default(),
-        tunnels: crate::config::tunnels::Tunnels::default(),
+        features: Vec::new(),
         snippets: crate::config::snippets::Snippets::default(),
         secrets,
         redaction: crate::config::RedactionSettings::default(),
@@ -166,11 +166,14 @@ impl TestEngine {
 
     fn transfers_in_flight(&self) -> bool {
         use crate::transfer::rows::RowState;
-        self.engine
-            .transfers
-            .rows()
-            .iter()
-            .any(|row| matches!(row.state, RowState::Scanning | RowState::Running | RowState::Queued))
+        // a planning scan has no queue row yet, so the rows alone look idle while the scan is still running
+        !self.engine.work.planning.is_empty()
+            || self
+                .engine
+                .transfers
+                .rows()
+                .iter()
+                .any(|row| matches!(row.state, RowState::Scanning | RowState::Running | RowState::Queued))
     }
 
     pub(crate) fn assert_secret_nowhere(&self, secret: &str, events: &[Event]) {

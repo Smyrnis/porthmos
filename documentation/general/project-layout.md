@@ -45,9 +45,10 @@ The repository is a Cargo workspace:
 - `porthmos-gui` — the window interface, built as the `porthmos-gui`
   binary. It drives the `porthmos-core` engine.
 - `porthmos-update` — the release manifest, signatures and digests shared by
-  the release tool and the updater.
-- `porthmos-release` — the tool that packages, signs and verifies release
-  assets.
+  the release tool and the updater. It and `porthmos-release`, the tool that
+  packages, signs and verifies release assets, live in the `porthmos-update`
+  repository, used by tag; `scripts/link-update.sh` links a local checkout and
+  `scripts/release/porthmos-release.sh` runs the tool from the pinned tag.
 
 Besides the crates:
 

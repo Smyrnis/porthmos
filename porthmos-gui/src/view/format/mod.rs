@@ -7,6 +7,11 @@ use crate::settings_view::DateFormat;
 
 const LAST_SECOND_OF_YEAR_9999: i64 = 253_402_300_799;
 
+/// A transfer speed, such as `1.5 MB/s`.
+pub fn rate_text(bytes_per_second: u64) -> String {
+    format!("{}/s", size_text(bytes_per_second))
+}
+
 pub fn size(bytes: u64, is_dir: bool) -> String {
     if is_dir { "—".to_string() } else { size_text(bytes) }
 }

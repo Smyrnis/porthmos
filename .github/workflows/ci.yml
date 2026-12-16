@@ -36,8 +36,6 @@ jobs:
           forbid_workspace_crates porthmos-tls 'porthmos-(core|lfs|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
           forbid_workspace_crates porthmos-monitor 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|update|release|gui|provider|agent)'
           forbid_workspace_crates porthmos-highlight 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|update|release|gui|provider|agent)'
-          forbid_workspace_crates porthmos-update 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|release|provider|agent)'
-          forbid_workspace_crates porthmos-release 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|provider|agent)'
           forbid_workspace_crates porthmos-broker 'porthmos-(core|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|highlight|keys|update|release|gui|provider|agent)'
           forbid_workspace_crates porthmos-provider 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker|agent)'
           forbid_workspace_crates porthmos-agent 'porthmos-(core|vfs|lfs|tls|ssh|sftp|ftp|webdav|s3|scp|term|tunnel|monitor|highlight|keys|update|release|gui|audit|redact|broker)'
@@ -47,7 +45,7 @@ jobs:
           fi
           for manifest in porthmos-*/Cargo.toml protocols/*/Cargo.toml; do
             crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
-            case "$crate" in porthmos-core|porthmos-kernel) continue ;; esac
+            case "$crate" in porthmos-core|porthmos-kernel|porthmos-feature-*) continue ;; esac
             if cargo tree -p "$crate" -e normal --depth 1 | sed 's/ (.*//' | grep -oE 'porthmos-[a-z0-9]+' | grep -qx 'porthmos-kernel'; then
               echo "$crate must not depend on porthmos-kernel; only porthmos-core and feature crates may"
               exit 1
@@ -61,8 +59,8 @@ jobs:
             fi
           done
           for frontend in porthmos-gui; do
-            if [ "$(cargo tree -p "$frontend" -e normal --depth 1 | sed 's/ (.*//' | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$frontend|porthmos-core|porthmos-ssh|porthmos-term|porthmos-ui")" != "" ]; then
-              echo "$frontend must depend on porthmos-core, porthmos-ssh, porthmos-term and porthmos-ui only"
+            if [ "$(cargo tree -p "$frontend" -e normal --depth 1 | sed 's/ (.*//' | grep -oE 'porthmos-[a-z0-9]+' | sort -u | grep -vxE "$frontend|porthmos-core|porthmos-ssh|porthmos-term|porthmos-ui|porthmos-feature")" != "" ]; then
+              echo "$frontend must depend on porthmos-core, porthmos-ssh, porthmos-term, porthmos-ui and feature crates only"
               exit 1
             fi
           done
@@ -70,6 +68,10 @@ jobs:
             crate=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
             case "$crate" in porthmos-gui|porthmos-ui) ;; *) forbid_dependency "$crate" iced ;; esac
             [ "$crate" = porthmos-gui ] || forbid_dependency "$crate" porthmos-gui
+            if [ "$crate" != porthmos-gui ] && cargo tree -p "$crate" -e normal --depth 1 | sed 's/ (.*//' | grep -oE 'porthmos-feature-[a-z0-9]+' | grep -vx "$crate" | grep -q .; then
+              echo "$crate must not depend on a feature crate; only porthmos-gui, which plugs them in, may"
+              exit 1
+            fi
           done
           forbid_dependency porthmos-core iced
           forbid_dependency porthmos-core onig --target all
@@ -127,7 +129,7 @@ jobs:
           $program = 'porthmos-gui'
           $version = (Select-String -Path porthmos-gui\Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
           $out = 'dist-gui'
-          cargo run -p porthmos-release -- package --product gui --target $target --version $version --binary "target\debug\$program.exe" --license LICENSE --out $out
+          bash scripts/release/porthmos-release.sh package --product gui --target $target --version $version --binary "target\debug\$program.exe" --license LICENSE --out $out
           foreach ($name in "$program-$version-$target.zip", "$program-$target.zip", "$program-$target.zip.sha256") {
             if (-not (Test-Path "$out\$name")) { throw "missing $name" }
           }

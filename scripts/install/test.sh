@@ -14,7 +14,7 @@ failures=0
 unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME PORTHMOS_INSTALL_DIR PORTHMOS_BIN_DIR
 
 release_tool() {
-  (cd "$ROOT" && cargo run -q -p porthmos-release -- "$@")
+  "$ROOT/scripts/release/porthmos-release.sh" "$@"
 }
 
 make_release() {

@@ -209,9 +209,10 @@ pub fn bar(app: &App) -> Element<'_, Message> {
             .style(flat(palette, palette.accent, true));
         line = line.push(summary);
     }
-    if app.running_tunnels() > 0 {
-        let press = Message::ActionRequested(Action::ShowTunnels);
-        let tunnels = iced::widget::button(label(app.tunnels_tab_label(), palette.fg_muted))
+    let tunnels = app.features().rail_entries().into_iter().find(|(id, _)| *id == crate::features::TUNNELS);
+    if let Some((id, entry)) = tunnels.filter(|_| app.features().summary(crate::features::TUNNELS).active > 0) {
+        let press = Message::ActionRequested(Action::Feature(id, entry.action));
+        let tunnels = iced::widget::button(label(entry.title, palette.fg_muted))
             .padding([XS, SM])
             .on_press(press)
             .style(flat(palette, palette.fg_muted, true));

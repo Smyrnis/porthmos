@@ -52,6 +52,11 @@ impl Panel {
         self.listing.entries()
     }
 
+    #[cfg(test)]
+    pub fn sort_runs(&self) -> usize {
+        self.listing.sort_runs()
+    }
+
     pub fn sort_spec(&self) -> SortSpec {
         self.listing.sort_spec()
     }

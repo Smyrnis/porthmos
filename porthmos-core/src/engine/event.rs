@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 
@@ -8,7 +8,6 @@ use porthmos_keys::{authorized::Entry as AuthorizedEntry, local::LocalKey};
 use porthmos_monitor::{
     ContainerDetails, ContainerRef, ContainersSnapshot, ResourceDetails, ResourceKind, ResourceList, ResourceRef,
 };
-use porthmos_tunnel::{StatsSnapshot, TunnelKey, TunnelSpec};
 use porthmos_vfs::{Entry, Question, ShellInvocation, ShellStream, VfsPath};
 
 use porthmos_agent::AgentEvent;
@@ -33,23 +32,6 @@ use crate::{
 };
 
 type Details = Result<ResourceDetails, Message>;
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum TunnelStatus {
-    Stopped,
-    Offline,
-    Starting,
-    Running { local: SocketAddr },
-    Failed(Message),
-    Lost,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct TunnelInfo {
-    pub spec: TunnelSpec,
-    pub status: TunnelStatus,
-    pub stats: StatsSnapshot,
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SnippetResult {
@@ -178,109 +160,367 @@ pub enum ApprovalAsk {
 
 #[derive(Debug, Clone)]
 pub enum Event {
-    Notice { severity: Severity, message: Message },
-    Connecting { name: String },
-    ReopenOffer { names: Vec<String> },
-    FocusConnection { name: String },
-    Connected { session: SessionId, name: String, shell_available: bool },
-    SessionCapabilities { session: SessionId, preserves_times: bool, embedded_shell: bool, can_exec: bool },
-    ConnectFailed { name: String, message: Message },
-    Question { request_id: RequestId, question: Question },
-    TestQuestion { test_id: u64, request_id: RequestId, question: Question },
-    TestFinished { test_id: u64, outcome: TestOutcome },
-    Disconnected { session: SessionId, name: String },
-    SessionHealth { session: SessionId, healthy: bool },
-    ConnectionState { name: String, state: ConnectionState },
-    ShellReady { session: SessionId, invocation: ShellInvocation },
-    LocalShellReady { invocation: ShellInvocation },
-    TerminalOpened { id: TerminalId, session: SessionId, stream: Handover<ShellStream> },
-    TerminalOpenFailed { id: TerminalId, message: Message },
-    Listed { location: Location, path: VfsPath, entries: Vec<Entry> },
-    Revealed { location: Location, folder: VfsPath, name: String },
-    PathOpened { location: Location },
-    PathRejected { location: Location },
-    PathCompleted { location: Location, text: String, completion: Completion },
-    FreeSpace { location: Location, path: VfsPath, bytes: Option<u64> },
-    LocationChanged { location: Location },
+    Notice {
+        severity: Severity,
+        message: Message,
+    },
+    Connecting {
+        name: String,
+    },
+    ReopenOffer {
+        names: Vec<String>,
+    },
+    FocusConnection {
+        name: String,
+    },
+    Connected {
+        session: SessionId,
+        name: String,
+        shell_available: bool,
+    },
+    SessionCapabilities {
+        session: SessionId,
+        preserves_times: bool,
+        embedded_shell: bool,
+        can_exec: bool,
+    },
+    ConnectFailed {
+        name: String,
+        message: Message,
+    },
+    Question {
+        request_id: RequestId,
+        question: Question,
+    },
+    TestQuestion {
+        test_id: u64,
+        request_id: RequestId,
+        question: Question,
+    },
+    TestFinished {
+        test_id: u64,
+        outcome: TestOutcome,
+    },
+    Disconnected {
+        session: SessionId,
+        name: String,
+    },
+    SessionHealth {
+        session: SessionId,
+        healthy: bool,
+    },
+    ConnectionState {
+        name: String,
+        state: ConnectionState,
+    },
+    ShellReady {
+        session: SessionId,
+        invocation: ShellInvocation,
+    },
+    LocalShellReady {
+        invocation: ShellInvocation,
+    },
+    TerminalOpened {
+        id: TerminalId,
+        session: SessionId,
+        stream: Handover<ShellStream>,
+    },
+    TerminalOpenFailed {
+        id: TerminalId,
+        message: Message,
+    },
+    Listed {
+        location: Location,
+        path: VfsPath,
+        entries: Vec<Entry>,
+    },
+    Revealed {
+        location: Location,
+        folder: VfsPath,
+        name: String,
+    },
+    PathOpened {
+        location: Location,
+    },
+    PathRejected {
+        location: Location,
+    },
+    PathCompleted {
+        location: Location,
+        text: String,
+        completion: Completion,
+    },
+    FreeSpace {
+        location: Location,
+        path: VfsPath,
+        bytes: Option<u64>,
+    },
+    LocationChanged {
+        location: Location,
+    },
     Profiles(Vec<ConnectionEntry>),
     LastUsed(BTreeMap<String, DateTime<Utc>>),
     ProfileSaved,
     RedactionChanged(crate::config::RedactionSettings),
-    ProfileRejected { field: Option<&'static str>, message: String },
+    ProfileRejected {
+        field: Option<&'static str>,
+        message: String,
+    },
     Bookmarks(Vec<Bookmark>),
     TransfersChanged(TransferSnapshot),
-    ConflictsFound { batch_id: u64, files: Vec<ConflictInfo> },
-    ConflictsWithdrawn { batch_ids: Vec<u64> },
-    SearchFound { request_id: RequestId, entry: Entry },
-    SearchDone { request_id: RequestId, truncated: bool, unreadable: usize },
-    SearchFailed { request_id: RequestId, message: Message },
-    KeyringStatus { available: bool },
+    ConflictsFound {
+        batch_id: u64,
+        files: Vec<ConflictInfo>,
+    },
+    ConflictsWithdrawn {
+        batch_ids: Vec<u64>,
+    },
+    SearchFound {
+        request_id: RequestId,
+        entry: Entry,
+    },
+    SearchDone {
+        request_id: RequestId,
+        truncated: bool,
+        unreadable: usize,
+    },
+    SearchFailed {
+        request_id: RequestId,
+        message: Message,
+    },
+    KeyringStatus {
+        available: bool,
+    },
     AuditVerified(AuditStatus),
-    AuditRead { records: Vec<AuditRecord>, status: AuditStatus },
-    KeyringWaiting { waiting: bool },
-    SaveChoice { save: bool },
+    AuditRead {
+        records: Vec<AuditRecord>,
+        status: AuditStatus,
+    },
+    KeyringWaiting {
+        waiting: bool,
+    },
+    SaveChoice {
+        save: bool,
+    },
     History(Vec<HistoryEntry>),
-    EditReady { edit_id: u64, file: PathBuf, editor: EditorCommand },
-    EditQuestion { edit_id: u64, name: String, kind: EditQuestionKind },
-    EditDiff { edit_id: u64, result: Result<Arc<DiffOutcome>, Message> },
+    EditReady {
+        edit_id: u64,
+        file: PathBuf,
+        editor: EditorCommand,
+    },
+    EditQuestion {
+        edit_id: u64,
+        name: String,
+        kind: EditQuestionKind,
+    },
+    EditDiff {
+        edit_id: u64,
+        result: Result<Arc<DiffOutcome>, Message>,
+    },
     EditsBusy(bool),
-    ContentsCounted { request_id: RequestId, contents: Contents },
-    MeasureProgress { request_id: RequestId, measured: Measured },
-    Measured { request_id: RequestId, result: Result<Measured, Message> },
-    ChecksumProgress { request_id: RequestId, path: VfsPath, bytes_done: u64, bytes_total: u64 },
-    Checksummed { request_id: RequestId, path: VfsPath, result: Result<Digest, Message> },
-    PreviewReady { request_id: RequestId, name: String, result: Result<Arc<Preview>, Message> },
+    ContentsCounted {
+        request_id: RequestId,
+        contents: Contents,
+    },
+    MeasureProgress {
+        request_id: RequestId,
+        measured: Measured,
+    },
+    Measured {
+        request_id: RequestId,
+        result: Result<Measured, Message>,
+    },
+    ChecksumProgress {
+        request_id: RequestId,
+        path: VfsPath,
+        bytes_done: u64,
+        bytes_total: u64,
+    },
+    Checksummed {
+        request_id: RequestId,
+        path: VfsPath,
+        result: Result<Digest, Message>,
+    },
+    PreviewReady {
+        request_id: RequestId,
+        name: String,
+        result: Result<Arc<Preview>, Message>,
+    },
     SyncPlanReady(Arc<SyncPlan>),
-    SyncWithdrawn { sync_ids: Vec<u64> },
+    SyncWithdrawn {
+        sync_ids: Vec<u64>,
+    },
     ImportPlanReady(Arc<ImportPlan>),
-    ImportReadFailed { import_id: u64, message: Message },
-    ImportDone { import_id: u64, added: usize, skipped: usize },
+    ImportReadFailed {
+        import_id: u64,
+        message: Message,
+    },
+    ImportDone {
+        import_id: u64,
+        added: usize,
+        skipped: usize,
+    },
     Update(UpdateState),
     Keys(Vec<LocalKey>),
-    KeyGenerated { name: String, fingerprint: String },
-    KeyImported { name: String, fingerprint: String },
+    KeyGenerated {
+        name: String,
+        fingerprint: String,
+    },
+    KeyImported {
+        name: String,
+        fingerprint: String,
+    },
     KeyFailed(Message),
-    AuthorizedKeys { connection: String, outcome: Result<Vec<AuthorizedEntry>, Message> },
-    KeyInstalled { connection: String, fingerprint: String, added: bool },
+    AuthorizedKeys {
+        connection: String,
+        outcome: Result<Vec<AuthorizedEntry>, Message>,
+    },
+    KeyInstalled {
+        connection: String,
+        fingerprint: String,
+        added: bool,
+    },
     Snippets(Vec<Snippet>),
-    SnippetRan { run: RunId, connection: String, outcome: SnippetOutcome },
-    ToolFinished { call: RunId, outcome: Result<ToolReply, Message> },
+    SnippetRan {
+        run: RunId,
+        connection: String,
+        outcome: SnippetOutcome,
+    },
+    ToolFinished {
+        call: RunId,
+        outcome: Result<ToolReply, Message>,
+    },
     Tools(Vec<ToolListing>),
-    Agent { agent: AgentId, event: AgentEvent },
-    Conversations { connection: String, list: Vec<ConversationInfo> },
-    ConversationOpened { agent: AgentId, connection: String, steps: Vec<SavedStep> },
-    ConversationDeleted { agent: AgentId },
-    AgentContextDropped { agent: AgentId },
-    AgentRefused { agent: AgentId, message: Message, needs_settings: bool },
-    AgentFailed { agent: AgentId, message: Message },
-    AgentInputRedacted { agent: AgentId, count: usize },
-    AgentApproval { agent: AgentId, card: Option<ApprovalCard>, waiting: usize },
-    AgentApprovalExpired { agent: AgentId },
+    Agent {
+        agent: AgentId,
+        event: AgentEvent,
+    },
+    Conversations {
+        connection: String,
+        list: Vec<ConversationInfo>,
+    },
+    ConversationOpened {
+        agent: AgentId,
+        connection: String,
+        steps: Vec<SavedStep>,
+    },
+    ConversationDeleted {
+        agent: AgentId,
+    },
+    AgentContextDropped {
+        agent: AgentId,
+    },
+    AgentRefused {
+        agent: AgentId,
+        message: Message,
+        needs_settings: bool,
+    },
+    AgentFailed {
+        agent: AgentId,
+        message: Message,
+    },
+    AgentInputRedacted {
+        agent: AgentId,
+        count: usize,
+    },
+    AgentApproval {
+        agent: AgentId,
+        card: Option<ApprovalCard>,
+        waiting: usize,
+    },
+    AgentApprovalExpired {
+        agent: AgentId,
+    },
     Providers(Vec<ProviderStatus>),
-    Models { provider: ProviderId, request: RequestId, outcome: Result<Vec<ModelInfo>, Message>, needs_key: bool },
-    ProviderKeySaved { provider: ProviderId, session_only: bool },
-    ChatGptSignInStarted { url: SignInUrl },
-    CopilotNeedsDownload { bytes: u64 },
-    CopilotDownload { done: u64, total: u64 },
-    CopilotSignInStarted { code: SignInUrl, url: SignInUrl },
-    CopilotSignInEnded { error: Option<Message> },
-    ChatGptSignInEnded { error: Option<Message> },
-    Tunnels(Vec<TunnelInfo>),
-    TunnelStatus { key: TunnelKey, status: TunnelStatus },
-    TunnelStats(Vec<(TunnelKey, StatsSnapshot)>),
-    Monitor { session: SessionId, state: MonitorState },
-    ProcessEnded { session: SessionId, pid: u32 },
-    Ports { session: SessionId, state: PortsState },
-    Connectivity { session: SessionId, check: porthmos_monitor::Check, outcome: porthmos_monitor::CheckOutcome },
-    Services { session: SessionId, state: ServicesState },
-    Log { id: LogId, state: LogState },
-    ServiceStatus { session: SessionId, unit: String, text: String },
-    Containers { session: SessionId, state: ContainersState },
-    ContainerDetails { session: SessionId, container: ContainerRef, details: Result<Box<ContainerDetails>, Message> },
-    Docker { session: SessionId, kind: ResourceKind, list: Result<Box<ResourceList>, Message> },
-    ContainerStats { session: SessionId, stats: Vec<porthmos_monitor::ContainerStat> },
-    ContainerFilesOpened { session: SessionId },
-    DockerDetails { session: SessionId, kind: ResourceKind, reference: ResourceRef, details: Details },
+    Models {
+        provider: ProviderId,
+        request: RequestId,
+        outcome: Result<Vec<ModelInfo>, Message>,
+        needs_key: bool,
+    },
+    ProviderKeySaved {
+        provider: ProviderId,
+        session_only: bool,
+    },
+    ChatGptSignInStarted {
+        url: SignInUrl,
+    },
+    CopilotNeedsDownload {
+        bytes: u64,
+    },
+    CopilotDownload {
+        done: u64,
+        total: u64,
+    },
+    CopilotSignInStarted {
+        code: SignInUrl,
+        url: SignInUrl,
+    },
+    CopilotSignInEnded {
+        error: Option<Message>,
+    },
+    ChatGptSignInEnded {
+        error: Option<Message>,
+    },
+    /// An event from a feature, for the desktop half of the same feature.
+    Feature(porthmos_kernel::Envelope),
+    Monitor {
+        session: SessionId,
+        state: MonitorState,
+    },
+    ProcessEnded {
+        session: SessionId,
+        pid: u32,
+    },
+    Ports {
+        session: SessionId,
+        state: PortsState,
+    },
+    Connectivity {
+        session: SessionId,
+        check: porthmos_monitor::Check,
+        outcome: porthmos_monitor::CheckOutcome,
+    },
+    Services {
+        session: SessionId,
+        state: ServicesState,
+    },
+    Log {
+        id: LogId,
+        state: LogState,
+    },
+    ServiceStatus {
+        session: SessionId,
+        unit: String,
+        text: String,
+    },
+    Containers {
+        session: SessionId,
+        state: ContainersState,
+    },
+    ContainerDetails {
+        session: SessionId,
+        container: ContainerRef,
+        details: Result<Box<ContainerDetails>, Message>,
+    },
+    Docker {
+        session: SessionId,
+        kind: ResourceKind,
+        list: Result<Box<ResourceList>, Message>,
+    },
+    ContainerStats {
+        session: SessionId,
+        stats: Vec<porthmos_monitor::ContainerStat>,
+    },
+    ContainerFilesOpened {
+        session: SessionId,
+    },
+    DockerDetails {
+        session: SessionId,
+        kind: ResourceKind,
+        reference: ResourceRef,
+        details: Details,
+    },
 }
 
 impl porthmos_kernel::Notice for Event {

@@ -9,7 +9,7 @@ mod context_menu;
 pub mod docker;
 mod drag_overlay;
 pub mod drawer;
-mod dropdown;
+pub mod dropdown;
 pub mod environment;
 mod file_list;
 pub mod format;
@@ -18,7 +18,7 @@ pub mod health;
 pub mod history;
 mod import_review;
 mod import_source;
-mod input;
+pub mod input;
 pub mod keys;
 pub mod lock;
 pub mod logs;
@@ -28,7 +28,7 @@ mod path_bar;
 pub mod ports;
 pub mod preview;
 pub mod rail;
-mod scroll;
+pub mod scroll;
 pub mod search;
 pub mod server_header;
 pub mod services;
@@ -41,7 +41,6 @@ pub mod terminal_grid;
 pub mod toolbar;
 pub mod tools;
 mod transfer_queue;
-pub mod tunnel_list;
 
 use porthmos_ui::SANS_SEMIBOLD;
 use porthmos_ui::page_header::page_header;
@@ -75,7 +74,7 @@ pub fn bold_label<'a>(content: impl Into<String>, color: Color) -> iced::widget:
     label(content, color).font(SANS_SEMIBOLD)
 }
 
-pub fn dot<'a>(glyph: &'static str, color: Color) -> Element<'a, Message> {
+pub fn dot<'a, M: 'a>(glyph: &'static str, color: Color) -> Element<'a, M> {
     match glyph {
         "\u{25cf}" => porthmos_ui::status::status_mark(color, true),
         "\u{25cb}" => porthmos_ui::status::status_mark(color, false),
@@ -178,10 +177,6 @@ fn workspace(app: &App) -> Element<'_, Message> {
         Workspace::Connections => connections::view(app),
         Workspace::Settings => settings::page(app).unwrap_or_else(|| blank(app)),
         Workspace::Search => search::page(app).unwrap_or_else(|| blank(app)),
-        Workspace::Tunnels => {
-            let title = side::page_title(Workspace::Tunnels);
-            titled(app, title, tunnel_list::summary(app), tunnel_list::controls(app), tunnel_list::view(app))
-        }
         Workspace::Transfers => {
             let title = side::page_title(Workspace::Transfers);
             let body = column![
@@ -208,6 +203,13 @@ fn workspace(app: &App) -> Element<'_, Message> {
             let title = side::page_title(Workspace::Audit);
             titled(app, title, None, audit::controls(app), audit::view(app))
         }
+        Workspace::Feature(id, _) => match app.features().page(id, app.palette(), app.frame().workspace.width) {
+            Some(page) => {
+                let controls = page.controls.into_iter().map(|control| control.map(Message::Feature)).collect();
+                titled(app, page.title, page.summary, controls, page.body.map(Message::Feature))
+            }
+            None => blank(app),
+        },
     };
     content = content.push(container(body).width(Length::Fill).height(Length::Fill).clip(true));
     if app.workspace().shows_bottom_panel()

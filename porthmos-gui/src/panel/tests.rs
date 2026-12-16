@@ -288,7 +288,9 @@ fn free_space_reported_before_the_listing_arrives_is_used_for_that_folder() {
 fn fifty_thousand_entries_are_listed_and_sorted_once() {
     let entries: Vec<Entry> = (0..50_000).rev().map(|index| file(&format!("file-{index:05}"))).collect();
     let mut panel = Panel::new(folder(), SortSpec::default(), false);
+    let before = panel.sort_runs();
     panel.replace_listing(folder(), entries);
+    assert_eq!(panel.sort_runs() - before, 1, "loading the listing sorts it once");
     let names = |panel: &Panel| row_names(panel).into_iter().skip(1).collect::<Vec<_>>();
 
     let ascending: Vec<String> = (0..50_000).map(|index| format!("file-{index:05}")).collect();
@@ -303,6 +305,7 @@ fn fifty_thousand_entries_are_listed_and_sorted_once() {
     assert_eq!(names(&panel), ascending);
     assert_eq!(panel.rows().len(), 50_001);
     assert_eq!(panel.match_count(), (50_000, 50_000));
+    assert_eq!(panel.sort_runs() - before, 3, "one sort for the load and one per sort change, none for reading");
 }
 
 #[test]

@@ -4,6 +4,8 @@ use porthmos_core::i18n::label as tr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
+    /// An action a plugged-in feature registered; the string is its name in the shortcuts file.
+    Feature(porthmos_core::FeatureId, &'static str),
     MoveUp,
     MoveDown,
     PageUp,
@@ -52,8 +54,6 @@ pub enum Action {
     TerminalFocusDown,
     TerminalOpenDirectory,
     TerminalChangeDirectory,
-    ShowTunnels,
-    NewTunnel,
     ShowSnippets,
     ShowAudit,
     NewSnippet,
@@ -92,7 +92,7 @@ pub enum Action {
     ShowServiceLogs,
 }
 
-const NAMES: [(Action, &str); 86] = [
+const NAMES: [(Action, &str); 84] = [
     (Action::MoveUp, "move_up"),
     (Action::MoveDown, "move_down"),
     (Action::PageUp, "page_up"),
@@ -141,8 +141,6 @@ const NAMES: [(Action, &str); 86] = [
     (Action::TerminalFocusDown, "terminal_focus_down"),
     (Action::TerminalOpenDirectory, "terminal_open_directory"),
     (Action::TerminalChangeDirectory, "terminal_change_directory"),
-    (Action::ShowTunnels, "show_tunnels"),
-    (Action::NewTunnel, "new_tunnel"),
     (Action::ShowSnippets, "show_snippets"),
     (Action::ShowAudit, "show_audit"),
     (Action::NewSnippet, "new_snippet"),
@@ -251,19 +249,35 @@ impl Action {
     }
 
     fn from_name(name: &str) -> Option<Action> {
-        NAMES.iter().find(|(_, known)| *known == name).map(|(action, _)| *action)
+        let own = NAMES.iter().find(|(_, known)| *known == name).map(|(action, _)| *action);
+        own.or_else(|| {
+            crate::features::Features::actions()
+                .into_iter()
+                .find(|(_, action)| action.name == name)
+                .map(|(feature, action)| Action::Feature(feature, action.name))
+        })
     }
 
     pub fn all() -> impl Iterator<Item = Action> {
-        NAMES.iter().map(|(action, _)| *action)
+        let features = crate::features::Features::actions()
+            .into_iter()
+            .map(|(feature, action)| Action::Feature(feature, action.name));
+        NAMES.iter().map(|(action, _)| *action).chain(features)
     }
 
     pub fn name(self) -> &'static str {
+        if let Action::Feature(_, name) = self {
+            return name;
+        }
         NAMES.iter().find(|(action, _)| *action == self).map_or("", |(_, name)| *name)
     }
 
     pub fn title(self) -> String {
         match self {
+            Action::Feature(feature, name) => crate::features::Features::actions()
+                .into_iter()
+                .find(|(owner, action)| *owner == feature && action.name == name)
+                .map_or_else(String::new, |(_, action)| (action.title)()),
             Action::MoveUp => tr("Move up"),
             Action::MoveDown => tr("Move down"),
             Action::PageUp => tr("Page up"),
@@ -320,8 +334,6 @@ impl Action {
             Action::TerminalFocusDown => tr("Focus terminal pane below"),
             Action::TerminalOpenDirectory => tr("Open terminal folder in file pane"),
             Action::TerminalChangeDirectory => tr("Move terminal to file pane folder"),
-            Action::ShowTunnels => tr("Show tunnels"),
-            Action::NewTunnel => tr("New tunnel\u{2026}"),
             Action::ShowSnippets => tr("Show snippets"),
             Action::ShowAudit => tr("Show audit log"),
             Action::NewSnippet => tr("New snippet\u{2026}"),

@@ -39,10 +39,15 @@ impl Rail {
     pub fn of(workspace: Workspace) -> Option<Rail> {
         Some(match workspace {
             Workspace::Files => Rail::Files,
-            Workspace::Connections | Workspace::Tunnels | Workspace::Keys => Rail::Connections,
+            Workspace::Connections | Workspace::Keys => Rail::Connections,
             Workspace::Health(_) | Workspace::Logs | Workspace::Snippets => Rail::Server,
             Workspace::Transfers | Workspace::Audit => Rail::Activity,
             Workspace::Settings => Rail::Settings,
+            Workspace::Feature(_, group) => match group {
+                crate::features::RailGroup::Connections => Rail::Connections,
+                crate::features::RailGroup::Server => Rail::Server,
+                crate::features::RailGroup::Activity => Rail::Activity,
+            },
             Workspace::Search => return None,
         })
     }

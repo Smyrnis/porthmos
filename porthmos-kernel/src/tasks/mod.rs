@@ -14,6 +14,22 @@ use std::{
 use futures_util::FutureExt;
 use tokio::{sync::Notify, task::AbortHandle, time::Instant};
 
+const CANCEL_POLL: Duration = Duration::from_millis(250);
+
+/// Sleeps for `total` unless `cancel` is set first; true when the whole time passed.
+pub async fn wait_unless_cancelled(total: Duration, cancel: &AtomicBool) -> bool {
+    let mut left = total;
+    while !left.is_zero() {
+        if cancel.load(Ordering::Relaxed) {
+            return false;
+        }
+        let slice = left.min(CANCEL_POLL);
+        tokio::time::sleep(slice).await;
+        left -= slice;
+    }
+    !cancel.load(Ordering::Relaxed)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
     Session(u64),

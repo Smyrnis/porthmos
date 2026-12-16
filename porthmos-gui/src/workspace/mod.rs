@@ -28,7 +28,6 @@ pub enum Workspace {
     #[default]
     Files,
     Connections,
-    Tunnels,
     Health(HealthSection),
     Logs,
     Keys,
@@ -37,6 +36,8 @@ pub enum Workspace {
     Audit,
     Settings,
     Search,
+    /// The page of a plugged-in feature, in the side-panel group its rail entry names.
+    Feature(crate::features::FeatureId, crate::features::RailGroup),
 }
 
 impl Workspace {
@@ -49,10 +50,10 @@ impl Workspace {
             self,
             Workspace::Audit
                 | Workspace::Connections
-                | Workspace::Tunnels
                 | Workspace::Transfers
                 | Workspace::Settings
                 | Workspace::Search
+                | Workspace::Feature(..)
         )
     }
 }

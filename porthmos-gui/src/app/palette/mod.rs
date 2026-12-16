@@ -69,8 +69,6 @@ const COMMANDS: &[(Action, Available)] = &[
     (Action::TerminalFocusDown, App::terminal_has_panes_to_focus),
     (Action::TerminalOpenDirectory, App::terminal_directory_openable),
     (Action::TerminalChangeDirectory, App::terminal_directory_changeable),
-    (Action::ShowTunnels, |_| true),
-    (Action::NewTunnel, |_| true),
     (Action::ShowSnippets, |_| true),
     (Action::NewSnippet, |_| true),
     (Action::ImportSnippets, |_| true),
@@ -134,6 +132,17 @@ impl App {
                     label: action.title().to_string(),
                     hint: self.shortcuts.label_for(*action).map(|hint| printable(&hint)),
                     target: Target::Command(*action),
+                });
+            }
+        }
+        for (feature, registered) in crate::features::Features::actions() {
+            let action = Action::Feature(feature, registered.name);
+            if self.features.action_available(feature, registered.name) && !action.needs_files() {
+                entries.push(Entry {
+                    group: Group::Commands,
+                    label: action.title(),
+                    hint: self.shortcuts.label_for(action).map(|hint| printable(&hint)),
+                    target: Target::Command(action),
                 });
             }
         }

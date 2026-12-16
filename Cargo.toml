@@ -34,6 +34,7 @@ keyring-core = "1.0"
 libc = "0.2"
 embed-manifest = "1.5.1"
 iced = "0.14"
+iced_runtime = "0.14"
 rfd = "0.17"
 syntect = { version = "5.3.0", default-features = false, features = ["parsing", "regex-fancy"] }
 two-face = { version = "0.5.2", default-features = false, features = ["syntect-fancy"] }
@@ -59,7 +60,7 @@ porthmos-monitor = { path = "porthmos-monitor" }
 porthmos-highlight = { path = "porthmos-highlight" }
 porthmos-keys = { git = "https://github.com/Tolmon/porthmos-access", tag = "v0.1.0" }
 porthmos-tunnel = { git = "https://github.com/Tolmon/porthmos-access", tag = "v0.1.0" }
-porthmos-update = { path = "porthmos-update" }
+porthmos-update = { git = "https://github.com/Tolmon/porthmos-update", tag = "v0.1.0" }
 porthmos-audit = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.3.1" }
 porthmos-redact = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.3.1" }
 porthmos-ops = { git = "https://github.com/Tolmon/porthmos-common", tag = "v0.3.1" }
@@ -72,6 +73,7 @@ porthmos-webdav = { path = "protocols/webdav" }
 porthmos-s3 = { path = "protocols/s3" }
 porthmos-scp = { path = "protocols/scp" }
 porthmos-kernel = { path = "porthmos-kernel" }
+porthmos-feature-tunnels = { path = "porthmos-feature-tunnels" }
 porthmos-core = { path = "porthmos-core" }
 
 [profile.release]

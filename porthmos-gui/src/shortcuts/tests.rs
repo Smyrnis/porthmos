@@ -339,6 +339,11 @@ fn press_of(key: Key, modified_key: Key, modifiers: Modifiers) -> KeyPress {
 
 fn rank(action: Action) -> usize {
     match action {
+        Action::Feature(id, name) => {
+            let plugged = crate::features::Features::actions();
+            let at = plugged.iter().position(|(feature, action)| *feature == id && action.name == name);
+            rank(Action::ShowServiceLogs) + 1 + at.expect("a plugged-in action")
+        }
         Action::MoveUp => 0,
         Action::MoveDown => 1,
         Action::PageUp => 2,
@@ -387,44 +392,42 @@ fn rank(action: Action) -> usize {
         Action::TerminalFocusDown => 45,
         Action::TerminalOpenDirectory => 46,
         Action::TerminalChangeDirectory => 47,
-        Action::ShowTunnels => 48,
-        Action::NewTunnel => 49,
-        Action::ShowSnippets => 50,
-        Action::ShowAudit => 51,
-        Action::NewSnippet => 52,
-        Action::ImportSnippets => 53,
-        Action::ExportSnippets => 54,
-        Action::ShowKeys => 55,
-        Action::GenerateKey => 56,
-        Action::ImportKey => 57,
-        Action::ShowHealth => 58,
-        Action::ShowServices => 59,
-        Action::ShowPorts => 60,
-        Action::ShowLogs => 61,
-        Action::ShowContainers => 62,
-        Action::Search => 63,
-        Action::Bookmarks => 64,
-        Action::BookmarkHere => 65,
-        Action::History => 66,
-        Action::Sync => 67,
-        Action::CompareFolders => 68,
-        Action::ToggleAgent => 69,
-        Action::ShowFiles => 70,
-        Action::ShowConnections => 71,
-        Action::ShowActivity => 72,
-        Action::TwoPanes => 73,
-        Action::Palette => 74,
-        Action::Settings => 75,
-        Action::CheckForUpdates => 76,
-        Action::Quit => 77,
-        Action::AskAgentAboutSelection => 78,
-        Action::CopyAgentConversation => 79,
-        Action::AskAgentAboutLog => 80,
-        Action::AskAgentAboutService => 81,
-        Action::AskAgentAboutProcess => 82,
-        Action::AskAgentAboutFile => 83,
-        Action::RestartService => 84,
-        Action::ShowServiceLogs => 85,
+        Action::ShowSnippets => 48,
+        Action::ShowAudit => 49,
+        Action::NewSnippet => 50,
+        Action::ImportSnippets => 51,
+        Action::ExportSnippets => 52,
+        Action::ShowKeys => 53,
+        Action::GenerateKey => 54,
+        Action::ImportKey => 55,
+        Action::ShowHealth => 56,
+        Action::ShowServices => 57,
+        Action::ShowPorts => 58,
+        Action::ShowLogs => 59,
+        Action::ShowContainers => 60,
+        Action::Search => 61,
+        Action::Bookmarks => 62,
+        Action::BookmarkHere => 63,
+        Action::History => 64,
+        Action::Sync => 65,
+        Action::CompareFolders => 66,
+        Action::ToggleAgent => 67,
+        Action::ShowFiles => 68,
+        Action::ShowConnections => 69,
+        Action::ShowActivity => 70,
+        Action::TwoPanes => 71,
+        Action::Palette => 72,
+        Action::Settings => 73,
+        Action::CheckForUpdates => 74,
+        Action::Quit => 75,
+        Action::AskAgentAboutSelection => 76,
+        Action::CopyAgentConversation => 77,
+        Action::AskAgentAboutLog => 78,
+        Action::AskAgentAboutService => 79,
+        Action::AskAgentAboutProcess => 80,
+        Action::AskAgentAboutFile => 81,
+        Action::RestartService => 82,
+        Action::ShowServiceLogs => 83,
     }
 }
 
@@ -451,7 +454,7 @@ fn all_lists_every_action_once_in_names_order() {
     let ranks: Vec<usize> = Action::all().map(rank).collect();
 
     assert_eq!(ranks, (0..ranks.len()).collect::<Vec<_>>());
-    assert_eq!(ranks.len(), rank(Action::ShowServiceLogs) + 1);
+    assert_eq!(ranks.len(), rank(Action::ShowServiceLogs) + 1 + crate::features::Features::actions().len());
 }
 
 fn every_modifier_combination() -> Vec<Modifiers> {

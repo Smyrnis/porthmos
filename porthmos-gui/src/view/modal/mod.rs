@@ -14,7 +14,6 @@ mod services;
 mod snippet_form;
 mod snippet_run;
 mod sync_options;
-mod tunnel_form;
 
 use crate::view::radius;
 use iced::widget::{checkbox, column, container, row, stack, text, text_input};
@@ -36,7 +35,6 @@ use porthmos_core::permissions::{mode_text, symbolic};
 const DIALOG_WIDTH: f32 = 440.0;
 const CONFLICT_WIDTH: f32 = 720.0;
 const DIFF_WIDTH: f32 = 860.0;
-const TUNNEL_WIDTH: f32 = 560.0;
 const SNIPPET_WIDTH: f32 = 600.0;
 const NAME_CELLS: usize = 60;
 
@@ -245,6 +243,15 @@ pub fn vertical_place(modal: Option<&Modal>) -> alignment::Vertical {
 pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
     let palette = app.palette();
     let (title, content, buttons) = match app.modal()? {
+        Modal::Feature(inner) => {
+            let content = app.features().modal(inner, palette)?;
+            let buttons = if content.cautious {
+                cautious_buttons(&content.accept, &content.cancel, palette)
+            } else {
+                buttons(&content.accept, &content.cancel, palette)
+            };
+            (content.title, content.body.map(Message::Feature), buttons)
+        }
         Modal::Question(Dialog::Confirm { title, body, fingerprint, .. }) => (
             title.clone(),
             column![body_text(body.clone(), palette), mono_box(fingerprint.clone(), palette)].spacing(SM).into(),
@@ -385,11 +392,6 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Modal::ConfirmSyncDelete { message, .. } => {
             (tr("Delete"), body_text(message.clone(), palette), cautious_buttons(&tr("Delete"), &tr("Cancel"), palette))
         }
-        Modal::Tunnel { draft, connections, errors } => (
-            tunnel_form::title(draft),
-            tunnel_form::body(draft, connections, errors, palette),
-            buttons(&tunnel_form::accept_title(draft), &tr("Cancel"), palette),
-        ),
         Modal::Snippet { draft, problem } => (
             snippet_form::title(draft),
             snippet_form::body(draft, *problem, palette),
@@ -459,28 +461,6 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
             ),
             cautious_buttons(&tr("Delete"), &tr("Cancel"), palette),
         ),
-        Modal::ConfirmRestartTunnel { key } => (
-            tr("Restart tunnel?"),
-            body_text(
-                porthmos_core::i18n::text_with(
-                    "gui.tunnels.restart_question",
-                    &[("name", &fit(&printable(&key.name), NAME_CELLS))],
-                ),
-                palette,
-            ),
-            buttons(&tr("Restart now"), &tr("Later"), palette),
-        ),
-        Modal::ConfirmDeleteTunnel { key } => (
-            tr("Delete tunnel"),
-            body_text(
-                porthmos_core::i18n::text_with(
-                    "gui.tunnels.delete_question",
-                    &[("name", &fit(&printable(&key.name), NAME_CELLS))],
-                ),
-                palette,
-            ),
-            cautious_buttons(&tr("Delete"), &tr("Cancel"), palette),
-        ),
         Modal::ConfirmSignal { name, pid, signal, .. } => (
             health::signal_title(*signal),
             body_text(health::signal_question(*signal, name, *pid), palette),
@@ -533,7 +513,9 @@ pub fn overlay(app: &App) -> Option<Element<'_, Message>> {
         Some(Modal::Conflict { .. }) => CONFLICT_WIDTH,
         Some(Modal::EditQuestion { diff, .. }) => question_width(diff),
         Some(Modal::Properties { .. }) => properties::WIDTH,
-        Some(Modal::Tunnel { .. }) => TUNNEL_WIDTH,
+        Some(Modal::Feature(inner)) => {
+            app.features().modal(inner, palette).map_or(DIALOG_WIDTH, |content| content.width)
+        }
         Some(Modal::Snippet { .. } | Modal::SnippetRun(_) | Modal::KeyGenerate { .. } | Modal::KeyImport { .. }) => {
             SNIPPET_WIDTH
         }

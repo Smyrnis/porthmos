@@ -6,7 +6,6 @@ fn every_view_belongs_to_one_place_on_the_strip() {
     for (view, place) in [
         (Workspace::Files, Rail::Files),
         (Workspace::Connections, Rail::Connections),
-        (Workspace::Tunnels, Rail::Connections),
         (Workspace::Keys, Rail::Connections),
         (Workspace::Health(HealthSection::Ports), Rail::Server),
         (Workspace::Logs, Rail::Server),

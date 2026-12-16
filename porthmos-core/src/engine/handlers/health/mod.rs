@@ -57,11 +57,11 @@ impl Engine {
         if healthy {
             self.book.lost_sessions.remove(&session);
             self.stop_reconnecting(&name);
-            self.tunnels_connected(&name);
+            self.session_connected(session, &name);
             self.info(i18n::text_with("connection.restored", &[("name", &name)]));
         } else {
             self.book.lost_sessions.insert(session);
-            self.stop_tunnels_of(session);
+            self.session_lost(session);
             self.stop_monitor(session);
             self.stop_ports(session);
             self.stop_services(session);

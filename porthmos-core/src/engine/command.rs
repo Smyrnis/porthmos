@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use porthmos_keys::KeyKind;
 use porthmos_monitor::{ContainerRef, ContainerVerb};
 use porthmos_monitor::{ResourceKind, ResourceRef, ResourceVerb};
-use porthmos_tunnel::{TunnelKey, TunnelSpec};
 
 use porthmos_vfs::{Answer, Entry, ShellSize, VfsPath};
 
@@ -548,22 +547,8 @@ pub enum Command {
     RemoveProvider {
         provider: porthmos_provider::ProviderId,
     },
-    SaveTunnel {
-        original: Option<TunnelKey>,
-        spec: Box<TunnelSpec>,
-    },
-    DeleteTunnel {
-        key: TunnelKey,
-    },
-    StartTunnel {
-        key: TunnelKey,
-    },
-    StopTunnel {
-        key: TunnelKey,
-    },
-    RestartTunnel {
-        key: TunnelKey,
-    },
+    /// A message for one feature; the engine hands it to the feature the envelope names.
+    Feature(porthmos_kernel::Envelope),
     StartMonitor {
         session: SessionId,
     },

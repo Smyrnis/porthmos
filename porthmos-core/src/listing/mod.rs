@@ -18,6 +18,7 @@ pub struct Listing {
     show_hidden: bool,
     filter: Option<String>,
     shown: usize,
+    sorts: usize,
 }
 
 fn name_matches(filter: &str, lowered: &str, name: &str) -> bool {
@@ -26,7 +27,8 @@ fn name_matches(filter: &str, lowered: &str, name: &str) -> bool {
 
 impl Listing {
     pub fn new(path: VfsPath, entries: Vec<Entry>, sort_spec: SortSpec, show_hidden: bool) -> Self {
-        let mut listing = Self { path, entries, rows: Vec::new(), sort_spec, show_hidden, filter: None, shown: 0 };
+        let mut listing =
+            Self { path, entries, rows: Vec::new(), sort_spec, show_hidden, filter: None, shown: 0, sorts: 0 };
         listing.recompute_rows();
         listing
     }
@@ -90,6 +92,11 @@ impl Listing {
         self.sort_spec
     }
 
+    /// How many times the rows were sorted; lets a test prove a change sorts once without timing it.
+    pub fn sort_runs(&self) -> usize {
+        self.sorts
+    }
+
     pub fn show_hidden(&self) -> bool {
         self.show_hidden
     }
@@ -104,6 +111,7 @@ impl Listing {
             .cloned()
             .collect();
         sort::sort_entries(&mut visible, self.sort_spec);
+        self.sorts += 1;
 
         let mut rows = Vec::with_capacity(visible.len() + 1);
         if self.path.parent().is_some() {
